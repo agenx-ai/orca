@@ -899,6 +899,7 @@ import {
   GitStatusParams,
   GitSubmoduleActionParams,
   GitSubmoduleStatus,
+  GitSubmoduleTaskParams,
   WorktreeSelector as WorktreeSelectorOfGitCoreParams
 } from './source-control/git-core-params'
 import {
@@ -917,6 +918,9 @@ import {
   GitSwitchBranch,
   GitTargetedRemote
 } from './source-control/git-params'
+import { GitRemoteAdd, GitRemoteNameParams } from './source-control/git-remote-params'
+import { GitStashApply, GitStashCreate, GitStashDrop } from './source-control/git-stash-params'
+import { GitTagCreate, GitTagDelete } from './source-control/git-tag-params'
 import {
   AddIssueComment,
   AddMRComment,
@@ -1734,17 +1738,31 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.rebaseAutoStash': WorktreeSelectorOfGitCoreParams,
   'git.rebaseFromBase': GitRebaseFromBase,
   'git.refs': GitRefs,
+  'git.remoteAdd': GitRemoteAdd,
   'git.remoteCommitUrl': GitRemoteCommitUrl,
+  'git.remoteFetch': GitRemoteNameParams,
   'git.remoteFileUrl': GitRemoteFileUrl,
+  'git.remoteList': WorktreeSelectorOfGitCoreParams,
+  'git.remoteRemove': GitRemoteNameParams,
   'git.resolveConflict': GitResolveConflict,
   'git.revert': GitCommitAction,
   'git.sequencerAbort': GitSequencer,
   'git.sequencerContinue': GitSequencer,
   'git.stage': GitFilePath,
+  'git.stashApply': GitStashApply,
+  'git.stashCreate': GitStashCreate,
+  'git.stashDrop': GitStashDrop,
+  'git.stashList': WorktreeSelectorOfGitCoreParams,
   'git.status': GitStatusParams,
   'git.submoduleAction': GitSubmoduleActionParams,
+  'git.submoduleActionCancel': GitSubmoduleTaskParams,
+  'git.submoduleActionProgress': GitSubmoduleTaskParams,
+  'git.submoduleActionStart': GitSubmoduleActionParams,
   'git.submoduleStatus': GitSubmoduleStatus,
   'git.switchBranch': GitSwitchBranch,
+  'git.tagCreate': GitTagCreate,
+  'git.tagDelete': GitTagDelete,
+  'git.tagList': WorktreeSelectorOfGitCoreParams,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitTargetedRemote,
   'github.addIssueComment': IssueComment,

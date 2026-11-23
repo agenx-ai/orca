@@ -3,6 +3,9 @@ import type { RuntimeGitGenerationCommands } from './runtime-git-generation-comm
 import type { RuntimeGitStagingCommands } from './runtime-git-staging-commands'
 import type { RuntimeGitStatusCommands } from './runtime-git-status-commands'
 import type { RuntimeGitSyncCommands } from './runtime-git-sync-commands'
+import type { RuntimeGitStashCommands } from './runtime-git-stash-commands'
+import type { RuntimeGitTagCommands } from './runtime-git-tag-commands'
+import type { RuntimeGitRemoteCommands } from './runtime-git-remote-commands'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
 
 function lazyInstance<T>(factory: () => Promise<T>): () => Promise<T> {
@@ -43,6 +46,17 @@ export class RuntimeGitCommands {
   readonly continueRuntimeGitRebase: RuntimeGitSyncCommands['continueRuntimeGitRebase']
   readonly readRuntimeGitRebaseAutoStash: RuntimeGitSyncCommands['readRuntimeGitRebaseAutoStash']
   readonly runRuntimeGitSubmoduleAction: RuntimeGitSyncCommands['runRuntimeGitSubmoduleAction']
+  readonly listRuntimeGitStashes: RuntimeGitStashCommands['listRuntimeGitStashes']
+  readonly createRuntimeGitStash: RuntimeGitStashCommands['createRuntimeGitStash']
+  readonly applyRuntimeGitStash: RuntimeGitStashCommands['applyRuntimeGitStash']
+  readonly dropRuntimeGitStash: RuntimeGitStashCommands['dropRuntimeGitStash']
+  readonly listRuntimeGitTags: RuntimeGitTagCommands['listRuntimeGitTags']
+  readonly createRuntimeGitTag: RuntimeGitTagCommands['createRuntimeGitTag']
+  readonly deleteRuntimeGitTag: RuntimeGitTagCommands['deleteRuntimeGitTag']
+  readonly listRuntimeGitRemotes: RuntimeGitRemoteCommands['listRuntimeGitRemotes']
+  readonly addRuntimeGitRemote: RuntimeGitRemoteCommands['addRuntimeGitRemote']
+  readonly removeRuntimeGitRemote: RuntimeGitRemoteCommands['removeRuntimeGitRemote']
+  readonly fetchRuntimeGitRemote: RuntimeGitRemoteCommands['fetchRuntimeGitRemote']
   readonly getRuntimeGitUpstreamStatus: RuntimeGitSyncCommands['getRuntimeGitUpstreamStatus']
   readonly fetchRuntimeGit: RuntimeGitSyncCommands['fetchRuntimeGit']
   readonly syncRuntimeGitForkDefaultBranch: RuntimeGitSyncCommands['syncRuntimeGitForkDefaultBranch']
@@ -96,6 +110,19 @@ export class RuntimeGitCommands {
         ({ RuntimeGitStagingCommands: Ctor }) => new Ctor(host)
       )
     )
+    const getStash = lazyInstance(() =>
+      import('./runtime-git-stash-commands').then(
+        ({ RuntimeGitStashCommands: Ctor }) => new Ctor(host)
+      )
+    )
+    const getTags = lazyInstance(() =>
+      import('./runtime-git-tag-commands').then(({ RuntimeGitTagCommands: Ctor }) => new Ctor(host))
+    )
+    const getRemotes = lazyInstance(() =>
+      import('./runtime-git-remote-commands').then(
+        ({ RuntimeGitRemoteCommands: Ctor }) => new Ctor(host)
+      )
+    )
 
     this.getRuntimeGitStatus = async (...args) => (await getStatus()).getRuntimeGitStatus(...args)
     this.getRuntimeGitSubmoduleStatus = async (...args) =>
@@ -140,6 +167,22 @@ export class RuntimeGitCommands {
       (await getSync()).readRuntimeGitRebaseAutoStash(...args)
     this.runRuntimeGitSubmoduleAction = async (...args) =>
       (await getSync()).runRuntimeGitSubmoduleAction(...args)
+    this.listRuntimeGitStashes = async (...args) =>
+      (await getStash()).listRuntimeGitStashes(...args)
+    this.createRuntimeGitStash = async (...args) =>
+      (await getStash()).createRuntimeGitStash(...args)
+    this.applyRuntimeGitStash = async (...args) => (await getStash()).applyRuntimeGitStash(...args)
+    this.dropRuntimeGitStash = async (...args) => (await getStash()).dropRuntimeGitStash(...args)
+    this.listRuntimeGitTags = async (...args) => (await getTags()).listRuntimeGitTags(...args)
+    this.createRuntimeGitTag = async (...args) => (await getTags()).createRuntimeGitTag(...args)
+    this.deleteRuntimeGitTag = async (...args) => (await getTags()).deleteRuntimeGitTag(...args)
+    this.listRuntimeGitRemotes = async (...args) =>
+      (await getRemotes()).listRuntimeGitRemotes(...args)
+    this.addRuntimeGitRemote = async (...args) => (await getRemotes()).addRuntimeGitRemote(...args)
+    this.removeRuntimeGitRemote = async (...args) =>
+      (await getRemotes()).removeRuntimeGitRemote(...args)
+    this.fetchRuntimeGitRemote = async (...args) =>
+      (await getRemotes()).fetchRuntimeGitRemote(...args)
     this.getRuntimeGitUpstreamStatus = async (...args) =>
       (await getSync()).getRuntimeGitUpstreamStatus(...args)
     this.fetchRuntimeGit = async (...args) => (await getSync()).fetchRuntimeGit(...args)

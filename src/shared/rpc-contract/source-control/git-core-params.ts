@@ -55,6 +55,13 @@ export const GitSubmoduleActionParams = lazyZodSchema(() =>
   })
 )
 
+/** Poll/cancel a task started by git.submoduleActionStart. */
+export const GitSubmoduleTaskParams = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    taskId: z.string().min(1)
+  })
+)
+
 export const GitFilePath = lazyZodSchema(() =>
   WorktreeSelector.extend({
     filePath: z
