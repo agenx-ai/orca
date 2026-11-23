@@ -14,7 +14,6 @@ import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime
 import { getRuntimeGitRemoteCommitUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-
 import { translate } from '@/i18n/i18n'
 import { explainCommitWithDefaultAgent } from './explain-commit-with-agent'
 import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
@@ -51,7 +50,8 @@ export function useGitHistoryCommitActions({
   ownerConnectionId,
   resolveSplitTargetGroupId,
   isSurfaceOpen,
-  placementWorkspaceId: placementOverride
+  placementWorkspaceId: placementOverride,
+  runtimeEnvironmentId: runtimeEnvironmentIdOverride
 }: {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
@@ -62,11 +62,13 @@ export function useGitHistoryCommitActions({
   isSurfaceOpen?: () => boolean
   /** The workspace showing the view when no source control scope provides it, e.g. a Git Graph tab. */
   placementWorkspaceId?: string
+  /** The repo owner's runtime environment when no source control scope provides it. */
+  runtimeEnvironmentId?: string | null
 }): GitHistoryCommitActions {
   const scope = useSourceControlScope()
   const executionHostId = scope?.executionHostId
   const placementWorkspaceId = placementOverride ?? scope?.placementWorkspaceId
-  const runtimeEnvironmentId = scope?.runtimeOwnerEnvironmentId
+  const runtimeEnvironmentId = runtimeEnvironmentIdOverride ?? scope?.runtimeOwnerEnvironmentId
 
   // One generation per worktree + repo-owner authority; its cache shares compare results across loads and opens.
   const generationKey = JSON.stringify([
