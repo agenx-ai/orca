@@ -42,6 +42,7 @@ export class RuntimeGitCommands {
   readonly abortRuntimeGitRebase: RuntimeGitSyncCommands['abortRuntimeGitRebase']
   readonly continueRuntimeGitRebase: RuntimeGitSyncCommands['continueRuntimeGitRebase']
   readonly readRuntimeGitRebaseAutoStash: RuntimeGitSyncCommands['readRuntimeGitRebaseAutoStash']
+  readonly runRuntimeGitSubmoduleAction: RuntimeGitSyncCommands['runRuntimeGitSubmoduleAction']
   readonly getRuntimeGitUpstreamStatus: RuntimeGitSyncCommands['getRuntimeGitUpstreamStatus']
   readonly fetchRuntimeGit: RuntimeGitSyncCommands['fetchRuntimeGit']
   readonly syncRuntimeGitForkDefaultBranch: RuntimeGitSyncCommands['syncRuntimeGitForkDefaultBranch']
@@ -137,6 +138,8 @@ export class RuntimeGitCommands {
       (await getSync()).continueRuntimeGitRebase(...args)
     this.readRuntimeGitRebaseAutoStash = async (...args) =>
       (await getSync()).readRuntimeGitRebaseAutoStash(...args)
+    this.runRuntimeGitSubmoduleAction = async (...args) =>
+      (await getSync()).runRuntimeGitSubmoduleAction(...args)
     this.getRuntimeGitUpstreamStatus = async (...args) =>
       (await getSync()).getRuntimeGitUpstreamStatus(...args)
     this.fetchRuntimeGit = async (...args) => (await getSync()).fetchRuntimeGit(...args)

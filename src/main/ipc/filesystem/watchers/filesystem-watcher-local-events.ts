@@ -11,13 +11,10 @@ import {
   type WatcherEventBatchState
 } from './filesystem-watcher-event-batch'
 // Filter high-churn events at source; Explorer display filters only hide rows.
-import { buildParcelWatcherIgnoreOptions } from './filesystem-watcher-ignore'
-import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import type { WatchedRoot } from './filesystem-watcher-wsl'
-import {
-  setSharedWatcherDeliveryStallListener,
-  subscribeViaWatcherProcess
-} from '../watcher-process/parcel-watcher-process'
+import { setSharedWatcherDeliveryStallListener } from '../watcher-process/parcel-watcher-process'
+import type { WatcherProcessCallback } from '../watcher-process/parcel-watcher-process-subscription'
+import { subscribeLocalWatcherProcess } from './filesystem-watcher-local-subscribe'
 import { normalizeWatcherEventPath } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import { isWatcherCrashFuseFailure } from '../watcher-process/parcel-watcher-process-failure'
@@ -283,63 +280,56 @@ export async function createLocalWatcher(
     let errorCleanedUp = false
     let cleanedUpError: unknown
 
-    const watcherOptions = {
-      ...buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS),
-      // Pin Windows backend to avoid Parcel's noisy Watchman probe.
-      ...(process.platform === 'win32' ? { backend: 'windows' as const } : {})
-    }
-
     const markWatcherInterrupted = (): void => {
       notifyLocalWatcherInterrupted(root)
       root.batch.overflowed = true
       scheduleLocalBatchFlush(root)
     }
 
-    // Isolate watcher.node teardown crashes in a child; interruptions require overflow refresh (#7547).
-    root.subscription = await subscribeViaWatcherProcess(
-      rootPath,
-      (err, events) => {
-        if (err) {
-          // Errors invalidate path precision; force a conservative renderer refresh.
-          console.error(`[filesystem-watcher] error for ${rootKey}:`, err)
-          notifyLocalWatcherInterrupted(root)
-          emitOverflowPayload(root)
-          // Retire native subscriptions that may be invalid after errors or root deletion.
-          cancelLocalBatchFlush(root)
-          // The error callback can precede assignment of the subscription.
-          if (root.subscription) {
-            retainLocalWatcherPhysicalFailure(rootKey, err)
-            void trackDetachedLocalUnsubscribe(rootKey, root)
-          }
-          errorCleanedUp = true
-          cleanedUpError = err
-          const wasInstalled = watcherLifecycleState.watchedRoots.get(rootKey) === root
-          watcherLifecycleState.watchedRoots.delete(rootKey)
-          // Why installed only: an error during subscribe rejects the install, which owns its retry.
-          if (wasInstalled && isWatcherCrashFuseFailure(err)) {
-            onCrashFuseFailure?.(root.listeners)
-          } else if (wasInstalled) {
-            noteLocalWatchErrored(rootKey, root.rootPath, root.listeners)
-          }
-          return
+    const onWatcherEvents: WatcherProcessCallback = (err, events) => {
+      if (err) {
+        // Errors invalidate path precision; force a conservative renderer refresh.
+        console.error(`[filesystem-watcher] error for ${rootKey}:`, err)
+        notifyLocalWatcherInterrupted(root)
+        emitOverflowPayload(root)
+        // Retire native subscriptions that may be invalid after errors or root deletion.
+        cancelLocalBatchFlush(root)
+        // The error callback can precede assignment of the subscription.
+        if (root.subscription) {
+          retainLocalWatcherPhysicalFailure(rootKey, err)
+          void trackDetachedLocalUnsubscribe(rootKey, root)
         }
-
-        if (root.batch.cancelled) {
-          return
+        errorCleanedUp = true
+        cleanedUpError = err
+        const wasInstalled = watcherLifecycleState.watchedRoots.get(rootKey) === root
+        watcherLifecycleState.watchedRoots.delete(rootKey)
+        // Why installed only: an error during subscribe rejects the install, which owns its retry.
+        if (wasInstalled && isWatcherCrashFuseFailure(err)) {
+          onCrashFuseFailure?.(root.listeners)
+        } else if (wasInstalled) {
+          noteLocalWatchErrored(rootKey, root.rootPath, root.listeners)
         }
-        notifyLocalWatcherEvents(root, events)
-        queueWatcherEvents(root.batch, events)
-        scheduleLocalBatchFlush(root)
-      },
-      watcherOptions,
-      {
-        delivery: { maxEventsPerBatch: MAX_BATCHED_WATCHER_EVENTS },
-        // A child restart or bounded-queue overflow loses path precision; both need the same conservative renderer refresh.
-        onInterruption: markWatcherInterrupted,
-        onOverflow: markWatcherInterrupted,
-        signal
+        return
       }
-    )
+
+      if (root.batch.cancelled) {
+        return
+      }
+      notifyLocalWatcherEvents(root, events)
+      queueWatcherEvents(root.batch, events)
+      scheduleLocalBatchFlush(root)
+    }
+
+    const watcherHooks = {
+      delivery: { maxEventsPerBatch: MAX_BATCHED_WATCHER_EVENTS },
+      // A child restart or bounded-queue overflow loses path precision; both need the same conservative renderer refresh.
+      onInterruption: markWatcherInterrupted,
+      onOverflow: markWatcherInterrupted,
+      signal
+    }
+
+    // Isolate watcher.node teardown crashes in a child; interruptions require overflow refresh (#7547).
+    root.subscription = await subscribeLocalWatcherProcess(rootPath, onWatcherEvents, watcherHooks)
 
     // subscribe resolved after error cleanup; retire its orphaned native handle.
     if (errorCleanedUp) {

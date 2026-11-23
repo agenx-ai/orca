@@ -13,6 +13,7 @@ type RuntimeGitCommandName =
   | 'abortRuntimeGitRebase'
   | 'continueRuntimeGitRebase'
   | 'readRuntimeGitRebaseAutoStash'
+  | 'runRuntimeGitSubmoduleAction'
   | 'switchRuntimeGitBranch'
   | 'checkoutRuntimeGitBranch'
   | 'listRuntimeGitLocalBranches'
@@ -71,6 +72,7 @@ export function installRuntimeGitCommandSurface(
     abortRuntimeGitRebase: commands.abortRuntimeGitRebase.bind(commands),
     continueRuntimeGitRebase: commands.continueRuntimeGitRebase.bind(commands),
     readRuntimeGitRebaseAutoStash: commands.readRuntimeGitRebaseAutoStash.bind(commands),
+    runRuntimeGitSubmoduleAction: commands.runRuntimeGitSubmoduleAction.bind(commands),
     switchRuntimeGitBranch: commands.switchRuntimeGitBranch.bind(commands),
     checkoutRuntimeGitBranch: commands.checkoutRuntimeGitBranch.bind(commands),
     listRuntimeGitLocalBranches: commands.listRuntimeGitLocalBranches.bind(commands),

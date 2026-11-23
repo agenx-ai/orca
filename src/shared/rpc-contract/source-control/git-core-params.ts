@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
 import { CONFLICT_RESOLUTIONS } from '../../source-control/listing/source-control-entry-actions'
+import { GIT_SUBMODULE_ACTIONS } from '../../git/submodules/git-submodule-action'
 
 export const WorktreeSelector = lazyZodSchema(() =>
   z.object({
@@ -48,6 +49,12 @@ export const GitSubmoduleStatus = lazyZodSchema(() =>
   })
 )
 
+export const GitSubmoduleActionParams = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    action: z.enum(GIT_SUBMODULE_ACTIONS)
+  })
+)
+
 export const GitFilePath = lazyZodSchema(() =>
   WorktreeSelector.extend({
     filePath: z
@@ -89,7 +96,13 @@ export const GitBranchCompare = lazyZodSchema(() =>
           .string()
           .min(1, 'Missing base ref')
           .refine((value) => !value.startsWith('-'), 'Base ref must not start with -')
-      )
+      ),
+    /** Compare this ref instead of the current HEAD; omitted keeps the existing HEAD behavior. */
+    headRef: z
+      .string()
+      .min(1, 'Missing head ref')
+      .refine((value) => !value.startsWith('-'), 'Head ref must not start with -')
+      .optional()
   })
 )
 

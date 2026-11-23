@@ -30,6 +30,7 @@ export function registerGitRemoteCompareHandlers(
         baseRef: string
         connectionId?: string
         admissionTier?: GitAdmissionTier
+        headRef?: string
       }
     ): Promise<GitBranchCompareResult> => {
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
@@ -42,10 +43,15 @@ export function registerGitRemoteCompareHandlers(
         worktreePath
       )
       await assertWslUncPathRunning(worktreePath, gitOptions.wslDistro)
-      return getBranchCompare(worktreePath, args.baseRef, {
-        ...gitOptions,
-        ...(args.admissionTier ? { admissionTier: args.admissionTier } : {})
-      })
+      return getBranchCompare(
+        worktreePath,
+        args.baseRef,
+        {
+          ...gitOptions,
+          ...(args.admissionTier ? { admissionTier: args.admissionTier } : {})
+        },
+        args.headRef
+      )
     }
   )
 
