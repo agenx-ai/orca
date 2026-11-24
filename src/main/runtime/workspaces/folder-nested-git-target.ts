@@ -4,7 +4,10 @@ import type { ExecutionHostId } from '../../../shared/execution-host/execution-h
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceToWorktree } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { ParsedFolderNestedGitSelector } from '../../../shared/folder-workspaces/folder-nested-git'
-import { isFolderNestedGitSelector } from '../../../shared/folder-workspaces/folder-nested-git'
+import {
+  isFolderNestedGitSelector,
+  parseFolderNestedGitSelector
+} from '../../../shared/folder-workspaces/folder-nested-git'
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 import type {
   WorkspaceSelectorCandidate,
@@ -38,6 +41,30 @@ export function resolvedWorktreeFromFolderWorkspace(folder: FolderWorkspace): Re
   }
 }
 
+/** Reject nested selectors that name another nested selector before resolving the folder root. */
+export async function resolveFolderNestedGitSelector(
+  selector: string,
+  deps: {
+    resolveWorkspaceCandidate: (
+      selector: string,
+      options: WorkspaceSelectorOptions
+    ) => Promise<WorkspaceSelectorCandidate>
+    isFolderProjectRoot: (worktree: ResolvedWorktree) => boolean
+  }
+): Promise<ResolvedWorktree> {
+  const parsed = parseFolderNestedGitSelector(selector)
+  if (!parsed) {
+    throw new Error('selector_not_found')
+  }
+  return resolveFolderNestedGitWorkspace({
+    selector,
+    parsed,
+    requiredHostId: undefined,
+    resolveWorkspaceCandidate: deps.resolveWorkspaceCandidate,
+    isFolderProjectRoot: deps.isFolderProjectRoot
+  })
+}
+
 /** Resolve through the folder root, which is also the path boundary for the nested repo. */
 export async function resolveFolderNestedGitWorkspace(args: {
   selector: string
@@ -47,8 +74,10 @@ export async function resolveFolderNestedGitWorkspace(args: {
     selector: string,
     options: WorkspaceSelectorOptions
   ) => Promise<WorkspaceSelectorCandidate>
+  /** A folder project's own worktree is a valid nested root; other repo worktrees are not. */
+  isFolderProjectRoot: (worktree: ResolvedWorktree) => boolean
 }): Promise<ResolvedWorktree> {
-  const { selector, parsed, requiredHostId, resolveWorkspaceCandidate } = args
+  const { selector, parsed, requiredHostId, resolveWorkspaceCandidate, isFolderProjectRoot } = args
   if (isFolderNestedGitSelector(parsed.folderSelector)) {
     throw new Error('selector_not_found')
   }
@@ -56,12 +85,19 @@ export async function resolveFolderNestedGitWorkspace(args: {
     ...(requiredHostId === undefined ? {} : { requiredHostId }),
     matchFolders: true
   })
-  if (candidate.kind !== 'folder') {
+  const root =
+    candidate.kind === 'folder'
+      ? resolvedWorktreeFromFolderWorkspace(candidate.folder)
+      : isFolderProjectRoot(candidate.worktree)
+        ? candidate.worktree
+        : null
+  if (!root) {
     throw new Error('selector_not_found')
   }
-  const root = resolvedWorktreeFromFolderWorkspace(candidate.folder)
   const rootHostId =
-    candidate.hostId ?? candidate.folder.executionHostId ?? root.hostId ?? undefined
+    candidate.kind === 'folder'
+      ? (candidate.hostId ?? candidate.folder.executionHostId ?? root.hostId ?? undefined)
+      : (root.hostId ?? undefined)
   return resolveFolderNestedGitTarget({
     selector,
     parsed,
