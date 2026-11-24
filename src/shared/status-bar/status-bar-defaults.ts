@@ -16,7 +16,8 @@ export const DEFAULT_STATUS_BAR_ITEMS: StatusBarItem[] = [
   'ssh',
   'resource-usage',
   'ports',
-  'git-blame'
+  'git-blame',
+  'source-control'
 ]
 
 /** One-time additions for profiles saved before the item joined the default list. */
@@ -29,7 +30,8 @@ const DEFAULT_ON_STATUS_BAR_ITEMS = [
   ['_cursorStatusBarDefaultAdded', 'cursor'],
   ['_zcodeStatusBarDefaultAdded', 'zcode'],
   ['_museStatusBarDefaultAdded', 'muse'],
-  ['_gitBlameStatusBarDefaultAdded', 'git-blame']
+  ['_gitBlameStatusBarDefaultAdded', 'git-blame'],
+  ['_sourceControlStatusBarDefaultAdded', 'source-control']
 ] as const satisfies readonly (readonly [keyof PersistedUIState, StatusBarItem])[]
 
 type DefaultOnStatusBarFlag = (typeof DEFAULT_ON_STATUS_BAR_ITEMS)[number][0]

@@ -24385,6 +24385,9 @@
     }
   },
   "sourceControl": {
+    "statusBar": {
+      "syncWithCounts": "{{action}} {{counts}}"
+    },
     "panes": {
       "moreActions": "More actions",
       "resize": "Resize panes"

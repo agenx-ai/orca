@@ -72,6 +72,7 @@ export type StatusBarItem =
   | 'resource-usage'
   | 'ports'
   | 'git-blame'
+  | 'source-control'
 export type FloatingTerminalTriggerLocation = 'floating-button' | 'status-bar'
 
 export type TaskResumeState = {

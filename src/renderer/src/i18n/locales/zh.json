@@ -13910,6 +13910,9 @@
       },
       "right": {
         "sidebar": {
+          "FolderRepoScm": {
+            "hostDisconnected": "主机已断开连接。重新连接后才能管理仓库。"
+          },
           "BulkActionBar": {
             "selectedCount_other": "已选择 {{count}} 项",
             "stageCount": "暂存（{{count}}）",
@@ -23148,6 +23151,9 @@
     }
   },
   "sourceControl": {
+    "statusBar": {
+      "syncWithCounts": "{{action}} {{counts}}"
+    },
     "panes": {
       "moreActions": "更多操作",
       "resize": "调整窗格大小"
