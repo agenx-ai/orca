@@ -22,6 +22,7 @@ import type {
 import type { GitProviderStatusOptions } from '../../../providers/git/status-options'
 import {
   localGitOptionsForTarget,
+  normalizeRuntimeGitRelativePath,
   requireLocalRuntimeGitRoute,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost,
@@ -33,7 +34,7 @@ import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/wor
 import { isFolderNestedGitSelector } from '../../../../shared/folder-workspaces/folder-nested-git'
 
 // Followers nobody is looking at: a stopped distro must stay stopped for them (E9).
-async function resolveGatedGitTarget(
+export async function resolveGatedGitTarget(
   host: RuntimeGitCommandHost,
   worktreeSelector: string
 ): Promise<RuntimeGitTarget> {
@@ -90,7 +91,12 @@ export class RuntimeGitStatusCommands {
     options: GitHistoryOptions = {}
   ): Promise<GitHistoryResult> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
-    return requireRuntimeGitProvider(target).getHistory(target.worktree.path, options)
+    return requireRuntimeGitProvider(target).getHistory(
+      target.worktree.path,
+      options.path === undefined
+        ? options
+        : { ...options, path: normalizeRuntimeGitRelativePath(options.path) }
+    )
   }
 
   async getRuntimeGitConflictOperation(worktreeSelector: string): Promise<GitConflictOperation> {

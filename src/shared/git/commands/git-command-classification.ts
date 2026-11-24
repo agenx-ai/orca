@@ -20,6 +20,7 @@ const ALWAYS_READ_SUBCOMMANDS = new Set([
   'rev-parse',
   'show',
   'show-ref',
+  'shortlog',
   'status',
   'var'
 ])

@@ -7,6 +7,7 @@ import { RuntimeGitStashCommands } from './runtime-git-stash-commands'
 import { RuntimeGitTagCommands } from './runtime-git-tag-commands'
 import { RuntimeGitRemoteCommands } from './runtime-git-remote-commands'
 import { RuntimeGitRefActionCommands } from './runtime-git-ref-action-commands'
+import { RuntimeGitRepositoryViewCommands } from './runtime-git-repository-view-commands'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
 
 export class RuntimeGitCommands {
@@ -51,6 +52,8 @@ export class RuntimeGitCommands {
   readonly rebaseRuntimeGitOntoRef: RuntimeGitRefActionCommands['rebaseRuntimeGitOntoRef']
   readonly deleteRuntimeGitBranch: RuntimeGitRefActionCommands['deleteRuntimeGitBranch']
   readonly renameRuntimeGitBranch: RuntimeGitRefActionCommands['renameRuntimeGitBranch']
+  readonly listRuntimeGitWorktrees: RuntimeGitRepositoryViewCommands['listRuntimeGitWorktrees']
+  readonly listRuntimeGitContributors: RuntimeGitRepositoryViewCommands['listRuntimeGitContributors']
   readonly getRuntimeGitUpstreamStatus: RuntimeGitSyncCommands['getRuntimeGitUpstreamStatus']
   readonly fetchRuntimeGit: RuntimeGitSyncCommands['fetchRuntimeGit']
   readonly syncRuntimeGitForkDefaultBranch: RuntimeGitSyncCommands['syncRuntimeGitForkDefaultBranch']
@@ -88,6 +91,7 @@ export class RuntimeGitCommands {
     const tags = new RuntimeGitTagCommands(host)
     const remotes = new RuntimeGitRemoteCommands(host)
     const refActions = new RuntimeGitRefActionCommands(host)
+    const repositoryViews = new RuntimeGitRepositoryViewCommands(host)
 
     this.getRuntimeGitStatus = status.getRuntimeGitStatus.bind(status)
     this.getRuntimeGitSubmoduleStatus = status.getRuntimeGitSubmoduleStatus.bind(status)
@@ -131,6 +135,9 @@ export class RuntimeGitCommands {
     this.rebaseRuntimeGitOntoRef = refActions.rebaseRuntimeGitOntoRef.bind(refActions)
     this.deleteRuntimeGitBranch = refActions.deleteRuntimeGitBranch.bind(refActions)
     this.renameRuntimeGitBranch = refActions.renameRuntimeGitBranch.bind(refActions)
+    this.listRuntimeGitWorktrees = repositoryViews.listRuntimeGitWorktrees.bind(repositoryViews)
+    this.listRuntimeGitContributors =
+      repositoryViews.listRuntimeGitContributors.bind(repositoryViews)
     this.getRuntimeGitUpstreamStatus = sync.getRuntimeGitUpstreamStatus.bind(sync)
     this.fetchRuntimeGit = sync.fetchRuntimeGit.bind(sync)
     this.syncRuntimeGitForkDefaultBranch = sync.syncRuntimeGitForkDefaultBranch.bind(sync)

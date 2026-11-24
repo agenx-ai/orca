@@ -17,6 +17,12 @@ import {
 } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { assertRuntimeGitCapability } from './runtime-git-commit-actions-client'
+import { GIT_READ_TIMEOUT_MS } from '../../../../../shared/git/commands/git-command-timeout'
+import {
+  GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
+  GIT_VIEW_UPDATE_REQUIRED_MESSAGE
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 
 export async function getRuntimeGitStatus(
   context: RuntimeGitContext,
@@ -241,6 +247,9 @@ export async function getRuntimeGitRefs(
   )
 }
 
+// A filter can walk the whole history before a page fills; outlast the host's Git read timeout.
+const FILTERED_HISTORY_TIMEOUT_MS = GIT_READ_TIMEOUT_MS + 10_000
+
 export async function getRuntimeGitHistory(
   context: RuntimeGitContext,
   /** `wakeWslDistro`: Refresh, a user act that may start a stopped WSL distro. Local only. */
@@ -255,11 +264,21 @@ export async function getRuntimeGitHistory(
       ...(wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
     })
   }
+  const filtered =
+    options.path !== undefined || options.follow !== undefined || options.author !== undefined
+  // Older hosts strip the filters and would answer with unfiltered history.
+  const pinned = filtered
+    ? await assertRuntimeGitCapability(
+        context,
+        GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
+        GIT_VIEW_UPDATE_REQUIRED_MESSAGE
+      )
+    : {}
   return callRuntimeRpc<GitHistoryResult>(
     target,
     'git.history',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...options },
-    { timeoutMs: 15_000 }
+    { timeoutMs: filtered ? FILTERED_HISTORY_TIMEOUT_MS : 15_000, ...pinned }
   )
 }
 

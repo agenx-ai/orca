@@ -787,6 +787,7 @@ import {
   SkillsDiscoverParams,
   SkillsGetInstallProgressParams
 } from './skills/skills-params'
+import { GitContributors } from './source-control/git-contributor-params'
 import {
   GitBlame,
   GitBranchCompare,
@@ -1582,6 +1583,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.commitDiff': GitCommitDiff,
   'git.completeMerge': WorktreeSelectorOfGitParams,
   'git.conflictOperation': WorktreeSelectorOfGitParams,
+  'git.contributors': GitContributors,
   'git.createBranch': GitCreateBranch,
   'git.diff': GitDiff,
   'git.discard': GitFilePath,
@@ -1631,6 +1633,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.undoCommit': GitUndoCommit,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitTargetedRemote,
+  'git.worktreeList': WorktreeSelectorOfGitParams,
   'github.addIssueComment': IssueComment,
   'github.addPRReviewComment': PRReviewComment,
   'github.addPRReviewCommentReply': PRReviewCommentReply,
