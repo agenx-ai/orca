@@ -1,7 +1,9 @@
+import type { GitPushRefTarget } from '../../../../../shared/git/commands/git-ref-actions'
 import type { GitRemoteEntry } from '../../../../../shared/git/remotes/git-remote-entry'
 import type { RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { callRuntimeGitRefAction } from './runtime-git-ref-actions-client'
 
 const MUTATION_TIMEOUT_MS = 60_000
 const FETCH_TIMEOUT_MS = 180_000
@@ -58,5 +60,26 @@ export async function fetchRuntimeGitRemote(
     'git.remoteFetch',
     { worktree: worktree(context), name },
     { timeoutMs: FETCH_TIMEOUT_MS }
+  )
+}
+
+export async function pruneRuntimeGitRemote(
+  context: Pick<RuntimeGitContext, 'target' | 'worktreeId'>,
+  name: string
+): Promise<void> {
+  await callRuntimeGitRefAction(context, 'git.remotePrune', { name }, FETCH_TIMEOUT_MS)
+}
+
+export async function pushRuntimeGitRef(
+  context: Pick<RuntimeGitContext, 'target' | 'worktreeId'>,
+  remote: string,
+  ref: GitPushRefTarget,
+  options?: { setUpstream?: boolean }
+): Promise<void> {
+  await callRuntimeGitRefAction(
+    context,
+    'git.pushRef',
+    { remote, ref, ...(options?.setUpstream ? { setUpstream: true } : {}) },
+    FETCH_TIMEOUT_MS
   )
 }

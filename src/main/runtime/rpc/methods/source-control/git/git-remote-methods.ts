@@ -4,6 +4,7 @@ import {
   GitRemoteAdd,
   GitRemoteNameParams
 } from '../../../../../../shared/rpc-contract/source-control/git-remote-params'
+import { GitPushRef } from '../../../../../../shared/rpc-contract/source-control/git-ref-action-params'
 
 export const GIT_REMOTE_METHODS = [
   defineMethod({
@@ -32,5 +33,19 @@ export const GIT_REMOTE_METHODS = [
     params: GitRemoteNameParams,
     handler: async (params, { runtime }) =>
       runtime.fetchRuntimeGitRemote(params.worktree, params.name)
+  }),
+  defineMethod({
+    name: 'git.remotePrune',
+    permission: 'workspace',
+    params: GitRemoteNameParams,
+    handler: async (params, { runtime }) =>
+      runtime.pruneRuntimeGitRemote(params.worktree, params.name)
+  }),
+  defineMethod({
+    name: 'git.pushRef',
+    permission: 'workspace',
+    params: GitPushRef,
+    handler: async (params, { runtime }) =>
+      runtime.pushRuntimeGitRef(params.worktree, params.remote, params.ref, params.setUpstream)
   })
 ]

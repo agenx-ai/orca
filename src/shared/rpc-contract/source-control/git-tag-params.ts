@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { isSafeGitTagName } from '../../git/tags/git-tag'
-import { WorktreeSelector } from './git-params'
+import { FullGitObjectId, WorktreeSelector } from './git-params'
 
 const GitTagName = z
   .string()
@@ -10,7 +10,9 @@ const GitTagName = z
 
 export const GitTagCreate = WorktreeSelector.extend({
   name: GitTagName,
-  message: z.string().max(5000).optional()
+  message: z.string().max(5000).optional(),
+  // Older hosts strip this and tag HEAD; clients gate it on GIT_REF_ACTIONS_RUNTIME_CAPABILITY.
+  target: FullGitObjectId.optional()
 })
 
 export const GitTagDelete = WorktreeSelector.extend({

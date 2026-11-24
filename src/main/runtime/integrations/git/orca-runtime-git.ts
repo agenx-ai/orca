@@ -6,6 +6,7 @@ import { RuntimeGitSyncCommands } from './runtime-git-sync-commands'
 import { RuntimeGitStashCommands } from './runtime-git-stash-commands'
 import { RuntimeGitTagCommands } from './runtime-git-tag-commands'
 import { RuntimeGitRemoteCommands } from './runtime-git-remote-commands'
+import { RuntimeGitRefActionCommands } from './runtime-git-ref-action-commands'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
 
 export class RuntimeGitCommands {
@@ -42,6 +43,14 @@ export class RuntimeGitCommands {
   readonly addRuntimeGitRemote: RuntimeGitRemoteCommands['addRuntimeGitRemote']
   readonly removeRuntimeGitRemote: RuntimeGitRemoteCommands['removeRuntimeGitRemote']
   readonly fetchRuntimeGitRemote: RuntimeGitRemoteCommands['fetchRuntimeGitRemote']
+  readonly pruneRuntimeGitRemote: RuntimeGitRemoteCommands['pruneRuntimeGitRemote']
+  readonly pushRuntimeGitRef: RuntimeGitRemoteCommands['pushRuntimeGitRef']
+  readonly undoRuntimeGitCommit: RuntimeGitRefActionCommands['undoRuntimeGitCommit']
+  readonly resetRuntimeGit: RuntimeGitRefActionCommands['resetRuntimeGit']
+  readonly mergeRuntimeGitRef: RuntimeGitRefActionCommands['mergeRuntimeGitRef']
+  readonly rebaseRuntimeGitOntoRef: RuntimeGitRefActionCommands['rebaseRuntimeGitOntoRef']
+  readonly deleteRuntimeGitBranch: RuntimeGitRefActionCommands['deleteRuntimeGitBranch']
+  readonly renameRuntimeGitBranch: RuntimeGitRefActionCommands['renameRuntimeGitBranch']
   readonly getRuntimeGitUpstreamStatus: RuntimeGitSyncCommands['getRuntimeGitUpstreamStatus']
   readonly fetchRuntimeGit: RuntimeGitSyncCommands['fetchRuntimeGit']
   readonly syncRuntimeGitForkDefaultBranch: RuntimeGitSyncCommands['syncRuntimeGitForkDefaultBranch']
@@ -78,6 +87,7 @@ export class RuntimeGitCommands {
     const stash = new RuntimeGitStashCommands(host)
     const tags = new RuntimeGitTagCommands(host)
     const remotes = new RuntimeGitRemoteCommands(host)
+    const refActions = new RuntimeGitRefActionCommands(host)
 
     this.getRuntimeGitStatus = status.getRuntimeGitStatus.bind(status)
     this.getRuntimeGitSubmoduleStatus = status.getRuntimeGitSubmoduleStatus.bind(status)
@@ -113,6 +123,14 @@ export class RuntimeGitCommands {
     this.addRuntimeGitRemote = remotes.addRuntimeGitRemote.bind(remotes)
     this.removeRuntimeGitRemote = remotes.removeRuntimeGitRemote.bind(remotes)
     this.fetchRuntimeGitRemote = remotes.fetchRuntimeGitRemote.bind(remotes)
+    this.pruneRuntimeGitRemote = remotes.pruneRuntimeGitRemote.bind(remotes)
+    this.pushRuntimeGitRef = remotes.pushRuntimeGitRef.bind(remotes)
+    this.undoRuntimeGitCommit = refActions.undoRuntimeGitCommit.bind(refActions)
+    this.resetRuntimeGit = refActions.resetRuntimeGit.bind(refActions)
+    this.mergeRuntimeGitRef = refActions.mergeRuntimeGitRef.bind(refActions)
+    this.rebaseRuntimeGitOntoRef = refActions.rebaseRuntimeGitOntoRef.bind(refActions)
+    this.deleteRuntimeGitBranch = refActions.deleteRuntimeGitBranch.bind(refActions)
+    this.renameRuntimeGitBranch = refActions.renameRuntimeGitBranch.bind(refActions)
     this.getRuntimeGitUpstreamStatus = sync.getRuntimeGitUpstreamStatus.bind(sync)
     this.fetchRuntimeGit = sync.fetchRuntimeGit.bind(sync)
     this.syncRuntimeGitForkDefaultBranch = sync.syncRuntimeGitForkDefaultBranch.bind(sync)

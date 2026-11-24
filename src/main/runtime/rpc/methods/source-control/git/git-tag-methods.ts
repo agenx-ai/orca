@@ -17,7 +17,7 @@ export const GIT_TAG_METHODS = [
     permission: 'workspace',
     params: GitTagCreate,
     handler: async (params, { runtime }) =>
-      runtime.createRuntimeGitTag(params.worktree, params.name, params.message)
+      runtime.createRuntimeGitTag(params.worktree, params.name, params.message, params.target)
   }),
   defineMethod({
     name: 'git.tagDelete',

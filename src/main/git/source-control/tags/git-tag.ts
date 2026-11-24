@@ -6,6 +6,8 @@ import {
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { requireExactCommitId } from '../../refs/resolution/commit-object-ref'
+import { withGitFailureMessage } from '../../command-runner/git-failure-diagnostic'
 
 const FIELD = '\u001f'
 
@@ -50,11 +52,20 @@ export async function createGitTag(
   worktreePath: string,
   name: string,
   message: string | undefined,
+  target: string | undefined,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   assertTagName(name)
-  const args = message ? ['tag', '-a', name, '-m', message] : ['tag', name]
-  await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+  const execution = gitOptionsForWorktree(worktreePath, options)
+  await withGitFailureMessage(`Git could not create the tag ${name}.`, async () => {
+    const args = message ? ['tag', '-a', name, '-m', message] : ['tag', name]
+    if (target !== undefined) {
+      args.push(
+        await requireExactCommitId((gitArgs) => gitExecFileAsync(gitArgs, execution), target)
+      )
+    }
+    await gitExecFileAsync(args, execution)
+  })
 }
 
 export async function deleteGitTag(

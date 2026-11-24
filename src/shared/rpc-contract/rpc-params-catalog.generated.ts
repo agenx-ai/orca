@@ -822,6 +822,14 @@ import {
   GitTargetedRemote,
   WorktreeSelector as WorktreeSelectorOfGitParams
 } from './source-control/git-params'
+import {
+  GitBranchDelete,
+  GitBranchRename,
+  GitIntegrateRef,
+  GitPushRef,
+  GitReset,
+  GitUndoCommit
+} from './source-control/git-ref-action-params'
 import { GitRemoteAdd, GitRemoteNameParams } from './source-control/git-remote-params'
 import { GitStashApply, GitStashCreate, GitStashDrop } from './source-control/git-stash-params'
 import { GitTagCreate, GitTagDelete } from './source-control/git-tag-params'
@@ -1558,7 +1566,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.atRiskLocalFiles': WorktreeSelectorOfGitParams,
   'git.blame': GitBlame,
   'git.branchCompare': GitBranchCompare,
+  'git.branchDelete': GitBranchDelete,
   'git.branchDiff': GitBranchDiff,
+  'git.branchRename': GitBranchRename,
   'git.bulkDiscard': GitBulkPaths,
   'git.bulkStage': GitBulkStage,
   'git.bulkUnstage': GitBulkPaths,
@@ -1583,9 +1593,12 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.generatePullRequestFields': GitGeneratePullRequestFields,
   'git.history': GitHistory,
   'git.localBranches': WorktreeSelectorOfGitParams,
+  'git.merge': GitIntegrateRef,
   'git.mutationInFlight': WorktreeSelectorOfGitParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
+  'git.pushRef': GitPushRef,
+  'git.rebase': GitIntegrateRef,
   'git.rebaseFromBase': GitRebaseFromBase,
   'git.refs': GitRefs,
   'git.remoteAdd': GitRemoteAdd,
@@ -1593,7 +1606,9 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.remoteFetch': GitRemoteNameParams,
   'git.remoteFileUrl': GitRemoteFileUrl,
   'git.remoteList': WorktreeSelectorOfGitParams,
+  'git.remotePrune': GitRemoteNameParams,
   'git.remoteRemove': GitRemoteNameParams,
+  'git.reset': GitReset,
   'git.resolveConflict': GitResolveConflict,
   'git.revert': GitCommitAction,
   'git.sequencerAbort': GitSequencer,
@@ -1613,6 +1628,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.tagCreate': GitTagCreate,
   'git.tagDelete': GitTagDelete,
   'git.tagList': WorktreeSelectorOfGitParams,
+  'git.undoCommit': GitUndoCommit,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitTargetedRemote,
   'github.addIssueComment': IssueComment,

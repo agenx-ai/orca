@@ -23,6 +23,7 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
 import { parseCheckoutSkippedPaths } from './checkout-skipped-paths'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import { gitFailureLine } from '../../command-runner/git-failure-diagnostic'
 
 /** A switch Orca refused before touching the checkout; the message is shown to the user as-is. */
 export class BranchSwitchRefusedError extends Error {
@@ -48,20 +49,6 @@ function filesLeftBehindMessage(branch: string, skippedPaths: readonly string[])
   const files = skippedPaths.length === 1 ? '1 file' : `${skippedPaths.length} files`
   const pronoun = skippedPaths.length === 1 ? 'it' : 'them'
   return `Switched to ${branch}, but ${files} kept the old branch's content because another program has ${pronoun} open (${skippedPaths[0]}). Close that program, then discard the changes Orca shows for ${pronoun} to finish the switch.`
-}
-
-/** Git's own progress lines on stderr; never the reason a switch reported an error. */
-const GIT_CHECKOUT_PROGRESS =
-  /^(Switched to( a new)? branch|Already on|Your branch|Previous HEAD position|HEAD is now at)\b/
-
-/** Prefer git's own error line; else the last line that is not git progress (a hook's output). */
-export function gitFailureLine(stderr: string): string | null {
-  const lines = stderr
-    .split('\n')
-    .map((line) => line.trim())
-    // WSL git runs in an interactive login shell, which writes `logout` to stderr as it exits.
-    .filter((line) => line && line !== 'logout' && !GIT_CHECKOUT_PROGRESS.test(line))
-  return lines.find((line) => /^(error|fatal):/.test(line)) ?? lines.at(-1) ?? null
 }
 
 export type BranchSwitchDeps = {
