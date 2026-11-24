@@ -1,0 +1,215 @@
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useAppStore } from '@/store/index'
+import {
+  isWindowVisible,
+  windowPollSlowdown
+} from '@/lib/window-activity/window-visibility-interval'
+import {
+  ORCA_WORKTREE_FILE_CHANGE_EVENT,
+  type WorktreeFileChangeEventDetail
+} from '@/runtime/files/watching/worktree-file-change-event'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
+import { normalizeRuntimePathForComparison } from '../../../../../../../shared/file-access/cross-platform-path'
+import {
+  readFolderRepoRefsRevision,
+  subscribeFolderRepoRefs
+} from '../../folder/folder-repo-refs-invalidation'
+import { payloadAffectedRepoPaths } from '../../folder/folder-repos-watch-filter'
+import { useFolderRepoAutofetch } from '../../folder/use-folder-repo-autofetch'
+import type { FolderNestedRepoScopeEntry } from '../../folder/folder-nested-repo-scope'
+import { scmOwnerRefresher } from './scm-owner-status-observers'
+import { selectScmPanelVisible } from './scm-panel-visibility'
+import {
+  readScmRepoStatus,
+  sampleScmRepoRefs,
+  type ScmStatusReadTarget
+} from './scm-repo-status-read'
+import type { ScmRepo } from './scm-repo-types'
+import { ScmStatusScheduler } from './scm-status-scheduler'
+import type { ScmStatusSchedulerDeps } from './scm-status-types'
+import type { ScmFolderRoot } from './use-scm-folder-root'
+import { isScmHostUnreachable } from './use-scm-repo-reachable'
+
+export type ScmFolderRefreshSettings = {
+  /** git.autorefresh: off means one read per selection and on demand only. */
+  autorefresh: boolean
+  autofetch: boolean | 'all'
+  autofetchPeriod: number
+}
+
+function statusTarget(repo: ScmRepo): ScmStatusReadTarget {
+  const pushTarget = repo.scope?.worktree.pushTarget
+  return {
+    worktreeId: repo.worktreeId,
+    worktreePath: repo.worktreePath,
+    executionHostId: repo.executionHostId,
+    gitCopy: repo.scope?.gitCopy ?? null,
+    ...(pushTarget ? { pushTarget } : {})
+  }
+}
+
+function createSchedulerDeps(): ScmStatusSchedulerDeps {
+  return {
+    readStatus: (repo, request) =>
+      readScmRepoStatus(statusTarget(repo), {
+        admissionTier: request.tier,
+        signal: request.signal,
+        shouldApply: request.shouldApply
+      }),
+    sampleRefs: (repo, request) => sampleScmRepoRefs(statusTarget(repo), request),
+    ownerRefresh: scmOwnerRefresher,
+    isReachable: (repo) =>
+      !isScmHostUnreachable(useAppStore.getState(), repo.target, repo.connectionId),
+    isHuge: (repo) => useAppStore.getState().gitStatusHugeByWorktree[repo.worktreeId] !== undefined,
+    hasStatus: (repo) => Object.hasOwn(useAppStore.getState().gitStatusByWorktree, repo.worktreeId),
+    refsRevision: readFolderRepoRefsRevision,
+    windowVisible: isWindowVisible,
+    pollSlowdown: windowPollSlowdown,
+    subscribeWindow: (onVisibilityChange, onFocus) => {
+      document.addEventListener('visibilitychange', onVisibilityChange)
+      window.addEventListener('focus', onFocus)
+      return () => {
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+        window.removeEventListener('focus', onFocus)
+      }
+    },
+    now: Date.now
+  }
+}
+
+/** Scanned checkouts, including project-group members found by the scan, with a fetch route. */
+function autofetchEntriesOf(repos: readonly ScmRepo[]): FolderNestedRepoScopeEntry[] {
+  return repos.flatMap((repo): FolderNestedRepoScopeEntry[] => {
+    if (!repo.nested || !repo.scope) {
+      return []
+    }
+    if (repo.scope.gitCopy || !repo.target) {
+      return [{ repo: repo.nested, scope: repo.scope }]
+    }
+    const gitCopy = {
+      worktreeId: repo.worktreeId,
+      hostId: repo.executionHostId,
+      connectionId: repo.connectionId ?? undefined,
+      transport: repo.target
+    }
+    return [{ repo: repo.nested, scope: { ...repo.scope, gitCopy } }]
+  })
+}
+
+/**
+ * Keeps every listed repository's status and refs current while the Source Control panel and the
+ * window are visible (see ScmStatusScheduler for the cadences). Selected project-group members are
+ * read by their observers (ScmOwnerStatusObservers, mounted beside this hook); the single-repo
+ * workspace keeps the global observer and is only read here on manual refresh.
+ */
+export function useScmStatusRefresh(args: {
+  scopeKey: string | null
+  repos: readonly ScmRepo[]
+  selectedKeys: readonly string[]
+  folder: ScmFolderRoot | null
+  /** Last verified folder settings; null until the scan confirmed them. */
+  settings: ScmFolderRefreshSettings | null
+}): { refreshRepo: (key: string) => Promise<void> } {
+  const { scopeKey, repos, selectedKeys, folder, settings } = args
+  const panelVisible = useAppStore(selectScmPanelVisible)
+  const autorefresh = settings?.autorefresh ?? false
+  const schedulerRef = useRef<ScmStatusScheduler | null>(null)
+  const reposRef = useRef(repos)
+  useEffect(() => {
+    reposRef.current = repos
+  })
+
+  useEffect(() => {
+    const scheduler = new ScmStatusScheduler(createSchedulerDeps())
+    schedulerRef.current = scheduler
+    const stopRefs = subscribeFolderRepoRefs(() => scheduler.refsChanged())
+    return () => {
+      stopRefs()
+      scheduler.dispose()
+      schedulerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => {
+    schedulerRef.current?.update({ scopeKey, repos, selectedKeys, autorefresh, panelVisible })
+  }, [autorefresh, panelVisible, repos, scopeKey, selectedKeys])
+
+  // Runtime contact regained (new session, WSL ready): reread that host's repos.
+  const environmentIds = [
+    ...new Set(
+      repos.flatMap((repo) =>
+        repo.target?.kind === 'environment' ? [repo.target.environmentId] : []
+      )
+    )
+  ]
+    .sort()
+    .join('\n')
+  useEffect(() => {
+    if (environmentIds === '') {
+      return
+    }
+    const stops = environmentIds
+      .split('\n')
+      .map((environmentId) =>
+        subscribeRuntimeHostContactRegained(environmentId, () =>
+          schedulerRef.current?.hostRegained(environmentId)
+        )
+      )
+    return () => {
+      for (const stop of stops) {
+        stop()
+      }
+    }
+  }, [environmentIds])
+
+  // Working-tree edits under the folder root, mapped to the innermost repo that owns them.
+  const folderPath = folder?.folderPath ?? null
+  const folderEnvironmentId =
+    folder?.target?.kind === 'environment' ? folder.target.environmentId : null
+  const folderConnectionId = folder?.folderRepo.connectionId ?? null
+  useEffect(() => {
+    if (folderPath === null) {
+      return
+    }
+    const handleFsChanged = (event: Event): void => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the source-control watch only dispatches events of this detail shape.
+      const detail = (event as CustomEvent<WorktreeFileChangeEventDetail>).detail
+      const payload = detail?.payload
+      if (
+        !payload ||
+        (detail.runtimeEnvironmentId ?? null) !== folderEnvironmentId ||
+        (payload.connectionId ?? null) !== folderConnectionId ||
+        normalizeRuntimePathForComparison(payload.worktreePath) !==
+          normalizeRuntimePathForComparison(folderPath)
+      ) {
+        return
+      }
+      const repoPaths = reposRef.current.flatMap((repo) =>
+        repo.nested ? [repo.nested.relativePath] : []
+      )
+      const touched = payloadAffectedRepoPaths(payload, folderPath, repoPaths)
+      if (touched.size > 0) {
+        schedulerRef.current?.filesChanged(touched)
+      }
+    }
+    window.addEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleFsChanged)
+    return () => window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleFsChanged)
+  }, [folderConnectionId, folderEnvironmentId, folderPath])
+
+  const autofetchEntries = useMemo(() => autofetchEntriesOf(repos), [repos])
+  const onOwnerRefsMoved = useCallback((worktreeId: string) => {
+    schedulerRef.current?.ownerRefsMoved(worktreeId)
+  }, [])
+  useFolderRepoAutofetch(
+    autofetchEntries,
+    panelVisible && settings ? settings.autofetch : false,
+    settings?.autofetchPeriod ?? 180,
+    onOwnerRefsMoved
+  )
+
+  const refreshRepo = useCallback(
+    (key: string): Promise<void> => schedulerRef.current?.refresh(key) ?? Promise.resolve(),
+    []
+  )
+  return { refreshRepo }
+}

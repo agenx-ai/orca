@@ -20,6 +20,7 @@ export function createGitStatusActions(
   EditorSlice,
   | 'gitStatusByWorktree'
   | 'gitStatusHeadByWorktree'
+  | 'gitStatusBranchByWorktree'
   | 'gitStatusHugeByWorktree'
   | 'gitStatusReadErrorByWorktree'
   | 'gitBranchLineTotalByWorktree'
@@ -33,6 +34,7 @@ export function createGitStatusActions(
   return {
     gitStatusByWorktree: {},
     gitStatusHeadByWorktree: {},
+    gitStatusBranchByWorktree: {},
     gitStatusHugeByWorktree: {},
     gitStatusReadErrorByWorktree: {},
     gitBranchLineTotalByWorktree: {},
@@ -187,6 +189,13 @@ export function createGitStatusActions(
         const nextStatusHead = getKnownGitHead(status.head)
         const statusHeadUnchanged = prevStatusHead === nextStatusHead
 
+        // A read with neither branch nor head proves nothing about HEAD; keep the last branch.
+        const nextStatusBranch = status.branch ?? (status.head ? null : undefined)
+        const statusBranchUnchanged =
+          nextStatusBranch === undefined ||
+          (Object.hasOwn(s.gitStatusBranchByWorktree, worktreeId) &&
+            s.gitStatusBranchByWorktree[worktreeId] === nextStatusBranch)
+
         const prevBranchSummary = s.gitBranchCompareSummaryByWorktree[worktreeId]
         // Why: a compare request can finish after git status observed a new HEAD; reject the stale snapshot before it renders a false clean state.
         const shouldInvalidateBranchCompare =
@@ -205,6 +214,7 @@ export function createGitStatusActions(
           branchLineTotalUnchanged &&
           readErrorUnchanged &&
           statusHeadUnchanged &&
+          statusBranchUnchanged &&
           !shouldInvalidateBranchCompare
         ) {
           return s
@@ -263,6 +273,9 @@ export function createGitStatusActions(
           gitStatusReadErrorByWorktree: nextReadErrorMap,
           gitBranchLineTotalByWorktree: nextBranchLineTotalMap,
           gitStatusHeadByWorktree: nextStatusHeadMap,
+          gitStatusBranchByWorktree: statusBranchUnchanged
+            ? s.gitStatusBranchByWorktree
+            : { ...s.gitStatusBranchByWorktree, [worktreeId]: nextStatusBranch ?? null },
           gitStatusByWorktree: statusUnchanged
             ? s.gitStatusByWorktree
             : { ...s.gitStatusByWorktree, [worktreeId]: nextEntries },

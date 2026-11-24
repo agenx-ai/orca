@@ -4,14 +4,12 @@ import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-
 import { clearFolderBranchCommits } from './folder-branch-cache'
 
 const revisions = new Map<string, number>()
-// Nested repos have no catalog row, so the store keeps no branch name for them.
-const statusBranches = new Map<string, string | null>()
 const observedSignatures = new Map<string, string>()
 // Invalidated repos whose follow-up status read has not landed; its changes are ours, not outside moves.
 const awaitingStatus = new Set<string>()
 const listeners = new Set<() => void>()
 
-function subscribe(listener: () => void): () => void {
+export function subscribeFolderRepoRefs(listener: () => void): () => void {
   listeners.add(listener)
   return () => listeners.delete(listener)
 }
@@ -38,39 +36,35 @@ export function invalidateFolderRepoRefs(worktreeId: string): boolean {
   return true
 }
 
+export function readFolderRepoRefsRevision(worktreeId: string): number {
+  return revisions.get(worktreeId) ?? 0
+}
+
 export function useFolderRepoRefsRevision(worktreeId: string | null): number {
-  return useSyncExternalStore(subscribe, () => (worktreeId ? (revisions.get(worktreeId) ?? 0) : 0))
+  return useSyncExternalStore(subscribeFolderRepoRefs, () =>
+    worktreeId ? readFolderRepoRefsRevision(worktreeId) : 0
+  )
 }
 
-export function recordFolderRepoStatusBranch(worktreeId: string, branch: string | null): void {
-  if (statusBranches.has(worktreeId) && statusBranches.get(worktreeId) === branch) {
-    return
-  }
-  statusBranches.set(worktreeId, branch)
-  emit()
-}
+const UNBORN_HEAD = '(initial)'
 
-export function readFolderRepoStatusBranch(worktreeId: string): string | null | undefined {
-  return statusBranches.get(worktreeId)
-}
-
-export function useFolderRepoStatusBranch(worktreeId: string): string | null | undefined {
-  return useSyncExternalStore(subscribe, () => statusBranches.get(worktreeId))
-}
-
-/** HEAD, branch and upstream counts from status reads; an outside checkout, commit, fetch or push moves one. */
+/**
+ * HEAD, branch and upstream counts from status reads; an outside checkout, commit, fetch or push
+ * moves one. An unborn branch (no commit yet) is a state of its own, so its first commit counts.
+ */
 export function folderRepoStatusSignature(
   head: string | undefined,
   branch: string | null | undefined,
   upstream: GitUpstreamStatus | undefined
 ): string | null {
-  if (!head) {
+  const headPart = head && head !== UNBORN_HEAD ? head : branch ? UNBORN_HEAD : null
+  if (headPart === null) {
     return null
   }
   const upstreamPart = upstream?.hasUpstream
     ? `${upstream.upstreamName ?? ''}\0${upstream.ahead}\0${upstream.behind}`
     : ''
-  return `${head}\0${branch ?? ''}\0${upstreamPart}`
+  return `${headPart}\0${branch ?? ''}\0${upstreamPart}`
 }
 
 /** A signature change not caused by our own invalidation is an outside ref move. */

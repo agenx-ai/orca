@@ -17,8 +17,7 @@ import type { FolderNestedRepoScopeEntry } from './folder-nested-repo-scope'
 import { useFolderRepoBranches } from './use-folder-repo-branches'
 import {
   folderRepoStatusSignature,
-  observeFolderRepoStatusSignature,
-  useFolderRepoStatusBranch
+  observeFolderRepoStatusSignature
 } from './folder-repo-refs-invalidation'
 import type { FolderRepoBranchData } from './folder-repo-branch-data'
 import { FolderBranchCompareDialog } from './folder-branch-compare-dialog'
@@ -105,7 +104,7 @@ export function FolderRepoBranchGroup({
     : null
   const cached = readFolderBranchCache(worktreeId)
   const autoExpandedCurrent = useRef<string | null>(cached?.expandedCurrent ?? null)
-  const statusBranch = useFolderRepoStatusBranch(worktreeId)
+  const statusBranch = useAppStore((store) => store.gitStatusBranchByWorktree[worktreeId])
   const statusRefs = useAppStore((store) =>
     folderRepoStatusSignature(
       store.gitStatusHeadByWorktree[worktreeId],

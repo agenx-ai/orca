@@ -3,40 +3,20 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { SshConnectionStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import type { FolderNestedRepo } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import { FOLDER_REPO_EXCLUDE_RUNTIME_CAPABILITY } from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { excludeFolderNestedRepo } from '@/runtime/source-control/folder-repos/folder-repos-client'
 import type { FolderNestedRepoScopeEntry } from './folder-nested-repo-scope'
 import type { FolderRepoAction } from './folder-repository-tree'
 import { useRuntimeTargetCapability } from './use-runtime-target-capability'
-
-/** SSH states where the host cannot answer repository actions. */
-const UNREACHABLE_SSH_STATUSES: ReadonlySet<SshConnectionStatus> = new Set([
-  'disconnected',
-  'auth-failed',
-  'error',
-  'reconnection-failed'
-])
+import { isScmHostReady, useScmHostReachable } from '../scm/repos/use-scm-repo-reachable'
 
 /** True while the folder's host lost contact or refused this client. */
 export function useFolderReposDisconnected(
   target: RuntimeClientTarget | null,
   connectionId: string | null
 ): boolean {
-  const environmentId = target?.kind === 'environment' ? target.environmentId : null
-  const runtimeDisconnected = useAppStore((state) => {
-    const entry = environmentId ? state.runtimeStatusByEnvironmentId.get(environmentId) : null
-    return (
-      entry?.snapshot?.transport === 'disconnected' ||
-      entry?.snapshot?.verification === 'blocked' ||
-      entry?.snapshot?.retired === true
-    )
-  })
-  const sshStatus = useAppStore((state) =>
-    connectionId ? (state.sshConnectionStates.get(connectionId)?.status ?? null) : null
-  )
-  return runtimeDisconnected || (sshStatus !== null && UNREACHABLE_SSH_STATUSES.has(sshStatus))
+  return !useScmHostReachable(target, connectionId)
 }
 
 /** True once the folder's own transport is ready again, not merely connecting. */
@@ -44,20 +24,7 @@ export function useFolderReposTransportReady(
   target: RuntimeClientTarget | null,
   connectionId: string | null
 ): boolean {
-  const environmentId = target?.kind === 'environment' ? target.environmentId : null
-  return useAppStore((state) => {
-    if (environmentId) {
-      const snapshot = state.runtimeStatusByEnvironmentId.get(environmentId)?.snapshot
-      if (
-        snapshot?.transport !== 'ready' ||
-        snapshot.verification === 'blocked' ||
-        snapshot.retired === true
-      ) {
-        return false
-      }
-    }
-    return !connectionId || state.sshConnectionStates.get(connectionId)?.status === 'connected'
-  })
+  return useAppStore((state) => isScmHostReady(state, target, connectionId))
 }
 
 export function useFolderRepoActions({

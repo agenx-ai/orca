@@ -191,6 +191,7 @@ export function createTestStore() {
           expandedDirs: {},
           gitStatusByWorktree: {},
           gitStatusHeadByWorktree: {},
+          gitStatusBranchByWorktree: {},
           gitIgnoredPathsByWorktree: {},
           gitConflictOperationByWorktree: {},
           trackedConflictPathsByWorktree: {},

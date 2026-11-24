@@ -1,18 +1,11 @@
 import { useCallback, useEffect, useRef } from 'react'
-import { useAppStore } from '@/store/index'
 import {
   installWindowVisibilityInterval,
   isWindowVisible
 } from '@/lib/window-activity/window-visibility-interval'
-import { refreshGitStatusForWorktree } from '../sync/git-status-refresh'
 import type { SourceControlScope } from '../panel/worktree-scope'
-import {
-  folderRepoStatusSignature,
-  readFolderRepoStatusBranch,
-  recordFolderRepoStatusBranch,
-  settleFolderRepoStatusSignature,
-  useFolderRepoRefsRevision
-} from './folder-repo-refs-invalidation'
+import { readScmRepoStatus } from '../scm/repos/scm-repo-status-read'
+import { useFolderRepoRefsRevision } from './folder-repo-refs-invalidation'
 
 const STATUS_POLL_MS = 15_000
 
@@ -27,38 +20,18 @@ export function useFolderNestedRepoStatus(
   const gitCopy = owner?.gitCopy
   const worktreeId = owner?.worktreeId
   const worktreePath = owner?.worktree.path
-  const connectionId = owner?.repo.connectionId ?? undefined
 
   const refresh = useCallback(
     async (signal?: AbortSignal): Promise<void> => {
       if (!gitCopy || !worktreeId || !worktreePath) {
         return
       }
-      await refreshGitStatusForWorktree({
-        target: gitCopy.transport,
-        ownerHostId: gitCopy.hostId,
-        worktreeId,
-        worktreePath,
-        ...(connectionId ? { connectionId } : {}),
-        deps: useAppStore.getState(),
-        request: {
-          admissionTier: 'status',
-          ...(signal ? { signal } : {}),
-          onStatusAccepted: (status) =>
-            recordFolderRepoStatusBranch(worktreeId, status.branch ?? null)
-        }
-      })
-      const state = useAppStore.getState()
-      settleFolderRepoStatusSignature(
-        worktreeId,
-        folderRepoStatusSignature(
-          state.gitStatusHeadByWorktree[worktreeId],
-          readFolderRepoStatusBranch(worktreeId),
-          state.remoteStatusesByWorktree[worktreeId]
-        )
+      await readScmRepoStatus(
+        { worktreeId, worktreePath, executionHostId: gitCopy.hostId ?? 'local', gitCopy },
+        { admissionTier: 'status', ...(signal ? { signal } : {}) }
       )
     },
-    [connectionId, gitCopy, worktreeId, worktreePath]
+    [gitCopy, worktreeId, worktreePath]
   )
 
   useEffect(() => {

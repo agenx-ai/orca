@@ -24,6 +24,8 @@ export type EditorGitSlice = {
 
   gitStatusByWorktree: Record<string, GitStatusEntry[]>
   gitStatusHeadByWorktree: Record<string, string>
+  // Branch ref from the latest status read, null when detached; nested folder repos have no catalog row to carry it.
+  gitStatusBranchByWorktree: Record<string, string | null>
   // Why: set when status hit the entry limit; SCM shows "too many changes" and pauses polling. `{ limit }` when huge, else absent.
   gitStatusHugeByWorktree: Record<string, { limit: number }>
   // Git's error from the latest failed status read; entries keep the last successful read.
