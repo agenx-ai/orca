@@ -75,13 +75,18 @@ function nestedFolderGraphScope(
     return null
   }
   const folderId = folderIdOfSelector(parsed.folderSelector)
-  const folder = folderId
-    ? selectFolderWorkspaces(state)?.find((row) => row.id === folderId)
-    : undefined
-  if (!folder?.folderPath) {
+  // An "Open as Folder" project roots its nested repos at its own catalog worktree.
+  const folderPath = folderId
+    ? selectFolderWorkspaces(state)?.find((row) => row.id === folderId)?.folderPath
+    : findIndexedWorktreeOwnerForHost(
+        selectWorktreesByRepo(state),
+        parsed.folderSelector,
+        route.executionHostId
+      )?.path
+  if (!folderPath) {
     return null
   }
-  const path = folderNestedRepoPath(folder.folderPath, parsed.relativePath)
+  const path = folderNestedRepoPath(folderPath, parsed.relativePath)
   const worktree: Worktree = {
     id: worktreeId,
     repoId: folderNestedRepoId(parsed.folderSelector, parsed.relativePath),
@@ -116,9 +121,13 @@ export function gitGraphScope(
   executionHostId?: ExecutionHostId
 ) {
   const worktrees = selectWorktreesByRepo(state)
+  const nested = parseFolderNestedGitSelector(worktreeId)
+  // Folder workspaces route nested selectors themselves; a folder project's repos route by its worktree.
+  const routeId =
+    nested && !folderIdOfSelector(nested.folderSelector) ? nested.folderSelector : worktreeId
   const route = executionHostId
-    ? resolveWorktreeOperationRouteForHost(state, worktreeId, executionHostId)
-    : resolveWorktreeOperationRoute(state, worktreeId)
+    ? resolveWorktreeOperationRouteForHost(state, routeId, executionHostId)
+    : resolveWorktreeOperationRoute(state, routeId)
   const worktree = route?.executionHostId
     ? findIndexedWorktreeOwnerForHost(worktrees, worktreeId, route.executionHostId)
     : findFirstIndexedWorktree(worktrees, worktreeId)
