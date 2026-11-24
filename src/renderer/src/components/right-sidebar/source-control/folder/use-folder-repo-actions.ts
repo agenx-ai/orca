@@ -7,11 +7,6 @@ import type { SshConnectionStatus } from '../../../../../../shared/remote-runtim
 import type { FolderNestedRepo } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import { FOLDER_REPO_EXCLUDE_RUNTIME_CAPABILITY } from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { excludeFolderNestedRepo } from '@/runtime/source-control/folder-repos/folder-repos-client'
-import {
-  fetchRuntimeGit,
-  pullRuntimeGit,
-  pushRuntimeGit
-} from '@/runtime/source-control/git/runtime-git-sync-client'
 import type { FolderNestedRepoScopeEntry } from './folder-nested-repo-scope'
 import type { FolderRepoAction } from './folder-repository-tree'
 import { useRuntimeTargetCapability } from './use-runtime-target-capability'
@@ -44,13 +39,33 @@ export function useFolderReposDisconnected(
   return runtimeDisconnected || (sshStatus !== null && UNREACHABLE_SSH_STATUSES.has(sshStatus))
 }
 
+/** True once the folder's own transport is ready again, not merely connecting. */
+export function useFolderReposTransportReady(
+  target: RuntimeClientTarget | null,
+  connectionId: string | null
+): boolean {
+  const environmentId = target?.kind === 'environment' ? target.environmentId : null
+  return useAppStore((state) => {
+    if (environmentId) {
+      const snapshot = state.runtimeStatusByEnvironmentId.get(environmentId)?.snapshot
+      if (
+        snapshot?.transport !== 'ready' ||
+        snapshot.verification === 'blocked' ||
+        snapshot.retired === true
+      ) {
+        return false
+      }
+    }
+    return !connectionId || state.sshConnectionStates.get(connectionId)?.status === 'connected'
+  })
+}
+
 export function useFolderRepoActions({
   target,
   folderSelector,
   connectionId,
   repoScopes,
   rescan,
-  refreshStatus,
   onExcluded
 }: {
   target: RuntimeClientTarget | null
@@ -58,7 +73,6 @@ export function useFolderRepoActions({
   connectionId: string | null
   repoScopes: readonly FolderNestedRepoScopeEntry[]
   rescan: () => void
-  refreshStatus: () => Promise<void>
   onExcluded: (relativePath: string) => void
 }): {
   busyRepo: string | null
@@ -133,12 +147,9 @@ export function useFolderRepoActions({
       })()
       return
     }
-    const context = {
-      target: scope.gitCopy?.transport ?? target,
-      worktreeId: scope.worktreeId,
-      worktreePath: scope.worktree.path,
-      ...(connectionId ? { connectionId } : {})
-    }
+    const worktreeId = scope.worktreeId
+    const worktreePath = scope.worktree.path
+    const remoteOptions = { runtimeTarget: scope.gitCopy?.transport ?? target }
     const successMessage =
       action === 'fetch'
         ? t('auto.components.right.sidebar.FolderRepoScm.repositoryFetched', 'Fetched {{repo}}.', {
@@ -153,19 +164,21 @@ export function useFolderRepoActions({
             })
     void (async () => {
       setBusyRepo(repo.relativePath)
+      // Shared store exits toast failures and publish the refs invalidation that reloads status.
+      const store = useAppStore.getState()
+      const id = connectionId ?? undefined
       try {
         if (action === 'fetch') {
-          await fetchRuntimeGit(context)
+          await store.fetchBranch(worktreeId, worktreePath, id, undefined, remoteOptions)
         } else if (action === 'pull') {
-          await pullRuntimeGit(context)
+          await store.pullBranch(worktreeId, worktreePath, id, undefined, remoteOptions)
         } else {
-          await pushRuntimeGit(context)
+          await store.pushBranch(worktreeId, worktreePath, false, id, undefined, remoteOptions)
         }
         toast.success(successMessage)
-        await refreshStatus()
         rescan()
-      } catch (failure) {
-        toast.error(failedMessage(failure))
+      } catch {
+        // Already reported by the store action.
       } finally {
         setBusyRepo(null)
       }

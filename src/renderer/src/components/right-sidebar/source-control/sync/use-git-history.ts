@@ -12,6 +12,7 @@ import { sourceControlConnectionId, useSourceControlScope } from '../panel/workt
 import { GIT_HISTORY_DEFAULT_LIMIT } from '../../../../../../shared/git/history/git-history-types'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { useFolderRepoRefsRevision } from '../folder/folder-repo-refs-invalidation'
 
 import {
   EMPTY_GIT_HISTORY_STATE,
@@ -109,6 +110,8 @@ export function useSourceControlGitHistory({
   const gitHistoryState = activeWorktreeId
     ? presentGitHistoryEntry(entry, historyFence)
     : EMPTY_GIT_HISTORY_STATE
+  // Nested folder repos publish ref moves (fetch, autofetch, tag edits) that leave the branch name unchanged.
+  const refsRevision = useFolderRepoRefsRevision(activeWorktreeId)
 
   const consumesSlot = activeWorktreeId !== null && worktreeMap.has(activeWorktreeId)
   useEffect(() => {
@@ -270,6 +273,7 @@ export function useSourceControlGitHistory({
     slotKey,
     // A same-name base that moved (fetch) changes the range even with HEAD unchanged.
     compareBaseOid,
+    refsRevision,
     worktreePath
   ])
 

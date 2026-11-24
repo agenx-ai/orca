@@ -4,6 +4,7 @@ import { gitOperationExecutionHostId, resolveGitOperationTarget } from './git-op
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { RebaseFromBaseResult } from '../../../../../../shared/git/status/git-status-types'
+import { invalidateFolderRepoRefs } from '@/components/right-sidebar/source-control/folder/folder-repo-refs-invalidation'
 import {
   fetchRuntimeGit,
   getRuntimeGitUpstreamStatus,
@@ -77,9 +78,12 @@ export function createGitRemoteSync(
       } finally {
         endRemoteOperation()
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
-      })
+      // Nested folder repos reload status, branches and history from one refs invalidation.
+      if (!invalidateFolderRepoRefs(worktreeId)) {
+        void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
+          runtimeTarget
+        })
+      }
       if (pushed) {
         const refreshGitHubForWorktree = get().refreshGitHubForWorktree
         if (typeof refreshGitHubForWorktree === 'function') {
@@ -112,9 +116,12 @@ export function createGitRemoteSync(
       } finally {
         endRemoteOperation()
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
-      })
+      // Nested folder repos reload status, branches and history from one refs invalidation.
+      if (!invalidateFolderRepoRefs(worktreeId)) {
+        void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
+          runtimeTarget
+        })
+      }
       const refreshGitHubForWorktree = get().refreshGitHubForWorktree
       if (typeof refreshGitHubForWorktree === 'function') {
         refreshGitHubForWorktree(
@@ -148,9 +155,12 @@ export function createGitRemoteSync(
       } finally {
         endRemoteOperation()
       }
-      void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
-        runtimeTarget
-      })
+      // Nested folder repos reload status, branches and history from one refs invalidation.
+      if (!invalidateFolderRepoRefs(worktreeId)) {
+        void get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
+          runtimeTarget
+        })
+      }
     }
   }
 }

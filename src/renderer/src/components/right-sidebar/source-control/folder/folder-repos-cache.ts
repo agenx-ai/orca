@@ -3,7 +3,11 @@ import type {
   FolderNestedRepoScanOptions,
   FolderNestedRepoScanResult
 } from '../../../../../../shared/folder-workspaces/folder-nested-git'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  isCaseInsensitiveRuntimeRoot,
+  normalizeRuntimePathSeparators
+} from '../../../../../../shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import {
   getFolderReposSettings,
   scanFolderNestedRepos
@@ -19,19 +23,43 @@ export type FolderReposCacheEntry = {
 }
 
 const cache = new Map<string, FolderReposCacheEntry>()
+/** What folderRepos.settings says about the root; older hosts omit the real path. */
+type SettingsIdentity = { fingerprint: string; folderPath?: string }
+
 const inFlight = new Map<
   string,
   {
     promise: Promise<FolderNestedRepoScanResult>
-    fingerprint: Promise<string | null>
+    fingerprint: Promise<SettingsIdentity | null>
     scanId: string | null
   }
 >()
 const latestRequestByRoot = new Map<string, number>()
 let requestSequence = 0
 
+/**
+ * Only Windows drive/UNC roots fold case; Unicode spellings stay distinct, as Linux and NTFS keep them.
+ * A WSL share folds its alias and distro name but keeps the Linux tail exact.
+ */
 export function folderReposRootKey(hostId: string, folderPath: string): string {
-  return `${hostId}\0${normalizeRuntimePathForComparison(folderPath)}`
+  const wsl = parseWslUncPath(folderPath)
+  const pathKey = wsl
+    ? `//wsl/${wsl.distro.toLowerCase()}${wsl.linuxPath}`
+    : isCaseInsensitiveRuntimeRoot(folderPath)
+      ? normalizeRuntimePathSeparators(folderPath).toLowerCase()
+      : folderPath
+  return `${hostId}\0${pathKey}`
+}
+
+function sameSettings(a: SettingsIdentity | null, b: SettingsIdentity | null): boolean {
+  return (
+    a !== null && b !== null && a.fingerprint === b.fingerprint && a.folderPath === b.folderPath
+  )
+}
+
+/** True when the host names a different real root than the cached scan; older hosts cannot tell. */
+function rootMoved(result: FolderNestedRepoScanResult, settings: SettingsIdentity): boolean {
+  return settings.folderPath !== undefined && settings.folderPath !== result.folderPath
 }
 
 export function peekFolderRepos(rootKey: string): FolderReposCacheEntry | undefined {
@@ -81,19 +109,41 @@ export async function loadFolderRepos(args: {
   scanId?: string
   /** Fires as soon as the scan id is known, including when this call joined another in-flight scan. */
   onScanId?: (scanId: string) => void
+  /**
+   * Fires once the host answered for the root: false means the cached list belonged to another
+   * real folder and was dropped, so it must not stay on screen or serve as a fallback.
+   */
+  onRootChecked?: (sameRoot: boolean) => void
 }): Promise<{ result: FolderNestedRepoScanResult; scanId: string | null }> {
-  const readFingerprint = async (): Promise<string | null> =>
+  const readFingerprint = async (): Promise<SettingsIdentity | null> =>
     getFolderReposSettings(args.target, args.folderWorktree).then(
-      (settings) => settings.fingerprint,
+      (settings) => ({
+        fingerprint: settings.fingerprint,
+        ...(settings.folderPath !== undefined ? { folderPath: settings.folderPath } : {})
+      }),
       () => null
     )
-  let fingerprint = args.force ? undefined : await readFingerprint()
+  const checkRoot = (settings: SettingsIdentity | null): void => {
+    if (!settings) {
+      return
+    }
+    const cached = cache.get(args.rootKey)
+    const moved = cached !== undefined && rootMoved(cached.result, settings)
+    if (moved) {
+      cache.delete(args.rootKey)
+    }
+    args.onRootChecked?.(!moved)
+  }
+  const fingerprint = args.force ? undefined : await readFingerprint()
+  if (fingerprint !== undefined) {
+    checkRoot(fingerprint)
+  }
   const existing = inFlight.get(args.rootKey)
   if (
     existing &&
     !args.force &&
-    fingerprint !== null &&
-    (await existing.fingerprint) === fingerprint
+    fingerprint !== undefined &&
+    sameSettings(await existing.fingerprint, fingerprint)
   ) {
     if (existing.scanId) {
       args.onScanId?.(existing.scanId)
@@ -102,19 +152,23 @@ export async function loadFolderRepos(args: {
   }
   const sequence = ++requestSequence
   latestRequestByRoot.set(args.rootKey, sequence)
-  const fingerprintPromise: Promise<string | null> =
+  const fingerprintPromise: Promise<SettingsIdentity | null> =
     fingerprint === undefined ? readFingerprint() : Promise.resolve(fingerprint)
   const request = (async (): Promise<FolderNestedRepoScanResult> => {
     // Settings live on the execution host; a fingerprint check keeps folder switches cheap while
     // still invalidating a fresh cache when .vscode/settings.json changed.
-    const settingsFingerprint = await fingerprintPromise
+    const settings = await fingerprintPromise
+    if (fingerprint === undefined) {
+      checkRoot(settings)
+    }
     const cached = cache.get(args.rootKey)
+    // Older hosts omit the real root; within one root key their fingerprint alone decides.
     if (
       !args.force &&
-      settingsFingerprint &&
+      settings &&
       cached &&
       folderReposAreFresh(cached) &&
-      cached.result.settingsFingerprint === settingsFingerprint
+      cached.result.settingsFingerprint === settings.fingerprint
     ) {
       return cached.result
     }

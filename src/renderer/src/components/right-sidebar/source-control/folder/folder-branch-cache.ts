@@ -67,5 +67,8 @@ export function writeFolderBranchExpandedCurrent(worktreeId: string, branchId: s
 }
 
 export function clearFolderBranchCommits(worktreeId: string): void {
-  ensureEntry(worktreeId).commits = {}
+  const entry = cache.get(worktreeId)
+  if (entry) {
+    entry.commits = {}
+  }
 }

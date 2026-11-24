@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Page } from '@stablyai/playwright-test'
-import { test, expect } from './helpers/orca-app'
-import { waitForSessionReady } from './helpers/store'
+import { expect, type Page } from '@stablyai/playwright-test'
+import { test } from './desktop/electron-fixtures/orca-app'
+import { waitForSessionReady } from './desktop/renderer-probes/store'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -120,6 +120,10 @@ test('git.autofetch fetches the default remote on the configured period', async 
   writeAutofetchSettings(root, true)
 
   await openNestedRepo(orcaPage, root)
+  const remoteRow = orcaPage.locator('[data-testid="folder-branch-row"][data-branch="origin/main"]')
+  await remoteRow.click()
+  const commitRows = orcaPage.locator('[data-testid="folder-branch-commit-row"]')
+  await expect(commitRows.filter({ hasText: 'initial' }).first()).toBeVisible({ timeout: 30_000 })
   const before = git(repoPath, 'rev-parse', 'origin/main')
   const pushed = commitAndPush(cloneRoot, remotePath)
   expect(pushed).not.toBe(before)
@@ -131,6 +135,10 @@ test('git.autofetch fetches the default remote on the configured period', async 
       intervals: [5_000]
     })
     .toBe(pushed)
+  // The fetched commit reaches the open remote branch history without a manual refresh.
+  await expect(commitRows.filter({ hasText: 'remote commit' }).first()).toBeVisible({
+    timeout: 30_000
+  })
 })
 
 test('git.autofetch all fetches every remote', async ({

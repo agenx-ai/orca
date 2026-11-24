@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { isSyncPushStageError } from '@/lib/source-control/remote/source-control-remote-error'
 import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import { isFolderNestedGitSelector } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import {
   captureSourceControlRecoveryEntrySnapshot,
   type SourceControlActionError,
@@ -17,6 +18,8 @@ import { refreshSourceControlAfterRemoteAction, resolveRemoteActionError } from 
 import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
+
+const skipRefresh = async (): Promise<void> => {}
 
 export type SourceControlRemoteActionKind =
   | 'push'
@@ -122,6 +125,9 @@ export function useSourceControlRemoteActionRunner({
           operationStore.setState({ orcaRebase: null })
         }
       }
+      // A nested folder repo's store action that lands publishes a refs invalidation, which
+      // reloads its status and history; a thrown action published none, so it refreshes here.
+      let refsInvalidated = isFolderNestedGitSelector(target.worktreeId)
       return runWithFinally(
         async () => {
           try {
@@ -223,9 +229,7 @@ export function useSourceControlRemoteActionRunner({
               target.worktreePath,
               target.connectionId,
               target.pushTarget,
-              {
-                runtimeTarget: target.target
-              }
+              { runtimeTarget: target.target }
             )
             retireOrcaRebaseMarker()
             if (operationStore.getState().remoteActionSequence === sequence) {
@@ -233,6 +237,7 @@ export function useSourceControlRemoteActionRunner({
             }
             return { status: 'ok' }
           } catch (error) {
+            refsInvalidated = false
             // Keep failures inline after dropdowns close; store actions already own the toast.
             if (operationStore.getState().remoteActionSequence !== sequence) {
               return { status: 'superseded' }
@@ -256,9 +261,9 @@ export function useSourceControlRemoteActionRunner({
           if (!options?.target) {
             refreshSourceControlAfterRemoteAction({
               worktreeId: target.worktreeId,
-              refreshGitStatus: refreshActiveGitStatusAfterMutation,
+              refreshGitStatus: refsInvalidated ? skipRefresh : refreshActiveGitStatusAfterMutation,
               refreshBranchCompare: refreshBranchCompareRef.current,
-              refreshGitHistory: refreshGitHistoryRef.current
+              refreshGitHistory: refsInvalidated ? skipRefresh : refreshGitHistoryRef.current
             })
           }
         }
