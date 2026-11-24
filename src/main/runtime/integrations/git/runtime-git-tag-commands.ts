@@ -12,10 +12,11 @@ export class RuntimeGitTagCommands {
   async createRuntimeGitTag(
     worktreeSelector: string,
     name: string,
-    message?: string
+    message?: string,
+    commitId?: string
   ): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    await requireRuntimeGitProvider(target).createTag(target.worktree.path, name, message)
+    await requireRuntimeGitProvider(target).createTag(target.worktree.path, name, message, commitId)
     return { ok: true }
   }
 

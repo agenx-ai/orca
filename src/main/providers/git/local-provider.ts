@@ -31,6 +31,16 @@ import {
   unstageFile
 } from '../../git/source-control/mutations/staging'
 import { commitChanges, completeMerge } from '../../git/source-control/mutations/commit-changes'
+import {
+  mergeRef,
+  rebaseOntoRef,
+  resetToCommit,
+  undoLastCommit
+} from '../../git/worktrees/checkout/head-ref-actions'
+import {
+  deleteLocalBranch,
+  renameLocalBranch
+} from '../../git/worktrees/checkout/local-branch-mutations'
 import { getBranchCompare } from '../../git/source-control/comparisons/branch-compare'
 import { getCommitCompare } from '../../git/source-control/comparisons/commit-compare'
 import { getCommitDiff } from '../../git/source-control/comparisons/commit-diff'
@@ -51,6 +61,8 @@ import {
   addGitRemote,
   fetchGitRemote,
   listGitRemotes,
+  pruneGitRemote,
+  pushGitRef,
   removeGitRemote
 } from '../../git/remotes/remote-management'
 import { getUpstreamStatus } from '../../git/source-control/upstream/upstream'
@@ -110,13 +122,25 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       applyGitStash(worktreePath, index, applyOptions?.pop === true, interactive),
     dropStash: (worktreePath, index) => dropGitStash(worktreePath, index, interactive),
     listTags: (worktreePath) => listGitTags(worktreePath, base),
-    createTag: (worktreePath, name, message) =>
-      createGitTag(worktreePath, name, message, interactive),
+    createTag: (worktreePath, name, message, target) =>
+      createGitTag(worktreePath, name, message, target, interactive),
     deleteTag: (worktreePath, name) => deleteGitTag(worktreePath, name, interactive),
     listRemotes: (worktreePath) => listGitRemotes(worktreePath, base),
     addRemote: (worktreePath, name, url) => addGitRemote(worktreePath, name, url, interactive),
     removeRemote: (worktreePath, name) => removeGitRemote(worktreePath, name, interactive),
     fetchNamedRemote: (worktreePath, name) => fetchGitRemote(worktreePath, name, interactive),
+    pruneRemote: (worktreePath, name) => pruneGitRemote(worktreePath, name, interactive),
+    pushRef: (worktreePath, remote, ref, pushOptions) =>
+      pushGitRef(worktreePath, remote, ref, pushOptions?.setUpstream === true, interactive),
+    undoCommit: (worktreePath, commitId) => undoLastCommit(worktreePath, commitId, interactive),
+    resetToCommit: (worktreePath, commitId, mode) =>
+      resetToCommit(worktreePath, commitId, mode, interactive),
+    mergeRef: (worktreePath, ref) => mergeRef(worktreePath, ref, interactive),
+    rebaseOntoRef: (worktreePath, ref) => rebaseOntoRef(worktreePath, ref, interactive),
+    deleteBranch: (worktreePath, name, deleteOptions) =>
+      deleteLocalBranch(worktreePath, name, deleteOptions?.force === true, interactive),
+    renameBranch: (worktreePath, name, newName) =>
+      renameLocalBranch(worktreePath, name, newName, interactive),
     checkIgnoredPaths: (worktreePath, relativePaths) =>
       checkIgnoredPaths(worktreePath, relativePaths, interactive),
     getHistoryRefs: (worktreePath, query) => getHistoryRefs(worktreePath, query, interactive),

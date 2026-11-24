@@ -9,7 +9,8 @@ import {
   type RuntimeGitContext
 } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -82,18 +83,31 @@ export async function revertRuntimeGit(
   )
 }
 
-/** Older hosts strip or reject newer git params, so refuse before sending instead. */
+/** Older hosts strip or reject newer git params, so refuse before sending instead.
+ *  Returns call options pinning the send to the runtime and pairing that proved the capability. */
 export async function assertRuntimeGitCapability(
-  context: RuntimeGitContext,
+  context: Pick<RuntimeGitContext, 'target'>,
   capability: RuntimeCapability,
   updateRequired: string
-): Promise<void> {
-  if (
-    context.target.kind === 'environment' &&
-    !(await runtimeEnvironmentSupportsCapability(context.target.environmentId, capability))
-  ) {
-    throw new Error(updateRequired)
+): Promise<{ expectedEnvironmentRuntimeId?: string; expectedEnvironmentPairingRevision?: number }> {
+  if (context.target.kind === 'environment') {
+    const proof = await runtimeEnvironmentCapabilityProof(context.target.environmentId, capability)
+    if (!proof.supported) {
+      throw new Error(updateRequired)
+    }
+    return {
+      expectedEnvironmentRuntimeId: proof.runtimeId,
+      expectedEnvironmentPairingRevision: proof.pairingRevision
+    }
   }
+  // The web client's local runtime is its server, which updates independently of this bundle.
+  if (isWebClientLocation()) {
+    const status = await window.api.runtime.getStatus()
+    if (!status.capabilities?.includes(capability)) {
+      throw new Error(updateRequired)
+    }
+  }
+  return {}
 }
 
 export async function sequencerAbortRuntimeGit(

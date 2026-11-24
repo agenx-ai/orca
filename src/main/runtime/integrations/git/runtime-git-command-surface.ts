@@ -25,6 +25,14 @@ type RuntimeGitCommandName =
   | 'addRuntimeGitRemote'
   | 'removeRuntimeGitRemote'
   | 'fetchRuntimeGitRemote'
+  | 'pruneRuntimeGitRemote'
+  | 'pushRuntimeGitRef'
+  | 'undoRuntimeGitCommit'
+  | 'resetRuntimeGit'
+  | 'mergeRuntimeGitRef'
+  | 'rebaseRuntimeGitOntoRef'
+  | 'deleteRuntimeGitBranch'
+  | 'renameRuntimeGitBranch'
   | 'switchRuntimeGitBranch'
   | 'checkoutRuntimeGitBranch'
   | 'listRuntimeGitLocalBranches'
@@ -95,6 +103,14 @@ export function installRuntimeGitCommandSurface(
     addRuntimeGitRemote: commands.addRuntimeGitRemote.bind(commands),
     removeRuntimeGitRemote: commands.removeRuntimeGitRemote.bind(commands),
     fetchRuntimeGitRemote: commands.fetchRuntimeGitRemote.bind(commands),
+    pruneRuntimeGitRemote: commands.pruneRuntimeGitRemote.bind(commands),
+    pushRuntimeGitRef: commands.pushRuntimeGitRef.bind(commands),
+    undoRuntimeGitCommit: commands.undoRuntimeGitCommit.bind(commands),
+    resetRuntimeGit: commands.resetRuntimeGit.bind(commands),
+    mergeRuntimeGitRef: commands.mergeRuntimeGitRef.bind(commands),
+    rebaseRuntimeGitOntoRef: commands.rebaseRuntimeGitOntoRef.bind(commands),
+    deleteRuntimeGitBranch: commands.deleteRuntimeGitBranch.bind(commands),
+    renameRuntimeGitBranch: commands.renameRuntimeGitBranch.bind(commands),
     switchRuntimeGitBranch: commands.switchRuntimeGitBranch.bind(commands),
     checkoutRuntimeGitBranch: commands.checkoutRuntimeGitBranch.bind(commands),
     listRuntimeGitLocalBranches: commands.listRuntimeGitLocalBranches.bind(commands),

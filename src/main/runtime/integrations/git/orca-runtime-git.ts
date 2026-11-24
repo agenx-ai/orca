@@ -6,6 +6,7 @@ import type { RuntimeGitSyncCommands } from './runtime-git-sync-commands'
 import type { RuntimeGitStashCommands } from './runtime-git-stash-commands'
 import type { RuntimeGitTagCommands } from './runtime-git-tag-commands'
 import type { RuntimeGitRemoteCommands } from './runtime-git-remote-commands'
+import type { RuntimeGitRefActionCommands } from './runtime-git-ref-action-commands'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
 
 function lazyInstance<T>(factory: () => Promise<T>): () => Promise<T> {
@@ -57,6 +58,14 @@ export class RuntimeGitCommands {
   readonly addRuntimeGitRemote: RuntimeGitRemoteCommands['addRuntimeGitRemote']
   readonly removeRuntimeGitRemote: RuntimeGitRemoteCommands['removeRuntimeGitRemote']
   readonly fetchRuntimeGitRemote: RuntimeGitRemoteCommands['fetchRuntimeGitRemote']
+  readonly pruneRuntimeGitRemote: RuntimeGitRemoteCommands['pruneRuntimeGitRemote']
+  readonly pushRuntimeGitRef: RuntimeGitRemoteCommands['pushRuntimeGitRef']
+  readonly undoRuntimeGitCommit: RuntimeGitRefActionCommands['undoRuntimeGitCommit']
+  readonly resetRuntimeGit: RuntimeGitRefActionCommands['resetRuntimeGit']
+  readonly mergeRuntimeGitRef: RuntimeGitRefActionCommands['mergeRuntimeGitRef']
+  readonly rebaseRuntimeGitOntoRef: RuntimeGitRefActionCommands['rebaseRuntimeGitOntoRef']
+  readonly deleteRuntimeGitBranch: RuntimeGitRefActionCommands['deleteRuntimeGitBranch']
+  readonly renameRuntimeGitBranch: RuntimeGitRefActionCommands['renameRuntimeGitBranch']
   readonly getRuntimeGitUpstreamStatus: RuntimeGitSyncCommands['getRuntimeGitUpstreamStatus']
   readonly fetchRuntimeGit: RuntimeGitSyncCommands['fetchRuntimeGit']
   readonly syncRuntimeGitForkDefaultBranch: RuntimeGitSyncCommands['syncRuntimeGitForkDefaultBranch']
@@ -123,6 +132,11 @@ export class RuntimeGitCommands {
         ({ RuntimeGitRemoteCommands: Ctor }) => new Ctor(host)
       )
     )
+    const getRefActions = lazyInstance(() =>
+      import('./runtime-git-ref-action-commands').then(
+        ({ RuntimeGitRefActionCommands: Ctor }) => new Ctor(host)
+      )
+    )
 
     this.getRuntimeGitStatus = async (...args) => (await getStatus()).getRuntimeGitStatus(...args)
     this.getRuntimeGitSubmoduleStatus = async (...args) =>
@@ -183,6 +197,19 @@ export class RuntimeGitCommands {
       (await getRemotes()).removeRuntimeGitRemote(...args)
     this.fetchRuntimeGitRemote = async (...args) =>
       (await getRemotes()).fetchRuntimeGitRemote(...args)
+    this.pruneRuntimeGitRemote = async (...args) =>
+      (await getRemotes()).pruneRuntimeGitRemote(...args)
+    this.pushRuntimeGitRef = async (...args) => (await getRemotes()).pushRuntimeGitRef(...args)
+    this.undoRuntimeGitCommit = async (...args) =>
+      (await getRefActions()).undoRuntimeGitCommit(...args)
+    this.resetRuntimeGit = async (...args) => (await getRefActions()).resetRuntimeGit(...args)
+    this.mergeRuntimeGitRef = async (...args) => (await getRefActions()).mergeRuntimeGitRef(...args)
+    this.rebaseRuntimeGitOntoRef = async (...args) =>
+      (await getRefActions()).rebaseRuntimeGitOntoRef(...args)
+    this.deleteRuntimeGitBranch = async (...args) =>
+      (await getRefActions()).deleteRuntimeGitBranch(...args)
+    this.renameRuntimeGitBranch = async (...args) =>
+      (await getRefActions()).renameRuntimeGitBranch(...args)
     this.getRuntimeGitUpstreamStatus = async (...args) =>
       (await getSync()).getRuntimeGitUpstreamStatus(...args)
     this.fetchRuntimeGit = async (...args) => (await getSync()).fetchRuntimeGit(...args)

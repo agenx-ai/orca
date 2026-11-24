@@ -45,6 +45,11 @@ export const GIT_TAGS_RUNTIME_CAPABILITY = 'git.tags.v1' as const
 export const GIT_REMOTES_RUNTIME_CAPABILITY = 'git.remotes.v1' as const
 // git.commit honors `amend`; older hosts strip the key and create a new commit instead.
 export const GIT_COMMIT_AMEND_RUNTIME_CAPABILITY = 'git.commit.amend.v1' as const
+// git.undoCommit/reset/merge/rebase/branchDelete/branchRename/pushRef/remotePrune exist and
+// git.tagCreate honors `target`; older hosts lack the methods and strip `target` (tagging HEAD).
+export const GIT_REF_ACTIONS_RUNTIME_CAPABILITY = 'git.ref-actions.v1' as const
+export const GIT_REF_ACTIONS_UPDATE_REQUIRED_MESSAGE =
+  'This Git action requires a newer Orca server. Update the server and try again.'
 export const GIT_COMMIT_AMEND_UPDATE_REQUIRED_MESSAGE =
   'Amending a commit requires a newer Orca server. Update the server and try again.'
 
@@ -69,5 +74,6 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_STASH_RUNTIME_CAPABILITY,
   GIT_TAGS_RUNTIME_CAPABILITY,
   GIT_REMOTES_RUNTIME_CAPABILITY,
-  GIT_COMMIT_AMEND_RUNTIME_CAPABILITY
+  GIT_COMMIT_AMEND_RUNTIME_CAPABILITY,
+  GIT_REF_ACTIONS_RUNTIME_CAPABILITY
 ] as const

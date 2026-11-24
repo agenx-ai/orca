@@ -2,6 +2,7 @@ import type {
   GitCommitAction,
   GitCommitActionResult
 } from '../../../shared/git/commands/git-commit-action'
+import type { GitPushRefTarget, GitResetMode } from '../../../shared/git/commands/git-ref-actions'
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
@@ -60,12 +61,29 @@ export type IGitProvider = {
   applyStash(worktreePath: string, index: number, options?: { pop?: boolean }): Promise<void>
   dropStash(worktreePath: string, index: number): Promise<void>
   listTags(worktreePath: string): Promise<GitTagEntry[]>
-  createTag(worktreePath: string, name: string, message?: string): Promise<void>
+  createTag(worktreePath: string, name: string, message?: string, target?: string): Promise<void>
   deleteTag(worktreePath: string, name: string): Promise<void>
   listRemotes(worktreePath: string): Promise<GitRemoteEntry[]>
   addRemote(worktreePath: string, name: string, url: string): Promise<void>
   removeRemote(worktreePath: string, name: string): Promise<void>
   fetchNamedRemote(worktreePath: string, name: string): Promise<void>
+  pruneRemote(worktreePath: string, name: string): Promise<void>
+  pushRef(
+    worktreePath: string,
+    remote: string,
+    ref: GitPushRefTarget,
+    options?: { setUpstream?: boolean }
+  ): Promise<void>
+  undoCommit(worktreePath: string, commitId: string): Promise<void>
+  resetToCommit(worktreePath: string, commitId: string, mode: GitResetMode): Promise<void>
+  mergeRef(worktreePath: string, ref: string): Promise<GitCommitActionResult>
+  rebaseOntoRef(worktreePath: string, ref: string): Promise<GitCommitActionResult>
+  deleteBranch(worktreePath: string, name: string, options?: { force?: boolean }): Promise<void>
+  renameBranch(
+    worktreePath: string,
+    name: string,
+    newName: string
+  ): Promise<{ renamedCurrent: boolean }>
   checkIgnoredPaths(worktreePath: string, relativePaths: string[]): Promise<string[]>
   getHistoryRefs(worktreePath: string, query?: string): Promise<GitHistoryItemRef[]>
   getHistory(worktreePath: string, options?: GitHistoryOptions): Promise<GitHistoryResult>

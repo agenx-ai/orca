@@ -2,6 +2,7 @@ import type { GitTagEntry } from '../../../../../shared/git/tags/git-tag'
 import type { RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { callRuntimeGitRefAction } from './runtime-git-ref-actions-client'
 
 const MUTATION_TIMEOUT_MS = 60_000
 
@@ -26,8 +27,17 @@ export async function listRuntimeGitTags(
 export async function createRuntimeGitTag(
   context: Pick<RuntimeGitContext, 'target' | 'worktreeId'>,
   name: string,
-  message?: string
+  message?: string,
+  target?: string
 ): Promise<void> {
+  if (target !== undefined) {
+    await callRuntimeGitRefAction(context, 'git.tagCreate', {
+      name,
+      ...(message ? { message } : {}),
+      target
+    })
+    return
+  }
   await callRuntimeRpc(
     context.target,
     'git.tagCreate',

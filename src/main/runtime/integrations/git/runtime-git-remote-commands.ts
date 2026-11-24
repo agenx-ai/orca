@@ -1,3 +1,4 @@
+import type { GitPushRefTarget } from '../../../../shared/git/commands/git-ref-actions'
 import type { GitRemoteEntry } from '../../../../shared/git/remotes/git-remote-entry'
 import { requireRuntimeGitProvider, type RuntimeGitCommandHost } from './runtime-git-command-target'
 
@@ -28,6 +29,25 @@ export class RuntimeGitRemoteCommands {
   async fetchRuntimeGitRemote(worktreeSelector: string, name: string): Promise<{ ok: true }> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     await requireRuntimeGitProvider(target).fetchNamedRemote(target.worktree.path, name)
+    return { ok: true }
+  }
+
+  async pruneRuntimeGitRemote(worktreeSelector: string, name: string): Promise<{ ok: true }> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    await requireRuntimeGitProvider(target).pruneRemote(target.worktree.path, name)
+    return { ok: true }
+  }
+
+  async pushRuntimeGitRef(
+    worktreeSelector: string,
+    remote: string,
+    ref: GitPushRefTarget,
+    setUpstream?: boolean
+  ): Promise<{ ok: true }> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    await requireRuntimeGitProvider(target).pushRef(target.worktree.path, remote, ref, {
+      setUpstream
+    })
     return { ok: true }
   }
 }
