@@ -1,0 +1,76 @@
+// Pane sizes are per-device cosmetics, so they live in localStorage rather than the profile.
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+
+const STORAGE_KEY = 'orca.scm.layout.v1'
+const MAX_SCOPES = 200
+
+export type ScmPaneId = 'repositories' | 'changes' | 'views'
+
+/** User choices only; a missing entry falls back to the pane's defaults. */
+export type ScmPaneLayoutState = {
+  collapsed: Partial<Record<ScmPaneId, boolean>>
+  hidden: Partial<Record<ScmPaneId, boolean>>
+  /** flex-grow in weight units after a drag; missing panes use their default weight. */
+  grow: Partial<Record<ScmPaneId, number>>
+}
+
+export type ScmWorkspaceLayout = {
+  panes?: ScmPaneLayoutState
+}
+
+type LayoutMap = Record<string, ScmWorkspaceLayout>
+
+/** `workspaceKey` is getActiveSidebarWorkspaceId's result: `folder:<id>` or a worktree id. */
+export function scmLayoutScopeKey(executionHostId: ExecutionHostId, workspaceKey: string): string {
+  return `${executionHostId}\0${workspaceKey}`
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function readMap(): LayoutMap {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    const parsed: unknown = raw ? JSON.parse(raw) : null
+    return isPlainObject(parsed) ? (parsed as LayoutMap) : {}
+  } catch {
+    return {}
+  }
+}
+
+function mapOrEmpty<T>(value: unknown): Partial<Record<ScmPaneId, T>> {
+  return isPlainObject(value) ? (value as Partial<Record<ScmPaneId, T>>) : {}
+}
+
+export function loadScmWorkspaceLayout(scopeKey: string): ScmWorkspaceLayout {
+  const layout: unknown = readMap()[scopeKey]
+  const panes = isPlainObject(layout) ? layout.panes : null
+  if (!isPlainObject(panes)) {
+    return {}
+  }
+  return {
+    panes: {
+      collapsed: mapOrEmpty(panes.collapsed),
+      hidden: mapOrEmpty(panes.hidden),
+      grow: mapOrEmpty(panes.grow)
+    }
+  }
+}
+
+/** Merges `patch` into the scope's layout; the least recently written scopes drop past the cap. */
+export function saveScmWorkspaceLayout(scopeKey: string, patch: ScmWorkspaceLayout): void {
+  const map = readMap()
+  const next = { ...(isPlainObject(map[scopeKey]) ? map[scopeKey] : {}), ...patch }
+  delete map[scopeKey]
+  map[scopeKey] = next
+  const keys = Object.keys(map)
+  for (const key of keys.slice(0, Math.max(0, keys.length - MAX_SCOPES))) {
+    delete map[key]
+  }
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(map))
+  } catch {
+    // localStorage may be full or disabled; the layout then lasts for this session only.
+  }
+}
