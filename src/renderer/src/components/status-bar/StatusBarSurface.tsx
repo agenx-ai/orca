@@ -18,6 +18,7 @@ import { scrollStripSidewaysOnWheel } from '../tab-bar/strip/tab-strip-scroll-me
 import { StatusBarVisibilityMenu } from './composition/StatusBarVisibilityMenu'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
+import { ScmRepoStatusSegment } from './ScmRepoStatusSegment'
 
 const PetStatusSegment = lazyWithRetry(() =>
   import('./PetStatusSegment').then((module) => ({ default: module.PetStatusSegment }))
@@ -73,6 +74,7 @@ export function StatusBarSurface({
     showFloatingTerminalToggle,
     showFloatingWorkspaceAttentionDot,
     showGitBlame,
+    showSourceControl,
     showPorts,
     showResourceUsage,
     showSsh
@@ -94,6 +96,7 @@ export function StatusBarSurface({
         setMenuOpen(true)
       }}
     >
+      {showSourceControl ? <ScmRepoStatusSegment /> : null}
       <StatusBarUsageArea controller={controller} />
 
       {/* Why: attention segments shrink only after usage reaches its minimum, then scroll instead of

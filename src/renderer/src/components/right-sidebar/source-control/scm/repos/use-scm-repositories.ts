@@ -1,10 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { runtimeTargetForWorkspaceOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveReviewRepository } from '@/lib/source-control/review/review-owner'
-import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   selectScmPersistKey,
   selectScmScopeKey,
@@ -17,8 +14,6 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isGitRepoKind } from '../../../../../../../shared/repository/repo-kind'
 import type { FolderNestedRepo } from '../../../../../../../shared/folder-workspaces/folder-nested-git'
 import { folderNestedRepoScope } from '../../folder/folder-nested-repo-scope'
 import { folderReposRootKey } from '../../folder/folder-repos-cache'
@@ -29,6 +24,7 @@ import { buildScmRepoList } from './scm-repo-list'
 import type { ScmNestedReposSupport, ScmRepo } from './scm-repo-types'
 import { useScmFolderRoot, type ScmFolderRoot } from './use-scm-folder-root'
 import { useScmHostReachable } from './use-scm-repo-reachable'
+import { targetFromKey, targetKey, useScmSingleRepoSource } from './use-scm-single-repo'
 import type { ScmFolderRefreshSettings } from './use-scm-status-refresh'
 
 const EMPTY_NESTED: readonly FolderNestedRepo[] = []
@@ -64,14 +60,6 @@ export type ScmRepositoriesModel = {
   refreshSettings: ScmFolderRefreshSettings | null
 }
 
-function targetKey(target: RuntimeClientTarget | null): string {
-  return target ? (target.kind === 'environment' ? `env:${target.environmentId}` : 'local') : ''
-}
-
-function targetFromKey(key: string): RuntimeClientTarget | null {
-  return key === '' ? null : runtimeTargetForOwnerEnvironment(key === 'local' ? null : key.slice(4))
-}
-
 function ownerTargetKey(state: AppState, owner: SourceControlScope): string {
   return targetKey(
     runtimeTargetForWorkspaceOwner(state, {
@@ -90,20 +78,8 @@ export function useScmRepositories(): ScmRepositoriesModel {
   const runtimeEnvironments = useAppStore((state) => state.runtimeEnvironments)
 
   // Ordinary single-repo workspace: the active catalog worktree of a git repo.
-  const activeWorktree = useAppStore((state) =>
-    !folder && state.activeWorktreeId
-      ? (state.getKnownWorktreeById(state.activeWorktreeId) ?? null)
-      : null
-  )
-  const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
-  const singleHostId = useAppStore((state) =>
-    getExecutionHostIdForWorktree(state, activeWorktree?.id ?? null)
-  )
-  const singleTargetKey = useAppStore((state) =>
-    activeWorktree
-      ? targetKey(runtimeTargetForWorkspaceOwner(state, { workspaceId: activeWorktree.id }))
-      : ''
-  )
+  const singleWorktreeId = useAppStore((state) => (folder ? null : state.activeWorktreeId))
+  const { single, hostId: singleHostId } = useScmSingleRepoSource(singleWorktreeId)
 
   const owners = useMemo((): SourceControlScope[] => {
     const folderWorkspace = resolution.folderWorkspace
@@ -187,15 +163,7 @@ export function useScmRepositories(): ScmRepositoriesModel {
     const ownerTargets = ownerTargetKeys.split('\n')
     return buildScmRepoList({
       workspaceHostId,
-      single:
-        !folder && activeWorktree && activeRepo && isGitRepoKind(activeRepo)
-          ? {
-              worktree: activeWorktree,
-              repo: activeRepo,
-              executionHostId: singleHostId,
-              target: targetFromKey(singleTargetKey)
-            }
-          : null,
+      single: folder ? null : single,
       nested,
       owners: owners.map((scope, index) => ({
         scope,
@@ -204,15 +172,12 @@ export function useScmRepositories(): ScmRepositoriesModel {
       hostLabel
     })
   }, [
-    activeRepo,
-    activeWorktree,
     folder,
     ownerTargetKeys,
     owners,
     runtimeEnvironments,
     scannedRepos,
-    singleHostId,
-    singleTargetKey,
+    single,
     statusBranches,
     workspaceHostId
   ])

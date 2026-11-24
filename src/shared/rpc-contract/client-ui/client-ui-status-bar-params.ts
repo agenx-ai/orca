@@ -15,7 +15,8 @@ export const StatusBarItem = lazyZodSchema(() =>
     'ssh',
     'resource-usage',
     'ports',
-    'git-blame'
+    'git-blame',
+    'source-control'
   ])
 )
 
