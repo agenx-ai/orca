@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useAppStore } from '@/store/index'
+import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useTranslate } from '@/i18n/use-translate'
 import { FOLDER_REPOS_RUNTIME_CAPABILITY } from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
@@ -10,6 +11,7 @@ import {
   getFolderWorkspaceWorktree
 } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getAttachedWorktreesForFolderWorkspace } from '../../folder-workspaces/folder-workspace-attached-worktrees'
 import { FolderMultiRepoSourceControlPanel } from './folder-multi-repo-panel'
@@ -19,6 +21,10 @@ import { useRuntimeTargetCapability } from './use-runtime-target-capability'
 export default function FolderMultiRepoSourceControlPanelHost(): React.JSX.Element | null {
   const activeWorkspaceKey = useAppStore((state) => state.activeWorkspaceKey)
   const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const activeWorktree = useAppStore((state) =>
+    state.activeWorktreeId ? (state.getKnownWorktreeById(state.activeWorktreeId) ?? null) : null
+  )
+  const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
   const executionHostId = useAppStore((state) => state.activeWorkspaceExecutionHostId)
   const folderWorkspaces = useAppStore(selectFolderWorkspaces)
   const childrenByParentIdentity = useAppStoreWithHostStatuses(
@@ -48,6 +54,9 @@ export default function FolderMultiRepoSourceControlPanelHost(): React.JSX.Eleme
     ]
   )
   const folder = resolution.folderWorkspace
+  // A folder project's default workspace is its own checkout; treat it as a nested-repo root too.
+  const folderProjectWorktree =
+    !folder && activeWorktree && activeRepo && isFolderRepo(activeRepo) ? activeWorktree : null
   const folderWorktree = useMemo(
     () =>
       folder
@@ -55,8 +64,8 @@ export default function FolderMultiRepoSourceControlPanelHost(): React.JSX.Eleme
             hostId: folder.executionHostId ?? executionHostId ?? 'local',
             connectionId: folder.connectionId ?? null
           })
-        : null,
-    [executionHostId, folder]
+        : folderProjectWorktree,
+    [executionHostId, folder, folderProjectWorktree]
   )
   const folderRepo = useMemo<Repo | null>(
     () =>
@@ -72,12 +81,15 @@ export default function FolderMultiRepoSourceControlPanelHost(): React.JSX.Eleme
             executionHostId: folder.executionHostId ?? executionHostId ?? null,
             projectGroupId: folder.projectGroupId
           }
-        : null,
-    [executionHostId, folder]
+        : folderProjectWorktree && activeRepo
+          ? activeRepo
+          : null,
+    [activeRepo, executionHostId, folder, folderProjectWorktree]
   )
   const target = useMemo(
-    () => (folderWorktree ? ipcOrRuntimeTargetForHostId(folderWorktree.hostId) : null),
-    [folderWorktree]
+    () =>
+      folderWorktree ? ipcOrRuntimeTargetForHostId(folderWorktree.hostId ?? executionHostId) : null,
+    [executionHostId, folderWorktree]
   )
   const folderReposSupport = useRuntimeTargetCapability(target, FOLDER_REPOS_RUNTIME_CAPABILITY)
   const environmentId = target?.kind === 'environment' ? target.environmentId : null
@@ -88,7 +100,7 @@ export default function FolderMultiRepoSourceControlPanelHost(): React.JSX.Eleme
       : null
   )
   const t = useTranslate()
-  if (!folder || !folderWorktree || !folderRepo) {
+  if (!folderWorktree || !folderRepo) {
     return null
   }
   if (folderReposSupport === null) {
@@ -107,7 +119,7 @@ export default function FolderMultiRepoSourceControlPanelHost(): React.JSX.Eleme
   }
   return (
     <FolderMultiRepoSourceControlPanel
-      folderPath={folder.folderPath}
+      folderPath={folderRepo.path}
       folderRepo={folderRepo}
       folderWorktree={folderWorktree}
       target={target}

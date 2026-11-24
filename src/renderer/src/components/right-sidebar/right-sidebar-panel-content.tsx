@@ -1,10 +1,12 @@
 import { useAppStore } from '@/store/index'
+import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { Suspense } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { BotChatsSkeleton } from '../bots/BotChatsSkeleton'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 import '../../../../shared/plugins/manifest/plugin-manifest'
 import { isPluginPanelTabKey } from '../../../../shared/plugins/frames/plugin-tab-key'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 
 const FileExplorer = lazy(() => import('./file-explorer/panel/FileExplorer'))
 const FolderMultiRepoSourceControl = lazy(
@@ -41,6 +43,11 @@ export function RightSidebarPanelContent({
   const isFolderWorkspace = useAppStore(
     (state) => state.activeWorkspaceKey?.startsWith('folder:') ?? false
   )
+  const activeWorktree = useAppStore((state) =>
+    state.activeWorktreeId ? (state.getKnownWorktreeById(state.activeWorktreeId) ?? null) : null
+  )
+  const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
+  const isFolder = isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) : false)
   return (
     <div
       className="flex min-h-0 flex-1 flex-col overflow-hidden"
@@ -52,11 +59,7 @@ export function RightSidebarPanelContent({
       <Suspense fallback={effectiveTab === 'bot-chats' ? <BotChatsSkeleton toolbar /> : null}>
         {effectiveTab === 'explorer' && <FileExplorer />}
         {effectiveTab === 'source-control' &&
-          (isFolderWorkspace ? (
-            rightSidebarOpen && <FolderMultiRepoSourceControl />
-          ) : (
-            <SourceControl />
-          ))}
+          (isFolder ? rightSidebarOpen && <FolderMultiRepoSourceControl /> : <SourceControl />)}
         {effectiveTab === 'checks' && <ChecksPanel />}
         {/* SSH forwarding needs raw ports.detect data absent from the workspace-scoped status popover. */}
         {effectiveTab === 'ports' && (

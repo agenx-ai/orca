@@ -81,6 +81,19 @@ describe('getVisibleRightSidebarActivityItems', () => {
     ).toEqual(['explorer', 'bot-activity', 'vault', 'source-control'])
   })
 
+  it('keeps Source Control for a folder project, without folder-workspace-only tabs', () => {
+    expect(
+      ids(
+        getVisibleRightSidebarActivityItems(items, {
+          isFolder: true,
+          isFolderWorkspace: false,
+          hasSshHost: true,
+          isBot: false
+        })
+      )
+    ).toEqual(['explorer', 'vault', 'source-control', 'ports'])
+  })
+
   it("keeps only Items on a bot group's home", () => {
     expect(
       ids(
