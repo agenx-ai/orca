@@ -9,6 +9,8 @@ import {
   type RuntimeGitContext
 } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 export async function createRuntimeGitBranch(
@@ -78,6 +80,20 @@ export async function revertRuntimeGit(
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), commitId },
     { timeoutMs: 30_000, beforeSend }
   )
+}
+
+/** Older hosts strip or reject newer git params, so refuse before sending instead. */
+export async function assertRuntimeGitCapability(
+  context: RuntimeGitContext,
+  capability: RuntimeCapability,
+  updateRequired: string
+): Promise<void> {
+  if (
+    context.target.kind === 'environment' &&
+    !(await runtimeEnvironmentSupportsCapability(context.target.environmentId, capability))
+  ) {
+    throw new Error(updateRequired)
+  }
 }
 
 export async function sequencerAbortRuntimeGit(

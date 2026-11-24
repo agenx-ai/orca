@@ -18,6 +18,11 @@ import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { assertRuntimeGitCapability } from './runtime-git-commit-actions-client'
+import {
+  GIT_COMMIT_AMEND_RUNTIME_CAPABILITY,
+  GIT_COMMIT_AMEND_UPDATE_REQUIRED_MESSAGE
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 
 function expectedRunIdentityParams(request: GitAbortOperationRequest) {
   return request.expectedRunIdentity ? { expectedRunIdentity: request.expectedRunIdentity } : {}
@@ -239,20 +244,30 @@ export async function pushRuntimeGit(
 
 export async function commitRuntimeGit(
   context: RuntimeGitContext,
-  message: string
+  message: string,
+  options?: { amend?: boolean }
 ): Promise<{ success: boolean; error?: string }> {
   const target = context.target
+  const amend = options?.amend === true ? { amend: true } : {}
   if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return window.api.git.commit({
       worktreePath: resolveLocalWorktreePath(context),
       message,
+      ...amend,
       connectionId: context.connectionId
     })
+  }
+  if (options?.amend === true) {
+    await assertRuntimeGitCapability(
+      context,
+      GIT_COMMIT_AMEND_RUNTIME_CAPABILITY,
+      GIT_COMMIT_AMEND_UPDATE_REQUIRED_MESSAGE
+    )
   }
   return callRuntimeRpc<{ success: boolean; error?: string }>(
     target,
     'git.commit',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), message },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), message, ...amend },
     { timeoutMs: 30_000 }
   )
 }

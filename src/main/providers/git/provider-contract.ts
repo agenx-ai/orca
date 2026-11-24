@@ -69,7 +69,11 @@ export type IGitProvider = {
   checkIgnoredPaths(worktreePath: string, relativePaths: string[]): Promise<string[]>
   getHistoryRefs(worktreePath: string, query?: string): Promise<GitHistoryItemRef[]>
   getHistory(worktreePath: string, options?: GitHistoryOptions): Promise<GitHistoryResult>
-  commit(worktreePath: string, message: string): Promise<{ success: boolean; error?: string }>
+  commit(
+    worktreePath: string,
+    message: string,
+    options?: { amend?: boolean }
+  ): Promise<{ success: boolean; error?: string }>
   createBranch(
     worktreePath: string,
     name: string,

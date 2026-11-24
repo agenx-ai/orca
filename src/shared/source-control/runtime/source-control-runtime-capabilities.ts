@@ -43,6 +43,10 @@ export const GIT_STASH_RUNTIME_CAPABILITY = 'git.stash.v1' as const
 export const GIT_TAGS_RUNTIME_CAPABILITY = 'git.tags.v1' as const
 // Remote list/add/remove/fetch; older hosts have no remote management RPCs.
 export const GIT_REMOTES_RUNTIME_CAPABILITY = 'git.remotes.v1' as const
+// git.commit honors `amend`; older hosts strip the key and create a new commit instead.
+export const GIT_COMMIT_AMEND_RUNTIME_CAPABILITY = 'git.commit.amend.v1' as const
+export const GIT_COMMIT_AMEND_UPDATE_REQUIRED_MESSAGE =
+  'Amending a commit requires a newer Orca server. Update the server and try again.'
 
 export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_HISTORY_REFS_CAPABILITY,
@@ -64,5 +68,6 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_SUBMODULE_TASK_RUNTIME_CAPABILITY,
   GIT_STASH_RUNTIME_CAPABILITY,
   GIT_TAGS_RUNTIME_CAPABILITY,
-  GIT_REMOTES_RUNTIME_CAPABILITY
+  GIT_REMOTES_RUNTIME_CAPABILITY,
+  GIT_COMMIT_AMEND_RUNTIME_CAPABILITY
 ] as const

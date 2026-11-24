@@ -73,6 +73,7 @@ export type GitOperationApi = {
   commit: (args: {
     worktreePath: string
     message: string
+    amend?: boolean
     connectionId?: string
   }) => Promise<{ success: boolean; error?: string }>
   createBranch: (args: {

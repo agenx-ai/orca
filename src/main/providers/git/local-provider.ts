@@ -122,7 +122,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     getHistoryRefs: (worktreePath, query) => getHistoryRefs(worktreePath, query, interactive),
     getHistory: (worktreePath, historyOptions = {}) =>
       getHistory(worktreePath, { ...historyOptions, ...interactive }),
-    commit: (worktreePath, message) => commitChanges(worktreePath, message, interactive),
+    commit: (worktreePath, message, commitOptions) =>
+      commitChanges(worktreePath, message, { ...interactive, ...commitOptions }),
     createBranch: (worktreePath, name, startPoint) =>
       createBranch(worktreePath, name, startPoint, interactive),
     applyCommit: (worktreePath, operation, commitId) =>

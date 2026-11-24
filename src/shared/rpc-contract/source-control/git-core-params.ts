@@ -199,6 +199,7 @@ export const GitCommit = lazyZodSchema(() =>
     message: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(z.string().min(1, 'Missing commit message'))
+      .pipe(z.string().min(1, 'Missing commit message')),
+    amend: z.boolean().optional()
   })
 )
