@@ -1,6 +1,6 @@
 import type {
-  GitCommitAction,
-  GitCommitActionResult
+  GitCommitActionResult,
+  GitSequencerOperation
 } from '../../../shared/git/commands/git-commit-action'
 import type {
   GitForkSyncExpectedUpstream,
@@ -54,6 +54,7 @@ export type GitOperationApi = {
   commit: (args: {
     worktreePath: string
     message: string
+    amend?: boolean
     connectionId?: string
   }) => Promise<{ success: boolean; error?: string }>
   createBranch: (args: {
@@ -74,12 +75,12 @@ export type GitOperationApi = {
   }) => Promise<GitCommitActionResult>
   sequencerAbort: (args: {
     worktreePath: string
-    operation: GitCommitAction
+    operation: GitSequencerOperation
     connectionId?: string
   }) => Promise<void>
   sequencerContinue: (args: {
     worktreePath: string
-    operation: GitCommitAction
+    operation: GitSequencerOperation
     connectionId?: string
   }) => Promise<GitCommitActionResult | void>
   completeMerge: (args: {

@@ -8,6 +8,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
+import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
 import { resolveGitDir } from '../resolve-git-dir'
 
 // HEAD detection races may yield unknown for one poll; rebase directories persist more reliably than REBASE_HEAD.
@@ -63,11 +64,25 @@ export async function abortMerge(
   )
 }
 
+/** A merge replayed by --rebase-merges also leaves MERGE_HEAD, so detectConflictOperation reports merge. */
+export async function isRebaseInProgress(
+  worktreePath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<boolean> {
+  const gitDir = await resolveGitDir(worktreePath, options)
+  const found = await Promise.all(
+    ['rebase-merge', 'rebase-apply'].map((name) => pathExists(path.join(gitDir, name)))
+  )
+  return found.includes(true)
+}
+
 export async function abortRebase(
   worktreePath: string,
   options: GitRuntimeOptions = {}
 ): Promise<void> {
-  await runWithGitReadCacheInvalidation(() =>
-    gitExecFileAsync(['rebase', '--abort'], gitOptionsForWorktree(worktreePath, options))
+  await runWithGitWorktreeOperationLock(worktreePath, options.signal, () =>
+    runWithGitReadCacheInvalidation(() =>
+      gitExecFileAsync(['rebase', '--abort'], gitOptionsForWorktree(worktreePath, options))
+    )
   )
 }

@@ -1,6 +1,6 @@
 import type {
-  GitCommitAction,
-  GitCommitActionResult
+  GitCommitActionResult,
+  GitSequencerOperation
 } from '../../../../../shared/git/commands/git-commit-action'
 import {
   resolveLocalWorktreePath,
@@ -8,6 +8,12 @@ import {
   type RuntimeGitContext
 } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
+import {
+  GIT_REBASE_CONTINUE_RUNTIME_CAPABILITY,
+  GIT_REBASE_CONTINUE_UPDATE_REQUIRED_MESSAGE
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 export async function createRuntimeGitBranch(
@@ -79,9 +85,36 @@ export async function revertRuntimeGit(
   )
 }
 
+/** Older hosts strip or reject newer git params, so refuse before sending instead. */
+export async function assertRuntimeGitCapability(
+  context: RuntimeGitContext,
+  capability: RuntimeCapability,
+  updateRequired: string
+): Promise<void> {
+  if (
+    context.target.kind === 'environment' &&
+    !(await runtimeEnvironmentSupportsCapability(context.target.environmentId, capability))
+  ) {
+    throw new Error(updateRequired)
+  }
+}
+
+async function assertSequencerOperationSupported(
+  context: RuntimeGitContext,
+  operation: GitSequencerOperation
+): Promise<void> {
+  if (operation === 'rebase') {
+    await assertRuntimeGitCapability(
+      context,
+      GIT_REBASE_CONTINUE_RUNTIME_CAPABILITY,
+      GIT_REBASE_CONTINUE_UPDATE_REQUIRED_MESSAGE
+    )
+  }
+}
+
 export async function sequencerAbortRuntimeGit(
   context: RuntimeGitContext,
-  operation: GitCommitAction
+  operation: GitSequencerOperation
 ): Promise<void> {
   if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return window.api.git.sequencerAbort({
@@ -90,6 +123,7 @@ export async function sequencerAbortRuntimeGit(
       operation
     })
   }
+  await assertSequencerOperationSupported(context, operation)
   await callRuntimeRpc(
     context.target,
     'git.sequencerAbort',
@@ -100,7 +134,7 @@ export async function sequencerAbortRuntimeGit(
 
 export async function sequencerContinueRuntimeGit(
   context: RuntimeGitContext,
-  operation: GitCommitAction
+  operation: GitSequencerOperation
 ): Promise<GitCommitActionResult | void> {
   if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return window.api.git.sequencerContinue({
@@ -109,6 +143,7 @@ export async function sequencerContinueRuntimeGit(
       operation
     })
   }
+  await assertSequencerOperationSupported(context, operation)
   const result = await callRuntimeRpc<GitCommitActionResult | { ok: boolean }>(
     context.target,
     'git.sequencerContinue',

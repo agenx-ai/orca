@@ -1,4 +1,5 @@
 export type GitCommitAction = 'cherry-pick' | 'revert'
+export type GitSequencerOperation = GitCommitAction | 'rebase'
 
 export type GitCommitActionResult = {
   outcome: 'landed' | 'conflicted' | 'refused' | 'landed-with-warning' | 'empty'

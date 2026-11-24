@@ -152,5 +152,66 @@ describe('commit actions', () => {
       expect(await git('log', '-1', '--format=%cn <%ce>')).toBe('Home Identity <home@example.test>')
     })
   }
+
+  it('continues a rebase after its conflict is resolved without opening an editor', async () => {
+    await commit('different\n', 'diverged')
+    await git('checkout', '-q', 'topic')
+    await expect(git('rebase', 'main')).rejects.toThrow()
+    expect(await detectConflictOperation(directory)).toBe('rebase')
+    await writeFile(join(directory, 'file.txt'), 'resolved\n')
+    await git('add', 'file.txt')
+    vi.stubEnv('GIT_EDITOR', 'false')
+
+    await recoverSequencer(directory, 'rebase', 'continue')
+
+    expect(await detectConflictOperation(directory)).toBe('unknown')
+    expect(await git('branch', '--show-current')).toBe('topic')
+    expect(await git('log', '--format=%s')).toBe('topic change\ndiverged\nbase')
+    expect(await git('show', 'HEAD:file.txt')).toBe('resolved')
+    expect(await git('status', '--porcelain')).toBe('')
+  })
+
+  it('reports the next replayed commit stopping on conflicts as conflicted', async () => {
+    await commit('different\n', 'diverged')
+    await git('checkout', '-q', 'topic')
+    await commit('topic again\n', 'topic follow-up')
+    await expect(git('rebase', 'main')).rejects.toThrow()
+    await writeFile(join(directory, 'file.txt'), 'resolved\n')
+    await git('add', 'file.txt')
+
+    expect(await recoverSequencer(directory, 'rebase', 'continue')).toEqual({
+      outcome: 'conflicted'
+    })
+
+    expect(await detectConflictOperation(directory)).toBe('rebase')
+    expect(await git('diff', '--name-only', '--diff-filter=U')).toBe('file.txt')
+    expect(await git('log', '--format=%s')).toBe('topic change\ndiverged\nbase')
+  })
+
+  it('continues a rebase stopped on a replayed merge while MERGE_HEAD is also present', async () => {
+    await writeFile(join(directory, 'other.txt'), 'main\n')
+    await git('add', 'other.txt')
+    await git('commit', '-qm', 'main other')
+    await git('checkout', '-qb', 'side', 'topic~1')
+    await commit('side\n', 'side change')
+    await git('checkout', '-q', 'topic')
+    await expect(git('merge', '-q', 'side')).rejects.toThrow()
+    await writeFile(join(directory, 'file.txt'), 'merged\n')
+    await git('add', 'file.txt')
+    await git('commit', '-qm', 'merge side')
+    await expect(git('rebase', '--rebase-merges', 'main')).rejects.toThrow()
+    expect(await detectConflictOperation(directory)).toBe('merge')
+    await writeFile(join(directory, 'file.txt'), 'merged\n')
+    await git('add', 'file.txt')
+
+    await recoverSequencer(directory, 'rebase', 'continue')
+
+    expect(await detectConflictOperation(directory)).toBe('unknown')
+    expect(await git('branch', '--show-current')).toBe('topic')
+    expect(await git('log', '-1', '--format=%s')).toBe('merge side')
+    expect((await git('log', '-1', '--format=%P')).split(' ')).toHaveLength(2)
+    expect(await git('show', 'HEAD:file.txt')).toBe('merged')
+    expect(await git('show', 'HEAD:other.txt')).toBe('main')
+  })
 })
 installRealWorkerThreadChildProcesses()

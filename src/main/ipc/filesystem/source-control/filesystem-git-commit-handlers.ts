@@ -1,4 +1,4 @@
-import type { GitCommitAction } from '../../../../shared/git/commands/git-commit-action'
+import type { GitSequencerOperation } from '../../../../shared/git/commands/git-commit-action'
 import { applyCommit, recoverSequencer } from '../../../git/worktrees/checkout/commit-actions'
 import { createBranch } from '../../../git/worktrees/checkout/create-branch'
 import { ipcMain } from 'electron'
@@ -31,7 +31,7 @@ export function registerFilesystemGitCommitHandlers(context: FilesystemHandlerCo
       `git:${method}`,
       async (
         _event,
-        args: { worktreePath: string; operation: GitCommitAction; connectionId?: string }
+        args: { worktreePath: string; operation: GitSequencerOperation; connectionId?: string }
       ) => {
         requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
         const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
@@ -72,7 +72,7 @@ export function registerFilesystemGitCommitHandlers(context: FilesystemHandlerCo
     'git:commit',
     async (
       _event,
-      args: { worktreePath: string; message: string; connectionId?: string }
+      args: { worktreePath: string; message: string; amend?: boolean; connectionId?: string }
     ): Promise<{ success: boolean; error?: string }> => {
       // Validate at IPC so users receive a clear error before process launch.
       if (typeof args.message !== 'string' || args.message.trim().length === 0) {
@@ -87,7 +87,8 @@ export function registerFilesystemGitCommitHandlers(context: FilesystemHandlerCo
       )
       return commitChanges(worktreePath, args.message, {
         ...gitOptions,
-        admissionTier: 'interactive'
+        admissionTier: 'interactive',
+        amend: args.amend === true
       })
     }
   )

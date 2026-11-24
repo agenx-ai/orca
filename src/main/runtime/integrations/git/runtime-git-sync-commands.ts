@@ -1,4 +1,7 @@
-import type { GitCommitAction } from '../../../../shared/git/commands/git-commit-action'
+import type {
+  GitCommitAction,
+  GitSequencerOperation
+} from '../../../../shared/git/commands/git-commit-action'
 import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
@@ -139,13 +142,14 @@ export class RuntimeGitSyncCommands {
 
   async commitRuntimeGit(
     worktreeSelector: string,
-    message: string
+    message: string,
+    options?: { amend?: boolean }
   ): Promise<{ success: boolean; error?: string }> {
     if (message.trim().length === 0) {
       throw new Error('Commit message is required')
     }
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    return requireRuntimeGitProvider(target).commit(target.worktree.path, message)
+    return requireRuntimeGitProvider(target).commit(target.worktree.path, message, options)
   }
 
   async createRuntimeGitBranch(worktreeSelector: string, name: string, startPoint: string) {
@@ -170,7 +174,7 @@ export class RuntimeGitSyncCommands {
     return requireRuntimeGitProvider(target).applyCommit(target.worktree.path, operation, commitId)
   }
 
-  async sequencerAbortRuntimeGit(worktreeSelector: string, operation: GitCommitAction) {
+  async sequencerAbortRuntimeGit(worktreeSelector: string, operation: GitSequencerOperation) {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     await requireRuntimeGitProvider(target).recoverSequencer(
       target.worktree.path,
@@ -180,7 +184,7 @@ export class RuntimeGitSyncCommands {
     return { ok: true }
   }
 
-  async sequencerContinueRuntimeGit(worktreeSelector: string, operation: GitCommitAction) {
+  async sequencerContinueRuntimeGit(worktreeSelector: string, operation: GitSequencerOperation) {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const result = await requireRuntimeGitProvider(target).recoverSequencer(
       target.worktree.path,

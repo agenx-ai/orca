@@ -1,7 +1,7 @@
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
 import type {
-  GitCommitAction,
-  GitCommitActionResult
+  GitCommitActionResult,
+  GitSequencerOperation
 } from '../../../shared/git/commands/git-commit-action'
 import { ipcRenderer } from 'electron'
 import type {
@@ -162,6 +162,7 @@ export const gitApi = {
   commit: (args: {
     worktreePath: string
     message: string
+    amend?: boolean
     connectionId?: string
   }): Promise<{ success: boolean; error?: string }> => ipcRenderer.invoke('git:commit', args),
   createBranch: (args: {
@@ -182,12 +183,12 @@ export const gitApi = {
   }): Promise<GitCommitActionResult> => ipcRenderer.invoke('git:revert', args),
   sequencerAbort: (args: {
     worktreePath: string
-    operation: GitCommitAction
+    operation: GitSequencerOperation
     connectionId?: string
   }): Promise<void> => ipcRenderer.invoke('git:sequencerAbort', args),
   sequencerContinue: (args: {
     worktreePath: string
-    operation: GitCommitAction
+    operation: GitSequencerOperation
     connectionId?: string
   }): Promise<GitCommitActionResult | void> => ipcRenderer.invoke('git:sequencerContinue', args),
   completeMerge: (args: {

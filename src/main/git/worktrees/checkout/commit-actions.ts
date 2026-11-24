@@ -1,9 +1,15 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { detectConflictOperation } from '../../source-control/mutations/git-conflict-operation'
+import {
+  abortRebase,
+  detectConflictOperation,
+  isRebaseInProgress
+} from '../../source-control/mutations/git-conflict-operation'
+import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
 import type {
   GitCommitAction,
-  GitCommitActionResult
+  GitCommitActionResult,
+  GitSequencerOperation
 } from '../../../../shared/git/commands/git-commit-action'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { gitFailureLine, withCheckoutLock } from './branch-switch'
@@ -195,14 +201,47 @@ export async function applyCommit(
   })
 }
 
+async function continueRebase(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<GitCommitActionResult | void> {
+  return runWithGitWorktreeOperationLock(worktreePath, options.signal, async () => {
+    if (!(await isRebaseInProgress(worktreePath, options).catch(throwSequencerFailure))) {
+      throw new Error('There is no rebase in progress. Refresh Source Control and try again.')
+    }
+    const execution = gitOptionsForWorktree(worktreePath, options)
+    try {
+      await runWithGitReadCacheInvalidation(() =>
+        gitExecFileAsync(['rebase', '--continue'], {
+          ...execution,
+          env: { ...process.env, GIT_EDITOR: 'true' }
+        })
+      )
+      return undefined
+    } catch (error) {
+      // The next replayed commit stopping on conflicts is a normal rebase step, not a failure.
+      const { stdout: unmerged } = await gitExecFileAsync(['ls-files', '-u'], execution)
+      if (unmerged.trim() && (await isRebaseInProgress(worktreePath, options))) {
+        return { outcome: 'conflicted' }
+      }
+      return throwSequencerFailure(error)
+    }
+  })
+}
+
 export async function recoverSequencer(
   worktreePath: string,
-  operation: GitCommitAction,
+  operation: GitSequencerOperation,
   action: 'abort' | 'continue',
   options: GitRuntimeOptions = {}
 ): Promise<GitCommitActionResult | void> {
+  if (operation === 'rebase') {
+    return action === 'continue'
+      ? continueRebase(worktreePath, options)
+      : abortRebase(worktreePath, options).catch(throwSequencerFailure)
+  }
   if (operation !== 'cherry-pick' && operation !== 'revert') {
-    throw new Error('Expected cherry-pick or revert')
+    throw new Error('Expected cherry-pick, revert, or rebase')
   }
   return withCheckoutLock(worktreePath, async () => {
     const inProgress = await detectConflictOperation(worktreePath, options).catch(
