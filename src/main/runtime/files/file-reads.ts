@@ -45,10 +45,15 @@ import type {
   DocPreviewFileTarget
 } from '../../../shared/document-preview/doc-preview-file-access'
 import type { LocalFilesystemProvider } from '../../providers/filesystem/local-provider'
+import { isFolderNestedGitSelector } from '../../../shared/folder-workspaces/folder-nested-git'
+import { requireRealPathInsideNestedRepo } from './nested-repo-file-target'
 
 const CHAT_IMAGE_ACCESS: LocalFileAccess = { kind: 'chat-image' }
 
-type RuntimeFileReadHost = Pick<RuntimeFileCommandHost, 'requireStore' | 'resolveRuntimeFileTarget'>
+type RuntimeFileReadHost = Pick<
+  RuntimeFileCommandHost,
+  'requireStore' | 'resolveRuntimeFileTarget' | 'resolveNestedRepoFileTarget'
+>
 
 export class RuntimeFileReads {
   constructor(private readonly host: RuntimeFileReadHost) {}
@@ -58,7 +63,10 @@ export class RuntimeFileReads {
     relativePath: string
   ): Promise<RuntimeFileReadResult> {
     const store = this.host.requireStore()
-    const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
+    const nested = isFolderNestedGitSelector(worktreeSelector)
+      ? await this.host.resolveNestedRepoFileTarget(worktreeSelector)
+      : null
+    const target = nested ?? (await this.host.resolveRuntimeFileTarget(worktreeSelector))
     const { worktree } = target
     requireLocalRuntimeFileRoute(target)
     if (!isSafeMobileRelativePath(relativePath)) {
@@ -69,6 +77,9 @@ export class RuntimeFileReads {
     }
 
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
+    if (nested) {
+      await requireRealPathInsideNestedRepo(filePath, nested)
+    }
     const content = await readLocalMobileFile(filePath, store)
     const truncated = truncateMobileFilePreview(content)
 

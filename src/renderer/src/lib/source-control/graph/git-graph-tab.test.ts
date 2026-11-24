@@ -1,5 +1,10 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Repo } from '../../../../../shared/repository/repo-types'
+import { createFolderNestedGitSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
+import {
+  local,
+  repo as baseRepo
+} from '@/components/editor/git-graph/git-graph-workspace.test-fixtures'
 import { makeWorktree } from '../../../store/slices/worktrees/worktree.test-fixture'
 
 vi.mock('@/store/index', async () => {
@@ -9,7 +14,7 @@ vi.mock('@/store/index', async () => {
 })
 
 const { useAppStore: store } = await import('@/store/index')
-const { openGitGraph } = await import('./git-graph-tab')
+const { gitGraphScope, openGitGraph } = await import('./git-graph-tab')
 const { editorTabWorkspace } = await import('@/store/slices/editor/tabs/workspace-editor-files')
 
 const CHILD = 'repo-1::/repo'
@@ -83,4 +88,40 @@ it('places a child graph in the split target when the folder does not show it ye
   expect(
     state.unifiedTabsByWorktree['folder:F'].find((tab) => tab.entityId === `${CHILD}::git-graph`)
   ).toMatchObject({ groupId: splitGroupId })
+})
+
+const FOLDER_ID = 'folder-repo::/root/work'
+
+describe('gitGraphScope', () => {
+  it('scopes a repo nested in an "Open as Folder" project on a runtime host', () => {
+    const folderRepo = {
+      ...baseRepo,
+      id: 'folder-repo',
+      path: '/root/work',
+      kind: 'folder' as const,
+      executionHostId: 'runtime:env-1' as const
+    }
+    const folderWorktree = {
+      ...local,
+      id: FOLDER_ID,
+      repoId: 'folder-repo',
+      path: '/root/work',
+      hostId: 'runtime:env-1' as const
+    }
+    const selector = createFolderNestedGitSelector(FOLDER_ID, 'services/api')
+
+    const scope = gitGraphScope(selector, {
+      repos: [folderRepo],
+      worktreesByRepo: { 'folder-repo': [folderWorktree] },
+      activeWorktreeId: FOLDER_ID,
+      activeWorkspaceExecutionHostId: 'runtime:env-1'
+    })
+
+    expect(scope?.worktree.path).toBe('/root/work/services/api')
+    expect(scope?.route).toEqual({
+      executionHostId: 'runtime:env-1',
+      runtimeEnvironmentId: 'env-1'
+    })
+    expect(scope?.target).toEqual({ kind: 'environment', environmentId: 'env-1' })
+  })
 })

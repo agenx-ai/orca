@@ -1,5 +1,6 @@
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { ResolvedRuntimeFileTarget, ResolvedRuntimeFileWorktree } from './file-target'
+import type { NestedRepoFileTarget } from './nested-repo-file-target'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/session-graph/runtime-navigation'
 import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
@@ -12,6 +13,8 @@ export type RuntimeFileCommandHost = {
   getRuntimeId(): string
   requireStore(): RuntimeStore
   resolveRuntimeFileTarget(selector: string): Promise<ResolvedRuntimeFileTarget>
+  /** Only files.read and files.watch accept nested folder repo selectors; every other entry rejects them. */
+  resolveNestedRepoFileTarget(selector: string): Promise<NestedRepoFileTarget>
   resolveKnownWorkspaceFileTarget?(
     absolutePath: string,
     executionHostId: ExecutionHostId

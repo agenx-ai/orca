@@ -23,10 +23,12 @@ import {
   closeFileExplorerWatcherInWatcherProcess,
   watchFileExplorerInWatcherProcess
 } from './file-watcher-host'
+import { isFolderNestedGitSelector } from '../../../../shared/folder-workspaces/folder-nested-git'
+import { requireRealPathInsideNestedRepo } from '../nested-repo-file-target'
 
 type RuntimeFileWatchHost = Pick<
   RuntimeFileCommandHost,
-  'getRuntimeId' | 'requireStore' | 'resolveRuntimeFileTarget'
+  'getRuntimeId' | 'requireStore' | 'resolveRuntimeFileTarget' | 'resolveNestedRepoFileTarget'
 >
 
 export class RuntimeFileWatches {
@@ -52,7 +54,12 @@ export class RuntimeFileWatches {
     onTerminalError: (error: Error) => void = () => undefined,
     signal?: AbortSignal
   ): Promise<() => Promise<void>> {
-    const target = await resolveFileExplorerPath(this.host, worktreeSelector, '')
+    const nested = isFolderNestedGitSelector(worktreeSelector)
+      ? await this.host.resolveNestedRepoFileTarget(worktreeSelector)
+      : null
+    const target = nested
+      ? { ...nested, path: nested.worktree.path }
+      : await resolveFileExplorerPath(this.host, worktreeSelector, '')
     // Reject runtime-host namespace mismatches before registering watcher leases.
     const sshTargetId = runtimeFileSshTargetId(target)
     const open = async (): Promise<{
@@ -63,6 +70,9 @@ export class RuntimeFileWatches {
       try {
         requireLocalRuntimeFileRoute(target)
         const rootPath = await resolveRuntimeAuthorizedPath(target.path, this.host.requireStore())
+        if (nested) {
+          await requireRealPathInsideNestedRepo(target.path, nested)
+        }
         const rootStats = await stat(rootPath)
         if (!rootStats.isDirectory()) {
           throw new Error('not_a_directory')

@@ -19,7 +19,7 @@ import {
 } from '../../git/repositories/nested-repo-head-branch'
 
 /** Raw real-path containment: comparison-level NFC/case folding must not admit a distinct Linux directory. */
-function isRawPathInsideOrEqual(rootPath: string, candidatePath: string): boolean {
+export function isRawPathInsideOrEqual(rootPath: string, candidatePath: string): boolean {
   const relativePath = relative(rootPath, candidatePath)
   return relativePath === '' || (!relativePath.startsWith('..') && !isAbsolute(relativePath))
 }
