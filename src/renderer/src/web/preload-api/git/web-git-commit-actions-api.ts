@@ -14,7 +14,7 @@ import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-
 import { resolveRuntimeWorktreeByPath } from '../workspaces/web-runtime-worktree-catalog'
 
 /** Older hosts strip or reject newer git params, so refuse before sending instead. */
-async function assertWebRuntimeGitCapability(
+export async function assertWebRuntimeGitCapability(
   capability: RuntimeCapability,
   updateRequired: string
 ): Promise<void> {

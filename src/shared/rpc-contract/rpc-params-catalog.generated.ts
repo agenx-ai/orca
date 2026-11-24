@@ -880,6 +880,7 @@ import {
   SkillsGetInstallProgressParams
 } from './skills/skills-params'
 import { BitbucketConnectParams } from './source-control/bitbucket-params'
+import { GitContributors } from './source-control/git-contributor-params'
 import {
   GitAbortOperation,
   GitBlame,
@@ -1733,6 +1734,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.completeMerge': WorktreeSelectorOfGitCoreParams,
   'git.conflictOperation': WorktreeSelectorOfGitCoreParams,
   'git.continueRebase': GitContinueRebase,
+  'git.contributors': GitContributors,
   'git.createBranch': GitCreateBranch,
   'git.diff': GitDiff,
   'git.discard': GitFilePath,
@@ -1783,6 +1785,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.undoCommit': GitUndoCommit,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitTargetedRemote,
+  'git.worktreeList': WorktreeSelectorOfGitCoreParams,
   'github.addIssueComment': IssueComment,
   'github.addPRReviewComment': PRReviewComment,
   'github.addPRReviewCommentReply': PRReviewCommentReply,

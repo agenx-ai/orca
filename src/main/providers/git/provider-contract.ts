@@ -42,6 +42,11 @@ import type { GitSubmoduleAction } from '../../../shared/git/submodules/git-subm
 import type { GitStashCreateOptions, GitStashEntry } from '../../../shared/git/stash/git-stash'
 import type { GitTagEntry } from '../../../shared/git/tags/git-tag'
 import type { GitRemoteEntry } from '../../../shared/git/remotes/git-remote-entry'
+import type {
+  GitContributor,
+  GitContributorScope
+} from '../../../shared/git/contributors/git-contributor'
+import type { GitWorktreeListEntry } from '../../../shared/git/worktrees/git-worktree-list-entry'
 
 export type IGitProvider = {
   getStatus(worktreePath: string, options?: GitProviderStatusOptions): Promise<GitStatusResult>
@@ -87,6 +92,8 @@ export type IGitProvider = {
   checkIgnoredPaths(worktreePath: string, relativePaths: string[]): Promise<string[]>
   getHistoryRefs(worktreePath: string, query?: string): Promise<GitHistoryItemRef[]>
   getHistory(worktreePath: string, options?: GitHistoryOptions): Promise<GitHistoryResult>
+  listContributors(worktreePath: string, scope?: GitContributorScope): Promise<GitContributor[]>
+  listWorktreeEntries(worktreePath: string): Promise<GitWorktreeListEntry[]>
   commit(
     worktreePath: string,
     message: string,

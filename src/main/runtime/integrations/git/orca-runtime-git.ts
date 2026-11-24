@@ -7,6 +7,7 @@ import type { RuntimeGitStashCommands } from './runtime-git-stash-commands'
 import type { RuntimeGitTagCommands } from './runtime-git-tag-commands'
 import type { RuntimeGitRemoteCommands } from './runtime-git-remote-commands'
 import type { RuntimeGitRefActionCommands } from './runtime-git-ref-action-commands'
+import type { RuntimeGitRepositoryViewCommands } from './runtime-git-repository-view-commands'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
 
 function lazyInstance<T>(factory: () => Promise<T>): () => Promise<T> {
@@ -66,6 +67,8 @@ export class RuntimeGitCommands {
   readonly rebaseRuntimeGitOntoRef: RuntimeGitRefActionCommands['rebaseRuntimeGitOntoRef']
   readonly deleteRuntimeGitBranch: RuntimeGitRefActionCommands['deleteRuntimeGitBranch']
   readonly renameRuntimeGitBranch: RuntimeGitRefActionCommands['renameRuntimeGitBranch']
+  readonly listRuntimeGitWorktrees: RuntimeGitRepositoryViewCommands['listRuntimeGitWorktrees']
+  readonly listRuntimeGitContributors: RuntimeGitRepositoryViewCommands['listRuntimeGitContributors']
   readonly getRuntimeGitUpstreamStatus: RuntimeGitSyncCommands['getRuntimeGitUpstreamStatus']
   readonly fetchRuntimeGit: RuntimeGitSyncCommands['fetchRuntimeGit']
   readonly syncRuntimeGitForkDefaultBranch: RuntimeGitSyncCommands['syncRuntimeGitForkDefaultBranch']
@@ -135,6 +138,11 @@ export class RuntimeGitCommands {
     const getRefActions = lazyInstance(() =>
       import('./runtime-git-ref-action-commands').then(
         ({ RuntimeGitRefActionCommands: Ctor }) => new Ctor(host)
+      )
+    )
+    const getRepositoryViews = lazyInstance(() =>
+      import('./runtime-git-repository-view-commands').then(
+        ({ RuntimeGitRepositoryViewCommands: Ctor }) => new Ctor(host)
       )
     )
 
@@ -210,6 +218,10 @@ export class RuntimeGitCommands {
       (await getRefActions()).deleteRuntimeGitBranch(...args)
     this.renameRuntimeGitBranch = async (...args) =>
       (await getRefActions()).renameRuntimeGitBranch(...args)
+    this.listRuntimeGitWorktrees = async (...args) =>
+      (await getRepositoryViews()).listRuntimeGitWorktrees(...args)
+    this.listRuntimeGitContributors = async (...args) =>
+      (await getRepositoryViews()).listRuntimeGitContributors(...args)
     this.getRuntimeGitUpstreamStatus = async (...args) =>
       (await getSync()).getRuntimeGitUpstreamStatus(...args)
     this.fetchRuntimeGit = async (...args) => (await getSync()).fetchRuntimeGit(...args)

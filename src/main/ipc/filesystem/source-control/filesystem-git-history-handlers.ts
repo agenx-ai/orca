@@ -11,6 +11,7 @@ import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/f
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
+import { normalizeRuntimeGitRelativePath } from '../../../runtime/integrations/git/runtime-git-command-target'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 
 export function registerFilesystemGitHistoryHandlers(
@@ -48,7 +49,10 @@ export function registerFilesystemGitHistoryHandlers(
         branchListOnly: args.branchListOnly,
         refs: args.refs,
         historyToken: args.historyToken,
-        skip: args.skip
+        skip: args.skip,
+        ...(args.path === undefined ? {} : { path: normalizeRuntimeGitRelativePath(args.path) }),
+        follow: args.follow,
+        author: args.author
       }
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       return readWorktreeGitUnlessWslStopped(

@@ -33,6 +33,8 @@ type RuntimeGitCommandName =
   | 'rebaseRuntimeGitOntoRef'
   | 'deleteRuntimeGitBranch'
   | 'renameRuntimeGitBranch'
+  | 'listRuntimeGitWorktrees'
+  | 'listRuntimeGitContributors'
   | 'switchRuntimeGitBranch'
   | 'checkoutRuntimeGitBranch'
   | 'listRuntimeGitLocalBranches'
@@ -111,6 +113,8 @@ export function installRuntimeGitCommandSurface(
     rebaseRuntimeGitOntoRef: commands.rebaseRuntimeGitOntoRef.bind(commands),
     deleteRuntimeGitBranch: commands.deleteRuntimeGitBranch.bind(commands),
     renameRuntimeGitBranch: commands.renameRuntimeGitBranch.bind(commands),
+    listRuntimeGitWorktrees: commands.listRuntimeGitWorktrees.bind(commands),
+    listRuntimeGitContributors: commands.listRuntimeGitContributors.bind(commands),
     switchRuntimeGitBranch: commands.switchRuntimeGitBranch.bind(commands),
     checkoutRuntimeGitBranch: commands.checkoutRuntimeGitBranch.bind(commands),
     listRuntimeGitLocalBranches: commands.listRuntimeGitLocalBranches.bind(commands),

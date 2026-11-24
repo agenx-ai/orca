@@ -8,8 +8,10 @@ import {
 } from './git-history-log-parser'
 import {
   GIT_HISTORY_DEFAULT_LIMIT,
+  GIT_HISTORY_FOLLOW_MAX_COMMITS,
   GIT_HISTORY_MAX_LIMIT,
   type GitHistoryExecutor,
+  type GitHistoryItem,
   type GitHistoryItemRef,
   type GitHistoryOptions,
   type GitHistoryResult
@@ -226,6 +228,7 @@ export async function loadGitHistoryFromExecutor(
     return { ...empty, ...echo }
   }
   const skip = clampHistorySkip(options.skip)
+  const follow = Boolean(options.path && options.follow)
 
   let mergeBase: string | undefined
   if (remoteRef?.revision && currentRef?.revision && remoteRef.revision !== currentRef?.revision) {
@@ -249,9 +252,16 @@ export async function loadGitHistoryFromExecutor(
         '--topo-order',
         '--decorate=full',
         ...(branchBase && !options.branchListOnly ? ['--shortstat'] : []),
-        ...(skip > 0 ? [`--skip=${skip}`] : []),
-        `-n${limit + 1}`,
-        ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin'])
+        // --follow filters after --skip/--author apply, so those run below in Node instead.
+        ...(skip > 0 && !follow ? [`--skip=${skip}`] : []),
+        `-n${follow ? GIT_HISTORY_FOLLOW_MAX_COMMITS : limit + 1}`,
+        ...(options.author && !follow
+          ? ['--use-mailmap', '--fixed-strings', `--author=${options.author}`]
+          : []),
+        // Explicit either way so a user's log.follow cannot change what a path means.
+        ...(options.path ? [follow ? '--follow' : '--no-follow'] : []),
+        ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin']),
+        ...(options.path ? ['--', `:(literal)${options.path}`] : [])
       ],
       cwd,
       refs === 'head' && !pinned ? undefined : `${historyRevisions.join('\n')}\n`
@@ -263,7 +273,9 @@ export async function loadGitHistoryFromExecutor(
     }
     throw error
   }
-  const parsed = parseGitHistoryLog(stdout)
+  const parsed = follow
+    ? followedHistoryPage(parseGitHistoryLog(stdout), options.author, skip, limit)
+    : parseGitHistoryLog(stdout)
   const items = parsed.slice(0, limit)
   if (branchBase && !options.branchListOnly) {
     for (const item of items) {
@@ -290,6 +302,20 @@ export async function loadGitHistoryFromExecutor(
     ...(branchBase ? { branch: branchBase.range } : {}),
     ...(options.skip !== undefined ? { skip } : {})
   }
+}
+
+/** One page plus a look-ahead row, matching what `--skip`/`-n` return without --follow. */
+function followedHistoryPage(
+  commits: GitHistoryItem[],
+  author: string | undefined,
+  skip: number,
+  limit: number
+): GitHistoryItem[] {
+  // Same as --use-mailmap --fixed-strings --author: case-sensitive substring of the mailmapped ident.
+  const matched = author
+    ? commits.filter((item) => `${item.author ?? ''} <${item.authorEmail ?? ''}>`.includes(author))
+    : commits
+  return matched.slice(skip, skip + limit + 1)
 }
 
 function clampHistorySkip(skip: number | undefined): number {

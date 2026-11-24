@@ -67,6 +67,8 @@ import {
 } from '../../git/remotes/remote-management'
 import { getUpstreamStatus } from '../../git/source-control/upstream/upstream'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
+import { listGitWorktreeEntries } from '../../git/worktrees/catalog/git-worktree-entries'
+import { listGitContributors } from '../../git/source-control/contributors/git-contributors'
 import type { IGitProvider } from './provider-contract'
 
 /** Per-worktree execution options; build one provider per call and never cache it (WSL routing). */
@@ -146,6 +148,9 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     getHistoryRefs: (worktreePath, query) => getHistoryRefs(worktreePath, query, interactive),
     getHistory: (worktreePath, historyOptions = {}) =>
       getHistory(worktreePath, { ...historyOptions, ...interactive }),
+    listContributors: (worktreePath, scope) =>
+      listGitContributors(worktreePath, scope, interactive),
+    listWorktreeEntries: (worktreePath) => listGitWorktreeEntries(worktreePath, interactive),
     commit: (worktreePath, message, commitOptions) =>
       commitChanges(worktreePath, message, { ...interactive, ...commitOptions }),
     createBranch: (worktreePath, name, startPoint) =>

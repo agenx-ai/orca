@@ -2,6 +2,12 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { resolveRuntimeWorktreeByPath } from '../workspaces/web-runtime-worktree-catalog'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
+import {
+  GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
+  GIT_VIEW_UPDATE_REQUIRED_MESSAGE
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { assertWebRuntimeGitCapability } from './web-git-commit-actions-api'
+import { GIT_READ_TIMEOUT_MS } from '../../../../../shared/git/commands/git-command-timeout'
 
 export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs' | 'blame'> {
   return {
@@ -20,19 +26,37 @@ export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs
       branchListOnly,
       skip,
       refs,
-      historyToken
+      historyToken,
+      path,
+      follow,
+      author
     }) => {
+      const filtered = path !== undefined || follow !== undefined || author !== undefined
+      if (filtered) {
+        await assertWebRuntimeGitCapability(
+          GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
+          GIT_VIEW_UPDATE_REQUIRED_MESSAGE
+        )
+      }
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
-      return callRuntimeResult('git.history', {
-        worktree: toRuntimeWorktreeSelector(worktree.id),
-        limit,
-        baseRef,
-        branchOnly,
-        branchListOnly,
-        refs,
-        historyToken,
-        skip
-      })
+      return callRuntimeResult(
+        'git.history',
+        {
+          worktree: toRuntimeWorktreeSelector(worktree.id),
+          limit,
+          baseRef,
+          branchOnly,
+          branchListOnly,
+          refs,
+          historyToken,
+          skip,
+          path,
+          follow,
+          author
+        },
+        // A filter can walk the whole history; outlast the host's Git read timeout.
+        filtered ? GIT_READ_TIMEOUT_MS + 10_000 : undefined
+      )
     },
     blame: async ({ worktreePath, filePath, knownHeadOid }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)

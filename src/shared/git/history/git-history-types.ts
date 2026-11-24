@@ -22,6 +22,8 @@ export const GIT_HISTORY_LANE_COLORS: readonly GitHistoryGraphColorId[] = [
 
 export const GIT_HISTORY_DEFAULT_LIMIT = 50
 export const GIT_HISTORY_MAX_LIMIT = 200
+/** `follow` reads at most this many of the file's newest commits; older ones are not listed. */
+export const GIT_HISTORY_FOLLOW_MAX_COMMITS = 1000
 
 export type GitHistoryRefCategory = 'branches' | 'remote branches' | 'tags' | 'commits'
 
@@ -79,6 +81,17 @@ export type GitHistoryOptions = {
   /** With branchOnly: list the commits only; `branch` names the base without range counts. */
   branchListOnly?: boolean
   skip?: number
+  /** Repo-relative '/'-separated file path: only commits touching it (file history). */
+  path?: string
+  /**
+   * With `path`: continue the file's history across renames (`git log --follow`). Covers only the
+   * newest GIT_HISTORY_FOLLOW_MAX_COMMITS commits touching the file (before `author` filtering);
+   * pages past them come back empty with `hasMore: false`. Rename tracking can be incomplete from
+   * several starting points (`refs: 'all'` or an array), so File History should use `refs: 'head'`.
+   */
+  follow?: boolean
+  /** Case-sensitive literal substring of the mailmapped author `Name <email>`. */
+  author?: string
 }
 
 export type GitHistoryBranchRange = {

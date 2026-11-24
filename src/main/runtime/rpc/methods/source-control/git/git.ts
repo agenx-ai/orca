@@ -8,6 +8,7 @@ import { GIT_STASH_METHODS } from './git-stash-methods'
 import { GIT_TAG_METHODS } from './git-tag-methods'
 import { GIT_REMOTE_METHODS } from './git-remote-methods'
 import { GIT_REF_ACTION_METHODS } from './git-ref-action-methods'
+import { GIT_REPOSITORY_VIEW_METHODS } from './git-repository-view-methods'
 import { GIT_DIFF_METHODS } from './git-diff-methods'
 import {
   cancelSubmoduleActionTask,
@@ -64,7 +65,10 @@ export const GIT_METHODS = [
         branchListOnly: params.branchListOnly,
         refs: params.refs,
         historyToken: params.historyToken,
-        skip: params.skip
+        skip: params.skip,
+        path: params.path,
+        follow: params.follow,
+        author: params.author
       })
   }),
   ...GIT_RECOVERY_METHODS,
@@ -109,6 +113,7 @@ export const GIT_METHODS = [
   ...GIT_TAG_METHODS,
   ...GIT_REMOTE_METHODS,
   ...GIT_REF_ACTION_METHODS,
+  ...GIT_REPOSITORY_VIEW_METHODS,
   ...GIT_COMMIT_ACTION_METHODS,
   defineMethod({
     name: 'git.checkout',

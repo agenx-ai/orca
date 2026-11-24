@@ -50,6 +50,14 @@ export const GIT_COMMIT_AMEND_RUNTIME_CAPABILITY = 'git.commit.amend.v1' as cons
 export const GIT_REF_ACTIONS_RUNTIME_CAPABILITY = 'git.ref-actions.v1' as const
 export const GIT_REF_ACTIONS_UPDATE_REQUIRED_MESSAGE =
   'This Git action requires a newer Orca server. Update the server and try again.'
+// git.worktreeList lists every worktree of a repo (nested repos too); older hosts lack the method.
+export const GIT_WORKTREE_LIST_RUNTIME_CAPABILITY = 'git.worktreeList.v1' as const
+// git.contributors counts commits per author; older hosts lack the method.
+export const GIT_CONTRIBUTORS_RUNTIME_CAPABILITY = 'git.contributors.v1' as const
+// git.history honors `path`/`follow`/`author`; older hosts strip them and return unfiltered history.
+export const GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY = 'git.history.filters.v1' as const
+export const GIT_VIEW_UPDATE_REQUIRED_MESSAGE =
+  'This Git view requires a newer Orca server. Update the server and try again.'
 export const GIT_COMMIT_AMEND_UPDATE_REQUIRED_MESSAGE =
   'Amending a commit requires a newer Orca server. Update the server and try again.'
 
@@ -75,5 +83,8 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_TAGS_RUNTIME_CAPABILITY,
   GIT_REMOTES_RUNTIME_CAPABILITY,
   GIT_COMMIT_AMEND_RUNTIME_CAPABILITY,
-  GIT_REF_ACTIONS_RUNTIME_CAPABILITY
+  GIT_REF_ACTIONS_RUNTIME_CAPABILITY,
+  GIT_WORKTREE_LIST_RUNTIME_CAPABILITY,
+  GIT_CONTRIBUTORS_RUNTIME_CAPABILITY,
+  GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY
 ] as const
