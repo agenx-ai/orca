@@ -38,6 +38,10 @@ import {
   isNestedGitCheckout,
   readNestedGitBranch
 } from '../../../../git/repositories/nested-repo-head-branch'
+import {
+  requireLocalRuntimeFileRoute,
+  type ResolvedRuntimeFileTarget
+} from '../../../files/file-target'
 
 /** git.scanRepositories paths, canonicalized and constrained to the folder root. */
 async function resolveScanRoots(
@@ -95,7 +99,14 @@ async function resolveIgnoredRepositories(
 }
 
 type Runtime = {
-  resolveRuntimeFileTarget: (selector: string) => Promise<{ worktree: { path: string } }>
+  resolveRuntimeFileTarget: (selector: string) => Promise<ResolvedRuntimeFileTarget>
+}
+
+/** Scans read this process's disk; a direct-SSH folder must be refused, never scanned locally. */
+async function resolveFolderPath(folderWorktree: string, runtime: Runtime): Promise<string> {
+  const target = await runtime.resolveRuntimeFileTarget(folderWorktree)
+  requireLocalRuntimeFileRoute(target)
+  return realpath(target.worktree.path)
 }
 
 /** Submodule actions depend on .gitmodules, not on whether submodule rows were detected. */
@@ -127,8 +138,7 @@ async function readSettings(
   folderWorktree: string,
   runtime: Runtime
 ): Promise<{ folderPath: string; settings: FolderGitScanSettings }> {
-  const target = await runtime.resolveRuntimeFileTarget(folderWorktree)
-  const folderPath = await realpath(target.worktree.path)
+  const folderPath = await resolveFolderPath(folderWorktree, runtime)
   return { folderPath, settings: await readFolderGitScanSettings(folderPath) }
 }
 
@@ -138,8 +148,12 @@ export const FOLDER_REPO_METHODS = [
     permission: 'workspace',
     params: FolderReposSettings,
     handler: async (params, { runtime }): Promise<FolderReposSettingsResult> => {
-      const { settings } = await readSettings(params.folderWorktree, runtime)
-      return { fingerprint: folderGitSettingsFingerprint(settings), error: settings.invalid }
+      const { folderPath, settings } = await readSettings(params.folderWorktree, runtime)
+      return {
+        fingerprint: folderGitSettingsFingerprint(settings),
+        error: settings.invalid,
+        folderPath
+      }
     }
   }),
   defineMethod({
@@ -147,8 +161,7 @@ export const FOLDER_REPO_METHODS = [
     permission: 'workspace',
     params: FolderReposExclude,
     handler: async (params, { runtime }): Promise<{ relativePath: string }> => {
-      const target = await runtime.resolveRuntimeFileTarget(params.folderWorktree)
-      const folderPath = await realpath(target.worktree.path)
+      const folderPath = await resolveFolderPath(params.folderWorktree, runtime)
       return { relativePath: await addFolderIgnoredRepository(folderPath, params.relativePath) }
     }
   }),

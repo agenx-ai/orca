@@ -19,6 +19,10 @@ import {
   type FolderRepoBranchesState
 } from './folder-repo-branch-data'
 import { branchErrorMessage, useFolderRepoBranchCommits } from './use-folder-repo-branch-commits'
+import {
+  invalidateFolderRepoRefs,
+  useFolderRepoRefsRevision
+} from './folder-repo-refs-invalidation'
 
 /** Branch list and per-branch commits for the selected nested repo; nested selectors only reach Git through RPC. */
 export function useFolderRepoBranches(args: {
@@ -57,25 +61,34 @@ export function useFolderRepoBranches(args: {
     [connectionId, routeTarget, worktreeId, worktreePath]
   )
   const [state, setState] = useState<FolderRepoBranchesState>({ status: 'idle' })
-  const { commits, loadCommits, loadMore, settleInFlight, clearCommits } =
+  const { commits, loadCommits, loadMore, settleInFlight, clearCommits, reloadLoadedCommits } =
     useFolderRepoBranchCommits({ worktreeId, context })
   const [refreshRevision, setRefreshRevision] = useState(0)
   const [checkoutBranchId, setCheckoutBranchId] = useState<string | null>(null)
   const [comparingBranchId, setComparingBranchId] = useState<string | null>(null)
   const [comparingRefs, setComparingRefs] = useState(false)
   const generation = useRef(0)
+  const refsRevision = useFolderRepoRefsRevision(worktreeId)
+  const loadedRefs = useRef<{ worktreeId: string | null; refsRevision: number } | null>(null)
 
   useEffect(() => {
     if (!enabled) {
       return
     }
     const request = ++generation.current
+    // Invalidated refs reload behind the shown branches and pages; other reloads start from a skeleton.
+    const loaded = loadedRefs.current
+    const background =
+      loaded !== null && loaded.worktreeId === worktreeId && loaded.refsRevision !== refsRevision
+    loadedRefs.current = { worktreeId, refsRevision }
     settleInFlight()
     if (!context) {
       setState({ status: 'idle' })
       return
     }
-    setState({ status: 'loading' })
+    if (!background) {
+      setState({ status: 'loading' })
+    }
     void Promise.all([
       getRuntimeGitRefs(context, 'refs/remotes/'),
       listRuntimeGitBranches(context),
@@ -93,6 +106,9 @@ export function useFolderRepoBranches(args: {
             upstream?.hasUpstream ? upstream.upstreamName?.trim() || null : null
           )
         })
+        if (background) {
+          reloadLoadedCommits()
+        }
       })
       .catch((error: unknown) => {
         if (generation.current !== request) {
@@ -103,7 +119,15 @@ export function useFolderRepoBranches(args: {
           error: branchErrorMessage(error, 'Failed to load branches')
         })
       })
-  }, [context, enabled, refreshRevision, settleInFlight])
+  }, [
+    context,
+    enabled,
+    refreshRevision,
+    refsRevision,
+    reloadLoadedCommits,
+    settleInFlight,
+    worktreeId
+  ])
 
   const refresh = useCallback((): void => {
     clearCommits()
@@ -112,7 +136,7 @@ export function useFolderRepoBranches(args: {
 
   const checkout = useCallback(
     async (branch: GitHistoryItemRef): Promise<void> => {
-      if (!context) {
+      if (!context || !worktreeId) {
         return
       }
       setCheckoutBranchId(branch.id)
@@ -132,14 +156,14 @@ export function useFolderRepoBranches(args: {
             )
           )
         }
-        refresh()
+        invalidateFolderRepoRefs(worktreeId)
       } catch (error) {
         toast.error(branchErrorMessage(error, 'Failed to check out branch'))
       } finally {
         setCheckoutBranchId(null)
       }
     },
-    [context, refresh]
+    [context, worktreeId]
   )
 
   const openCompare = useCallback(

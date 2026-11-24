@@ -5,6 +5,7 @@ import { sourceControlConnectionId, useSourceControlScope } from '../panel/workt
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import type { GitHistoryPanelState } from './git-history-panel'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { useFolderRepoRefsRevision } from '../folder/folder-repo-refs-invalidation'
 
 const EMPTY_GIT_HISTORY_STATE: GitHistoryPanelState = { status: 'idle' }
 
@@ -52,6 +53,8 @@ export function useSourceControlGitHistory({
   // Use stable owner identity so settings-object replacement cannot refetch history.
   const ownerHostKey =
     activeRepoTarget?.kind === 'environment' ? activeRepoTarget.environmentId : ''
+  // Nested folder repos publish ref moves (fetch, autofetch, tag edits) that leave the branch name unchanged.
+  const refsRevision = useFolderRepoRefsRevision(activeWorktreeId)
 
   useEffect(() => {
     setGitHistoryByWorktree((prev) => {
@@ -185,6 +188,7 @@ export function useSourceControlGitHistory({
     isGitHistoryVisible,
     // Owner changes can occur without worktree/path changes; refetch rather than retain another host’s commits.
     ownerHostKey,
+    refsRevision,
     worktreePath
   ])
 

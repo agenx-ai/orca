@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { Page } from '@stablyai/playwright-test'
-import { test, expect } from './helpers/orca-app'
-import { waitForSessionReady } from './helpers/store'
+import { expect, type Page } from '@stablyai/playwright-test'
+import { test } from './desktop/electron-fixtures/orca-app'
+import { waitForSessionReady } from './desktop/renderer-probes/store'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -83,10 +83,10 @@ test('folder repo session state survives folder switches and stays keyboard frie
   writeFileSync(path.join(aaaPath, 'README.md'), 'dirty\n')
 
   await waitForSessionReady(orcaPage)
-  const [folderKeyA, folderKeyB] = (await createFolderWorkspaces(orcaPage, [
+  const [folderKeyA = '', folderKeyB = ''] = await createFolderWorkspaces(orcaPage, [
     { name: 'Session A', folderPath: folderA },
     { name: 'Session B', folderPath: folderB }
-  ])) as [string, string]
+  ])
 
   const repoRow = (relativePath: string) =>
     orcaPage.locator(`[data-testid="folder-repo-row"][data-relative-path="${relativePath}"]`)

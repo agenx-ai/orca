@@ -25,6 +25,7 @@ import { SectionHeader } from './folder-section-header'
 import { FolderRemoteCreateForm } from './folder-remote-create-form'
 import { FolderRemoteRemoveDialog } from './folder-remote-remove-dialog'
 import { useRuntimeTargetCapability } from './use-runtime-target-capability'
+import { invalidateFolderRepoRefs } from './folder-repo-refs-invalidation'
 
 function RemotesBody({
   owner,
@@ -113,6 +114,7 @@ function RemotesBody({
       setFetching(remote.name)
       try {
         await fetchRuntimeGitRemote(context, remote.name)
+        invalidateFolderRepoRefs(owner.worktreeId)
         toast.success(
           t('auto.components.right.sidebar.FolderRepoScm.remoteFetched', 'Fetched {{name}}.', {
             name: remote.name
@@ -137,6 +139,7 @@ function RemotesBody({
       setBusy(true)
       try {
         await removeRuntimeGitRemote(context, remote.name)
+        invalidateFolderRepoRefs(owner.worktreeId)
         toast.success(
           t(
             'auto.components.right.sidebar.FolderRepoScm.remoteRemoved',

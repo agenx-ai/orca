@@ -14,6 +14,9 @@ import {
   writeFolderBranchCommits
 } from './folder-branch-cache'
 
+// git.history accepts at most 200 commits per page.
+const MAX_RELOAD_LIMIT = 200
+
 export function branchErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
 }
@@ -28,6 +31,7 @@ export function useFolderRepoBranchCommits(args: {
   loadMore: (branch: GitHistoryItemRef) => void
   settleInFlight: () => void
   clearCommits: () => void
+  reloadLoadedCommits: () => void
 } {
   const { worktreeId, context } = args
   const [commits, setCommits] = useState<Record<string, FolderBranchCommitsState>>(() => {
@@ -47,8 +51,10 @@ export function useFolderRepoBranchCommits(args: {
     return cached.commits
   })
   const generation = useRef(0)
+  const commitsRef = useRef(commits)
 
   useEffect(() => {
+    commitsRef.current = commits
     if (worktreeId) {
       writeFolderBranchCommits(
         worktreeId,
@@ -86,6 +92,48 @@ export function useFolderRepoBranchCommits(args: {
     }
     setCommits({})
   }, [worktreeId])
+
+  /**
+   * Refetch shown pages in place after refs moved; the old pages stay until each answer lands.
+   * Folded branches show nothing, so their stale pages are dropped and reopen at the first page.
+   */
+  const reloadLoadedCommits = useCallback((): void => {
+    if (!context || !worktreeId) {
+      return
+    }
+    const request = generation.current
+    const expanded = readFolderBranchCache(worktreeId)?.expanded ?? new Set<string>()
+    const folded = Object.keys(commitsRef.current).filter((branchId) => !expanded.has(branchId))
+    if (folded.length > 0) {
+      setCommits((prev) => {
+        const next = { ...prev }
+        for (const branchId of folded) {
+          delete next[branchId]
+        }
+        return next
+      })
+    }
+    for (const [branchId, entry] of Object.entries(commitsRef.current)) {
+      if (entry.status !== 'ready' || !expanded.has(branchId)) {
+        continue
+      }
+      void getRuntimeGitHistory(context, {
+        refs: [branchId],
+        limit: Math.min(
+          MAX_RELOAD_LIMIT,
+          Math.max(FOLDER_BRANCH_COMMIT_LIMIT, entry.result.items.length)
+        )
+      })
+        .then((result) => {
+          if (generation.current === request) {
+            setCommits((prev) => ({ ...prev, [branchId]: { status: 'ready', result } }))
+          }
+        })
+        .catch(() => {
+          // Keep the shown page; the next invalidation or Refresh retries.
+        })
+    }
+  }, [context, worktreeId])
 
   /** Fresh first page: the only way to recover after the host refuses a stale history token. */
   const requestFirstPage = useCallback(
@@ -193,5 +241,5 @@ export function useFolderRepoBranchCommits(args: {
     [commits, context, requestFirstPage]
   )
 
-  return { commits, loadCommits, loadMore, settleInFlight, clearCommits }
+  return { commits, loadCommits, loadMore, settleInFlight, clearCommits, reloadLoadedCommits }
 }

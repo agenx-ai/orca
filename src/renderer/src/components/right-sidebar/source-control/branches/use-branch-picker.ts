@@ -20,6 +20,7 @@ import {
   type BranchWorkspace,
   type BranchPickerRow
 } from './branch-picker-rows'
+import { invalidateFolderRepoRefs } from '../folder/folder-repo-refs-invalidation'
 
 const EMPTY_LOCAL: RuntimeGitLocalBranches = { current: null, branches: [] }
 export type BranchPickerOptions = {
@@ -158,6 +159,10 @@ export function useBranchPicker(options: BranchPickerOptions) {
       setPending(true)
       try {
         const result = await switchRuntimeGitBranch(route, row.target, hostLabel)
+        if (route.worktreeId) {
+          // A nested folder repo's branch lists and history follow HEAD; ordinary worktrees refresh on their own.
+          invalidateFolderRepoRefs(route.worktreeId)
+        }
         onSwitched(result.warning)
         if (generation.current === ownGeneration) {
           setOpen(false)

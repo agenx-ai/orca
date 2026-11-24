@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
 import path from 'node:path'
-import type { Page } from '@stablyai/playwright-test'
-import { test, expect } from './helpers/orca-app'
-import { waitForSessionReady } from './helpers/store'
+import { expect, type Page } from '@stablyai/playwright-test'
+import { test } from './desktop/electron-fixtures/orca-app'
+import { waitForSessionReady } from './desktop/renderer-probes/store'
 import { createFolderNestedGitSelector } from '../../src/shared/folder-workspaces/folder-nested-git'
 
 const PAIRING_URL = process.env.ORCA_PVE_PAIRING_URL ?? ''
@@ -38,12 +38,11 @@ async function reportObservedHead(orcaPage: Page, worktreeId: string, head: stri
   )
 }
 
+test.skip(!PAIRING_URL, 'Set ORCA_PVE_PAIRING_URL to run against the PVE paired runtime')
+
 test('folder project discovers nested repos on a paired runtime', async ({ orcaPage }) => {
   // Why: scans run on a remote runtime reached through the paired connection.
   test.setTimeout(480_000)
-  if (!PAIRING_URL) {
-    throw new Error('ORCA_PVE_PAIRING_URL is required')
-  }
   const diffLine = `pve diff ${Date.now()}`
   const REPO_PATH = `${FOLDER_PATH}/services/repo-beta`
   const BRANCH_REPO_PATH = `${FOLDER_PATH}/services/repo-branches`

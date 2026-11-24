@@ -76,6 +76,7 @@ function FolderMultiRepoContent({
   const {
     result,
     settingsVerified,
+    rootVerified,
     loading,
     scanning,
     scanProgress,
@@ -169,7 +170,6 @@ function FolderMultiRepoContent({
     connectionId: folderRepo.connectionId ?? null,
     repoScopes,
     rescan,
-    refreshStatus: refreshNestedRepoStatus,
     onExcluded: (relativePath) =>
       setRequestedPath((current) => (current === relativePath ? null : current))
   })
@@ -257,7 +257,7 @@ function FolderMultiRepoContent({
               <div className="h-2 w-3/4 rounded bg-muted" />
               <div className="h-2 w-1/2 rounded bg-muted" />
             </div>
-          ) : error ? (
+          ) : result === null && error ? (
             <div className="px-3 pb-2 text-xs text-destructive">{error}</div>
           ) : repos.length === 0 ? (
             <div className="px-3 pb-2 text-xs text-muted-foreground">
@@ -274,11 +274,14 @@ function FolderMultiRepoContent({
               onSelect={selectRepo}
               viewMode={viewMode}
               onAction={runRepoAction}
-              actionsDisabled={disconnected || busyRepo !== null}
+              actionsDisabled={disconnected || !rootVerified || busyRepo !== null}
               busyPath={busyRepo}
               excludeSupported={excludeSupported}
             />
           )}
+          {result && error ? (
+            <div className="px-3 pb-2 text-xs text-destructive">{error}</div>
+          ) : null}
           {result && (stopped || result.stopped || result.truncated || result.timedOut) ? (
             <div className="px-3 pb-2 text-[11px] text-status-warning-text">
               {stopped || result.stopped

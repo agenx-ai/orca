@@ -1,11 +1,34 @@
 import { useEffect, useRef } from 'react'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { fetchRuntimeGit } from '@/runtime/source-control/git/runtime-git-sync-client'
+import { getRuntimeGitRefs } from '@/runtime/source-control/git/runtime-git-status-client'
 import {
   fetchRuntimeGitRemote,
   listRuntimeGitRemotes
 } from '@/runtime/source-control/git/runtime-git-remote-client'
 import type { FolderNestedRepoScopeEntry } from './folder-nested-repo-scope'
+import { invalidateFolderRepoRefs } from './folder-repo-refs-invalidation'
+
+type RefsContext = Parameters<typeof getRuntimeGitRefs>[0]
+
+/** Every head, remote and tag with its commit; null when unreadable, so the fetch still counts. */
+async function readRefsDigest(context: RefsContext): Promise<string | null> {
+  try {
+    const refs = await getRuntimeGitRefs(context)
+    return refs
+      .map((ref) => `${ref.id}\0${ref.revision ?? ''}`)
+      .sort()
+      .join('\n')
+  } catch {
+    return null
+  }
+}
+
+/** A fetch that brought nothing leaves every ref in place; only a moved ref reloads branches and history. */
+async function refsMoved(context: RefsContext, before: string | null): Promise<boolean> {
+  const after = await readRefsDigest(context)
+  return before === null || after === null || before !== after
+}
 
 /**
  * Background fetch for scanned folder repos on the git.autofetchPeriod cadence.
@@ -56,21 +79,32 @@ export function useFolderRepoAutofetch(
               } catch {
                 continue
               }
+              const before = await readRefsDigest(context)
+              let fetched = false
               for (const remote of remotes) {
                 if (cancelled) {
                   return
                 }
                 try {
                   await fetchRuntimeGitRemote(context, remote.name)
+                  fetched = true
                 } catch {
                   // One unreachable remote must not skip the remaining remotes or repos.
                 }
               }
+              if (fetched && (await refsMoved(context, before))) {
+                invalidateFolderRepoRefs(scope.worktreeId)
+              }
             } else {
+              const before = await readRefsDigest(context)
               try {
                 await fetchRuntimeGit(context)
               } catch {
                 // Offline or no upstream: keep the previous refs and retry next period.
+                continue
+              }
+              if (await refsMoved(context, before)) {
+                invalidateFolderRepoRefs(scope.worktreeId)
               }
             }
           }

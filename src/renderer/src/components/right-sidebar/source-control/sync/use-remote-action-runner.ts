@@ -2,6 +2,7 @@ import { useCallback } from 'react'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { isSyncPushStageError } from '@/lib/source-control/remote/source-control-remote-error'
 import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
+import { isFolderNestedGitSelector } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import {
   captureSourceControlRecoveryEntrySnapshot,
   type SourceControlActionError,
@@ -15,6 +16,8 @@ import type { SourceControlWorktreeContext } from '../listing/use-worktree-conte
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { refreshSourceControlAfterRemoteAction, resolveRemoteActionError } from './remote-refresh'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
+
+const skipRefresh = async (): Promise<void> => {}
 
 export type SourceControlRemoteActionKind =
   | 'push'
@@ -113,6 +116,12 @@ export function useSourceControlRemoteActionRunner({
           : []
       )
       const failureBranchName = targetIsActiveWorktree ? branchName || null : null
+      let refsInvalidated = false
+      const succeeded = (): RunRemoteActionResult => {
+        // The store action published a refs invalidation, which reloads this repo's status and history.
+        refsInvalidated = isFolderNestedGitSelector(target.worktreeId)
+        return { status: 'ok' }
+      }
       try {
         if (kind === 'publish') {
           await pushBranch(
@@ -123,7 +132,7 @@ export function useSourceControlRemoteActionRunner({
             target.pushTarget,
             { runtimeTarget: target.target }
           )
-          return { status: 'ok' }
+          return succeeded()
         }
         if (kind === 'push') {
           // Keep Push regular; automatic force escalation would contradict its dropdown tooltip.
@@ -135,7 +144,7 @@ export function useSourceControlRemoteActionRunner({
             target.pushTarget,
             { runtimeTarget: target.target }
           )
-          return { status: 'ok' }
+          return succeeded()
         }
         if (kind === 'force_push') {
           await pushBranch(
@@ -146,7 +155,7 @@ export function useSourceControlRemoteActionRunner({
             target.pushTarget,
             { forceWithLease: true, runtimeTarget: target.target }
           )
-          return { status: 'ok' }
+          return succeeded()
         }
         if (kind === 'pull') {
           await pullBranch(
@@ -158,7 +167,7 @@ export function useSourceControlRemoteActionRunner({
               runtimeTarget: target.target
             }
           )
-          return { status: 'ok' }
+          return succeeded()
         }
         if (kind === 'fast_forward') {
           await fastForwardBranch(
@@ -168,7 +177,7 @@ export function useSourceControlRemoteActionRunner({
             target.pushTarget,
             { runtimeTarget: target.target }
           )
-          return { status: 'ok' }
+          return succeeded()
         }
         if (kind === 'fetch') {
           await fetchBranch(
@@ -180,7 +189,7 @@ export function useSourceControlRemoteActionRunner({
               runtimeTarget: target.target
             }
           )
-          return { status: 'ok' }
+          return succeeded()
         }
         if (kind === 'rebase') {
           const baseRef = options?.baseRef ?? effectiveBaseRef
@@ -195,7 +204,7 @@ export function useSourceControlRemoteActionRunner({
             target.pushTarget,
             { runtimeTarget: target.target }
           )
-          return { status: 'ok' }
+          return succeeded()
         }
         await syncBranch(
           target.worktreeId,
@@ -209,7 +218,7 @@ export function useSourceControlRemoteActionRunner({
         if (operationStore.getState().remoteActionSequence === sequence) {
           operationStore.setState({ remoteActionError: null })
         }
-        return { status: 'ok' }
+        return succeeded()
       } catch (error) {
         // Keep failures inline after dropdowns close; store actions already own the toast.
         if (operationStore.getState().remoteActionSequence !== sequence) {
@@ -232,9 +241,9 @@ export function useSourceControlRemoteActionRunner({
         if (!options?.target) {
           refreshSourceControlAfterRemoteAction({
             worktreeId: target.worktreeId,
-            refreshGitStatus: refreshActiveGitStatusAfterMutation,
+            refreshGitStatus: refsInvalidated ? skipRefresh : refreshActiveGitStatusAfterMutation,
             refreshBranchCompare: refreshBranchCompareRef.current,
-            refreshGitHistory: refreshGitHistoryRef.current
+            refreshGitHistory: refsInvalidated ? skipRefresh : refreshGitHistoryRef.current
           })
         }
       }

@@ -24,6 +24,7 @@ import { SectionHeader } from './folder-section-header'
 import { FolderTagCreateForm } from './folder-tag-create-form'
 import { FolderTagDeleteDialog } from './folder-tag-delete-dialog'
 import { useRuntimeTargetCapability } from './use-runtime-target-capability'
+import { invalidateFolderRepoRefs } from './folder-repo-refs-invalidation'
 
 function TagsBody({
   owner,
@@ -79,6 +80,7 @@ function TagsBody({
       setBusy(true)
       try {
         await createRuntimeGitTag(context, tagName, message.trim() || undefined)
+        invalidateFolderRepoRefs(owner.worktreeId)
         toast.success(
           t('auto.components.right.sidebar.FolderRepoScm.tagCreated', 'Tag {{name}} created.', {
             name: tagName
@@ -105,6 +107,7 @@ function TagsBody({
       setBusy(true)
       try {
         await deleteRuntimeGitTag(context, tag.name)
+        invalidateFolderRepoRefs(owner.worktreeId)
         toast.success(
           t('auto.components.right.sidebar.FolderRepoScm.tagDeleted', 'Tag {{name}} deleted.', {
             name: tag.name

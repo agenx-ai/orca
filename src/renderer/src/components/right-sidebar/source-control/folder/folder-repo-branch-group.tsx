@@ -15,6 +15,11 @@ import { useRuntimeTargetCapability } from './use-runtime-target-capability'
 import { BranchGroup } from './folder-branch-group'
 import type { FolderNestedRepoScopeEntry } from './folder-nested-repo-scope'
 import { useFolderRepoBranches } from './use-folder-repo-branches'
+import {
+  folderRepoStatusSignature,
+  observeFolderRepoStatusSignature,
+  useFolderRepoStatusBranch
+} from './folder-repo-refs-invalidation'
 import type { FolderRepoBranchData } from './folder-repo-branch-data'
 import { FolderBranchCompareDialog } from './folder-branch-compare-dialog'
 import {
@@ -100,8 +105,14 @@ export function FolderRepoBranchGroup({
     : null
   const cached = readFolderBranchCache(worktreeId)
   const autoExpandedCurrent = useRef<string | null>(cached?.expandedCurrent ?? null)
-  const statusHead = useAppStore((store) => store.gitStatusHeadByWorktree[worktreeId] ?? null)
-  const observedHead = useRef(statusHead)
+  const statusBranch = useFolderRepoStatusBranch(worktreeId)
+  const statusRefs = useAppStore((store) =>
+    folderRepoStatusSignature(
+      store.gitStatusHeadByWorktree[worktreeId],
+      statusBranch,
+      store.remoteStatusesByWorktree[worktreeId]
+    )
+  )
   // Null means detached; the repo row then drops its branch label like a rescan would.
   const reportedBranch = useRef<string | null>(nestedRepo.branch || null)
 
@@ -109,22 +120,10 @@ export function FolderRepoBranchGroup({
     writeFolderBranchExpanded(worktreeId, expandedBranches)
   }, [expandedBranches, worktreeId])
 
-  // A checkout outside Orca reaches us through status polling; reload list and history pages.
+  // Refs moved outside Orca reach us through status polling; reload list and history pages.
   useEffect(() => {
-    if (!statusHead) {
-      return
-    }
-    if (observedHead.current === null) {
-      // The first status read establishes the baseline; only later changes invalidate.
-      observedHead.current = statusHead
-      return
-    }
-    if (observedHead.current === statusHead) {
-      return
-    }
-    observedHead.current = statusHead
-    refresh()
-  }, [refresh, statusHead])
+    observeFolderRepoStatusSignature(worktreeId, statusRefs)
+  }, [statusRefs, worktreeId])
 
   useEffect(() => {
     if (!data) {

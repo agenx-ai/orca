@@ -68,6 +68,8 @@ export type FolderNestedRepoScanResult = {
 export type FolderReposSettingsResult = {
   fingerprint: string
   error: boolean
+  /** Real path of the folder root on its host; older hosts omit it. */
+  folderPath?: string
 }
 
 export type FolderReposScanProgressResult = {
