@@ -12,7 +12,7 @@ import { invalidateFolderRepoRefs } from './folder-repo-refs-invalidation'
 type RefsContext = Parameters<typeof getRuntimeGitRefs>[0]
 
 /** Every head, remote and tag with its commit; null when unreadable, so the fetch still counts. */
-async function readRefsDigest(context: RefsContext): Promise<string | null> {
+export async function readFolderRepoRefsDigest(context: RefsContext): Promise<string | null> {
   try {
     const refs = await getRuntimeGitRefs(context)
     return refs
@@ -25,31 +25,41 @@ async function readRefsDigest(context: RefsContext): Promise<string | null> {
 }
 
 /** A fetch that brought nothing leaves every ref in place; only a moved ref reloads branches and history. */
-async function refsMoved(context: RefsContext, before: string | null): Promise<boolean> {
-  const after = await readRefsDigest(context)
+async function refsDigestMoved(context: RefsContext, before: string | null): Promise<boolean> {
+  const after = await readFolderRepoRefsDigest(context)
   return before === null || after === null || before !== after
 }
 
 /**
  * Background fetch for scanned folder repos on the git.autofetchPeriod cadence.
  * The first fetch waits a full period, matching VS Code's autofetch timer.
+ * `onOwnerRefsMoved` handles entries whose scope is a catalog worktree, which publish no refs invalidation.
  */
 export function useFolderRepoAutofetch(
   entries: readonly FolderNestedRepoScopeEntry[],
   autofetch: boolean | 'all',
-  autofetchPeriod: number
+  autofetchPeriod: number,
+  onOwnerRefsMoved?: (worktreeId: string) => void
 ): void {
   const entriesRef = useRef(entries)
+  const onOwnerRefsMovedRef = useRef(onOwnerRefsMoved)
   useEffect(() => {
     entriesRef.current = entries
+    onOwnerRefsMovedRef.current = onOwnerRefsMoved
   })
 
+  const hasEntries = entries.length > 0
   useEffect(() => {
-    if (autofetch === false || entries.length === 0) {
+    if (autofetch === false || !hasEntries) {
       return
     }
     let cancelled = false
     let running = false
+    const refsMoved = (worktreeId: string): void => {
+      if (!invalidateFolderRepoRefs(worktreeId)) {
+        onOwnerRefsMovedRef.current?.(worktreeId)
+      }
+    }
     const tick = (): void => {
       if (running) {
         return
@@ -79,7 +89,7 @@ export function useFolderRepoAutofetch(
               } catch {
                 continue
               }
-              const before = await readRefsDigest(context)
+              const before = await readFolderRepoRefsDigest(context)
               let fetched = false
               for (const remote of remotes) {
                 if (cancelled) {
@@ -92,19 +102,19 @@ export function useFolderRepoAutofetch(
                   // One unreachable remote must not skip the remaining remotes or repos.
                 }
               }
-              if (fetched && (await refsMoved(context, before))) {
-                invalidateFolderRepoRefs(scope.worktreeId)
+              if (fetched && (await refsDigestMoved(context, before))) {
+                refsMoved(scope.worktreeId)
               }
             } else {
-              const before = await readRefsDigest(context)
+              const before = await readFolderRepoRefsDigest(context)
               try {
                 await fetchRuntimeGit(context)
               } catch {
                 // Offline or no upstream: keep the previous refs and retry next period.
                 continue
               }
-              if (await refsMoved(context, before)) {
-                invalidateFolderRepoRefs(scope.worktreeId)
+              if (await refsDigestMoved(context, before)) {
+                refsMoved(scope.worktreeId)
               }
             }
           }
@@ -125,5 +135,5 @@ export function useFolderRepoAutofetch(
       stop()
     }
     // entries is current through entriesRef; only its emptiness restarts the timer.
-  }, [autofetch, autofetchPeriod, entries.length])
+  }, [autofetch, autofetchPeriod, hasEntries])
 }

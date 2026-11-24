@@ -49,11 +49,14 @@ export const SLOW_GIT_POLL_BACKOFF = {
   maxIntervalMs: 5 * 60_000
 }
 
-/** Returns a coalesced refresh that runs through this observer's scheduler, tier and apply guards. */
+/**
+ * Returns a coalesced refresh that runs through this observer's scheduler, tier and apply guards;
+ * it resolves after the run it queued, or right away while the observer cannot read.
+ */
 export function useWorktreeGitStatusObservation(
   owner: SourceControlScope | null,
   options: { enabled?: boolean } = {}
-): () => void {
+): () => Promise<void> {
   const enabled = options.enabled ?? true
   const activeWorktreeId = useAppStore((s) => owner?.worktreeId ?? s.activeWorktreeId)
   const selectedWorktree = useWorktreeById(owner ? null : activeWorktreeId)
@@ -320,7 +323,5 @@ export function useWorktreeGitStatusObservation(
     fetchStatus: fetchStatusOnChangeSignal
   })
 
-  return useCallback(() => {
-    statusSchedulerRef.current?.refreshNow()
-  }, [])
+  return useCallback(() => statusSchedulerRef.current?.refreshAndWait() ?? Promise.resolve(), [])
 }

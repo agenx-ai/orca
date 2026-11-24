@@ -16,6 +16,10 @@ export type ScmPaneLayoutState = {
 
 export type ScmWorkspaceLayout = {
   panes?: ScmPaneLayoutState
+  /** Repository keys shown in Changes (ScmRepo.key); stale keys are ignored on read. */
+  selectedRepoKeys?: string[]
+  /** Focused repository, which drives the views pane, status bar and Git Graph. */
+  activeRepoKey?: string | null
 }
 
 type LayoutMap = Record<string, ScmWorkspaceLayout>
@@ -45,16 +49,24 @@ function mapOrEmpty<T>(value: unknown): Partial<Record<ScmPaneId, T>> {
 
 export function loadScmWorkspaceLayout(scopeKey: string): ScmWorkspaceLayout {
   const layout: unknown = readMap()[scopeKey]
-  const panes = isPlainObject(layout) ? layout.panes : null
-  if (!isPlainObject(panes)) {
+  if (!isPlainObject(layout)) {
     return {}
   }
+  const { panes, selectedRepoKeys, activeRepoKey } = layout
   return {
-    panes: {
-      collapsed: mapOrEmpty(panes.collapsed),
-      hidden: mapOrEmpty(panes.hidden),
-      grow: mapOrEmpty(panes.grow)
-    }
+    ...(isPlainObject(panes)
+      ? {
+          panes: {
+            collapsed: mapOrEmpty(panes.collapsed),
+            hidden: mapOrEmpty(panes.hidden),
+            grow: mapOrEmpty(panes.grow)
+          }
+        }
+      : {}),
+    ...(Array.isArray(selectedRepoKeys)
+      ? { selectedRepoKeys: selectedRepoKeys.filter((key) => typeof key === 'string') }
+      : {}),
+    ...(typeof activeRepoKey === 'string' ? { activeRepoKey } : {})
   }
 }
 

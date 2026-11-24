@@ -3,6 +3,7 @@ import type {
   FsChangedPayload
 } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
+  isCaseInsensitiveRuntimeRoot,
   isWindowsAbsolutePathLike,
   normalizeRuntimePathSeparators,
   relativePathInsideRoot
@@ -72,4 +73,51 @@ export function payloadCreatesGitMarker(payload: FsChangedPayload, folderPath: s
       (event.kind === 'create' || event.kind === 'rename') &&
       eventRelativePaths(event, folderPath).some(isGitDirMarker)
   )
+}
+
+/** Event paths keep the event's spelling; drive/UNC roots compare without case, POSIX and WSL tails with it. */
+function repoPathKey(path: string, caseInsensitive: boolean): string {
+  const normalized = path.normalize('NFC')
+  return caseInsensitive ? normalized.toLowerCase() : normalized
+}
+
+/** The innermost known repo containing `relativePath`, as listed; '' is a repo at the folder root. */
+function owningRepoPath(
+  relativePath: string,
+  repoKeys: readonly { path: string; key: string }[],
+  caseInsensitive: boolean
+): string | null {
+  const candidate = repoPathKey(relativePath, caseInsensitive)
+  let owner: { path: string; key: string } | null = null
+  for (const repo of repoKeys) {
+    const contains =
+      repo.key === '' || candidate === repo.key || candidate.startsWith(`${repo.key}/`)
+    if (contains && (owner === null || repo.key.length > owner.key.length)) {
+      owner = repo
+    }
+  }
+  return owner?.path ?? null
+}
+
+/** Repo relative paths whose working trees this payload touched; an overflow touches them all. */
+export function payloadAffectedRepoPaths(
+  payload: FsChangedPayload,
+  folderPath: string,
+  repoPaths: readonly string[]
+): Set<string> {
+  const caseInsensitive = isCaseInsensitiveRuntimeRoot(folderPath)
+  const repoKeys = repoPaths.map((path) => ({ path, key: repoPathKey(path, caseInsensitive) }))
+  const affected = new Set<string>()
+  for (const event of payload.events) {
+    if (event.kind === 'overflow') {
+      return new Set(repoPaths)
+    }
+    for (const relativePath of eventRelativePaths(event, folderPath)) {
+      const owner = owningRepoPath(relativePath, repoKeys, caseInsensitive)
+      if (owner !== null) {
+        affected.add(owner)
+      }
+    }
+  }
+  return affected
 }
