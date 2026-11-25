@@ -4,9 +4,9 @@ import {
   normalizeRelativePath
 } from '../../../../shared/file-access/cross-platform-path'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { toRuntimeWorktreeSelector } from '../rpc/targets/runtime-worktree-selector'
 import type { RuntimeFileOperationArgs } from './runtime-file-client-types'
 import { chatScratchFileAddress } from './addressing/runtime-chat-scratch-file-address'
+import { runtimeWorkspaceFileAddress } from './addressing/runtime-nested-file-address'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
 
 // Why local only: an SSH read is the remote host's to check, and its relay never sees this field.
@@ -73,12 +73,13 @@ export function canReadRelativeRuntimeFile(
 
 /** A workspace file by its relative path, else a chat's scratch file by its absolute path. */
 export function workspaceOrScratchFileAddress(
+  target: RuntimeClientTarget,
   worktreeId: string,
   relativePath: string | undefined,
   filePath: string
 ): { worktreeSelector: string; relativePath: string } | null {
   if (canReadRelativeRuntimeFile(relativePath)) {
-    return { worktreeSelector: toRuntimeWorktreeSelector(worktreeId), relativePath }
+    return runtimeWorkspaceFileAddress(target, worktreeId, relativePath)
   }
   return chatScratchFileAddress(filePath)
 }
@@ -105,7 +106,7 @@ export function getRemoteFileArgs(
   const address =
     relativePath === null
       ? chatScratchFileAddress(absolutePath)
-      : { worktreeSelector: toRuntimeWorktreeSelector(context.worktreeId), relativePath }
+      : runtimeWorkspaceFileAddress(target, context.worktreeId, relativePath)
   if (!address) {
     return null
   }

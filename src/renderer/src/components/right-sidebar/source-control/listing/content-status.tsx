@@ -11,6 +11,7 @@ import { useWslHostReadOutage } from '../../../wsl-host-stopped/use-stopped-wsl-
 import { WslHostStoppedNotice } from '../../../wsl-host-stopped/WslHostStoppedNotice'
 import { useSourceControlScope } from '../panel/worktree-scope'
 import { shortRefLabel } from '../../../../../../shared/source-control/short-ref-label'
+import type { SourceControlOperationContinue } from '../panel/panel-props'
 
 export function SourceControlContentStatus({
   unresolvedConflictCount,
@@ -35,7 +36,8 @@ export function SourceControlContentStatus({
   filterTooLarge,
   hasFilteredUncommittedEntries,
   hasFilteredBranchEntries,
-  filterQuery
+  filterQuery,
+  continueAction
 }: {
   unresolvedConflictCount: number
   conflictOperation: GitConflictOperation
@@ -60,6 +62,7 @@ export function SourceControlContentStatus({
   hasFilteredUncommittedEntries: boolean
   hasFilteredBranchEntries: boolean
   filterQuery: string
+  continueAction?: SourceControlOperationContinue | null
 }): React.JSX.Element {
   const t = useTranslate()
   // Why: a stopped or still-connecting host can't answer git, so its read error or "clean" result is not the workspace's.
@@ -109,6 +112,7 @@ export function SourceControlContentStatus({
             onCompleteMerge={onCompleteMerge}
             sourceControlAiActionsVisible={sourceControlAiActionsVisible}
             onResolveWithAI={onResolveWithAi}
+            continueAction={continueAction}
           >
             {(conflictOperation === 'cherry-pick' || conflictOperation === 'revert') && (
               <SequencerRecoveryControls

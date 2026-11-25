@@ -6,6 +6,7 @@ import { getNextSourceControlViewMode } from './header-toolbar'
 import { normalizeSourceControlViewMode } from '../commit/commit-drafts'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
+import { useScmChangesExpansion, useScmChangesPaneState } from '../scm/changes/scm-changes-context'
 
 const DEFAULT_COLLAPSED_SECTIONS = ['history'] as const
 
@@ -33,6 +34,9 @@ export function useSourceControlPanelViewState({
   updateSettings: SourceControlStoreActions['updateSettings']
 }) {
   const sourceControlRef = useRef<HTMLDivElement | null>(null)
+  // The Changes pane shares one filter and scroller across repos and persists disclosure per repo.
+  const pane = useScmChangesPaneState()
+  const expansion = useScmChangesExpansion()
   // Use state so virtual lists start observing the shared scroller when its element attaches.
   const [fileListScrollElement, setFileListScrollElement] = useState<HTMLDivElement | null>(null)
   const isMac = useMemo(() => navigator.userAgent.includes('Mac'), [])
@@ -105,23 +109,24 @@ export function useSourceControlPanelViewState({
 
   return {
     baseRefDialogOpen,
-    collapsedSections,
-    collapsedTreeDirs,
-    fileListScrollElement,
+    collapsedSections: expansion?.collapsedSections ?? collapsedSections,
+    collapsedTreeDirs: expansion?.collapsedDirs ?? collapsedTreeDirs,
+    fileListScrollElement: pane ? pane.scroller : fileListScrollElement,
     filterExpanded,
-    filterQuery,
+    filterQuery: pane ? pane.filterQuery : filterQuery,
     handleToggleSourceControlViewMode,
-    isGitHistoryExpanded,
+    // The Changes pane shows no history, so it never loads one.
+    isGitHistoryExpanded: pane ? false : isGitHistoryExpanded,
     isMac,
     setBaseRefDialogOpen,
     setFileListScrollElement,
     setFilterExpanded,
-    setFilterQuery,
+    setFilterQuery: pane ? pane.setFilterQuery : setFilterQuery,
     sourceControlGroupOrder,
     sourceControlRef,
     sourceControlViewMode,
-    toggleSection,
-    toggleTreeDir
+    toggleSection: expansion?.toggleSection ?? toggleSection,
+    toggleTreeDir: expansion?.toggleDir ?? toggleTreeDir
   }
 }
 

@@ -1,6 +1,9 @@
+import { useTranslate } from '@/i18n/use-translate'
+import { getScreenSubmitShortcutLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { githubCreationImageUploadAddress } from '@/components/github/github-creation-image-upload-address'
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import { CommitArea } from '../commit/commit-area'
+import { commitHistoryKey } from '../scm/changes/commit-message-history'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
 type SourceControlCommitSurfaceProps = SourceControlPanelReadyProps & {
@@ -9,10 +12,12 @@ type SourceControlCommitSurfaceProps = SourceControlPanelReadyProps & {
 
 export function SourceControlCommitSurface({
   activeRepo,
+  changesPane,
   model,
   showGenericEmptyState,
   worktreePath
 }: SourceControlCommitSurfaceProps) {
+  const t = useTranslate()
   const {
     activeConnectionId,
     activeGroupId,
@@ -81,76 +86,99 @@ export function SourceControlCommitSurface({
     updateCommitDraft
   } = model
 
-  if (directCreatePrAction) {
-    return (
-      <CreateHostedReviewComposer
-        key={`${activeRepo.id}:${activeWorktreeId ?? worktreePath}:${branchName}`}
-        imageUploadPending={model.prImageUploadPending}
-        imageUpload={githubCreationImageUploadAddress(
-          activeRepo,
-          worktreePath,
-          hostedReviewCreateProvider,
-          model.onPrImageUploadPending
-        )}
-        provider={hostedReviewCreateProvider}
-        branch={branchName}
-        base={prBase}
-        repoDefaultBase={prRepoDefaultBaseRef}
-        setBase={setPrBase}
-        title={prTitle}
-        setTitle={setPrTitle}
-        body={prBody}
-        setBody={setPrBody}
-        draft={prDraft}
-        setDraft={setPrDraft}
-        stackedCreationSupported={prStackedCreationSupported}
-        stackParentReview={stackParentReview}
-        baseQuery={prBaseQuery}
-        setBaseQuery={setPrBaseQuery}
-        baseResults={prBaseResults}
-        setBaseResults={setPrBaseResults}
-        baseSearchPending={prBaseSearchPending}
-        baseSearchError={prBaseSearchError}
-        aiGenerationEnabled={sourceControlAiActionsVisible && prAiGenerationEnabled}
-        generating={prGenerating}
-        generateDisabled={prGenerateDisabled}
-        generateDisabledReason={prGenerateDisabledReason}
-        generateError={prGenerateError}
-        createError={
-          createPrIntentNotice?.tone === 'destructive' ? createPrIntentNotice.message : null
-        }
-        isCreating={isCreatingPr}
-        primaryAction={directCreatePrAction}
-        dropdownItems={dropdownItems}
-        onGenerate={handleGeneratePullRequestFieldsClick}
-        onCancelGenerate={handleCancelGeneratePullRequestFields}
-        onPrimaryAction={(stacked) => {
-          void handleCreatePullRequest(stacked)
-        }}
-        onDropdownAction={handleActionInvoke}
-      />
-    )
+  const createReviewComposer = directCreatePrAction ? (
+    <CreateHostedReviewComposer
+      key={`${activeRepo.id}:${activeWorktreeId ?? worktreePath}:${branchName}`}
+      imageUploadPending={model.prImageUploadPending}
+      imageUpload={githubCreationImageUploadAddress(
+        activeRepo,
+        worktreePath,
+        hostedReviewCreateProvider,
+        model.onPrImageUploadPending
+      )}
+      provider={hostedReviewCreateProvider}
+      branch={branchName}
+      base={prBase}
+      repoDefaultBase={prRepoDefaultBaseRef}
+      setBase={setPrBase}
+      title={prTitle}
+      setTitle={setPrTitle}
+      body={prBody}
+      setBody={setPrBody}
+      draft={prDraft}
+      setDraft={setPrDraft}
+      stackedCreationSupported={prStackedCreationSupported}
+      stackParentReview={stackParentReview}
+      baseQuery={prBaseQuery}
+      setBaseQuery={setPrBaseQuery}
+      baseResults={prBaseResults}
+      setBaseResults={setPrBaseResults}
+      baseSearchPending={prBaseSearchPending}
+      baseSearchError={prBaseSearchError}
+      aiGenerationEnabled={sourceControlAiActionsVisible && prAiGenerationEnabled}
+      generating={prGenerating}
+      generateDisabled={prGenerateDisabled}
+      generateDisabledReason={prGenerateDisabledReason}
+      generateError={prGenerateError}
+      createError={
+        createPrIntentNotice?.tone === 'destructive' ? createPrIntentNotice.message : null
+      }
+      isCreating={isCreatingPr}
+      primaryAction={directCreatePrAction}
+      dropdownItems={dropdownItems}
+      onGenerate={handleGeneratePullRequestFieldsClick}
+      onCancelGenerate={handleCancelGeneratePullRequestFields}
+      onPrimaryAction={(stacked) => {
+        void handleCreatePullRequest(stacked)
+      }}
+      onDropdownAction={handleActionInvoke}
+    />
+  ) : null
+  // The Changes pane keeps its commit input, so Amend's prefill stays visible; the composer follows it.
+  if (createReviewComposer && !changesPane) {
+    return createReviewComposer
   }
 
-  return (
+  const commitArea = (
     <CommitArea
       worktreeId={activeWorktreeId}
       connectionId={activeConnectionId}
       repoId={activeRepo.id}
       launchPlatform={activeSourceControlLaunchPlatform}
       commitMessage={commitMessage}
+      commitMessagePlaceholder={
+        branchName
+          ? t(
+              'sourceControl.changes.messagePlaceholder',
+              'Message ({{shortcut}} to commit on "{{branch}}")',
+              {
+                shortcut: getScreenSubmitShortcutLabel(),
+                branch: branchName
+              }
+            )
+          : undefined
+      }
+      commitHistoryKey={
+        activeWorktreeId ? commitHistoryKey(model.activeWorktree?.hostId, activeWorktreeId) : null
+      }
       commitError={commitError}
       commitFailureRecoveryPrompt={commitFailureRecoveryPrompt}
       pushRecovery={pushRecovery}
       remoteActionError={pushRecovery ? null : (remoteActionError?.message ?? null)}
-      createPrIntentNotice={createPrIntentNotice}
+      // The composer below shows its own create failure.
+      createPrIntentNotice={
+        createReviewComposer && createPrIntentNotice?.tone === 'destructive'
+          ? null
+          : createPrIntentNotice
+      }
       isCommitting={isCommitting}
       isFixingCommitFailureWithAI={isLaunchingCommitFailureAgent}
       isFixingPushFailureWithAI={isLaunchingPushFailureAgent}
       isCreatingPr={isCreatingPr || isCreatePrIntentInFlight}
       isCreatePrIntentInFlight={isCreatePrIntentInFlight}
       groupId={activeGroupId ?? activeWorktreeId}
-      showComposer={!showGenericEmptyState}
+      showComposer={Boolean(changesPane) || !showGenericEmptyState}
+      commitMessageAlwaysEditable={Boolean(changesPane)}
       sourceControlAiActionsVisible={sourceControlAiActionsVisible}
       aiAgentConfigured={resolvedCommitMessageAi?.ok === true}
       isGenerating={isGenerating}
@@ -179,5 +207,13 @@ export function SourceControlCommitSurface({
       onPrimaryAction={handlePrimaryClick}
       onDropdownAction={handleActionInvoke}
     />
+  )
+  return createReviewComposer ? (
+    <>
+      {commitArea}
+      {createReviewComposer}
+    </>
+  ) : (
+    commitArea
   )
 }

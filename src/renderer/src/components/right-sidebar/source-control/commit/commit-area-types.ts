@@ -23,6 +23,10 @@ export type CommitAreaProps = {
   repoId?: string | null
   launchPlatform?: NodeJS.Platform
   commitMessage: string
+  commitMessagePlaceholder?: string
+  commitHistoryKey?: string | null
+  /** Typing stays open with nothing staged (smart commit, amend); only in-flight work locks it. */
+  commitMessageAlwaysEditable?: boolean
   commitError: string | null
   commitFailureRecoveryPrompt: string | null
   pushRecovery: SourceControlPushRecovery | null
@@ -89,4 +93,6 @@ export type CommitNoticesProps = Pick<
   commitFailureSummary: string | null
   commitFailureKindLabel: string | null
   hasCommitFailureDetails: boolean
+  /** Prefixes the notices' ids; several commit areas can share a document. */
+  idPrefix: string
 }

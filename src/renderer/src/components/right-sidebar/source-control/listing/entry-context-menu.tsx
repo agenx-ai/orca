@@ -21,6 +21,7 @@ import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import { CONFLICT_RESOLUTION_ICONS, getLocalizedConflictResolutionLabel } from './conflict-label'
 import { OpenInContextSubmenu } from '@/components/file-actions/OpenInContextSubmenu'
+import { useScmWriteGate } from '../scm/repos/scm-write-gate'
 
 type SourceControlEntryContextMenuProps = {
   currentWorktreeId: string
@@ -52,6 +53,7 @@ export function SourceControlEntryContextMenu({
 }: SourceControlEntryContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const scope = useSourceControlScope()
+  const { writable } = useScmWriteGate()
   // Resolve the repo owner; OS reveal cannot distinguish another host's path from an identically named local path.
   const runtimeEnvironmentId = useSourceControlState((s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, currentWorktreeId)
@@ -106,7 +108,11 @@ export function SourceControlEntryContextMenu({
             {conflictResolutions.map((resolution) => {
               const Icon = CONFLICT_RESOLUTION_ICONS[resolution]
               return (
-                <ContextMenuItem key={resolution} onSelect={() => onResolveConflict(resolution)}>
+                <ContextMenuItem
+                  key={resolution}
+                  disabled={!writable}
+                  onSelect={() => onResolveConflict(resolution)}
+                >
                   <Icon className="size-3.5" />
                   {getLocalizedConflictResolutionLabel(resolution, t)}
                 </ContextMenuItem>

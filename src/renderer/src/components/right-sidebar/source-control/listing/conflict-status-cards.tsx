@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import type { SourceControlOperationContinue } from '../panel/panel-props'
 
 export function ConflictSummaryCard({
   children,
@@ -125,7 +126,8 @@ export function OperationBanner({
   isCompletingMerge = false,
   onCompleteMerge,
   sourceControlAiActionsVisible = false,
-  onResolveWithAI
+  onResolveWithAI,
+  continueAction
 }: {
   children?: React.ReactNode
   conflictOperation: GitConflictOperation
@@ -136,6 +138,8 @@ export function OperationBanner({
   onCompleteMerge?: () => void
   sourceControlAiActionsVisible?: boolean
   onResolveWithAI?: () => void
+  /** The Changes pane's Continue; it replaces Complete merge and adds Continue for a rebase. */
+  continueAction?: SourceControlOperationContinue | null
 }): React.JSX.Element {
   const t = useTranslate()
   const label =
@@ -162,7 +166,10 @@ export function OperationBanner({
               )
 
   const Icon = conflictOperation === 'rebase' ? GitPullRequestArrow : GitMerge
-  const canCompleteMerge = conflictOperation === 'merge' && !!onCompleteMerge
+  const canCompleteMerge = continueAction
+    ? conflictOperation === 'merge' || conflictOperation === 'rebase'
+    : conflictOperation === 'merge' && !!onCompleteMerge
+  const continueBusy = isCompletingMerge || continueAction?.busy === true
 
   return (
     <div className="rounded-md border border-amber-500/25 bg-amber-500/5 px-3 py-2">
@@ -177,18 +184,23 @@ export function OperationBanner({
             variant="default"
             size="sm"
             className="h-7 w-full text-xs"
-            disabled={isCompletingMerge || isAbortingOperation || isRecoveryBusy}
-            onClick={onCompleteMerge}
+            title={continueAction?.title}
+            disabled={
+              continueBusy || isAbortingOperation || isRecoveryBusy || continueAction?.disabled
+            }
+            onClick={continueAction ? continueAction.run : onCompleteMerge}
           >
-            {isCompletingMerge ? (
+            {continueBusy ? (
               <RefreshCw className="size-3.5 animate-spin" />
             ) : (
-              <GitMerge className="size-3.5" />
+              <Icon className="size-3.5" />
             )}
-            {t(
-              'auto.components.right.sidebar.source.control.conflict.status.cards.completeMerge',
-              'Complete merge'
-            )}
+            {conflictOperation === 'rebase'
+              ? t('sourceControl.changes.continue', 'Continue')
+              : t(
+                  'auto.components.right.sidebar.source.control.conflict.status.cards.completeMerge',
+                  'Complete merge'
+                )}
           </Button>
         ) : null}
         {sourceControlAiActionsVisible && onResolveWithAI ? (
@@ -210,7 +222,7 @@ export function OperationBanner({
             variant="outline"
             size="sm"
             className="h-7 w-full text-xs"
-            disabled={isAbortingOperation || isCompletingMerge}
+            disabled={isAbortingOperation || continueBusy}
             onClick={() => onAbortOperation(conflictOperation)}
           >
             {isAbortingOperation ? <RefreshCw className="size-3.5 animate-spin" /> : null}

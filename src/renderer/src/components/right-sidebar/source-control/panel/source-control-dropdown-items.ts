@@ -8,7 +8,8 @@ import {
 } from '../../../../../../shared/source-control/decisions/source-control-commit-eligibility'
 import type {
   DropdownActionInputs,
-  DropdownEntry
+  DropdownEntry,
+  DropdownItem
 } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-item-types'
 import { deriveDropdownActionContext } from '../../../../../../shared/source-control/dropdown/source-control-dropdown-action-context'
 import {
@@ -217,4 +218,16 @@ export function resolveDropdownItems(
           disabled: true
         }
   )
+}
+
+/** Inserts Amend after the commit rows; callers that cannot amend leave the menu as resolved. */
+export function withCommitAmendDropdownItem(
+  entries: DropdownEntry[],
+  amend: Omit<DropdownItem, 'kind'>
+): DropdownEntry[] {
+  const at = entries.findIndex((entry) => entry.kind === 'commit_sync')
+  if (at === -1) {
+    return entries
+  }
+  return [...entries.slice(0, at + 1), { kind: 'commit_amend', ...amend }, ...entries.slice(at + 1)]
 }

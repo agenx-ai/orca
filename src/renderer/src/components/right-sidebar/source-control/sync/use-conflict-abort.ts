@@ -13,6 +13,8 @@ import type { AbortConflictOperation } from '../listing/operation-target'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { refreshSourceControlAfterRemoteAction } from './remote-refresh'
+import { useScmWriteGate } from '../scm/repos/scm-write-gate'
+import { useLatest } from '../scm/changes/use-latest'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 
 export function useSourceControlConflictAbort({
@@ -36,6 +38,8 @@ export function useSourceControlConflictAbort({
 }) {
   const scope = useSourceControlScope()
   const confirmAction = useConfirmationDialog()
+  // The host can drop while the confirm is open; the abort re-reads the gate before writing.
+  const gateRef = useLatest(useScmWriteGate())
 
   const handleAbortOperation = useCallback(
     async (requestedOperation: AbortConflictOperation): Promise<void> => {
@@ -75,7 +79,11 @@ export function useSourceControlConflictAbort({
           : translate('auto.components.right.sidebar.SourceControl.540ca8f78c', 'Abort merge'),
         confirmVariant: 'destructive'
       })
-      if (!confirmed || operationStore.getState().isAbortingOperation) {
+      if (
+        !confirmed ||
+        !gateRef.current.writable ||
+        operationStore.getState().isAbortingOperation
+      ) {
         return
       }
 
@@ -139,6 +147,7 @@ export function useSourceControlConflictAbort({
       activeWorktreeId,
       confirmAction,
       conflictOperation,
+      gateRef,
       operationStore,
       refreshActiveGitStatusAfterMutation,
       refreshBranchCompareRef,

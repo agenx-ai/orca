@@ -32,6 +32,16 @@ import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 import { isFolderNestedGitSelector } from '../../../../shared/folder-workspaces/folder-nested-git'
+import type { RuntimeRepoSearchRefs } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+import {
+  clampRepoSearchRefsLimit,
+  isRepoSearchRefsRequestLimit
+} from '../../../../shared/git/refs/repo-search-limits'
+import { searchRemoteRefPage } from '../../../git/refs/resolution/repo-remote-ref-search'
+import {
+  toGitShortRefSelectors,
+  type RepoSearchRefSelectorForm
+} from '../../../git/refs/resolution/legacy-ref-selectors'
 
 // Followers nobody is looking at: a stopped distro must stay stopped for them (E9).
 export async function resolveGatedGitTarget(
@@ -84,6 +94,33 @@ export class RuntimeGitStatusCommands {
   async getRuntimeGitRefs(worktreeSelector: string, query?: string) {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).getHistoryRefs(target.worktree.path, query)
+  }
+
+  /** repo.searchRefs' remote page for a worktree selector; a nested repo has no catalog row. */
+  async searchRuntimeGitRemoteRefs(
+    worktreeSelector: string,
+    query: string,
+    limit: number,
+    selectorForm: RepoSearchRefSelectorForm,
+    signal?: AbortSignal
+  ): Promise<RuntimeRepoSearchRefs> {
+    if (!isRepoSearchRefsRequestLimit(limit)) {
+      throw new Error('invalid_limit')
+    }
+    const target = await resolveGatedGitTarget(this.host, worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    const path = target.worktree.path
+    const page = await searchRemoteRefPage(
+      path,
+      query,
+      clampRepoSearchRefsLimit(limit),
+      selectorForm !== 'unqualified'
+    )
+    const refDetails =
+      selectorForm === 'git-short'
+        ? await toGitShortRefSelectors(path, page.refDetails, signal)
+        : page.refDetails
+    return { ...page, refDetails, refs: refDetails.map((row) => row.refName), namespace: 'remote' }
   }
 
   async getRuntimeGitHistory(

@@ -17,7 +17,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { selectWorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
 import type { BranchWorkspace } from './branch-picker-rows'
 import { BranchPicker } from './BranchPicker'
-import { useWorkspaceCopyStatus } from './use-workspace-copy-status'
+import { useWorkspaceCopyStatus, type WorkspaceCopyStatus } from './use-workspace-copy-status'
 
 export type WorkspaceBranchPickerProps = {
   worktreeId: string
@@ -34,6 +34,8 @@ export type WorkspaceBranchPickerProps = {
   onCopyBranch?: () => void
   /** Runs after every landed switch. */
   onLanded: () => void
+  /** Status the caller already keeps fresh; the picker then reads none of its own. */
+  status?: WorkspaceCopyStatus
 }
 
 /** Caches by list identity and selects only the name, so other hosts' edits re-render nothing. */
@@ -72,17 +74,19 @@ export function WorkspaceBranchPicker({
   trigger,
   refreshOnOpen = false,
   onCopyBranch,
-  onLanded
+  onLanded,
+  status
 }: WorkspaceBranchPickerProps) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const { statusKnown, statusReadError, conflictOperation, entries } = useWorkspaceCopyStatus({
+  const ownStatus = useWorkspaceCopyStatus({
     worktreeId,
     worktreePath,
     hostId,
-    open,
+    open: open && !status,
     refreshOnOpen
   })
+  const { statusKnown, statusReadError, conflictOperation, entries } = status ?? ownStatus
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const selectEnvironmentName = useMemo(
     () => createEnvironmentNameSelector(environmentId),

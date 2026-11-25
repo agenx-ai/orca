@@ -24,15 +24,73 @@ import { useAppStore } from '@/store'
 import { unnestWorktrees } from '../../../sidebar/workspace-actions/parenting/worktree-unnest'
 import { useSourceControlScopeOwner } from './worktree-scope'
 
-type PanelActions = {
-  sourceControlViewMode: SourceControlViewMode
-  viewModeToggleDisabled: boolean
-  onToggleViewMode: () => void
+export type SourceControlBranchCompareMenuActions = {
   onChangeBaseRef: () => void
   onRefreshBranchCompare: () => void
   branchCompareRefreshDisabled: boolean
   diffCommentCount: number
   onExpandNotes: () => void
+}
+
+type PanelActions = SourceControlBranchCompareMenuActions & {
+  sourceControlViewMode: SourceControlViewMode
+  viewModeToggleDisabled: boolean
+  onToggleViewMode: () => void
+}
+
+export function SourceControlViewModeMenuItem({
+  mode,
+  disabled,
+  onToggle
+}: {
+  mode: SourceControlViewMode
+  disabled: boolean
+  onToggle: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <DropdownMenuItem disabled={disabled} onSelect={onToggle}>
+      {mode === 'tree' ? <List className="size-3.5" /> : <ListTree className="size-3.5" />}
+      {mode === 'tree'
+        ? t('auto.components.right.sidebar.SourceControl.a91f8e2b01', 'View as list')
+        : t('auto.components.right.sidebar.SourceControl.b82e9f3c12', 'View as tree')}
+    </DropdownMenuItem>
+  )
+}
+
+export function SourceControlBranchCompareMenuItems({
+  actions
+}: {
+  actions: SourceControlBranchCompareMenuActions
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <DropdownMenuItem onSelect={actions.onChangeBaseRef}>
+        <Settings2 className="size-3.5" />
+        {t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}…
+      </DropdownMenuItem>
+      <DropdownMenuItem
+        disabled={actions.branchCompareRefreshDisabled}
+        onSelect={actions.onRefreshBranchCompare}
+      >
+        <RefreshCw className="size-3.5" />
+        {t('auto.components.right.sidebar.SourceControl.ed34038d0d', 'Refresh branch compare')}
+      </DropdownMenuItem>
+      {actions.diffCommentCount > 0 ? (
+        <>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={actions.onExpandNotes}>
+            <MessageSquare className="size-3.5" />
+            {t('auto.components.right.sidebar.SourceControl.cc474e0b8c', 'Notes')}
+            <span className="ml-auto text-[11px] tabular-nums text-muted-foreground">
+              {actions.diffCommentCount}
+            </span>
+          </DropdownMenuItem>
+        </>
+      ) : null}
+    </>
+  )
 }
 
 export function SourceControlHeaderOverflowMenu({
@@ -45,10 +103,6 @@ export function SourceControlHeaderOverflowMenu({
   const t = useTranslate()
   const scopeOwner = useSourceControlScopeOwner()
   const ownerWorktree = worktree ?? scopeOwner?.worktree
-  const viewModeLabel =
-    panelActions?.sourceControlViewMode === 'tree'
-      ? t('auto.components.right.sidebar.SourceControl.a91f8e2b01', 'View as list')
-      : t('auto.components.right.sidebar.SourceControl.b82e9f3c12', 'View as tree')
 
   return (
     <DropdownMenu>
@@ -79,43 +133,12 @@ export function SourceControlHeaderOverflowMenu({
       <DropdownMenuContent align="end" className="min-w-[180px]">
         {panelActions ? (
           <>
-            <DropdownMenuItem
+            <SourceControlViewModeMenuItem
+              mode={panelActions.sourceControlViewMode}
               disabled={panelActions.viewModeToggleDisabled}
-              onSelect={panelActions.onToggleViewMode}
-            >
-              {panelActions.sourceControlViewMode === 'tree' ? (
-                <List className="size-3.5" />
-              ) : (
-                <ListTree className="size-3.5" />
-              )}
-              {viewModeLabel}
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={panelActions.onChangeBaseRef}>
-              <Settings2 className="size-3.5" />
-              {t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}…
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              disabled={panelActions.branchCompareRefreshDisabled}
-              onSelect={panelActions.onRefreshBranchCompare}
-            >
-              <RefreshCw className="size-3.5" />
-              {t(
-                'auto.components.right.sidebar.SourceControl.ed34038d0d',
-                'Refresh branch compare'
-              )}
-            </DropdownMenuItem>
-            {panelActions.diffCommentCount > 0 ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={panelActions.onExpandNotes}>
-                  <MessageSquare className="size-3.5" />
-                  {t('auto.components.right.sidebar.SourceControl.cc474e0b8c', 'Notes')}
-                  <span className="ml-auto text-[11px] tabular-nums text-muted-foreground">
-                    {panelActions.diffCommentCount}
-                  </span>
-                </DropdownMenuItem>
-              </>
-            ) : null}
+              onToggle={panelActions.onToggleViewMode}
+            />
+            <SourceControlBranchCompareMenuItems actions={panelActions} />
           </>
         ) : null}
         {ownerWorktree ? (

@@ -9,6 +9,8 @@ import type { RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import { REPO_SEARCH_REFS_WORKTREE_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 
 export async function switchRuntimeGitBranch(
   context: RuntimeGitContext,
@@ -52,6 +54,30 @@ export function searchRuntimeRemoteBranches(
 ): Promise<RuntimeRepoSearchRefs> {
   return callRuntimeRpc(context.target, 'repo.searchRefs', {
     repo: repoId,
+    query,
+    limit: 50,
+    namespace: 'remote'
+  })
+}
+/** Remote branches of a repo addressed by its worktree (a nested repo has no catalog row); null
+ *  when the host predates worktree-addressed search, so only local branches are offered. */
+export async function searchRuntimeWorktreeRemoteBranches(
+  context: RuntimeGitContext,
+  query: string
+): Promise<RuntimeRepoSearchRefs | null> {
+  const worktreeId = context.worktreeId ?? ''
+  if (
+    context.target.kind === 'environment' &&
+    !(await runtimeEnvironmentSupportsCapability(
+      context.target.environmentId,
+      REPO_SEARCH_REFS_WORKTREE_RUNTIME_CAPABILITY
+    ))
+  ) {
+    return null
+  }
+  return callRuntimeRpc(context.target, 'repo.searchRefs', {
+    repo: worktreeId,
+    worktree: toRuntimeWorktreeSelector(worktreeId),
     query,
     limit: 50,
     namespace: 'remote'

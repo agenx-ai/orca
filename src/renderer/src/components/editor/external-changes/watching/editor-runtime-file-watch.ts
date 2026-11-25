@@ -1,9 +1,54 @@
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY } from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { subscribeRuntimeFileChanges } from '@/runtime/files/watching/runtime-file-watch-client'
+import { recordRuntimeNestedFileSelectorSupport } from '@/runtime/files/addressing/runtime-nested-file-address'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { onRuntimeEnvironmentsRetired } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+
+function isAtOrUnder(path: string, root: string): boolean {
+  const normalized = normalizeRuntimePathForComparison(path)
+  return normalized === root || normalized.startsWith(`${root}/`)
+}
+
+/** Narrows a folder-root payload to one nested repo, reported under the repo's own path. */
+function scopeToNestedRepo(payload: FsChangedPayload, repoPath: string): FsChangedPayload | null {
+  const root = normalizeRuntimePathForComparison(repoPath)
+  const events = payload.events.flatMap((event) =>
+    event.kind === 'overflow'
+      ? [{ ...event, absolutePath: repoPath }]
+      : isAtOrUnder(event.absolutePath, root) ||
+          (event.oldAbsolutePath !== undefined && isAtOrUnder(event.oldAbsolutePath, root))
+        ? [event]
+        : []
+  )
+  return events.length > 0 ? { ...payload, worktreePath: repoPath, events } : null
+}
+
+/** Hosts without nested selectors watch the folder root; null means the nested selector works. */
+async function resolveNestedFallback(
+  target: EditorExternalWatchTarget & { runtimeEnvironmentId: string }
+): Promise<EditorExternalWatchTarget['nestedFallback'] | null> {
+  const fallback = target.nestedFallback
+  if (!fallback) {
+    return null
+  }
+  const supported = await runtimeEnvironmentSupportsCapability(
+    target.runtimeEnvironmentId,
+    FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY
+  ).then(
+    (answer) => {
+      // Reloads and disk checks of this host's nested tabs then read through the folder too.
+      recordRuntimeNestedFileSelectorSupport(target.runtimeEnvironmentId, answer)
+      return answer
+    },
+    () => false
+  )
+  return supported ? null : fallback
+}
 
 export function subscribeEditorRuntimeFileWatch(
   target: EditorExternalWatchTarget & { runtimeEnvironmentId: string },
@@ -43,26 +88,36 @@ export function subscribeEditorRuntimeFileWatch(
         onError(error)
       }
     }
-    void subscribeRuntimeFileChanges(
-      {
-        target: runtimeTargetForOwnerEnvironment(target.runtimeEnvironmentId),
-        worktreeId: target.worktreeId,
-        worktreePath: target.worktreePath,
-        connectionId: target.connectionId
-      },
-      (payload) => {
-        if (isCurrent()) {
-          onPayload(payload)
+    void resolveNestedFallback(target)
+      .then((fallback) => {
+        if (!isCurrent()) {
+          return
         }
-      },
-      fail,
-      () => {
-        if (isCurrent()) {
-          settleInstall(true)
-        }
-      }
-    )
+        return subscribeRuntimeFileChanges(
+          {
+            target: runtimeTargetForOwnerEnvironment(target.runtimeEnvironmentId),
+            worktreeId: fallback?.worktreeId ?? target.worktreeId,
+            worktreePath: fallback?.worktreePath ?? target.worktreePath,
+            connectionId: target.connectionId
+          },
+          (payload) => {
+            const scoped = fallback ? scopeToNestedRepo(payload, target.worktreePath) : payload
+            if (scoped && isCurrent()) {
+              onPayload(scoped)
+            }
+          },
+          fail,
+          () => {
+            if (isCurrent()) {
+              settleInstall(true)
+            }
+          }
+        )
+      })
       .then((stop) => {
+        if (!stop) {
+          return
+        }
         if (!isCurrent()) {
           stop()
           return

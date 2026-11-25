@@ -48,7 +48,12 @@ export function rangeReadTarget(args: RuntimeFileReadArgs): RuntimeRemoteFileAdd
       ...pairing
     }
   }
-  const address = workspaceOrScratchFileAddress(args.worktreeId, args.relativePath, args.filePath)
+  const address = workspaceOrScratchFileAddress(
+    target,
+    args.worktreeId,
+    args.relativePath,
+    args.filePath
+  )
   if (!address) {
     throw new Error('Remote file is outside the owning runtime worktree')
   }

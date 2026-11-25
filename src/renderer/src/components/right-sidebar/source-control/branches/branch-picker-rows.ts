@@ -113,7 +113,9 @@ export function branchPickerRows(
   const canCreate =
     isBranchNameValid(name) &&
     !localNames.has(name) &&
-    !remoteRows.some((ref) => ref.localBranchName === name || ref.refName === name)
+    !remoteRows.some(
+      (ref) => ref.localBranchName === name || ref.refName.replace(/^refs\/remotes\//, '') === name
+    )
   for (const ref of remoteRows) {
     if (ref.refName.startsWith('refs/heads/') || localNames.has(ref.localBranchName)) {
       continue
