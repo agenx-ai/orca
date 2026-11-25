@@ -112,4 +112,47 @@ describe('getHistory filters', () => {
       hasMore: false
     })
   })
+
+  it('matches a whole mailmapped ident exactly, not a name that contains it', async () => {
+    await git(
+      '-c',
+      'user.name=Jo Bob',
+      '-c',
+      'user.email=bob@example.test',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'jo'
+    )
+    await git(
+      '-c',
+      'user.name=Bob (old)',
+      '-c',
+      'user.email=old@example.test',
+      'commit',
+      '--allow-empty',
+      '-qm',
+      'old ident'
+    )
+    await writeFile(
+      join(directory, '.mailmap'),
+      'Bob <bob@example.test> Bob (old) <old@example.test>\n'
+    )
+
+    const exact = { author: 'Bob <bob@example.test>', authorExact: true }
+    expect(await subjects({ author: 'Bob <bob@example.test>' })).toContain('jo')
+    expect(await subjects(exact)).toEqual([
+      'old ident',
+      'edit other',
+      'edit new',
+      'add other',
+      'add old'
+    ])
+    expect(await subjects({ ...exact, path: 'new.txt', follow: true })).toEqual([
+      'edit new',
+      'add old'
+    ])
+    // Regex characters in an ident are literal.
+    expect(await subjects({ author: 'B.b <bob@example.test>', authorExact: true })).toEqual([])
+  })
 })

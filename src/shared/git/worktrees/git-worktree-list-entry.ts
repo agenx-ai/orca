@@ -14,4 +14,9 @@ export type GitWorktreeListEntry = {
   prunableReason?: string
   /** The worktree the request was made from. */
   isCurrent: boolean
+  /**
+   * `path` is the repository's Git directory, not a checkout: Git keeps no record of a
+   * `--separate-git-dir` repo's main checkout. Older hosts omit it.
+   */
+  adminDir?: true
 }
