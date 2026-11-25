@@ -1,5 +1,5 @@
-import { lstat, realpath } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { realpath } from 'node:fs/promises'
+import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { defineMethod } from '../../core'
 import {
   FolderReposExclude,
@@ -23,7 +23,9 @@ import { scanNestedRepos } from '../../../../project-groups/nested-repo-discover
 import { addFolderIgnoredRepository } from '../../../../project-groups/folder-git-settings-write'
 import {
   collectSubmoduleRepos,
-  collectWorktreeRepos
+  collectWorktreeRepos,
+  dropUnlistedSubmoduleCheckouts,
+  markHasSubmodules
 } from '../../../../project-groups/folder-nested-repos'
 import {
   folderGitSettingsFingerprint,
@@ -107,31 +109,6 @@ async function resolveFolderPath(folderWorktree: string, runtime: Runtime): Prom
   const target = await runtime.resolveRuntimeFileTarget(folderWorktree)
   requireLocalRuntimeFileRoute(target)
   return realpath(target.worktree.path)
-}
-
-/** Submodule actions depend on .gitmodules, not on whether submodule rows were detected. */
-async function markHasSubmodules(
-  folderPath: string,
-  repos: FolderNestedRepo[],
-  signal?: AbortSignal
-): Promise<FolderNestedRepo[]> {
-  const marked = [...repos]
-  for (let index = 0; index < marked.length; index++) {
-    if (signal?.aborted) {
-      break
-    }
-    const repo = marked[index]!
-    if (repo.hasSubmodules) {
-      continue
-    }
-    const marker = await lstat(
-      join(folderPath, ...repo.relativePath.split('/'), '.gitmodules')
-    ).catch(() => null)
-    if (marker?.isFile()) {
-      marked[index] = { ...repo, hasSubmodules: true }
-    }
-  }
-  return marked
 }
 
 async function readSettings(
@@ -272,10 +249,14 @@ export const FOLDER_REPO_METHODS = [
                 ...(scanSignal ? { signal: scanSignal } : {})
               })
             : { repos: worktrees.repos, truncated: false }
-        const finalRepos =
-          settings.detectSubmodules && nestedDetectionAllowed
-            ? submodules.repos
-            : await markHasSubmodules(folderPath, submodules.repos, scanSignal)
+        const finalRepos = await dropUnlistedSubmoduleCheckouts({
+          folderPath,
+          repos:
+            settings.detectSubmodules && nestedDetectionAllowed
+              ? submodules.repos
+              : await markHasSubmodules(folderPath, submodules.repos, scanSignal),
+          ...(scanSignal ? { signal: scanSignal } : {})
+        })
         scanHandle?.setReposFound(finalRepos.length)
         return {
           folderPath,

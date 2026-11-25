@@ -7,6 +7,7 @@ import {
 } from '../git/repositories/nested-repo-head-branch'
 import { listLinkedWorktreePaths } from '../git/repositories/nested-worktree-paths'
 import {
+  listIndexedGitlinks,
   listSubmodulePaths,
   resolveSubmoduleWorktreePath
 } from '../git/source-control/submodules/submodule-paths'
@@ -15,6 +16,14 @@ import { nestedRepoPathKey } from './nested-repo-scan-rules'
 function isInside(parent: string, path: string): boolean {
   const inside = relative(parent, path)
   return !isAbsolute(inside) && inside !== '..' && !inside.startsWith(`..${sep}`)
+}
+
+/** Folder-relative path of a submodule path declared in a parent's .gitmodules. */
+function declaredSubmodulePath(parentRelativePath: string, submodulePath: string): string {
+  return `${parentRelativePath}/${submodulePath
+    .split(/[\\/]+/)
+    .filter(Boolean)
+    .join('/')}`
 }
 
 /** Realpath of `path`, or of its nearest existing ancestor when it does not exist yet. */
@@ -83,10 +92,7 @@ export async function collectSubmoduleRepos(args: {
       const canonical = await realpath(resolved).catch(() => null)
       if (!canonical || !(await isNestedGitCheckout(canonical))) {
         const location = canonical ?? (await canonicalLocation(resolved))
-        const declared = `${parent.relativePath}/${submodulePath
-          .split(/[\\/]+/)
-          .filter(Boolean)
-          .join('/')}`
+        const declared = declaredSubmodulePath(parent.relativePath, submodulePath)
         if (
           !location ||
           !isInside(parentCanonical, location) ||
@@ -153,6 +159,76 @@ export async function collectSubmoduleRepos(args: {
     }
   }
   return { repos, truncated }
+}
+
+/** Submodule actions depend on .gitmodules, not on whether submodule rows were detected. */
+export async function markHasSubmodules(
+  folderPath: string,
+  repos: FolderNestedRepo[],
+  signal?: AbortSignal
+): Promise<FolderNestedRepo[]> {
+  const marked = [...repos]
+  for (let index = 0; index < marked.length; index++) {
+    if (signal?.aborted) {
+      break
+    }
+    const repo = marked[index]!
+    if (repo.hasSubmodules) {
+      continue
+    }
+    const marker = await lstat(
+      join(folderPath, ...repo.relativePath.split('/'), '.gitmodules')
+    ).catch(() => null)
+    if (marker?.isFile()) {
+      marked[index] = { ...repo, hasSubmodules: true }
+    }
+  }
+  return marked
+}
+
+/**
+ * The folder scan looks inside repositories, so it also returns submodule checkouts. They are rows
+ * only as collectSubmoduleRepos lists them (git.detectSubmodules and its limit); other checkouts a
+ * scanned repository declares in .gitmodules and records as a gitlink are dropped. Undeclared
+ * nested repositories stay, and so does one a stale .gitmodules entry names without a gitlink.
+ */
+export async function dropUnlistedSubmoduleCheckouts(args: {
+  folderPath: string
+  repos: FolderNestedRepo[]
+  signal?: AbortSignal
+}): Promise<FolderNestedRepo[]> {
+  const keys = args.repos.map((repo) => nestedRepoPathKey(repo.relativePath))
+  const scanned = new Set(keys)
+  const declared = new Set<string>()
+  for (const [index, parent] of args.repos.entries()) {
+    if (args.signal?.aborted) {
+      break
+    }
+    // Only a repository with another scanned repository inside can declare one of them.
+    const prefix = `${keys[index]}/`
+    if (!keys.some((key) => key.startsWith(prefix))) {
+      continue
+    }
+    const parentPath = join(args.folderPath, ...parent.relativePath.split('/'))
+    const marker = await lstat(join(parentPath, '.gitmodules')).catch(() => null)
+    if (!marker?.isFile()) {
+      continue
+    }
+    // Only paths that hold a scanned repository are worth asking the index about.
+    const candidates = (await listSubmodulePaths(parentPath)).filter((submodulePath) =>
+      scanned.has(nestedRepoPathKey(declaredSubmodulePath(parent.relativePath, submodulePath)))
+    )
+    if (candidates.length === 0) {
+      continue
+    }
+    const gitlinks = await listIndexedGitlinks(parentPath, candidates).catch(() => candidates)
+    for (const submodulePath of gitlinks) {
+      declared.add(nestedRepoPathKey(declaredSubmodulePath(parent.relativePath, submodulePath)))
+    }
+  }
+  return args.repos.filter(
+    (repo, index) => repo.isSubmodule === true || !declared.has(keys[index]!)
+  )
 }
 
 /**
