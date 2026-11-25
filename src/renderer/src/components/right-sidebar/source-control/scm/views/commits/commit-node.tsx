@@ -46,6 +46,7 @@ export function CommitNode({
   loadedAt,
   repo,
   actions,
+  inHeadHistory = false,
   onToggle
 }: {
   item: GitHistoryItem
@@ -57,6 +58,8 @@ export function CommitNode({
   loadedAt: number
   repo: ScmRepo
   actions: CommitNodeActions
+  /** The row lists HEAD's own history: Undo may apply, Cherry Pick does not. */
+  inHeadHistory?: boolean
   onToggle: () => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
@@ -103,7 +106,13 @@ export function CommitNode({
             onActivate={onToggle}
           />
         </ContextMenuTrigger>
-        <CommitNodeMenu item={item} repo={repo} actions={actions} />
+        <CommitNodeMenu
+          item={item}
+          repo={repo}
+          actions={actions}
+          unpushed={unpushed}
+          inHeadHistory={inHeadHistory}
+        />
       </ContextMenu>
       {expanded ? (
         <div style={{ paddingLeft: depth * SCM_VIEW_INDENT_PX }}>

@@ -5,6 +5,7 @@ import {
   addRuntimeGitRemote,
   fetchRuntimeGitRemote,
   listRuntimeGitRemotes,
+  pruneRuntimeGitRemote,
   removeRuntimeGitRemote
 } from '@/runtime/source-control/git/runtime-git-remote-client'
 import type { GitRemoteEntry } from '../../../../../../../../shared/git/remotes/git-remote-entry'
@@ -83,6 +84,13 @@ function RemotesTree({ repo, refreshRevision, depth }: ScmViewContentProps): Rea
           failed
         )
         .finally(() => setFetching(null))
+    },
+    prune: (remote) => {
+      void write.run(
+        (context) => pruneRuntimeGitRemote(context, remote.name),
+        t('sourceControl.views.remotes.pruned', 'Pruned {{name}}.', { name: remote.name }),
+        failed
+      )
     },
     remove: setPendingRemove
   }

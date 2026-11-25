@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowRightLeft, Check, GitBranch, GitCompare } from 'lucide-react'
+import { ArrowRightLeft, ArrowUp, Check, GitBranch, GitCompare } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHistoryItemRef } from '../../../../../../../../shared/git/history/git-history-types'
@@ -10,8 +10,33 @@ import type { CommitNodeActions } from '../commits/commit-node-menu'
 import { ScmViewRefCommits } from '../scm-view-ref-commits'
 import { ScmViewRowAction } from '../scm-view-row-action'
 import { ScmViewTreeRow } from '../scm-view-tree-row'
-import { BranchNodeMenu, type BranchNodeActions } from './branch-node-menu'
+import { BranchNodeMenu, useBranchPushReason, type BranchNodeActions } from './branch-node-menu'
 import { branchTrackingCounts } from './branch-tree'
+
+/** The row's Push, off for the same reasons as the menu's; mounted only on rows that offer it. */
+function BranchPushAction({
+  branch,
+  repo,
+  actions
+}: {
+  branch: GitHistoryItemRef
+  repo: ScmRepo
+  actions: BranchNodeActions
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <ScmViewRowAction
+      data-testid="scm-branch-push"
+      data-branch={branch.name}
+      label={t('sourceControl.views.branches.push', 'Push Branch')}
+      blockedReason={useBranchPushReason(repo, branch)}
+      disabled={actions.writeBusy}
+      onClick={() => actions.push(branch)}
+    >
+      <ArrowUp className="size-3" />
+    </ScmViewRowAction>
+  )
+}
 
 /** One local branch: name, `N↓ M↑` and upstream; expands to its commits. */
 export function BranchNode({
@@ -60,6 +85,8 @@ export function BranchNode({
   const occupied = branch.worktreePath
     ? t('sourceControl.views.branches.inWorktree', 'Checked out in another worktree')
     : null
+  // As GitLens: a branch with commits its upstream lacks offers Push on its row.
+  const ahead = !!upstream && !upstream.gone && upstream.ahead > 0
   const tooltip = [
     branch.name,
     current ? t('sourceControl.views.branches.current', 'Current branch') : null,
@@ -89,34 +116,37 @@ export function BranchNode({
             tooltip={tooltip}
             onActivate={onToggle}
             actions={
-              current ? null : (
-                <>
-                  <ScmViewRowAction
-                    data-testid="folder-branch-checkout"
-                    data-branch={branch.name}
-                    label={t('sourceControl.views.branches.switchTo', 'Switch to {{branch}}', {
-                      branch: branch.name
-                    })}
-                    blockedReason={gate.reason ?? occupied}
-                    disabled={actions.switchBusy}
-                    onClick={() => actions.switchTo(branch)}
-                  >
-                    <ArrowRightLeft className="size-3" />
-                  </ScmViewRowAction>
-                  <ScmViewRowAction
-                    data-testid="scm-branch-compare-head"
-                    label={t('sourceControl.views.branches.compareWithHead', 'Compare with HEAD')}
-                    blockedReason={actions.compareBlockedReason}
-                    onClick={() => actions.compareWithHead(branch)}
-                  >
-                    <GitCompare className="size-3" />
-                  </ScmViewRowAction>
-                </>
-              )
+              <>
+                {ahead ? <BranchPushAction branch={branch} repo={repo} actions={actions} /> : null}
+                {current ? null : (
+                  <>
+                    <ScmViewRowAction
+                      data-testid="folder-branch-checkout"
+                      data-branch={branch.name}
+                      label={t('sourceControl.views.branches.switchTo', 'Switch to {{branch}}', {
+                        branch: branch.name
+                      })}
+                      blockedReason={gate.reason ?? occupied}
+                      disabled={actions.switchBusy}
+                      onClick={() => actions.switchTo(branch)}
+                    >
+                      <ArrowRightLeft className="size-3" />
+                    </ScmViewRowAction>
+                    <ScmViewRowAction
+                      data-testid="scm-branch-compare-head"
+                      label={t('sourceControl.views.branches.compareWithHead', 'Compare with HEAD')}
+                      blockedReason={actions.compareBlockedReason}
+                      onClick={() => actions.compareWithHead(branch)}
+                    >
+                      <GitCompare className="size-3" />
+                    </ScmViewRowAction>
+                  </>
+                )}
+              </>
             }
           />
         </ContextMenuTrigger>
-        <BranchNodeMenu branch={branch} current={current} actions={actions} />
+        <BranchNodeMenu branch={branch} current={current} repo={repo} actions={actions} />
       </ContextMenu>
       {expanded ? (
         <div data-testid="folder-branch-history" data-branch={branch.name}>
@@ -124,6 +154,7 @@ export function BranchNode({
             state={commits}
             repo={repo}
             actions={commitActions}
+            inHeadHistory={current}
             depth={depth + 1}
             onLoadMore={onLoadMore}
           />

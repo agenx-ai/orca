@@ -96,7 +96,7 @@ export function TagNode({
             }
           />
         </ContextMenuTrigger>
-        <TagNodeMenu tag={tag} actions={actions} />
+        <TagNodeMenu tag={tag} repo={repo} actions={actions} />
       </ContextMenu>
       {expanded ? (
         <TagCommits

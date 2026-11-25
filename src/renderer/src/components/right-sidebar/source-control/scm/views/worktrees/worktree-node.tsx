@@ -1,0 +1,137 @@
+import React from 'react'
+import { Check, FolderGit2, FolderOpen, GitBranch } from 'lucide-react'
+import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { useTranslate } from '@/i18n/use-translate'
+import type { GitHistoryItemRef } from '../../../../../../../../shared/git/history/git-history-types'
+import type { FolderBranchCommitsState } from '../../../folder/folder-repo-branch-data'
+import type { ScmRepo } from '../../repos/scm-repo-types'
+import type { CommitNodeActions } from '../commits/commit-node-menu'
+import { ScmViewRefCommits } from '../scm-view-ref-commits'
+import { ScmViewRowAction } from '../scm-view-row-action'
+import { ScmViewTreeRow } from '../scm-view-tree-row'
+import { WorktreeNodeMenu, type WorktreeNodeActions } from './worktree-node-menu'
+import { worktreeRowDescription, type WorktreeRow } from './worktree-rows'
+
+/** One worktree: name, branch (short SHA when detached), tracking and changes; expands to its branch, then commits. */
+export function WorktreeNode({
+  row,
+  depth,
+  expanded,
+  dirty,
+  branch,
+  branchExpanded,
+  commits,
+  repo,
+  commitActions,
+  actions,
+  onToggle,
+  onToggleBranch,
+  onLoadMore
+}: {
+  row: WorktreeRow
+  depth: number
+  expanded: boolean
+  /** Null when its uncommitted changes are unknown. */
+  dirty: boolean | null
+  /** The checked-out branch's ref; null when detached. */
+  branch: GitHistoryItemRef | null
+  branchExpanded: boolean
+  commits: FolderBranchCommitsState | undefined
+  repo: ScmRepo
+  commitActions: CommitNodeActions
+  actions: WorktreeNodeActions
+  onToggle: () => void
+  onToggleBranch: () => void
+  onLoadMore: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const openBlockedReason = t(
+    'sourceControl.views.worktrees.notOpenable',
+    'Not a repository of this workspace or an Orca workspace'
+  )
+  const tooltip = [
+    row.path,
+    row.current ? t('sourceControl.views.worktrees.current', 'Current worktree') : null,
+    row.main ? t('sourceControl.views.worktrees.main', 'Main worktree') : null,
+    branch ? null : t('sourceControl.views.worktrees.detached', 'Detached HEAD'),
+    dirty === null
+      ? t('sourceControl.views.worktrees.dirtyUnknown', 'Uncommitted changes unknown')
+      : dirty
+        ? t('sourceControl.views.worktrees.dirty', 'Uncommitted changes')
+        : null
+  ]
+    .filter(Boolean)
+    .join('\n')
+  const upstream = branch?.upstream
+  return (
+    <>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <ScmViewTreeRow
+            data-testid="scm-worktree-row"
+            data-worktree-path={row.path}
+            data-dirty={dirty === null ? 'unknown' : dirty ? 'true' : undefined}
+            aria-current={row.current ? 'true' : undefined}
+            depth={depth}
+            expanded={branch ? expanded : undefined}
+            icon={
+              row.current ? (
+                <Check className="size-3.5 text-foreground" />
+              ) : (
+                <FolderGit2 className="size-3.5 text-muted-foreground" />
+              )
+            }
+            label={row.current ? <span className="font-semibold">{row.name}</span> : row.name}
+            description={worktreeRowDescription(row, upstream, dirty) || undefined}
+            tooltip={tooltip}
+            onActivate={branch ? onToggle : undefined}
+            actions={
+              <ScmViewRowAction
+                data-testid="scm-worktree-open"
+                label={t('sourceControl.views.worktrees.open', 'Open Worktree')}
+                blockedReason={actions.open ? null : openBlockedReason}
+                onClick={() => actions.open?.()}
+              >
+                <FolderOpen className="size-3" />
+              </ScmViewRowAction>
+            }
+          />
+        </ContextMenuTrigger>
+        <WorktreeNodeMenu actions={actions} openBlockedReason={openBlockedReason} />
+      </ContextMenu>
+      {expanded && branch ? (
+        <>
+          <ScmViewTreeRow
+            data-testid="scm-worktree-branch"
+            data-branch={branch.name}
+            depth={depth + 1}
+            expanded={branchExpanded}
+            icon={<GitBranch className="size-3.5 text-muted-foreground" />}
+            label={branch.name}
+            description={
+              upstream
+                ? upstream.gone
+                  ? t('sourceControl.views.branches.upstreamGone', '⇄ {{upstream}} (gone)', {
+                      upstream: upstream.name
+                    })
+                  : `⇄ ${upstream.name}`
+                : undefined
+            }
+            tooltip={branch.name}
+            onActivate={onToggleBranch}
+          />
+          {branchExpanded ? (
+            <ScmViewRefCommits
+              state={commits}
+              repo={repo}
+              actions={commitActions}
+              inHeadHistory={row.current}
+              depth={depth + 2}
+              onLoadMore={onLoadMore}
+            />
+          ) : null}
+        </>
+      ) : null}
+    </>
+  )
+}

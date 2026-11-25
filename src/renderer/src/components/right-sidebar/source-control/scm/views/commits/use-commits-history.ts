@@ -3,6 +3,7 @@ import { translate } from '@/i18n/i18n'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import {
   GIT_HISTORY_DEFAULT_LIMIT,
+  type GitHistoryOptions,
   type GitHistoryResult
 } from '../../../../../../../../shared/git/history/git-history-types'
 import { useScmPaneCollapsed } from '../../panes/scm-pane-collapsed'
@@ -35,11 +36,22 @@ function errorMessage(error: unknown): string {
     : translate('sourceControl.views.loadCommitsFailed', 'Failed to load commits')
 }
 
-function pageFetch(repo: ScmRepo, wakeWslDistro: boolean): CommitsPageFetch {
+function pageFetch(
+  repo: ScmRepo,
+  wakeWslDistro: boolean,
+  filter: CommitsHistoryFilter | undefined
+): CommitsPageFetch {
   const context = scmRepoGitContext(repo)
   return (request) =>
-    getRuntimeGitHistory(context, { ...request, ...(wakeWslDistro ? { wakeWslDistro } : {}) })
+    getRuntimeGitHistory(context, {
+      ...request,
+      ...filter,
+      ...(wakeWslDistro ? { wakeWslDistro } : {})
+    })
 }
+
+/** Narrows the history to one file (File History). */
+export type CommitsHistoryFilter = Required<Pick<GitHistoryOptions, 'path' | 'follow'>>
 
 /**
  * HEAD's history for one repository, paged on one snapshot. When refs move or `refreshRevision`
@@ -48,23 +60,25 @@ function pageFetch(repo: ScmRepo, wakeWslDistro: boolean): CommitsPageFetch {
  */
 export function useCommitsHistory(
   repo: ScmRepo,
-  refreshRevision: number
+  refreshRevision: number,
+  filter?: CommitsHistoryFilter
 ): CommitsHistoryState & { loadMore: () => void } {
   const collapsed = useScmPaneCollapsed()
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const own = loaded?.repoKey === repo.key ? loaded : null
   const refs = useScmRepoRefsSignature(repo, own?.error != null)
-  const request = `${scmRepoRouteKey(repo)}\0${refs}\0${refreshRevision}`
-  const latest = useRef({ loaded, repo, request })
+  const filterKey = filter ? `${filter.path}\0${filter.follow}` : ''
+  const request = `${scmRepoRouteKey(repo)}\0${refs}\0${refreshRevision}\0${filterKey}`
+  const latest = useRef({ loaded, repo, request, filter })
   const generation = useRef(0)
   const pending = useRef<string | null>(null)
   const shownRefresh = useRef(refreshRevision)
   useEffect(() => {
-    latest.current = { loaded, repo, request }
+    latest.current = { loaded, repo, request, filter }
   })
 
   useEffect(() => {
-    const { repo: target, loaded: last } = latest.current
+    const { repo: target, loaded: last, filter: shownFilter } = latest.current
     if (collapsed || last?.request === request || pending.current === request) {
       return
     }
@@ -88,7 +102,7 @@ export function useCommitsHistory(
         })
       }
     }
-    void loadCommitsPages(pageFetch(target, wakeWslDistro), null, depth, current).then(
+    void loadCommitsPages(pageFetch(target, wakeWslDistro, shownFilter), null, depth, current).then(
       (result) => result && settle({ result, error: null }),
       // A failed reload keeps the shown commits next to the error.
       (error: unknown) => settle({ result: previous?.result ?? null, error: errorMessage(error) })
@@ -96,7 +110,12 @@ export function useCommitsHistory(
   }, [collapsed, refreshRevision, request])
 
   const loadMore = useCallback((): void => {
-    const { repo: target, loaded: current, request: shownRequest } = latest.current
+    const {
+      repo: target,
+      loaded: current,
+      request: shownRequest,
+      filter: shownFilter
+    } = latest.current
     // Paging on top of a reload in flight would graft pages of the old history onto the new.
     if (
       !current?.result?.hasMore ||
@@ -110,7 +129,7 @@ export function useCommitsHistory(
     const base = current.result
     setLoaded({ ...current, loadingMore: true })
     void loadCommitsPages(
-      pageFetch(target, false),
+      pageFetch(target, false, shownFilter),
       base,
       base.items.length + GIT_HISTORY_DEFAULT_LIMIT,
       () => generation.current === id

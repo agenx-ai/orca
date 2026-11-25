@@ -7,6 +7,8 @@ import { revealScmPane } from '../panes/scm-pane-reveal'
 export type ScmCommitRequestKind = 'commit' | 'commit_push' | 'commit_sync' | 'commit_amend'
 
 const expanders = new Map<string, () => void>()
+// Repositories a conflict revealed before their Changes node mounted.
+const expandOnMount = new Set<string>()
 const runners = new Map<string, (kind: ScmCommitRequestKind) => void>()
 // The commit message lives in the node's input, so a request waits until the node shows it;
 // one the node never picks up soon must not commit when the user expands it later.
@@ -37,7 +39,7 @@ function runPending(repoKey: string): void {
 /** A mounted Changes node (selected repo), expanded or not. */
 export function registerScmChangesNode(repoKey: string, expand: () => void): () => void {
   expanders.set(repoKey, expand)
-  if (pending.has(repoKey)) {
+  if (expandOnMount.delete(repoKey) || pending.has(repoKey)) {
     expand()
   }
   return () => {
@@ -85,6 +87,14 @@ export function requestScmCommit(repoKey: string, kind: ScmCommitRequestKind): v
   }, PENDING_MS)
   pending.set(repoKey, { kind, timer })
   revealScmPane('changes')
+  showInChanges(repoKey)
+  expanders.get(repoKey)?.()
+  // A node that was already expanded registers nothing new; run it once the pane has rendered.
+  requestAnimationFrame(() => runPending(repoKey))
+}
+
+/** Adds the repo to the Repositories selection Changes shows, keeping the repos already there. */
+function showInChanges(repoKey: string): void {
   const store = useScmViewStore.getState()
   const { selectedKeys } = resolveScmSelection(
     store.repos,
@@ -94,9 +104,25 @@ export function requestScmCommit(repoKey: string, kind: ScmCommitRequestKind): v
   if (!selectedKeys.includes(repoKey)) {
     store.selectRepo(repoKey, 'toggle')
   }
-  expanders.get(repoKey)?.()
-  // A node that was already expanded registers nothing new; run it once the pane has rendered.
-  requestAnimationFrame(() => runPending(repoKey))
+}
+
+/**
+ * Shows a repository a write left conflicted in Changes: the pane, the repo added to the
+ * selection and its node expanded. Only while the workspace the write ran in is still shown.
+ */
+export function revealScmChangesRepo(repoKey: string, scopeKey: string | null): void {
+  const store = useScmViewStore.getState()
+  if (store.scopeKey !== scopeKey || !store.repos.some((repo) => repo.key === repoKey)) {
+    return
+  }
+  revealScmPane('changes')
+  showInChanges(repoKey)
+  const expand = expanders.get(repoKey)
+  if (expand) {
+    expand()
+  } else {
+    expandOnMount.add(repoKey)
+  }
 }
 
 /** Brings the repo's commit input into view and focuses it. */

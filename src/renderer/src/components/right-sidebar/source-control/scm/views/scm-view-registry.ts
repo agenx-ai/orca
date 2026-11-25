@@ -13,6 +13,7 @@ import {
 import type { Translate } from '@/i18n/use-translate'
 import type { RuntimeCapability } from '../../../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
+  GIT_CONTRIBUTORS_RUNTIME_CAPABILITY,
   GIT_STASH_RUNTIME_CAPABILITY,
   GIT_TAGS_RUNTIME_CAPABILITY
 } from '../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
@@ -20,11 +21,16 @@ import type { ScmRepo } from '../repos/scm-repo-types'
 import { BranchesView } from './branches/branches-view'
 import { CommitsTitleActions } from './commits/commits-title-actions'
 import { CommitsView } from './commits/commits-view'
+import { ContributorsTitleActions } from './contributors/contributors-title-actions'
+import { ContributorsView } from './contributors/contributors-view'
+import { FileHistoryTitleActions } from './file-history/file-history-title-actions'
+import { FileHistoryView } from './file-history/file-history-view'
 import { RemotesView } from './remotes/remotes-view'
 import { StashesTitleActions } from './stashes/stashes-title-actions'
 import { StashesView } from './stashes/stashes-view'
 import { TagsTitleActions } from './tags/tags-title-actions'
 import { TagsView } from './tags/tags-view'
+import { WorktreesView } from './worktrees/worktrees-view'
 
 export type ScmViewId =
   | 'commits'
@@ -53,6 +59,8 @@ export type ScmViewFileContentProps = {
 export type ScmViewTitleActionsProps = {
   /** The focused repository (Repositories pane); null before the list is published. */
   activeRepo: ScmRepo | null
+  /** Every repository of the workspace, as file-scoped views get them. */
+  repos: readonly ScmRepo[]
 }
 
 type ScmViewDefBase = {
@@ -88,7 +96,7 @@ export const SCM_VIEWS: readonly ScmViewDef[] = [
     id: 'commits',
     scope: 'repo',
     icon: GitCommitHorizontal,
-    title: (t) => t('sourceControl.views.commits', 'Commits'),
+    title: (t) => t('sourceControl.views.commits.title', 'Commits'),
     RepoContent: CommitsView,
     TitleActions: CommitsTitleActions
   },
@@ -96,7 +104,8 @@ export const SCM_VIEWS: readonly ScmViewDef[] = [
     id: 'worktrees',
     scope: 'repo',
     icon: FolderGit2,
-    title: (t) => t('sourceControl.views.worktrees', 'Worktrees')
+    title: (t) => t('sourceControl.views.worktrees.title', 'Worktrees'),
+    RepoContent: WorktreesView
   },
   {
     id: 'branches',
@@ -134,13 +143,18 @@ export const SCM_VIEWS: readonly ScmViewDef[] = [
     id: 'contributors',
     scope: 'repo',
     icon: Users,
-    title: (t) => t('sourceControl.views.contributors', 'Contributors')
+    title: (t) => t('sourceControl.views.contributors.title', 'Contributors'),
+    capability: GIT_CONTRIBUTORS_RUNTIME_CAPABILITY,
+    RepoContent: ContributorsView,
+    TitleActions: ContributorsTitleActions
   },
   {
     id: 'fileHistory',
     scope: 'file',
     icon: History,
-    title: (t) => t('sourceControl.views.fileHistory', 'File History')
+    title: (t) => t('sourceControl.views.fileHistory.title', 'File History'),
+    FileContent: FileHistoryView,
+    TitleActions: FileHistoryTitleActions
   }
 ]
 

@@ -44,15 +44,40 @@ export type ScmViewWrite = {
   /** The write gate's reason when the host takes no writes; null otherwise. */
   blocked: string | null
   /**
-   * Runs one write, toasting `success`, the warning `work` resolves, or the failure. Re-reads the
-   * gate when it runs: menus, dialogs and forms settle after the row that opened them rendered.
-   * Resolves whether it ran and succeeded.
+   * Runs one write, toasting `success`, the warning `work` resolves, or the failure; `quiet` toasts
+   * nothing (the caller follows up itself). Re-reads the gate when it runs: menus, dialogs and
+   * forms settle after the row that opened them rendered. Resolves whether it ran and succeeded.
    */
   run: (
-    work: (context: RuntimeGitContext) => Promise<void | { warning: string }>,
+    work: (context: RuntimeGitContext) => Promise<ScmViewWorkOutcome>,
     success: string,
     failed: string
   ) => Promise<boolean>
+}
+
+type ScmViewWorkOutcome = void | { warning: string } | { quiet: true }
+
+/** Runs one write and toasts its outcome; `settle` runs after it either way. */
+async function runScmViewWrite(
+  work: () => Promise<ScmViewWorkOutcome>,
+  success: string,
+  failed: string,
+  settle: () => void
+): Promise<boolean> {
+  try {
+    const outcome = await work()
+    if (outcome && 'warning' in outcome) {
+      toast.warning(outcome.warning)
+    } else if (!outcome) {
+      toast.success(success)
+    }
+    return true
+  } catch (error) {
+    toast.error(error instanceof Error && error.message ? error.message : failed)
+    return false
+  } finally {
+    settle()
+  }
 }
 
 /** One write at a time for a views-pane repository. Must render inside its ScmViewRepoScope. */
@@ -72,22 +97,16 @@ export function useScmViewWrite(repo: ScmRepo): ScmViewWrite {
     }
     pending.current = true
     setBusy(true)
-    try {
-      const outcome = await work(scmRepoGitContext(target))
-      if (outcome) {
-        toast.warning(outcome.warning)
-      } else {
-        toast.success(success)
+    return runScmViewWrite(
+      () => work(scmRepoGitContext(target)),
+      success,
+      failed,
+      () => {
+        pending.current = false
+        setBusy(false)
+        settleScmViewWrite(target)
       }
-      return true
-    } catch (error) {
-      toast.error(error instanceof Error && error.message ? error.message : failed)
-      return false
-    } finally {
-      pending.current = false
-      setBusy(false)
-      settleScmViewWrite(target)
-    }
+    )
   }
 
   return { busy, blocked: gate.writable ? null : gate.reason, run }

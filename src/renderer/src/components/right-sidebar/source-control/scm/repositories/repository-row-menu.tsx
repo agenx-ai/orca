@@ -51,6 +51,12 @@ import { repositoryActionCopy } from './repository-action-prompts'
 import { RepositoryWorktreesMenu } from './repository-worktrees-menu'
 import { SubmoduleActionsMenuItems, type SubmoduleActions } from './submodule-actions-menu'
 import { ActionItem } from './repository-action-item'
+import {
+  BranchPickItems,
+  RemotePickItems,
+  StashPickItems,
+  TagPickItems
+} from './repository-ref-menu-items'
 import { useLatestStash } from './use-latest-stash'
 import { UNBORN_HEAD, type RepositoryActions } from './use-repository-actions'
 
@@ -302,6 +308,13 @@ export function RepositoryRowMenu({
             onSelect={onSync}
           />
         ) : null}
+        <DropdownMenuSeparator />
+        <BranchPickItems
+          repo={repo}
+          actions={actions}
+          reason={writeReason(capable.refActions)}
+          headMove={branchBlocker}
+        />
       </Submenu>
       <Submenu icon={Globe} label={t('sourceControl.repositories.remote', 'Remote')}>
         <ActionItem
@@ -311,6 +324,7 @@ export function RepositoryRowMenu({
           disabled={busy}
           onSelect={() => void actions.addRemote()}
         />
+        <RemotePickItems repo={repo} actions={actions} reason={writeReason(capable.remotes)} />
       </Submenu>
       <Submenu icon={Archive} label={t('sourceControl.repositories.stashMenu', 'Stash')}>
         <ActionItem
@@ -329,6 +343,8 @@ export function RepositoryRowMenu({
         />
         <DropdownMenuSeparator />
         <LatestStashItems repo={repo} actions={actions} reason={writeReason(capable.stash)} />
+        <DropdownMenuSeparator />
+        <StashPickItems repo={repo} actions={actions} reason={writeReason(capable.stash)} />
       </Submenu>
       <Submenu icon={Tag} label={t('sourceControl.repositories.tags', 'Tags')}>
         <ActionItem
@@ -338,6 +354,7 @@ export function RepositoryRowMenu({
           disabled={busy}
           onSelect={() => void actions.createTag()}
         />
+        <TagPickItems repo={repo} actions={actions} reason={writeReason(capable.tags)} />
       </Submenu>
       <Submenu icon={FolderGit2} label={t('sourceControl.repositories.worktrees', 'Worktrees')}>
         {target && capable.worktrees !== false ? (

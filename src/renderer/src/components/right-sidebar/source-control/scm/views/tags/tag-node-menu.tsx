@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowRightLeft, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, ArrowUp, Trash2 } from 'lucide-react'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -8,6 +8,9 @@ import {
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitTagEntry } from '../../../../../../../../shared/git/tags/git-tag'
+import type { ScmRepo } from '../../repos/scm-repo-types'
+import { scmWriteReason } from '../scm-view-write-rules'
+import { useScmViewWriteSupport } from '../use-scm-view-write-support'
 import type { TagActions } from './use-tag-actions'
 
 type Icon = React.ComponentType<{ className?: string }>
@@ -18,6 +21,7 @@ function WriteItem({
   blocked,
   busy,
   destructive,
+  testId,
   onSelect
 }: {
   icon: Icon
@@ -25,6 +29,7 @@ function WriteItem({
   blocked: string | null
   busy: boolean
   destructive?: boolean
+  testId?: string
   onSelect: () => void
 }): React.JSX.Element {
   return (
@@ -34,6 +39,7 @@ function WriteItem({
       side="right"
       render={(props) => (
         <ContextMenuItem
+          data-testid={testId}
           variant={destructive ? 'destructive' : 'default'}
           disabled={props.disabled || busy}
           aria-label={props['aria-label']}
@@ -47,15 +53,19 @@ function WriteItem({
   )
 }
 
-/** A tag row's context menu: Switch to the tag (detached) and Delete (confirmed). Writes follow the write gate. */
+/** A tag row's context menu: Switch to the tag (detached), Push, Delete (confirmed). Writes follow the write gate. */
 export function TagNodeMenu({
   tag,
+  repo,
   actions
 }: {
   tag: GitTagEntry
+  repo: ScmRepo
   actions: TagActions
 }): React.JSX.Element {
   const t = useTranslate()
+  const support = useScmViewWriteSupport(repo)
+  const pushBlocked = scmWriteReason(support.gateReason, support.refActions, support.upgrade)
   return (
     <ContextMenuContent className="min-w-[180px]">
       <WriteItem
@@ -64,6 +74,14 @@ export function TagNodeMenu({
         blocked={actions.switchBlocked(tag)}
         busy={actions.busy}
         onSelect={() => actions.switchTo(tag)}
+      />
+      <WriteItem
+        icon={ArrowUp}
+        label={t('sourceControl.views.tags.push', 'Push Tag')}
+        blocked={pushBlocked}
+        busy={actions.busy}
+        testId="scm-tag-menu-push"
+        onSelect={() => actions.push(tag)}
       />
       <ContextMenuSeparator />
       <WriteItem
