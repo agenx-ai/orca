@@ -1,5 +1,5 @@
 import type React from 'react'
-import { ArrowDownToLine, Trash2 } from 'lucide-react'
+import { ArrowDownToLine, Scissors, Trash2 } from 'lucide-react'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -8,12 +8,17 @@ import {
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitRemoteEntry } from '../../../../../../../../shared/git/remotes/git-remote-entry'
+import type { ScmRepo } from '../../repos/scm-repo-types'
 import { useScmWriteGate } from '../../repos/scm-write-gate'
+import { scmWriteReason } from '../scm-view-write-rules'
+import { useScmViewWriteSupport } from '../use-scm-view-write-support'
 
 type Icon = React.ComponentType<{ className?: string }>
 
 export type RemoteNodeActions = {
   fetch: (remote: GitRemoteEntry) => void
+  /** Deletes the remote-tracking branches the remote no longer has. */
+  prune: (remote: GitRemoteEntry) => void
   /** Asks to confirm, then removes. */
   remove: (remote: GitRemoteEntry) => void
   /** A remote write is running; others wait for it. */
@@ -58,16 +63,20 @@ function MenuItem({
   )
 }
 
-/** Right-click menu of a remote row: Fetch, then Remove. */
+/** Right-click menu of a remote row: Fetch and Prune, then Remove. */
 export function RemoteNodeMenu({
   remote,
+  repo,
   actions
 }: {
   remote: GitRemoteEntry
+  repo: ScmRepo
   actions: RemoteNodeActions
 }): React.JSX.Element {
   const t = useTranslate()
   const gate = useScmWriteGate()
+  const support = useScmViewWriteSupport(repo)
+  const pruneReason = scmWriteReason(support.gateReason, support.refActions, support.upgrade)
   return (
     <ContextMenuContent className="w-56" data-testid="scm-remote-menu">
       <MenuItem
@@ -79,6 +88,18 @@ export function RemoteNodeMenu({
         onSelect={() => {
           if (gate.writable) {
             actions.fetch(remote)
+          }
+        }}
+      />
+      <MenuItem
+        icon={Scissors}
+        label={t('sourceControl.views.remotes.prune', 'Prune')}
+        reason={pruneReason}
+        disabled={actions.busy}
+        testId="scm-remote-menu-prune"
+        onSelect={() => {
+          if (pruneReason === null) {
+            actions.prune(remote)
           }
         }}
       />

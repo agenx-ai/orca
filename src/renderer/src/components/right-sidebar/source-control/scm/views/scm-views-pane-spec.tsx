@@ -61,7 +61,7 @@ export function useScmViewsPaneSpec({ repos }: { repos: readonly ScmRepo[] }): S
     ),
     actions: (
       <>
-        {TitleActions ? <TitleActions activeRepo={activeRepo} /> : null}
+        {TitleActions ? <TitleActions activeRepo={activeRepo} repos={repos} /> : null}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

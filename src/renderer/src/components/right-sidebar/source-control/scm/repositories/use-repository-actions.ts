@@ -26,6 +26,7 @@ import { isBranchNameValid } from '../../../../../../../shared/git/branch-switch
 import type { GitStashEntry } from '../../../../../../../shared/git/stash/git-stash'
 import { unnestWorktrees } from '../../../../sidebar/workspace-actions/parenting/worktree-unnest'
 import { branchSwitchBlocker } from '../../branches/branch-switch-blocker'
+import { requireScmRepoHeadMovable } from '../repos/scm-repo-head-move-blocker'
 import { requireScmRepoSwitchable } from '../repos/scm-repo-switch-blocker'
 import type { ScmRepo, ScmRepoSummary } from '../repos/scm-repo-types'
 import { useScmWriteGate } from '../repos/scm-write-gate'
@@ -33,7 +34,7 @@ import type { ScmFolderRoot } from '../repos/use-scm-folder-root'
 import { markScmViewWrite } from '../views/use-scm-view-write'
 import {
   askRepositoryFields,
-  isHeadUnpushed,
+  readUndoPushedPrompt,
   repositoryActionCopy,
   runRepositoryWrite,
   type RepositoryRemoteAction,
@@ -129,18 +130,14 @@ export function useRepositoryActions({
       return
     }
     // Undoing a commit the upstream may already have rewrites shared history on the next push.
-    if (!(await isHeadUnpushed(repo, pushTargetNow()))) {
-      const confirmed = await confirm({
-        title: copy.undoPushedTitle,
-        description: copy.undoPushedDescription,
-        confirmLabel: copy.undoCommit,
-        confirmVariant: 'destructive'
-      })
-      if (!confirmed) {
-        return
-      }
+    const pushed = await readUndoPushedPrompt(t, repo, pushTargetNow())
+    const undoConfirm = { confirmLabel: copy.undoCommit, confirmVariant: 'destructive' as const }
+    if (pushed && !(await confirm({ ...pushed, ...undoConfirm }))) {
+      return
     }
     await write(async (context) => {
+      // The views' Undo rules, on a status read made now: the menu and prompt rendered earlier.
+      await requireScmRepoHeadMovable(t, repo)
       await undoRuntimeGitCommit(context, head)
       return { message: null }
     })
@@ -323,7 +320,9 @@ export function useRepositoryActions({
     exclude,
     reveal,
     copyPath,
-    removeFromParent
+    removeFromParent,
+    /** Runs one write through this row's gate and busy state, then refreshes the repository. */
+    write
   }
 }
 

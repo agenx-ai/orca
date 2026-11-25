@@ -1,7 +1,7 @@
 import type { FolderBranchCommitsState } from './folder-repo-branch-data'
 
-// Eight repositories, each with a Branches and a Remotes entry.
-const MAX_CACHED_ENTRIES = 16
+// Eight repositories, each with a Branches, a Remotes and a Worktrees entry.
+const MAX_CACHED_ENTRIES = 24
 
 /**
  * One view's branch pages for one repository. `repoKey` is the ScmRepo key (execution host and
@@ -10,7 +10,7 @@ const MAX_CACHED_ENTRIES = 16
 export type FolderBranchCacheKey = {
   repoKey: string
   worktreeId: string
-  /** Branches and Remotes expand different refs and keep separate pages. */
+  /** Branches, Remotes and Worktrees expand different refs and keep separate pages. */
   view: string
 }
 

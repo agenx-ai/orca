@@ -1,9 +1,11 @@
 import { useState } from 'react'
+import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
+import { pushRuntimeGitRef } from '@/runtime/source-control/git/runtime-git-remote-client'
 import {
   createRuntimeGitTag,
   deleteRuntimeGitTag
@@ -11,6 +13,8 @@ import {
 import type { GitTagEntry } from '../../../../../../../../shared/git/tags/git-tag'
 import { requireScmRepoSwitchable } from '../../repos/scm-repo-switch-blocker'
 import type { ScmRepo } from '../../repos/scm-repo-types'
+import { useScmViewConfirm } from '../scm-view-confirm-dialog'
+import { pickScmPushRemote, scmViewErrorMessage } from '../scm-view-write-outcomes'
 import { useScmViewWrite } from '../use-scm-view-write'
 
 const CHECKOUT_TIMEOUT_MS = 30_000
@@ -47,10 +51,11 @@ async function checkoutDetached(
   }
 }
 
-/** Tag writes for one repository: Switch (detached checkout of the tagged commit), Delete, Create. */
+/** Tag writes for one repository: Switch (detached checkout of the tagged commit), Push, Delete, Create. */
 export function useTagActions(repo: ScmRepo) {
   const t = useTranslate()
   const write = useScmViewWrite(repo)
+  const pushDialog = useScmViewConfirm()
   const [pendingDelete, setPendingDelete] = useState<GitTagEntry | null>(null)
   const failed = t('sourceControl.views.tags.actionFailed', 'Tag action failed.')
 
@@ -89,6 +94,36 @@ export function useTagActions(repo: ScmRepo) {
     )
   }
 
+  // Asks for the remote only when there is no origin and more than one remote.
+  const push = (tag: GitTagEntry): void => {
+    void pickScmPushRemote(repo, (remotes) =>
+      pushDialog.choose({
+        title: t('sourceControl.views.tags.pushTitle', 'Push Tag'),
+        description: t(
+          'sourceControl.views.tags.pushDescription',
+          'Choose the remote to push this tag to.'
+        ),
+        subject: tag.name,
+        confirmLabel: t('sourceControl.views.tags.pushConfirm', 'Push'),
+        choice: { label: t('sourceControl.views.remoteLabel', 'Remote'), options: remotes }
+      })
+    ).then(
+      (remote) => {
+        if (remote) {
+          void write.run(
+            (context) => pushRuntimeGitRef(context, remote, { kind: 'tag', name: tag.name }),
+            t('sourceControl.views.tags.pushed', 'Pushed tag {{name}} to {{remote}}.', {
+              name: tag.name,
+              remote
+            }),
+            failed
+          )
+        }
+      },
+      (error: unknown) => toast.error(scmViewErrorMessage(error, failed))
+    )
+  }
+
   const create = (name: string, message: string): Promise<boolean> =>
     write.run(
       (context) => createRuntimeGitTag(context, name, message || undefined),
@@ -101,6 +136,8 @@ export function useTagActions(repo: ScmRepo) {
     blocked: write.blocked,
     switchBlocked,
     switchTo,
+    push,
+    pushDialog: pushDialog.dialog(write.busy || write.blocked !== null),
     pendingDelete,
     requestDelete: setPendingDelete,
     cancelDelete: () => setPendingDelete(null),

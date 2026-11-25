@@ -27,6 +27,17 @@ export type ScmWorkspaceLayout = {
   /** Focused repository, which drives the views pane, status bar and Git Graph. */
   activeRepoKey?: string | null
   views?: ScmViewsLayout
+  /** Contributors view: count commits on HEAD or on every branch (git.contributors scope). */
+  contributorsScope?: 'head' | 'all'
+  fileHistory?: ScmFileHistoryLayout
+}
+
+/** File History view: the pinned file (instead of the editor's) and whether to follow renames. */
+export type ScmFileHistoryLayout = {
+  /** `repoPath` (on `executionHostId`) is the repository the file resolved to when pinned. */
+  pinned?: { filePath: string; executionHostId: string | null; repoPath?: string } | null
+  /** Absent means on. */
+  follow?: boolean
 }
 
 /** The views pane's choices; ids are validated by the view registry, not here. */
@@ -66,7 +77,16 @@ export function loadScmWorkspaceLayout(scopeKey: string): ScmWorkspaceLayout {
   if (!isPlainObject(layout)) {
     return {}
   }
-  const { panes, selectedRepoKeys, activeRepoKey, repoSort, repositoriesVisible, views } = layout
+  const {
+    panes,
+    selectedRepoKeys,
+    activeRepoKey,
+    repoSort,
+    repositoriesVisible,
+    views,
+    contributorsScope,
+    fileHistory
+  } = layout
   return {
     ...(isPlainObject(panes)
       ? {
@@ -87,7 +107,28 @@ export function loadScmWorkspaceLayout(scopeKey: string): ScmWorkspaceLayout {
     repositoriesVisible >= 0
       ? { repositoriesVisible }
       : {}),
-    ...(isPlainObject(views) ? { views: readViewsLayout(views) } : {})
+    ...(isPlainObject(views) ? { views: readViewsLayout(views) } : {}),
+    ...(contributorsScope === 'head' || contributorsScope === 'all' ? { contributorsScope } : {}),
+    ...(isPlainObject(fileHistory) ? { fileHistory: readFileHistoryLayout(fileHistory) } : {})
+  }
+}
+
+function readFileHistoryLayout(fileHistory: Record<string, unknown>): ScmFileHistoryLayout {
+  const { pinned, follow } = fileHistory
+  const pinnedHost = isPlainObject(pinned) ? pinned.executionHostId : undefined
+  return {
+    ...(isPlainObject(pinned) &&
+    typeof pinned.filePath === 'string' &&
+    (typeof pinnedHost === 'string' || pinnedHost === null)
+      ? {
+          pinned: {
+            filePath: pinned.filePath,
+            executionHostId: pinnedHost,
+            ...(typeof pinned.repoPath === 'string' ? { repoPath: pinned.repoPath } : {})
+          }
+        }
+      : {}),
+    ...(typeof follow === 'boolean' ? { follow } : {})
   }
 }
 

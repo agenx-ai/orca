@@ -13,26 +13,29 @@ import { scmRepoGitContext, scmRepoRouteKey, useScmRepoRefsSignature } from './s
 import { useScmViewWriteRevision } from './use-scm-view-write'
 
 /**
- * Local and remote branches of one repository with their commit pages, for the Branches view
- * (local branches) or the Remotes view (remote branches). Reads pause while the pane is collapsed;
- * the pane's Refresh reloads from scratch, moved refs reload behind the shown pages. Expanded
- * branches and their pages persist per repository and view.
+ * Local and remote branches of one repository with their commit pages, for the Branches and
+ * Worktrees views (local branches) or the Remotes view (remote branches). Reads pause while the
+ * pane is collapsed; the pane's Refresh reloads from scratch, moved refs reload behind the shown
+ * pages. Expanded branches and their pages persist per repository and view.
  */
 export function useScmViewBranches(
   repo: ScmRepo,
   refreshRevision: number,
-  view: 'branches' | 'remotes'
+  view: 'branches' | 'remotes' | 'worktrees'
 ) {
   const collapsed = useScmPaneCollapsed()
   const scope = useSourceControlScope()
   const routeKey = scmRepoRouteKey(repo)
-  const hasTarget = repo.target !== null
   // Repo objects are rebuilt with every list change; the route key says when the context moved.
-  const context = useMemo(
-    () => (hasTarget ? scmRepoGitContext(repo) : null),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- routeKey covers the repo's route.
-    [hasTarget, routeKey]
-  )
+  const [routed, setRouted] = useState(() => ({
+    routeKey,
+    context: repo.target ? scmRepoGitContext(repo) : null
+  }))
+  let context = routed.context
+  if (routed.routeKey !== routeKey) {
+    context = repo.target ? scmRepoGitContext(repo) : null
+    setRouted({ routeKey, context })
+  }
   const placement = useMemo(
     () => ({
       placementWorkspaceId: scope?.placementWorkspaceId,
@@ -83,7 +86,7 @@ export function useScmViewBranches(
     if (!data || collapsed) {
       return
     }
-    const shown = view === 'branches' ? data.local : data.remote
+    const shown = view === 'remotes' ? data.remote : data.local
     for (const id of expanded) {
       const branch = shown.find((ref) => ref.id === id)
       if (branch) {

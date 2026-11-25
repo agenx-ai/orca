@@ -92,7 +92,7 @@ export function RemoteNode({
             }
           />
         </ContextMenuTrigger>
-        <RemoteNodeMenu remote={remote} actions={actions} />
+        <RemoteNodeMenu remote={remote} repo={repo} actions={actions} />
       </ContextMenu>
       {expanded && group.branches.length === 0 ? (
         <div

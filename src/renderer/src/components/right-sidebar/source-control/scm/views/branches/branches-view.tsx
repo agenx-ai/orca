@@ -18,6 +18,7 @@ import { settleScmViewWrite } from '../use-scm-view-write'
 import { BranchNode } from './branch-node'
 import type { BranchNodeActions } from './branch-node-menu'
 import { buildBranchTree, type BranchTreeNode } from './branch-tree'
+import { useBranchWriteActions } from './use-branch-write-actions'
 
 function useCompareBlockedReason(repo: ScmRepo): string | null {
   const t = useTranslate()
@@ -94,13 +95,20 @@ function BranchTreeRows({
 function useBranchNodeActions(
   repo: ScmRepo,
   branches: ScmViewBranches,
-  onCompareWith: (branch: GitHistoryItemRef) => void
+  onCompareWith: (branch: GitHistoryItemRef) => void,
+  writes: ReturnType<typeof useBranchWriteActions>
 ): BranchNodeActions {
   const t = useTranslate()
   const gate = useScmWriteGate()
   const compareBlockedReason = useCompareBlockedReason(repo)
   const { checkout, compare } = branches
   return {
+    merge: writes.merge,
+    rebase: writes.rebase,
+    push: writes.push,
+    rename: writes.rename,
+    remove: writes.remove,
+    writeBusy: writes.busy,
     switchTo: (branch) => {
       // Menus and hover buttons settle after render; the gate is read again when the switch runs.
       if (!gate.writable || branches.checkoutBranchId !== null || branch.worktreePath) {
@@ -148,7 +156,8 @@ export function BranchesView({
   })
   const [openFolders, setOpenFolders] = useState<ReadonlySet<string>>(() => new Set())
   const [comparing, setComparing] = useState<GitHistoryItemRef | null>(null)
-  const actions = useBranchNodeActions(repo, branches, setComparing)
+  const writes = useBranchWriteActions(repo)
+  const actions = useBranchNodeActions(repo, branches, setComparing, writes)
   const { data, state } = branches
 
   const note = (text: string, tone = 'text-muted-foreground'): React.JSX.Element => (
@@ -203,6 +212,7 @@ export function BranchesView({
           />
         )}
       />
+      {writes.dialog}
       {comparing ? (
         <FolderBranchCompareDialog
           local={data.local}

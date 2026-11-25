@@ -10,7 +10,7 @@ import { useScmViewRowOpening } from '../use-scm-view-row-opening'
 import { TagNode } from './tag-node'
 import { useTagActions } from './use-tag-actions'
 
-/** Tags view for one repository: each tag expands to its commits; Switch and Delete act on it. */
+/** Tags view for one repository: each tag expands to its commits; Switch, Push and Delete act on it. */
 export function TagsView({ repo, refreshRevision, depth }: ScmViewContentProps): React.JSX.Element {
   const t = useTranslate()
   const tags = useScmViewRepoRead(
@@ -69,6 +69,7 @@ export function TagsView({ repo, refreshRevision, depth }: ScmViewContentProps):
                 onToggle={() => toggle(tag.name)}
               />
             ))}
+      {actions.pushDialog}
       <FolderTagDeleteDialog
         tag={actions.pendingDelete}
         busy={actions.busy || actions.blocked !== null}

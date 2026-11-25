@@ -94,6 +94,7 @@ export function CommitsView({
               loadedAt={history.loadedAt}
               repo={repo}
               actions={actions}
+              inHeadHistory
               onToggle={() => commitFiles.handleToggleExpand(item)}
             />
           ))}

@@ -10,18 +10,24 @@ import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from './scm-view-tree-row'
 
 const TIME_TICK_MS = 60_000
 
-/** A branch's commits under its row (Branches and Remotes views), expanding to files, then Load more. */
+/**
+ * A ref's commits under its row (Branches, Remotes, Worktrees, Tags, Contributors), expanding to
+ * files, then Load more. `inHeadHistory`: the list is HEAD's own history (the current branch),
+ * which is what Undo needs and what Cherry Pick is not offered on.
+ */
 export function ScmViewRefCommits({
   state,
   repo,
   actions,
   depth,
+  inHeadHistory = false,
   onLoadMore
 }: {
   state: FolderBranchCommitsState | undefined
   repo: ScmRepo
   actions: CommitNodeActions
   depth: number
+  inHeadHistory?: boolean
   onLoadMore: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -58,6 +64,7 @@ export function ScmViewRefCommits({
           loadedAt={now}
           repo={repo}
           actions={actions}
+          inHeadHistory={inHeadHistory}
           onToggle={() => commitFiles.handleToggleExpand(item)}
         />
       ))}

@@ -37,11 +37,6 @@ export function repositoryActionCopy(t: Translate) {
   return {
     actionFailed: t('sourceControl.repositories.actionFailed', 'Repository action failed.'),
     undoCommit: t('sourceControl.repositories.undoCommit', 'Undo Last Commit'),
-    undoPushedTitle: t('sourceControl.repositories.undoPushedTitle', 'Undo a pushed commit?'),
-    undoPushedDescription: t(
-      'sourceControl.repositories.undoPushedDescription',
-      'This commit may already be on the upstream branch. Undoing it keeps its changes staged; if it was pushed, pushing afterwards needs a force push.'
-    ),
     abortPrompt: (operation: 'merge' | 'rebase'): ConfirmationDialogOptions =>
       operation === 'rebase'
         ? {
@@ -145,13 +140,18 @@ export async function runRepositoryWrite(args: {
   }
 }
 
-/** Only an upstream read for the current HEAD showing it ahead proves the commit is unpushed. */
-export async function isHeadUnpushed(
+/**
+ * Whether HEAD's commit may be on its upstream: only an upstream read showing HEAD ahead proves it
+ * is not; without an upstream nothing was pushed; a failed read cannot tell.
+ */
+type HeadPushState = 'unpushed' | 'no-upstream' | 'maybe-pushed' | 'unknown'
+
+async function readHeadPushState(
   repo: Pick<ScmRepo, 'target' | 'worktreeId' | 'worktreePath' | 'connectionId'>,
   pushTarget: GitPushTarget | undefined
-): Promise<boolean> {
+): Promise<HeadPushState> {
   if (!repo.target) {
-    return false
+    return 'unknown'
   }
   const upstream = await getRuntimeGitUpstreamStatus(
     {
@@ -162,5 +162,39 @@ export async function isHeadUnpushed(
     },
     pushTarget
   ).catch(() => null)
-  return upstream !== null && upstream.hasUpstream && upstream.ahead > 0
+  if (!upstream) {
+    return 'unknown'
+  }
+  if (!upstream.hasUpstream) {
+    return 'no-upstream'
+  }
+  return upstream.ahead > 0 ? 'unpushed' : 'maybe-pushed'
+}
+
+/** Undo's confirmation for HEAD as read now; null when HEAD's commit is on no upstream. */
+export async function readUndoPushedPrompt(
+  t: Translate,
+  repo: Pick<ScmRepo, 'target' | 'worktreeId' | 'worktreePath' | 'connectionId'>,
+  pushTarget: GitPushTarget | undefined
+): Promise<{ title: string; description: string } | null> {
+  const state = await readHeadPushState(repo, pushTarget)
+  if (state === 'maybe-pushed') {
+    return {
+      title: t('sourceControl.repositories.undoPushedTitle', 'Undo a pushed commit?'),
+      description: t(
+        'sourceControl.repositories.undoPushedDescription',
+        'This commit may already be on the upstream branch. Undoing it keeps its changes staged; if it was pushed, pushing afterwards needs a force push.'
+      )
+    }
+  }
+  if (state === 'unknown') {
+    return {
+      title: t('sourceControl.repositories.undoUnknownTitle', 'Undo this commit?'),
+      description: t(
+        'sourceControl.repositories.undoUnknownDescription',
+        "Orca couldn't check whether this commit is on the upstream branch. Undoing it keeps its changes staged; if it was pushed, pushing afterwards needs a force push."
+      )
+    }
+  }
+  return null
 }

@@ -48,7 +48,10 @@ export function buildFolderRepoBranchData(
                 name: upstream.name,
                 ahead: upstream.ahead,
                 behind: upstream.behind,
-                ...(upstream.gone ? { gone: true } : {})
+                ...(upstream.gone ? { gone: true } : {}),
+                ...(upstream.remote && upstream.remoteRef
+                  ? { remote: upstream.remote, remoteRef: upstream.remoteRef }
+                  : {})
               }
             }
           : {})
