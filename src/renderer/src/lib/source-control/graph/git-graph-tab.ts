@@ -146,8 +146,12 @@ export function gitGraphScope(
   return nestedFolderGraphScope(worktreeId, state, route)
 }
 
-export function gitGraphSupport(worktreeId: string): boolean | null {
-  const scope = gitGraphScope(worktreeId)
+// `executionHostId` pins the repo's host where one worktree id is listed on several hosts.
+export function gitGraphSupport(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): boolean | null {
+  const scope = gitGraphScope(worktreeId, undefined, executionHostId)
   if (!scope) {
     return null
   }
@@ -156,8 +160,11 @@ export function gitGraphSupport(worktreeId: string): boolean | null {
     : readCachedRuntimeEnvironmentCapability(scope.target.environmentId, GIT_GRAPH_TAB_CAPABILITY)
 }
 
-export async function probeGitGraphSupport(worktreeId: string): Promise<boolean | null> {
-  const scope = gitGraphScope(worktreeId)
+export async function probeGitGraphSupport(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId
+): Promise<boolean | null> {
+  const scope = gitGraphScope(worktreeId, undefined, executionHostId)
   if (!scope) {
     return null
   }
@@ -166,8 +173,12 @@ export async function probeGitGraphSupport(worktreeId: string): Promise<boolean 
     : runtimeEnvironmentSupportsCapability(scope.target.environmentId, GIT_GRAPH_TAB_CAPABILITY)
 }
 
-export function gitGraphUpdateMessage(worktreeId: string, t: Translate = translate): string {
-  const scope = gitGraphScope(worktreeId)
+export function gitGraphUpdateMessage(
+  worktreeId: string,
+  t: Translate = translate,
+  executionHostId?: ExecutionHostId
+): string {
+  const scope = gitGraphScope(worktreeId, undefined, executionHostId)
   const state = useAppStore.getState()
   const environmentId =
     scope?.target.kind === 'environment' ? scope.target.environmentId : undefined
@@ -183,13 +194,14 @@ export function gitGraphUpdateMessage(worktreeId: string, t: Translate = transla
 export async function openGitGraph(
   worktreeId: string,
   // Lazy so a split is created only when a new tab actually opens.
-  resolveTargetGroupId?: () => string | undefined
+  resolveTargetGroupId?: () => string | undefined,
+  executionHostId?: ExecutionHostId
 ): Promise<void> {
-  const supported = await probeGitGraphSupport(worktreeId)
+  const supported = await probeGitGraphSupport(worktreeId, executionHostId)
   if (!supported) {
     return
   }
-  const scope = gitGraphScope(worktreeId)
+  const scope = gitGraphScope(worktreeId, undefined, executionHostId)
   if (!scope) {
     return
   }

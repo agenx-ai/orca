@@ -16,6 +16,7 @@ import {
   scmSashPairs,
   type ResolvedScmPane
 } from './scm-pane-layout'
+import { ScmPaneCollapsedContext } from './scm-pane-collapsed'
 import { ScmPaneHeader } from './scm-pane-header'
 import { ScmPaneSash } from './scm-pane-sash'
 
@@ -220,7 +221,9 @@ export function ScmPaneStack({
                   collapsed && 'hidden'
                 )}
               >
-                {spec.children}
+                <ScmPaneCollapsedContext.Provider value={collapsed}>
+                  {spec.children}
+                </ScmPaneCollapsedContext.Provider>
               </div>
             </div>
           </React.Fragment>

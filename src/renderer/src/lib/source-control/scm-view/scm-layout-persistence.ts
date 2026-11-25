@@ -26,6 +26,14 @@ export type ScmWorkspaceLayout = {
   selectedRepoKeys?: string[]
   /** Focused repository, which drives the views pane, status bar and Git Graph. */
   activeRepoKey?: string | null
+  views?: ScmViewsLayout
+}
+
+/** The views pane's choices; ids are validated by the view registry, not here. */
+export type ScmViewsLayout = {
+  current?: string
+  /** Repository keys the views pane shows; null or absent shows every repository. */
+  repoFilter?: string[] | null
 }
 
 type LayoutMap = Record<string, ScmWorkspaceLayout>
@@ -58,7 +66,7 @@ export function loadScmWorkspaceLayout(scopeKey: string): ScmWorkspaceLayout {
   if (!isPlainObject(layout)) {
     return {}
   }
-  const { panes, selectedRepoKeys, activeRepoKey, repoSort, repositoriesVisible } = layout
+  const { panes, selectedRepoKeys, activeRepoKey, repoSort, repositoriesVisible, views } = layout
   return {
     ...(isPlainObject(panes)
       ? {
@@ -78,7 +86,37 @@ export function loadScmWorkspaceLayout(scopeKey: string): ScmWorkspaceLayout {
     Number.isInteger(repositoriesVisible) &&
     repositoriesVisible >= 0
       ? { repositoriesVisible }
+      : {}),
+    ...(isPlainObject(views) ? { views: readViewsLayout(views) } : {})
+  }
+}
+
+function readViewsLayout(views: Record<string, unknown>): ScmViewsLayout {
+  const { current, repoFilter } = views
+  return {
+    ...(typeof current === 'string' ? { current } : {}),
+    ...(Array.isArray(repoFilter)
+      ? { repoFilter: repoFilter.filter((key) => typeof key === 'string') }
       : {})
+  }
+}
+
+const DEFAULT_VIEW_STORAGE_KEY = 'orca.scm.views.default'
+
+/** The views pane's default view is device-wide; a workspace's own choice wins over it. */
+export function loadScmDefaultView(): string | null {
+  try {
+    return window.localStorage.getItem(DEFAULT_VIEW_STORAGE_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function saveScmDefaultView(viewId: string): void {
+  try {
+    window.localStorage.setItem(DEFAULT_VIEW_STORAGE_KEY, viewId)
+  } catch {
+    // Disabled storage keeps the default for this session only.
   }
 }
 

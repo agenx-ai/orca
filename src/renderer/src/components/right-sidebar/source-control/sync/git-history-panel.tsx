@@ -16,13 +16,13 @@ import {
   buildGitHistoryViewModels
 } from '../../../../../../shared/git/history/git-history-graph'
 import { GitHistoryRow } from './git-history-row'
-import { GitHistoryCommitFiles, type GitHistoryCommitFilesState } from './git-history-commit-files'
+import { GitHistoryCommitFiles } from './git-history-commit-files'
+import { useGitHistoryCommitFiles } from './use-git-history-commit-files'
 import {
   GitHistoryCommitContextMenu,
   type GitHistoryCommitAction
 } from './git-history-commit-context-menu'
 import type { SourceControlRowOpenEvent } from '../listing/split-open'
-import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
 export type GitHistoryPanelState =
@@ -96,22 +96,10 @@ export function GitHistoryPanel({
   const [panelHeight, setPanelHeight] = useState(DEFAULT_GIT_HISTORY_PANEL_HEIGHT)
   const resizeSessionRef = useRef<GitHistoryResizeSession | null>(null)
 
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
-  const [filesByCommit, setFilesByCommit] = useState<Record<string, GitHistoryCommitFilesState>>({})
-  const loadedCommitsRef = useRef(new Set<string>())
-  const [previousResult, setPreviousResult] = useState(result)
-  if (result !== previousResult) {
-    setPreviousResult(result)
-    const ids = new Set(result?.items.map((item) => item.id))
-    setExpanded(new Set([...expanded].filter((id) => ids.has(id))))
-    setFilesByCommit(
-      Object.fromEntries(Object.entries(filesByCommit).filter(([id]) => ids.has(id)))
-    )
-  }
-  useEffect(() => {
-    const ids = new Set(result?.items.map((item) => item.id))
-    loadedCommitsRef.current = new Set([...loadedCommitsRef.current].filter((id) => ids.has(id)))
-  }, [result])
+  const { expanded, filesByCommit, handleToggleExpand } = useGitHistoryCommitFiles(
+    result,
+    onLoadCommitFiles
+  )
   const scrollRef = useRef<HTMLDivElement>(null)
   const virtualizer = useVirtualizer({
     count: collapsed ? 0 : viewModels.length,
@@ -120,48 +108,6 @@ export function GitHistoryPanel({
     overscan: 8,
     getItemKey: (index) => `${viewModels[index]!.kind}:${viewModels[index]!.historyItem.id}`
   })
-
-  const handleToggleExpand = useCallback(
-    (item: GitHistoryItem): void => {
-      const id = item.id
-      const willExpand = !expanded.has(id)
-      setExpanded((prev) => {
-        const next = new Set(prev)
-        if (willExpand) {
-          next.add(id)
-        } else {
-          next.delete(id)
-        }
-        return next
-      })
-      if (!willExpand || !onLoadCommitFiles || loadedCommitsRef.current.has(id)) {
-        return
-      }
-      loadedCommitsRef.current.add(id)
-      setFilesByCommit((prev) => ({ ...prev, [id]: { status: 'loading' } }))
-      onLoadCommitFiles(item)
-        .then((entries) => {
-          setFilesByCommit((prev) => ({ ...prev, [id]: { status: 'ready', entries } }))
-        })
-        .catch((error: unknown) => {
-          loadedCommitsRef.current.delete(id)
-          setFilesByCommit((prev) => ({
-            ...prev,
-            [id]: {
-              status: 'error',
-              error:
-                error instanceof Error
-                  ? error.message
-                  : translate(
-                      'auto.components.right.sidebar.GitHistoryPanel.6d1e0a7c3b',
-                      'Failed to load commit files'
-                    )
-            }
-          }))
-        })
-    },
-    [expanded, onLoadCommitFiles]
-  )
 
   const stopResize = useCallback((): void => {
     const session = resizeSessionRef.current
