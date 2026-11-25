@@ -23,13 +23,16 @@ import {
 import { createRuntimeGitTag } from '@/runtime/source-control/git/runtime-git-tag-client'
 import { excludeFolderNestedRepo } from '@/runtime/source-control/folder-repos/folder-repos-client'
 import { isBranchNameValid } from '../../../../../../../shared/git/branch-switch-target'
+import type { GitStashEntry } from '../../../../../../../shared/git/stash/git-stash'
 import { unnestWorktrees } from '../../../../sidebar/workspace-actions/parenting/worktree-unnest'
+import { branchSwitchBlocker } from '../../branches/branch-switch-blocker'
+import { requireScmRepoSwitchable } from '../repos/scm-repo-switch-blocker'
 import type { ScmRepo, ScmRepoSummary } from '../repos/scm-repo-types'
 import { useScmWriteGate } from '../repos/scm-write-gate'
 import type { ScmFolderRoot } from '../repos/use-scm-folder-root'
+import { markScmViewWrite } from '../views/use-scm-view-write'
 import {
   askRepositoryFields,
-  createBranchBlocker,
   isHeadUnpushed,
   repositoryActionCopy,
   runRepositoryWrite,
@@ -93,6 +96,7 @@ export function useRepositoryActions({
       settle: () => {
         pendingRef.current = false
         setPending(false)
+        markScmViewWrite(repo.worktreeId)
         void refreshRepo(repo.key)
       }
     })
@@ -168,12 +172,13 @@ export function useRepositoryActions({
   }
 
   const createBranch = async (summary: ScmRepoSummary): Promise<void> => {
-    const blocker = createBranchBlocker(t, {
+    const blocker = branchSwitchBlocker(t, {
       agentWorking: selectWorktreeAgentActivitySummary(useAppStore.getState(), repo.worktreeId)
         .hasLiveWorking,
       statusKnown: summary.statusKnown,
       readError: summary.readError,
-      operation: summary.operation
+      operation: summary.operation,
+      changedCount: 0
     })
     if (blocker) {
       toast.error(blocker)
@@ -182,6 +187,8 @@ export function useRepositoryActions({
     const name = await branchName(copy.createBranch, copy.create)
     if (name) {
       await write(async (context) => {
+        // The prompt stayed open meanwhile: check again on a fresh status read before HEAD moves.
+        await requireScmRepoSwitchable(t, repo, true)
         await switchRuntimeGitBranch(context, { kind: 'new', name })
         return { message: null }
       })
@@ -235,10 +242,12 @@ export function useRepositoryActions({
     }
   }
 
-  const applyLatestStash = (pop: boolean): Promise<void> =>
+  // By commit id: another writer may have pushed a stash since the menu read the newest one.
+  const applyLatestStash = (latest: GitStashEntry, pop: boolean): Promise<void> =>
     write(async (context) => {
-      await applyRuntimeGitStash(context, 0, pop)
-      return { message: pop ? copy.stashPopped : copy.stashApplied }
+      const { stashKept } = await applyRuntimeGitStash(context, latest.index, pop, latest.commit)
+      const message = pop ? copy.stashPopped : copy.stashApplied
+      return { message, ...(stashKept ? { warning: copy.stashKept } : {}) }
     })
 
   const createTag = async (): Promise<void> => {

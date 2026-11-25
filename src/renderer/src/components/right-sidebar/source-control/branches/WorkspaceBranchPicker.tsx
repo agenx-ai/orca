@@ -18,6 +18,7 @@ import { selectWorktreeAgentActivitySummary } from '@/components/sidebar/workspa
 import type { BranchWorkspace } from './branch-picker-rows'
 import { BranchPicker } from './BranchPicker'
 import { useWorkspaceCopyStatus, type WorkspaceCopyStatus } from './use-workspace-copy-status'
+import { branchSwitchBlocker } from './branch-switch-blocker'
 
 export type WorkspaceBranchPickerProps = {
   worktreeId: string
@@ -132,39 +133,14 @@ export function WorkspaceBranchPicker({
     [worktreeId, hostId, workspaceLabel, onLanded]
   )
   // Checking out moves HEAD under the agent, so creating a branch waits too; the host re-checks on switch.
-  const blocker = agentWorking
-    ? (agentNotice ??
-      t(
-        'sourceControl.branchPicker.agentWorking',
-        'An agent is working in this workspace. Switch branches after it finishes, or close its tab if it has stopped.'
-      ))
-    : statusReadError
-      ? t(
-          'sourceControl.branchPicker.statusFailed',
-          "Orca couldn't read this checkout's changes. Refresh Source Control before switching."
-        )
-      : !statusKnown
-        ? t(
-            'sourceControl.branchPicker.statusUnknown',
-            'Read this checkout’s changes before switching.'
-          )
-        : conflictOperation !== 'unknown'
-          ? t(
-              'sourceControl.branchPicker.conflict',
-              'Finish or abort the {{operation}} before switching branches.',
-              { operation: conflictOperation }
-            )
-          : entries.length
-            ? t(
-                'sourceControl.branchPicker.dirty',
-                'Commit or discard {{count}} changed files before switching branches.',
-                {
-                  count: changedCount,
-                  defaultValue_one:
-                    'Commit or discard {{count}} changed file before switching branches.'
-                }
-              )
-            : null
+  const blocker = branchSwitchBlocker(t, {
+    agentWorking,
+    agentNotice,
+    statusKnown,
+    readError: statusReadError,
+    operation: conflictOperation,
+    changedCount
+  })
   return (
     <BranchPicker
       key={`${hostId}:${worktreeId}`}

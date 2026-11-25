@@ -7,6 +7,7 @@ import {
   CircleStop,
   CloudUpload,
   ArrowUpFromLine,
+  Check,
   Copy,
   EyeOff,
   FolderGit2,
@@ -15,6 +16,8 @@ import {
   GitCommitHorizontal,
   GitFork,
   Globe,
+  PenLine,
+  RefreshCw,
   Tag,
   Undo2,
   Unlink
@@ -26,13 +29,13 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { selectWorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
 import type { ScmRepoStatusBarModel } from '@/components/status-bar/use-scm-repo-status-bar'
 import {
   FOLDER_REPO_EXCLUDE_RUNTIME_CAPABILITY,
+  GIT_COMMIT_AMEND_RUNTIME_CAPABILITY,
   GIT_REF_ACTIONS_RUNTIME_CAPABILITY,
   GIT_REMOTES_RUNTIME_CAPABILITY,
   GIT_STASH_RUNTIME_CAPABILITY,
@@ -42,45 +45,16 @@ import {
 import { useRuntimeTargetCapability } from '../../folder/use-runtime-target-capability'
 import type { ScmRepo, ScmRepoSummary } from '../repos/scm-repo-types'
 import { useScmWriteGate } from '../repos/scm-write-gate'
-import { createBranchBlocker, repositoryActionCopy } from './repository-action-prompts'
+import { requestScmCommit } from '../changes/scm-changes-commit-requests'
+import { branchSwitchBlocker } from '../../branches/branch-switch-blocker'
+import { repositoryActionCopy } from './repository-action-prompts'
 import { RepositoryWorktreesMenu } from './repository-worktrees-menu'
 import { SubmoduleActionsMenuItems, type SubmoduleActions } from './submodule-actions-menu'
+import { ActionItem } from './repository-action-item'
+import { useLatestStash } from './use-latest-stash'
 import { UNBORN_HEAD, type RepositoryActions } from './use-repository-actions'
 
 type Icon = React.ComponentType<{ className?: string }>
-
-function ActionItem({
-  icon: ItemIcon,
-  label,
-  reason,
-  disabled,
-  onSelect
-}: {
-  icon: Icon
-  label: string
-  /** Why the item is off (disconnected host, older host); null when offered. */
-  reason: string | null
-  disabled?: boolean
-  onSelect: () => void
-}): React.JSX.Element {
-  return (
-    <MenuItemBlockedReason
-      reason={reason}
-      label={label}
-      side="left"
-      render={(props) => (
-        <DropdownMenuItem
-          disabled={props.disabled || disabled}
-          aria-label={props['aria-label']}
-          onSelect={onSelect}
-        >
-          <ItemIcon className="size-3.5" />
-          {label}
-        </DropdownMenuItem>
-      )}
-    />
-  )
-}
 
 function Submenu({
   icon: ItemIcon,
@@ -99,6 +73,42 @@ function Submenu({
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="min-w-[180px]">{children}</DropdownMenuSubContent>
     </DropdownMenuSub>
+  )
+}
+
+/** Apply / Pop Latest Stash, off while the stash list is read and when it is empty. */
+function LatestStashItems({
+  repo,
+  actions,
+  reason
+}: {
+  repo: ScmRepo
+  actions: RepositoryActions
+  reason: string | null
+}): React.JSX.Element {
+  const t = useTranslate()
+  const latest = useLatestStash(repo, reason === null)
+  const items = [
+    { pop: false, label: t('sourceControl.repositories.applyLatestStash', 'Apply Latest Stash') },
+    { pop: true, label: t('sourceControl.repositories.popLatestStash', 'Pop Latest Stash') }
+  ]
+  return (
+    <>
+      {items.map(({ pop, label }) => (
+        <ActionItem
+          key={label}
+          icon={Archive}
+          label={label}
+          reason={reason}
+          disabled={actions.busy || !latest}
+          onSelect={() => {
+            if (latest) {
+              void actions.applyLatestStash(latest, pop)
+            }
+          }}
+        />
+      ))}
+    </>
   )
 }
 
@@ -129,6 +139,7 @@ export function RepositoryRowMenu({
     stash: useRuntimeTargetCapability(target, GIT_STASH_RUNTIME_CAPABILITY),
     tags: useRuntimeTargetCapability(target, GIT_TAGS_RUNTIME_CAPABILITY),
     worktrees: useRuntimeTargetCapability(target, GIT_WORKTREE_LIST_RUNTIME_CAPABILITY),
+    amend: useRuntimeTargetCapability(target, GIT_COMMIT_AMEND_RUNTIME_CAPABILITY),
     exclude: useRuntimeTargetCapability(target, FOLDER_REPO_EXCLUDE_RUNTIME_CAPABILITY)
   }
   const unresolved = t(
@@ -149,14 +160,41 @@ export function RepositoryRowMenu({
   const agentWorking = useAppStore(
     (state) => selectWorktreeAgentActivitySummary(state, repo.worktreeId).hasLiveWorking
   )
-  const branchBlocker = createBranchBlocker(t, {
+  const branchBlocker = branchSwitchBlocker(t, {
     agentWorking,
     statusKnown: summary.statusKnown,
     readError: summary.readError,
-    operation: summary.operation
+    operation: summary.operation,
+    changedCount: 0
   })
   const abortable =
     summary.operation === 'rebase' || summary.operation === 'merge' ? summary.operation : null
+  // A paused merge or rebase continues from Changes; nothing to commit leaves only Amend.
+  const commitBlocked =
+    summary.operation !== 'unknown' || (summary.statusKnown && summary.changeCount === 0)
+  const commitItems = [
+    {
+      kind: 'commit',
+      icon: Check,
+      label: t('auto.components.right.sidebar.source.control.dropdown.items.2b8e6595fd', 'Commit')
+    },
+    {
+      kind: 'commit_push',
+      icon: ArrowUp,
+      label: t(
+        'auto.components.right.sidebar.source.control.dropdown.items.commitPush',
+        'Commit & Push'
+      )
+    },
+    {
+      kind: 'commit_sync',
+      icon: RefreshCw,
+      label: t(
+        'auto.components.right.sidebar.source.control.dropdown.items.323bb614aa',
+        'Commit & Sync'
+      )
+    }
+  ] as const
 
   return (
     <>
@@ -195,6 +233,26 @@ export function RepositoryRowMenu({
       />
       <DropdownMenuSeparator />
       <Submenu icon={GitCommitHorizontal} label={t('sourceControl.repositories.commit', 'Commit')}>
+        {commitItems.map((item) => (
+          <ActionItem
+            key={item.kind}
+            icon={item.icon}
+            label={item.label}
+            reason={writeReason()}
+            disabled={busy || commitBlocked}
+            onSelect={() => requestScmCommit(repo.key, item.kind)}
+          />
+        ))}
+        <ActionItem
+          icon={PenLine}
+          label={t('sourceControl.changes.commitAmend', 'Commit (Amend)')}
+          reason={writeReason(capable.amend)}
+          disabled={
+            busy || summary.operation !== 'unknown' || !summary.head || summary.head === UNBORN_HEAD
+          }
+          onSelect={() => requestScmCommit(repo.key, 'commit_amend')}
+        />
+        <DropdownMenuSeparator />
         <ActionItem
           icon={Undo2}
           label={copy.undoCommit}
@@ -270,20 +328,7 @@ export function RepositoryRowMenu({
           onSelect={() => void actions.stash(true)}
         />
         <DropdownMenuSeparator />
-        <ActionItem
-          icon={Archive}
-          label={t('sourceControl.repositories.applyLatestStash', 'Apply Latest Stash')}
-          reason={writeReason(capable.stash)}
-          disabled={busy}
-          onSelect={() => void actions.applyLatestStash(false)}
-        />
-        <ActionItem
-          icon={Archive}
-          label={t('sourceControl.repositories.popLatestStash', 'Pop Latest Stash')}
-          reason={writeReason(capable.stash)}
-          disabled={busy}
-          onSelect={() => void actions.applyLatestStash(true)}
-        />
+        <LatestStashItems repo={repo} actions={actions} reason={writeReason(capable.stash)} />
       </Submenu>
       <Submenu icon={Tag} label={t('sourceControl.repositories.tags', 'Tags')}>
         <ActionItem

@@ -15508,7 +15508,6 @@
             "createPrIntentCreatingReview": "正在建立審查…",
             "a91f8e2b01": "以清單檢視",
             "b82e9f3c12": "以樹形檢視",
-            "f71c4a8d90": "更多原始碼控制操作",
             "c8e4a1f902": "篩選器：{{value0}}",
             "b3c8f1a902": "按檔名篩選",
             "d4f8c2a901": "清除並關閉篩選器",
@@ -15568,7 +15567,6 @@
             "markResolved": "標記為已解決",
             "keepFile": "保留檔案",
             "keepDeletion": "保留刪除",
-            "refreshAll": "全部重新整理",
             "rebaseResolveConflictsFirst": "請先解決衝突",
             "rebaseContinue": "繼續",
             "continueRebasePausedAgain": "重定基底在下一個衝突處暫停",
@@ -20016,11 +20014,6 @@
           "loadFailedKeptLastGood": "{{value0}} 載入失敗。正在顯示上次成功載入的版本。",
           "pluginMessage": "來自 {{value0}} 的訊息：{{value1}}",
           "reloaded": "已重新載入"
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_other": "{{count}} 項變更",
-          "openWorktree": "開啟此工作樹",
-          "reconnect": "請重新連線以查看此工作樹的變更。"
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "建立工作樹",

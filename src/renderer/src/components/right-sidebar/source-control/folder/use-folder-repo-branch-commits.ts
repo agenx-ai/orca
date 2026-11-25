@@ -11,7 +11,8 @@ import {
 import {
   clearFolderBranchCommits,
   readFolderBranchCache,
-  writeFolderBranchCommits
+  writeFolderBranchCommits,
+  type FolderBranchCacheKey
 } from './folder-branch-cache'
 
 // git.history accepts at most 200 commits per page.
@@ -21,9 +22,12 @@ export function branchErrorMessage(error: unknown, fallback: string): string {
   return error instanceof Error && error.message ? error.message : fallback
 }
 
-/** Per-branch commit pages for one nested repo, cached across repo switches until HEAD or a refresh moves. */
+/**
+ * Per-branch commit pages for one repo view, cached across remounts until HEAD, a refs
+ * invalidation or a refresh moves; restored pages reload once the branch list loads.
+ */
 export function useFolderRepoBranchCommits(args: {
-  worktreeId: string | null
+  cacheKey: FolderBranchCacheKey | null
   context: RuntimeGitContext | null
 }): {
   commits: Record<string, FolderBranchCommitsState>
@@ -33,19 +37,19 @@ export function useFolderRepoBranchCommits(args: {
   clearCommits: () => void
   reloadLoadedCommits: () => void
 } {
-  const { worktreeId, context } = args
+  const { cacheKey, context } = args
   const [commits, setCommits] = useState<Record<string, FolderBranchCommitsState>>(() => {
-    if (!worktreeId) {
+    if (!cacheKey) {
       return {}
     }
-    const cached = readFolderBranchCache(worktreeId)
+    const cached = readFolderBranchCache(cacheKey)
     if (!cached) {
       return {}
     }
-    const head = useAppStore.getState().gitStatusHeadByWorktree[worktreeId] ?? null
+    const head = useAppStore.getState().gitStatusHeadByWorktree[cacheKey.worktreeId] ?? null
     if (cached.headOid !== null && head !== null && cached.headOid !== head) {
       // A checkout happened while this repo's panel was unmounted; its pages are stale.
-      clearFolderBranchCommits(worktreeId)
+      clearFolderBranchCommits(cacheKey)
       return {}
     }
     return cached.commits
@@ -55,14 +59,14 @@ export function useFolderRepoBranchCommits(args: {
 
   useEffect(() => {
     commitsRef.current = commits
-    if (worktreeId) {
+    if (cacheKey) {
       writeFolderBranchCommits(
-        worktreeId,
+        cacheKey,
         commits,
-        useAppStore.getState().gitStatusHeadByWorktree[worktreeId] ?? null
+        useAppStore.getState().gitStatusHeadByWorktree[cacheKey.worktreeId] ?? null
       )
     }
-  }, [commits, worktreeId])
+  }, [cacheKey, commits])
 
   /** A new branch generation cancels in-flight reads; settled pages stay but drop their load-more flag. */
   const settleInFlight = useCallback((): void => {
@@ -79,7 +83,9 @@ export function useFolderRepoBranchCommits(args: {
           entry.status === 'ready' && entry.loadingMore
             ? { status: 'ready', result: entry.result }
             : entry
-        changed ||= entry.status === 'ready' && entry.loadingMore === true
+        if (entry.status === 'ready' && entry.loadingMore === true) {
+          changed = true
+        }
       }
       return changed ? next : prev
     })
@@ -87,22 +93,22 @@ export function useFolderRepoBranchCommits(args: {
 
   const clearCommits = useCallback((): void => {
     generation.current += 1
-    if (worktreeId) {
-      clearFolderBranchCommits(worktreeId)
+    if (cacheKey) {
+      clearFolderBranchCommits(cacheKey)
     }
     setCommits({})
-  }, [worktreeId])
+  }, [cacheKey])
 
   /**
    * Refetch shown pages in place after refs moved; the old pages stay until each answer lands.
    * Folded branches show nothing, so their stale pages are dropped and reopen at the first page.
    */
   const reloadLoadedCommits = useCallback((): void => {
-    if (!context || !worktreeId) {
+    if (!context || !cacheKey) {
       return
     }
     const request = generation.current
-    const expanded = readFolderBranchCache(worktreeId)?.expanded ?? new Set<string>()
+    const expanded = readFolderBranchCache(cacheKey)?.expanded ?? new Set<string>()
     const folded = Object.keys(commitsRef.current).filter((branchId) => !expanded.has(branchId))
     if (folded.length > 0) {
       setCommits((prev) => {
@@ -133,7 +139,7 @@ export function useFolderRepoBranchCommits(args: {
           // Keep the shown page; the next invalidation or Refresh retries.
         })
     }
-  }, [context, worktreeId])
+  }, [cacheKey, context])
 
   /** Fresh first page: the only way to recover after the host refuses a stale history token. */
   const requestFirstPage = useCallback(

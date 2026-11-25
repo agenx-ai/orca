@@ -1,8 +1,7 @@
 import type { GitHistoryGraphColorId, GitHistoryItem, GitHistoryItemRef } from './git-history-types'
 import {
   GIT_HISTORY_INCOMING_CHANGES_ID,
-  GIT_HISTORY_OUTGOING_CHANGES_ID,
-  addIncomingOutgoingChangesHistoryItems
+  GIT_HISTORY_OUTGOING_CHANGES_ID
 } from './git-history-boundary-rows'
 import {
   GIT_HISTORY_BASE_REF_COLOR,
@@ -188,50 +187,6 @@ export function appendGitHistoryViewModels(
       outputSwimlanes
     })
   }
-
-  return viewModels
-}
-
-export function buildGitHistoryViewModels(
-  historyItems: GitHistoryItem[],
-  colorMap = new Map<string, GitHistoryGraphColorId | undefined>(),
-  currentRef?: GitHistoryItemRef,
-  remoteRef?: GitHistoryItemRef,
-  baseRef?: GitHistoryItemRef,
-  addIncomingChanges?: boolean,
-  addOutgoingChanges?: boolean,
-  mergeBase?: string
-): GitHistoryItemViewModel[] {
-  let historyItemsById: Map<string, GitHistoryItem> | undefined
-  const viewModels = appendGitHistoryViewModels(
-    historyItems,
-    { colorIndex: -1, frontier: [] },
-    (id) => {
-      // Linear histories need no index; side-parent lookups retain first-wins ordering.
-      if (!historyItemsById) {
-        historyItemsById = new Map()
-        for (const item of historyItems) {
-          if (!historyItemsById.has(item.id)) {
-            historyItemsById.set(item.id, item)
-          }
-        }
-      }
-      return historyItemsById.get(id)
-    },
-    colorMap,
-    currentRef,
-    remoteRef,
-    baseRef
-  )
-
-  addIncomingOutgoingChangesHistoryItems(
-    viewModels,
-    currentRef,
-    remoteRef,
-    addIncomingChanges,
-    addOutgoingChanges,
-    mergeBase
-  )
 
   return viewModels
 }

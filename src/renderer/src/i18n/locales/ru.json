@@ -16055,7 +16055,6 @@
             "createPrIntentCreatingReview": "Создание ревью…",
             "a91f8e2b01": "Показать списком",
             "b82e9f3c12": "Показать деревом",
-            "f71c4a8d90": "Другие действия управления версиями",
             "c8e4a1f902": "Фильтр: {{value0}}",
             "b3c8f1a902": "Фильтр файлов по имени",
             "d4f8c2a901": "Очистить и закрыть фильтр",
@@ -16146,7 +16145,6 @@
             "markResolved": "Отметить как решённый",
             "keepFile": "Сохранить файл",
             "keepDeletion": "Сохранить удаление",
-            "refreshAll": "Обновить всё",
             "rebaseResolveConflictsFirst": "Сначала разрешите конфликты",
             "rebaseContinue": "Продолжить",
             "continueRebasePausedAgain": "Rebase приостановлен на следующем конфликте",
@@ -20813,14 +20811,6 @@
           "loadFailedKeptLastGood": "Не удалось загрузить {{value0}}. Показана последняя загруженная версия.",
           "pluginMessage": "Сообщение от {{value0}}: {{value1}}",
           "reloaded": "Перезагружено"
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_one": "{{count}} изменение",
-          "changeCount_few": "{{count}} изменения",
-          "changeCount_many": "{{count}} изменений",
-          "changeCount_other": "{{count}} изменения",
-          "openWorktree": "Открыть это рабочее дерево",
-          "reconnect": "Подключитесь снова, чтобы увидеть изменения в этом рабочем дереве."
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "Создать рабочее дерево",

@@ -1,6 +1,5 @@
 import { toast } from 'sonner'
 import type { Translate } from '@/i18n/use-translate'
-import type { GitConflictOperation } from '../../../../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../../../../shared/worktree/types'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
 import type { ScmRepo } from '../repos/scm-repo-types'
@@ -31,47 +30,6 @@ export async function askRepositoryFields(
     return null
   }
   return Object.fromEntries(args.inputs.map((input) => [input.id, entered[input.id] ?? '']))
-}
-
-/**
- * Why Create Branch is unavailable, mirroring the branch picker: a working agent or an unread,
- * unreadable or conflicted checkout blocks it; uncommitted changes do not (they move along).
- */
-export function createBranchBlocker(
-  t: Translate,
-  state: {
-    agentWorking: boolean
-    statusKnown: boolean
-    readError: string | null
-    operation: GitConflictOperation
-  }
-): string | null {
-  if (state.agentWorking) {
-    return t(
-      'sourceControl.branchPicker.agentWorking',
-      'An agent is working in this workspace. Switch branches after it finishes, or close its tab if it has stopped.'
-    )
-  }
-  if (state.readError) {
-    return t(
-      'sourceControl.branchPicker.statusFailed',
-      "Orca couldn't read this checkout's changes. Refresh Source Control before switching."
-    )
-  }
-  if (!state.statusKnown) {
-    return t(
-      'sourceControl.branchPicker.statusUnknown',
-      'Read this checkout’s changes before switching.'
-    )
-  }
-  if (state.operation !== 'unknown') {
-    return t(
-      'sourceControl.branchPicker.conflict',
-      'Finish or abort the {{operation}} before switching branches.',
-      { operation: state.operation }
-    )
-  }
-  return null
 }
 
 /** Copy for repository actions and their prompts and toasts. */
@@ -138,6 +96,7 @@ export function repositoryActionCopy(t: Translate) {
     stashCreated: t('sourceControl.repositories.stashCreated', 'Changes stashed.'),
     stashApplied: t('sourceControl.repositories.stashApplied', 'Stash applied.'),
     stashPopped: t('sourceControl.repositories.stashPopped', 'Stash popped.'),
+    stashKept: stashKeptWarning(t),
     createTag: t('sourceControl.repositories.createTag', 'Create Tag…'),
     tagName: t('sourceControl.repositories.tagName', 'Tag name'),
     tagMessage: t('sourceControl.repositories.tagMessage', 'Message (optional)'),
@@ -151,7 +110,16 @@ export function repositoryActionCopy(t: Translate) {
 
 export type RepositoryRemoteAction = 'pull' | 'push' | 'fetch'
 
-export type WriteOutcome = { message: string | null }
+/** `warning` reports a write that landed short of what was asked. */
+export type WriteOutcome = { message: string | null; warning?: string }
+
+/** A pop applied the stash but could not drop it; retrying would apply it twice. */
+export function stashKeptWarning(t: Translate): string {
+  return t(
+    'sourceControl.repositories.stashKept',
+    'Stash applied, but it could not be dropped and is still in the stash list.'
+  )
+}
 
 /** Module level so the hook stays compilable: React Compiler skips functions with try/finally. */
 export async function runRepositoryWrite(args: {
@@ -162,8 +130,10 @@ export async function runRepositoryWrite(args: {
   settle: () => void
 }): Promise<void> {
   try {
-    const { message } = await args.work()
-    if (message) {
+    const { message, warning } = await args.work()
+    if (warning) {
+      toast.warning(warning)
+    } else if (message) {
       toast.success(message)
     }
   } catch (error) {

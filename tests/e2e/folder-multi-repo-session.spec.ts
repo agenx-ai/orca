@@ -5,6 +5,7 @@ import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
+import { showRepositoriesPane } from './source-control/scm-panes'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -90,9 +91,6 @@ test('folder repo session state survives folder switches and stays keyboard frie
 
   const repoRow = (relativePath: string) =>
     orcaPage.locator(`[data-testid="folder-repo-row"][data-relative-path="${relativePath}"]`)
-  const repoSelect = (relativePath: string) => repoRow(relativePath).locator('button').first()
-  const dirNode = (relativePath: string) =>
-    orcaPage.locator(`[data-testid="folder-repo-dir"][data-path="${relativePath}"]`)
   const commitMessage = () => orcaPage.getByRole('textbox', { name: 'Commit message' })
   const switchFolder = (key: string) =>
     orcaPage.evaluate((nextKey) => {
@@ -101,10 +99,12 @@ test('folder repo session state survives folder switches and stays keyboard frie
 
   await expect(repoRow('aaa')).toBeVisible({ timeout: 60_000 })
   await expect(repoRow('group/bbb')).toBeVisible()
-  await expect(dirNode('group')).toHaveAttribute('aria-expanded', 'true')
 
-  await repoSelect('aaa').click()
-  await expect(repoSelect('aaa')).toHaveAttribute('aria-current', 'true')
+  // Click the name: the row's middle can hold its branch button, which opens the branch picker.
+  await repoRow('aaa').getByText('aaa', { exact: true }).click()
+  await expect(repoRow('aaa')).toHaveAttribute('aria-current', 'true')
+  await expect(repoRow('aaa')).toHaveAttribute('aria-selected', 'true')
+  await expect(repoRow('group/bbb')).toHaveAttribute('aria-selected', 'false')
   await expect(commitMessage()).toBeVisible({ timeout: 30_000 })
   // The composer is disabled until something is staged; stage the dirty file first.
   const unstagedReadme = orcaPage
@@ -116,18 +116,19 @@ test('folder repo session state survives folder switches and stays keyboard frie
   await expect(commitMessage()).toBeEnabled({ timeout: 30_000 })
   await commitMessage().fill('draft survives folder switch')
 
-  // Collapse the directory so the restored expansion state is observable.
-  await dirNode('group').click()
-  await expect(dirNode('group')).toHaveAttribute('aria-expanded', 'false')
-
   await switchFolder(folderKeyB)
-  await expect(repoRow('ccc')).toBeVisible({ timeout: 60_000 })
+  // Folder B holds one repository, so its Repositories pane starts hidden.
+  await expect(orcaPage.locator('[data-scm-pane-id="repositories"]')).toHaveCount(0, {
+    timeout: 60_000
+  })
   // Loading another folder must not move focus into its repository list.
   expect(
     await orcaPage.evaluate(
       () => document.activeElement?.closest('[data-testid="folder-repo-row"]') === null
     )
   ).toBe(true)
+  await showRepositoriesPane(orcaPage)
+  await expect(repoRow('ccc')).toBeVisible({ timeout: 60_000 })
 
   const cacheHitStartedAt = Date.now()
   await switchFolder(folderKeyA)
@@ -135,9 +136,9 @@ test('folder repo session state survives folder switches and stays keyboard frie
   const cacheHitMs = Date.now() - cacheHitStartedAt
   console.log(`[perf] cached folder switch first paint ${cacheHitMs}ms`)
   expect(cacheHitMs).toBeLessThan(10_000)
-  await expect(repoSelect('aaa')).toHaveAttribute('aria-current', 'true')
+  await expect(repoRow('aaa')).toHaveAttribute('aria-current', 'true')
+  await expect(repoRow('group/bbb')).toHaveAttribute('aria-selected', 'false')
   await expect(commitMessage()).toHaveValue('draft survives folder switch')
-  await expect(dirNode('group')).toHaveAttribute('aria-expanded', 'false')
 
   // Row actions are reachable from the keyboard and Escape returns focus to the trigger.
   const actionsTrigger = orcaPage.locator('[data-testid="folder-repo-actions"][data-repo="aaa"]')

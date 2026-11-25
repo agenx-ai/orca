@@ -107,19 +107,7 @@ test('folder repo row actions drive Git and repository exclusion', async ({
 
   await expect(repoRow('alpha')).toBeVisible({ timeout: 60_000 })
   await expect(repoRow('beta')).toBeVisible()
-  await expect(repoRow('ccc/git1')).toBeVisible()
-
-  // Automatic nests under a directory; List flattens and Tree restores the directory.
-  const dirNode = orcaPage.locator('[data-testid="folder-repo-dir"][data-path="ccc"]')
-  const viewButton = orcaPage.locator('[data-testid="folder-repos-view-mode"]')
-  await expect(dirNode).toBeVisible()
-  await viewButton.click()
-  await orcaPage.getByRole('menuitemradio', { name: 'List', exact: true }).click()
-  await expect(dirNode).toHaveCount(0)
-  await expect(repoRow('ccc/git1')).toBeVisible()
-  await viewButton.click()
-  await orcaPage.getByRole('menuitemradio', { name: 'Tree', exact: true }).click()
-  await expect(dirNode).toBeVisible()
+  // Repositories lists nested repositories flat, by their relative path.
   await expect(repoRow('ccc/git1')).toBeVisible()
 
   await rowActions('alpha').click()
@@ -131,23 +119,25 @@ test('folder repo row actions drive Git and repository exclusion', async ({
     )
     .toBe(normalizePath(alphaPath))
 
-  // Fetch picks up a remote commit without moving the local branch.
+  // Fetch picks up a remote commit without moving the local branch; like VS Code, fetch, pull
+  // and push report through the row's sync counts rather than a toast.
   writeFileSync(path.join(clonePath, 'README.md'), 'remote change\n')
   git(clonePath, 'add', '.')
   git(clonePath, 'commit', '-m', 'remote change')
   git(clonePath, 'push')
   const remoteHead = git(clonePath, 'rev-parse', 'HEAD')
   await chooseRowAction('alpha', 'Fetch')
-  await expect(orcaPage.getByText('Fetched alpha.')).toBeVisible({ timeout: 60_000 })
   await expect
-    .poll(() => git(alphaPath, 'rev-parse', 'origin/main'), { timeout: 30_000 })
+    .poll(() => git(alphaPath, 'rev-parse', 'origin/main'), { timeout: 60_000 })
     .toBe(remoteHead)
   expect(git(alphaPath, 'rev-parse', 'HEAD')).not.toBe(remoteHead)
+  await expect(repoRow('alpha').getByTestId('scm-repo-sync')).toContainText('1↓', {
+    timeout: 30_000
+  })
 
   // Pull fast-forwards the local branch to the fetched commit.
   await chooseRowAction('alpha', 'Pull')
-  await expect(orcaPage.getByText('Pulled alpha.')).toBeVisible({ timeout: 60_000 })
-  await expect.poll(() => git(alphaPath, 'rev-parse', 'HEAD'), { timeout: 30_000 }).toBe(remoteHead)
+  await expect.poll(() => git(alphaPath, 'rev-parse', 'HEAD'), { timeout: 60_000 }).toBe(remoteHead)
   expect(readFileSync(path.join(alphaPath, 'README.md'), 'utf8')).toContain('remote change')
 
   // Push publishes a local commit to the remote.
@@ -156,9 +146,8 @@ test('folder repo row actions drive Git and repository exclusion', async ({
   git(alphaPath, 'commit', '-m', 'local change')
   const localHead = git(alphaPath, 'rev-parse', 'HEAD')
   await chooseRowAction('alpha', 'Push')
-  await expect(orcaPage.getByText('Pushed alpha.')).toBeVisible({ timeout: 60_000 })
   await expect
-    .poll(() => git(root, '--git-dir', barePath, 'rev-parse', 'main'), { timeout: 30_000 })
+    .poll(() => git(root, '--git-dir', barePath, 'rev-parse', 'main'), { timeout: 60_000 })
     .toBe(localHead)
 
   // Exclude writes the VS Code setting and removes the repository from the scan.

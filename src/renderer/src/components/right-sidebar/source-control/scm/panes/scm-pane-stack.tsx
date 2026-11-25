@@ -1,4 +1,4 @@
-import React, { useId, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { DropdownMenuCheckboxItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import {
@@ -18,6 +18,7 @@ import {
 } from './scm-pane-layout'
 import { ScmPaneCollapsedContext } from './scm-pane-collapsed'
 import { ScmPaneHeader } from './scm-pane-header'
+import { subscribeScmPaneReveal } from './scm-pane-reveal'
 import { ScmPaneSash } from './scm-pane-sash'
 
 export type ScmPaneSpec = {
@@ -137,6 +138,30 @@ export function ScmPaneStack({
     }
     update({ ...layout, hidden: { ...layout.hidden, [spec.id]: !visible } })
   }
+
+  const reveal = (id: ScmPaneId): void => {
+    const spec = specs.get(id)
+    if (!spec) {
+      return
+    }
+    if (spec.visible === false) {
+      spec.onVisibleChange?.(true)
+    }
+    const shown = spec.visible !== undefined || visibleIds.has(id)
+    if (shown && !layout.collapsed[id]) {
+      return
+    }
+    update({
+      ...layout,
+      collapsed: { ...layout.collapsed, [id]: false },
+      hidden: shown ? layout.hidden : { ...layout.hidden, [id]: false }
+    })
+  }
+  const revealRef = useRef(reveal)
+  useLayoutEffect(() => {
+    revealRef.current = reveal
+  })
+  useEffect(() => subscribeScmPaneReveal((id) => revealRef.current(id)), [])
 
   const visibilityItems = panes.map((spec) => {
     const visible = visibleIds.has(spec.id)

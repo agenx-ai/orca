@@ -1,4 +1,5 @@
 import type {
+  GitStashApplyResult,
   GitStashCreateOptions,
   GitStashEntry
 } from '../../../../../shared/git/stash/git-stash'
@@ -43,13 +44,14 @@ export async function applyRuntimeGitStash(
   index: number,
   pop: boolean,
   commit?: string
-): Promise<void> {
-  await callRuntimeRpc(
+): Promise<GitStashApplyResult> {
+  const result = await callRuntimeRpc<GitStashApplyResult | null>(
     context.target,
     'git.stashApply',
     { worktree: worktree(context), index, pop, ...(commit ? { commit } : {}) },
     { timeoutMs: MUTATION_TIMEOUT_MS }
   )
+  return result?.stashKept ? { stashKept: true } : {}
 }
 
 export async function dropRuntimeGitStash(

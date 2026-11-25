@@ -15665,7 +15665,6 @@
             "createPrIntentCreatingReview": "Review wird erstellt…",
             "a91f8e2b01": "Als Liste anzeigen",
             "b82e9f3c12": "Als Baum anzeigen",
-            "f71c4a8d90": "Weitere Aktionen der Quellcodeverwaltung",
             "c8e4a1f902": "Filter: {{value0}}",
             "b3c8f1a902": "Dateien nach Namen filtern",
             "d4f8c2a901": "Filter leeren und schließen",
@@ -15734,7 +15733,6 @@
             "markResolved": "Als gelöst markieren",
             "keepFile": "Datei behalten",
             "keepDeletion": "Löschung beibehalten",
-            "refreshAll": "Alle aktualisieren",
             "rebaseResolveConflictsFirst": "Löse zuerst die Konflikte",
             "rebaseContinue": "Fortsetzen",
             "continueRebasePausedAgain": "Rebase beim nächsten Konflikt angehalten",
@@ -20241,12 +20239,6 @@
           "loadFailedKeptLastGood": "{{value0}} konnte nicht geladen werden. Die zuletzt geladene Version wird angezeigt.",
           "pluginMessage": "Nachricht von {{value0}}: {{value1}}",
           "reloaded": "Neu geladen"
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_one": "{{count}} Änderung",
-          "changeCount_other": "{{count}} Änderungen",
-          "openWorktree": "Diesen Worktree öffnen",
-          "reconnect": "Stelle die Verbindung wieder her, um die Änderungen dieses Worktrees zu sehen."
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "Worktree erstellen",

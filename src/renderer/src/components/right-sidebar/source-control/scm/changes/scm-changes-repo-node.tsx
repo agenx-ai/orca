@@ -20,6 +20,12 @@ import {
 import { ScmChangesRepoRow } from './scm-changes-repo-row'
 import { useScmChangesModel, type ScmChangesModel } from './use-scm-changes-model'
 import { useScmRepoCopyStatus } from './use-scm-repo-copy-status'
+import {
+  focusScmCommitInput,
+  registerScmChangesNode,
+  registerScmCommitRunner
+} from './scm-changes-commit-requests'
+import { useLatest } from './use-latest'
 
 /** Portals the repo's header controls into its row (several repos) or the pane title (one). */
 function ScmChangesBodyHeader({
@@ -111,6 +117,25 @@ function ScmChangesRepoSection({
   const [rowSlot, setRowSlot] = useState<HTMLSpanElement | null>(null)
   const { activeRepo, activeWorktree, isFolder, worktreePath } = model
   const ready = activeRepo && activeWorktree && worktreePath && !isFolder
+  const latestModel = useLatest(model)
+  const canCommit = expanded && Boolean(ready)
+  useEffect(() => {
+    if (!canCommit) {
+      return
+    }
+    // Repositories row "Commit" items: an empty message sends the user to the input instead.
+    return registerScmCommitRunner(repo.key, (kind) => {
+      const current = latestModel.current
+      if (kind !== 'commit_amend' && !current.commitMessage.trim()) {
+        focusScmCommitInput(repo.key)
+        return
+      }
+      current.handleActionInvoke(kind)
+      if (kind === 'commit_amend') {
+        focusScmCommitInput(repo.key)
+      }
+    })
+  }, [canCommit, latestModel, repo.key])
   // Only with a displayable base, as the row itself once required.
   const branchContext = resolveSourceControlDisplayedBaseRef(
     model.branchSummary,
@@ -194,6 +219,8 @@ export function ScmChangesRepoNode({
   const { collapsed, setCollapsed, expansion } = useScmChangesRepoExpansion(persistKey, repo.key)
   const expanded = single || !collapsed
   const [sectionRef, onScreen] = useSectionOnScreen(pane?.scroller ?? null)
+  const expand = useLatest(() => setCollapsed(false))
+  useEffect(() => registerScmChangesNode(repo.key, () => expand.current()), [expand, repo.key])
   const section = (
     <ScmChangesExpansionContext.Provider value={expansion}>
       <ScmChangesRepoSection

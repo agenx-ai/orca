@@ -159,9 +159,11 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
     timeout: 60_000
   })
   await expect(orcaPage.getByText('repo-gamma', { exact: true }).first()).toBeVisible()
-  await expect(orcaPage.getByRole('button', { name: /repo-alpha/ })).toHaveCount(0)
-  await expect(orcaPage.getByRole('button', { name: /bare\.git/ })).toHaveCount(0)
-  await expect(orcaPage.getByRole('button', { name: /head-only/ })).toHaveCount(0)
+  const repoRowNamed = (name: RegExp) =>
+    orcaPage.locator('[data-testid="folder-repo-row"]').filter({ hasText: name })
+  await expect(repoRowNamed(/repo-alpha/)).toHaveCount(0)
+  await expect(repoRowNamed(/bare\.git/)).toHaveCount(0)
+  await expect(repoRowNamed(/head-only/)).toHaveCount(0)
   await expect(
     orcaPage.locator(
       '[data-testid="folder-repo-row"][data-relative-path="services/repo-sub/libs/child"]'
@@ -171,14 +173,21 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
     orcaPage.locator('[data-testid="folder-repo-row"][data-relative-path="hidden/one/two/repo-wt"]')
   ).toHaveAttribute('data-worktree', 'true', { timeout: 30_000 })
 
-  await orcaPage
-    .getByRole('button', { name: /repo-beta/ })
-    .first()
+  // Click the name: the row's middle can hold its branch button, which opens the branch picker.
+  await repoRowNamed(/repo-beta/)
+    .getByText('repo-beta', { exact: true })
     .click()
-  const branchRow = (name: string) =>
-    orcaPage.locator(`[data-testid="folder-branch-row"][data-branch="${name}"]`)
-  const branchHistory = (name: string) =>
-    orcaPage.locator(`[data-testid="folder-branch-history"][data-branch="${name}"]`)
+  // The Branches view shows the active repository; rows expand from their toggle button.
+  const branchesView = (repo: string) =>
+    orcaPage.locator(`[data-testid="scm-branches-view"][data-repo="${repo}"]`)
+  const branchRow = (name: string, repo = 'services/repo-branches') =>
+    branchesView(repo).locator(`[data-testid="folder-branch-row"][data-branch="${name}"]`)
+  const branchToggle = (name: string, repo = 'services/repo-branches') =>
+    branchRow(name, repo).locator(':scope > button')
+  const branchHistory = (name: string, repo = 'services/repo-branches') =>
+    branchesView(repo).locator(`[data-testid="folder-branch-history"][data-branch="${name}"]`)
+  const commitRows = (name: string, repo = 'services/repo-branches') =>
+    branchHistory(name, repo).locator('[data-testid="scm-commit-row"]')
   await expect(orcaPage.getByText('repo-beta.txt', { exact: true }).first()).toBeVisible({
     timeout: 30_000
   })
@@ -193,7 +202,7 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
     orcaPage.locator('.modified-in-monaco-diff-editor .view-line').filter({ hasText: diffLine })
   ).toBeVisible()
   await expect(orcaPage.getByText(/Error loading diff/)).toHaveCount(0)
-  await orcaPage.screenshot({ path: path.join('/tmp', 'pve-p0-diff.png') })
+  await orcaPage.screenshot({ path: path.resolve(__dirname, '../../.tmp/pve-p0-diff.png') })
 
   const unstagedBetaRow = orcaPage
     .locator('[data-testid="source-control-entry"][data-source-control-area="unstaged"]')
@@ -216,9 +225,18 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
   await unstageButton.press('Enter')
   await expect(unstagedBetaRow).toBeVisible({ timeout: 30_000 })
 
-  const stageAll = orcaPage.getByRole('button', { name: 'Stage All', exact: true })
-  await expect(stageAll).toBeVisible({ timeout: 15_000 })
-  await stageAll.click()
+  // As in VS Code, Stage All sits on the change groups' headers, not the commit button.
+  const stageAll = orcaPage
+    .getByRole('button', { name: 'Stage all', exact: true })
+    .filter({ visible: true })
+  await expect(stageAll.first()).toBeVisible({ timeout: 15_000 })
+  // One click per group; a group's button goes away once its changes are staged.
+  for (let pass = 0; pass < 3 && (await stageAll.count()) > 0; pass++) {
+    const before = await stageAll.count()
+    await stageAll.first().click()
+    await expect(stageAll).toHaveCount(before - 1, { timeout: 60_000 })
+  }
+  await expect(stageAll).toHaveCount(0)
   await expect(orcaPage.getByText('Staged Changes', { exact: true })).toBeVisible({
     timeout: 30_000
   })
@@ -231,51 +249,42 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
     .toBe(message)
   expect(sshGit('services/repo-beta', 'status', '--porcelain')).toBe('')
 
-  await orcaPage.getByRole('button', { name: 'Refresh branches' }).click()
+  await orcaPage.locator('[data-scm-view-icon="branches"]').click()
+  await expect(branchRow('main', 'services/repo-beta')).toHaveAttribute('aria-current', 'true', {
+    timeout: 60_000
+  })
+  await branchToggle('main', 'services/repo-beta').click()
   await expect(
-    branchHistory('main')
-      .locator('[data-testid="folder-branch-commit-row"]')
-      .filter({ hasText: message })
-      .first()
+    commitRows('main', 'services/repo-beta').filter({ hasText: message }).first()
   ).toBeVisible({ timeout: 30_000 })
 
-  await orcaPage
-    .getByRole('button', { name: /repo-branches/ })
-    .first()
+  await repoRowNamed(/repo-branches/)
+    .getByText('repo-branches', { exact: true })
     .click()
-  await expect(branchRow('main')).toHaveAttribute('aria-expanded', 'true', { timeout: 60_000 })
-  await expect(branchRow('main')).toHaveAttribute('aria-current', 'true')
-  await expect(branchRow('feature/history')).toHaveAttribute('aria-expanded', 'false')
+  await expect(branchRow('main')).toHaveAttribute('aria-current', 'true', { timeout: 60_000 })
+  await branchToggle('main').click()
+  await expect(branchToggle('main')).toHaveAttribute('aria-expanded', 'true')
+  // Branches group under `/` folders.
+  await branchesView('services/repo-branches')
+    .locator('[data-testid="scm-branch-folder"][data-folder="feature"]')
+    .click()
+  await expect(branchToggle('feature/history')).toHaveAttribute('aria-expanded', 'false')
   await expect(branchRow('feature/older')).toBeVisible()
-  await expect(branchRow('origin/main')).toBeVisible()
-  await expect(
-    branchHistory('main')
-      .locator('[data-testid="folder-branch-commit-row"]')
-      .filter({ hasText: 'pve compare tip' })
-      .first()
-  ).toBeVisible({ timeout: 30_000 })
+  await expect(commitRows('main').filter({ hasText: 'pve compare tip' }).first()).toBeVisible({
+    timeout: 30_000
+  })
   expect(await branchHistory('main').innerText()).not.toContain('branch history commit')
-  await branchRow('feature/history').click()
+  await branchToggle('feature/history').click()
   await expect(
-    branchHistory('feature/history')
-      .locator('[data-testid="folder-branch-commit-row"]')
-      .filter({ hasText: 'branch history commit' })
-      .first()
+    commitRows('feature/history').filter({ hasText: 'branch history commit' }).first()
   ).toBeVisible({ timeout: 30_000 })
-  await branchRow('feature/older').click()
-  await expect(
-    branchHistory('feature/older')
-      .locator('[data-testid="folder-branch-commit-row"]')
-      .filter({ hasText: 'branch older commit' })
-      .first()
-  ).toBeVisible({ timeout: 30_000 })
+  await branchToggle('feature/older').click()
+  const olderCommit = commitRows('feature/older').filter({ hasText: 'branch older commit' }).first()
+  await expect(olderCommit).toBeVisible({ timeout: 30_000 })
 
   // Commit diffs, history paging, branch compare, and checkout run through the paired runtime.
-  await branchHistory('feature/older')
-    .locator('[data-testid="folder-branch-commit-row"]')
-    .filter({ hasText: 'branch older commit' })
-    .first()
-    .click()
+  await olderCommit.locator(':scope > button').click()
+  await branchHistory('feature/older').getByRole('button', { name: 'Open all changes' }).click()
   await expect(orcaPage.getByRole('button', { name: /Commit .*branch older commit/ })).toBeVisible({
     timeout: 60_000
   })
@@ -284,20 +293,22 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
   })
   await expect(orcaPage.getByText(/Error loading diff/)).toHaveCount(0)
 
-  const loadMore = orcaPage.locator('[data-testid="folder-branch-load-more"]')
+  const loadMore = branchHistory('main').locator('[data-testid="folder-branch-load-more"]')
   await expect(loadMore).toBeVisible({ timeout: 60_000 })
-  await loadMore.click()
+  await loadMore.locator(':scope > button').click()
   await expect
-    .poll(() => branchHistory('main').locator('[data-testid="folder-branch-commit-row"]').count(), {
+    .poll(() => commitRows('main').count(), {
       timeout: 60_000
     })
     .toBeGreaterThan(50)
   await expect(loadMore).toHaveCount(0)
   await expect(branchHistory('main').getByText('pve history 1', { exact: true })).toHaveCount(1)
 
-  const compareRow = orcaPage.locator('[data-testid="folder-branch-compare"]')
-  await expect(compareRow).toContainText('Compare main with origin/main', { timeout: 60_000 })
-  await compareRow.click()
+  await branchRow('main').click({ button: 'right' })
+  await orcaPage
+    .getByTestId('scm-branch-menu')
+    .getByRole('menuitem', { name: 'Compare with Upstream' })
+    .click()
   await expect(
     orcaPage.getByRole('button', { name: /Branch Changes \(origin\/main\)/ })
   ).toBeVisible({ timeout: 60_000 })
@@ -306,9 +317,8 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
   })
   await expect(orcaPage.getByText(/Error loading diff/)).toHaveCount(0)
 
-  const checkoutOlder = orcaPage.locator(
-    '[data-testid="folder-branch-checkout"][data-branch="feature/older"]'
-  )
+  const checkoutOlder = branchRow('feature/older').getByTestId('folder-branch-checkout')
+  await branchRow('feature/older').hover()
   await expect(checkoutOlder).toBeVisible({ timeout: 60_000 })
   await checkoutOlder.click()
   await expect
@@ -334,18 +344,29 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
   await expect(
     orcaPage.locator('[data-testid="folder-repo-row"][data-relative-path="services/repo-branches"]')
   ).toContainText('main', { timeout: 30_000 })
+  // Remote branches are listed by the Remotes view.
+  await orcaPage.locator('[data-scm-view-icon="remotes"]').click()
+  const remotesView = orcaPage.getByTestId('scm-remotes-view')
+  const originRemote = remotesView.locator(
+    '[data-testid="folder-remote-row"][data-remote="origin"]'
+  )
+  await expect(originRemote).toBeVisible({ timeout: 60_000 })
+  await originRemote.click()
+  await expect(
+    remotesView.locator('[data-testid="scm-remote-branch-row"][data-branch="origin/main"]')
+  ).toBeVisible({ timeout: 60_000 })
 
   sshRun(`printf 'dirty\\n' > ${SUBMODULE_REPO_PATH}/libs/child/dirty.txt`)
   const submoduleParentRow = orcaPage.locator(
     '[data-testid="folder-repo-row"][data-relative-path="services/repo-sub"]'
   )
-  await submoduleParentRow.getByRole('button').first().click()
+  await submoduleParentRow.getByText('repo-sub', { exact: true }).click()
   const submoduleChange = orcaPage.locator(
     '[data-testid="source-control-entry"][data-source-control-path="libs/child"]'
   )
   await expect(submoduleChange).toBeVisible({ timeout: 60_000 })
   sshRun(`printf '%s\\n' '{"git.ignoreSubmodules":true}' > ${FOLDER_PATH}/.vscode/settings.json`)
-  await orcaPage.getByRole('button', { name: 'Rescan repositories' }).click()
+  await orcaPage.getByTestId('scm-repos-rescan').click()
   await expect(submoduleChange).toHaveCount(0, { timeout: 60_000 })
 
   // The folder root watch discovers and drops a remote checkout without Rescan.
@@ -376,18 +397,27 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
   const submoduleChildRow = orcaPage.locator(
     '[data-testid="folder-repo-row"][data-relative-path="services/repo-sub/libs/child"]'
   )
-  await orcaPage.getByRole('button', { name: 'Rescan repositories' }).click()
+  await orcaPage.getByTestId('scm-repos-rescan').click()
   await expect(submoduleChildRow).toHaveCount(0, { timeout: 60_000 })
-  await submoduleParentRow.getByRole('button').first().click()
-  const submoduleMenu = orcaPage.getByRole('button', { name: 'Submodule actions' })
-  await expect(submoduleMenu).toBeVisible({ timeout: 60_000 })
-  await submoduleMenu.click()
-  await orcaPage.getByRole('menuitem', { name: 'Initialize submodules' }).click()
+  // Submodule actions sit in the parent row's "…" menu.
+  const submoduleActions = submoduleParentRow.getByTestId('folder-repo-actions')
+  const runSubmoduleAction = async (name: string): Promise<void> => {
+    await expect(submoduleActions).toHaveAttribute('aria-busy', 'false', { timeout: 60_000 })
+    await submoduleActions.click()
+    // Open the submenu from the keyboard: a pointer path to it can cross other rows and close it.
+    const submodulesItem = orcaPage.getByRole('menuitem', { name: 'Submodules', exact: true })
+    await submodulesItem.hover()
+    await submodulesItem.press('ArrowRight')
+    await orcaPage
+      .locator('[data-slot=dropdown-menu-sub-content]')
+      .getByRole('menuitem', { name, exact: true })
+      .press('Enter')
+  }
+  await runSubmoduleAction('Initialize submodules')
   await expect(submoduleChildRow).toHaveAttribute('data-submodule', 'true', { timeout: 60_000 })
 
   sshRun(`cd ${SUBMODULE_REPO_PATH} && git config submodule.libs/child.url /nonexistent/submodule`)
-  await submoduleMenu.click()
-  await orcaPage.getByRole('menuitem', { name: 'Sync submodule URLs' }).click()
+  await runSubmoduleAction('Sync submodule URLs')
   await expect
     .poll(() => sshRun(`cd ${SUBMODULE_REPO_PATH} && git config submodule.libs/child.url`), {
       timeout: 60_000
@@ -397,7 +427,7 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
   sshRun(
     `printf '%s\\n' '{"git.ignoredRepositories":["services/repo-gamma"]}' > ${FOLDER_PATH}/.vscode/settings.json`
   )
-  await orcaPage.getByRole('button', { name: 'Rescan repositories' }).click()
+  await orcaPage.getByTestId('scm-repos-rescan').click()
   await expect(orcaPage.getByText('repo-alpha', { exact: true }).first()).toBeVisible({
     timeout: 60_000
   })
@@ -406,7 +436,7 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
   sshRun(
     `printf '%s\\n' '{"git.autoRepositoryDetection":false}' > ${FOLDER_PATH}/.vscode/settings.json`
   )
-  await orcaPage.getByRole('button', { name: 'Rescan repositories' }).click()
+  await orcaPage.getByTestId('scm-repos-rescan').click()
   await expect(orcaPage.getByText(/No Git repositories found/)).toBeVisible({ timeout: 60_000 })
 
   // A separate heavy folder keeps the scan busy long enough to report progress and stop it.
@@ -448,7 +478,7 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
   )
   await expect(scanRow).toBeVisible({ timeout: 120_000 })
   const scanning = orcaPage.locator('[data-testid="folder-repos-scanning"]')
-  await orcaPage.getByRole('button', { name: 'Rescan repositories' }).click()
+  await orcaPage.getByTestId('scm-repos-rescan').click()
   await expect(scanning).toBeVisible()
   await expect(scanning).toContainText(/Scanning repositories… \d+/, { timeout: 60_000 })
   await scanning.getByRole('button', { name: 'Stop' }).dispatchEvent('click')
@@ -459,7 +489,7 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
   sshRun(`pkill -f '[o]rcad\\.js' || true; sleep 1`)
   const disconnectedBanner = orcaPage.locator('[data-testid="folder-repos-disconnected"]')
   await expect(disconnectedBanner).toBeVisible({ timeout: 120_000 })
-  await expect(orcaPage.getByRole('button', { name: 'Rescan repositories' })).toBeDisabled()
+  await expect(orcaPage.getByTestId('scm-repos-rescan')).toBeDisabled()
   await expect(
     orcaPage.locator('[data-testid="folder-repo-actions"][data-repo="repo-scan"]')
   ).toBeDisabled()

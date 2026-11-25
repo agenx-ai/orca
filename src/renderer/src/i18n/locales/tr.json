@@ -15665,7 +15665,6 @@
             "createPrIntentCreatingReview": "İnceleme oluşturuluyor…",
             "a91f8e2b01": "Liste olarak görüntüle",
             "b82e9f3c12": "Ağaç olarak görüntüle",
-            "f71c4a8d90": "Diğer Kaynak Kontrolü işlemleri",
             "c8e4a1f902": "Filtre: {{value0}}",
             "b3c8f1a902": "Dosyaları ada göre filtrele",
             "d4f8c2a901": "Filtreyi temizle ve kapat",
@@ -15733,7 +15732,6 @@
             "markResolved": "Çözüldü olarak işaretle",
             "keepFile": "Dosyayı koru",
             "keepDeletion": "Silmeyi koru",
-            "refreshAll": "Tümünü yenile",
             "statusReadFailed": "Git bu çalışma alanını okuyamadı. Gösterilen değişiklikler güncel olmayabilir.",
             "rebaseResolveConflictsFirst": "Önce çakışmaları çözün",
             "rebaseContinue": "Devam et",
@@ -20233,12 +20231,6 @@
           "actionsUnavailable": "Eklenti işlemleri bu istemcide kullanılamıyor.",
           "messageTooLarge": "Mesaj boyut sınırını aşıyor.",
           "tooManyRequests": "Çok fazla istek."
-        },
-        "FolderWorkspaceSourceControl": {
-          "openWorktree": "Bu çalışma ağacını aç",
-          "reconnect": "Bu çalışma ağacının değişikliklerini görmek için yeniden bağlanın.",
-          "changeCount_one": "{{count}} değişiklik",
-          "changeCount_other": "{{count}} değişiklik"
         },
         "PluginDeclarativePanel": {
           "dismissLoadError": "Kapat",

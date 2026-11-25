@@ -11,6 +11,7 @@ import {
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { normalizeRuntimePathForComparison } from '../../../../../../../shared/file-access/cross-platform-path'
 import {
+  invalidateOwnerRepoRefs,
   readFolderRepoRefsRevision,
   subscribeFolderRepoRefs
 } from '../../folder/folder-repo-refs-invalidation'
@@ -37,7 +38,8 @@ export type ScmFolderRefreshSettings = {
   autofetchPeriod: number
 }
 
-function statusTarget(repo: ScmRepo): ScmStatusReadTarget {
+/** Where a repository's status reads go. */
+export function scmRepoStatusTarget(repo: ScmRepo): ScmStatusReadTarget {
   const pushTarget = repo.scope?.worktree.pushTarget
   return {
     worktreeId: repo.worktreeId,
@@ -51,12 +53,12 @@ function statusTarget(repo: ScmRepo): ScmStatusReadTarget {
 function createSchedulerDeps(): ScmStatusSchedulerDeps {
   return {
     readStatus: (repo, request) =>
-      readScmRepoStatus(statusTarget(repo), {
+      readScmRepoStatus(scmRepoStatusTarget(repo), {
         admissionTier: request.tier,
         signal: request.signal,
         shouldApply: request.shouldApply
       }),
-    sampleRefs: (repo, request) => sampleScmRepoRefs(statusTarget(repo), request),
+    sampleRefs: (repo, request) => sampleScmRepoRefs(scmRepoStatusTarget(repo), request),
     ownerRefresh: scmOwnerRefresher,
     isReachable: (repo) =>
       !isScmHostUnreachable(useAppStore.getState(), repo.target, repo.connectionId),
@@ -198,6 +200,11 @@ export function useScmStatusRefresh(args: {
 
   const autofetchEntries = useMemo(() => autofetchEntriesOf(repos), [repos])
   const onOwnerRefsMoved = useCallback((worktreeId: string) => {
+    for (const repo of reposRef.current) {
+      if (repo.origin === 'owner' && repo.worktreeId === worktreeId) {
+        invalidateOwnerRepoRefs(repo.key)
+      }
+    }
     schedulerRef.current?.ownerRefsMoved(worktreeId)
   }, [])
   useFolderRepoAutofetch(

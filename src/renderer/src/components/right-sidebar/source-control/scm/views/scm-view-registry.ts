@@ -12,9 +12,19 @@ import {
 } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
 import type { RuntimeCapability } from '../../../../../../../shared/remote-runtime/protocol/protocol-version'
+import {
+  GIT_STASH_RUNTIME_CAPABILITY,
+  GIT_TAGS_RUNTIME_CAPABILITY
+} from '../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import type { ScmRepo } from '../repos/scm-repo-types'
+import { BranchesView } from './branches/branches-view'
 import { CommitsTitleActions } from './commits/commits-title-actions'
 import { CommitsView } from './commits/commits-view'
+import { RemotesView } from './remotes/remotes-view'
+import { StashesTitleActions } from './stashes/stashes-title-actions'
+import { StashesView } from './stashes/stashes-view'
+import { TagsTitleActions } from './tags/tags-title-actions'
+import { TagsView } from './tags/tags-view'
 
 export type ScmViewId =
   | 'commits'
@@ -92,21 +102,34 @@ export const SCM_VIEWS: readonly ScmViewDef[] = [
     id: 'branches',
     scope: 'repo',
     icon: GitBranch,
-    title: (t) => t('sourceControl.views.branches', 'Branches')
+    title: (t) => t('sourceControl.views.branches.title', 'Branches'),
+    RepoContent: BranchesView
   },
   {
     id: 'remotes',
     scope: 'repo',
     icon: Cloud,
-    title: (t) => t('sourceControl.views.remotes', 'Remotes')
+    title: (t) => t('sourceControl.views.remotes.title', 'Remotes'),
+    RepoContent: RemotesView
   },
   {
     id: 'stashes',
     scope: 'repo',
     icon: Archive,
-    title: (t) => t('sourceControl.views.stashes', 'Stashes')
+    title: (t) => t('sourceControl.views.stashes.title', 'Stashes'),
+    capability: GIT_STASH_RUNTIME_CAPABILITY,
+    RepoContent: StashesView,
+    TitleActions: StashesTitleActions
   },
-  { id: 'tags', scope: 'repo', icon: Tag, title: (t) => t('sourceControl.views.tags', 'Tags') },
+  {
+    id: 'tags',
+    scope: 'repo',
+    icon: Tag,
+    title: (t) => t('sourceControl.views.tags.title', 'Tags'),
+    capability: GIT_TAGS_RUNTIME_CAPABILITY,
+    RepoContent: TagsView,
+    TitleActions: TagsTitleActions
+  },
   {
     id: 'contributors',
     scope: 'repo',

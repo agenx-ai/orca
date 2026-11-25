@@ -14772,7 +14772,6 @@
             "createPrIntentCreatingReview": "レビューを作成中…",
             "a91f8e2b01": "リスト表示",
             "b82e9f3c12": "ツリー表示",
-            "f71c4a8d90": "その他のソース管理操作",
             "c8e4a1f902": "フィルター: {{value0}}",
             "b3c8f1a902": "ファイル名でフィルター",
             "d4f8c2a901": "フィルターをクリアして閉じる",
@@ -14832,7 +14831,6 @@
             "markResolved": "解決済みとしてマーク",
             "keepFile": "ファイルを残す",
             "keepDeletion": "削除を維持",
-            "refreshAll": "すべて更新",
             "rebaseResolveConflictsFirst": "先に競合を解決してください",
             "rebaseContinue": "続行",
             "continueRebasePausedAgain": "次の競合でリベースを一時停止しました",
@@ -19280,11 +19278,6 @@
           "loadFailedKeptLastGood": "{{value0}} の読み込みに失敗しました。最後に読み込めたバージョンを表示しています。",
           "pluginMessage": "{{value0}} からのメッセージ: {{value1}}",
           "reloaded": "再読み込みしました"
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_other": "{{count}} 件の変更",
-          "openWorktree": "このワークツリーを開く",
-          "reconnect": "再接続して、このワークツリーの変更を表示してください。"
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "ワークツリーを作成",

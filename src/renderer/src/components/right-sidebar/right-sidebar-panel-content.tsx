@@ -8,10 +8,7 @@ import { isPluginPanelTabKey } from '../../../../shared/plugins/frames/plugin-ta
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 
 const FileExplorer = lazy(() => import('./file-explorer/panel/FileExplorer'))
-const FolderMultiRepoSourceControl = lazy(
-  () => import('./source-control/folder/folder-multi-repo-source-control-panel-host')
-)
-const SourceControl = lazy(() => import('./source-control/panel/SourceControl'))
+const ScmPanel = lazy(() => import('./source-control/scm/scm-panel'))
 const ChecksPanel = lazy(() => import('./checks-panel/ChecksPanel'))
 const PortsPanel = lazy(() => import('./ports/PortsPanel'))
 const AiVaultSidebarPanel = lazy(() => import('./ai-vault/panel/AiVaultSidebarPanel'))
@@ -57,8 +54,8 @@ export function RightSidebarPanelContent({
     >
       <Suspense fallback={effectiveTab === 'bot-chats' ? <BotChatsSkeleton toolbar /> : null}>
         {effectiveTab === 'explorer' && <FileExplorer />}
-        {effectiveTab === 'source-control' &&
-          (isFolder ? rightSidebarOpen && <FolderMultiRepoSourceControl /> : <SourceControl />)}
+        {/* Folder scans and per-repo polling stop while the sidebar is closed. */}
+        {effectiveTab === 'source-control' && (rightSidebarOpen || !isFolder) && <ScmPanel />}
         {effectiveTab === 'checks' && <ChecksPanel />}
         {/* SSH forwarding needs raw ports.detect data absent from the workspace-scoped status popover. */}
         {effectiveTab === 'ports' && (

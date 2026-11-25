@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitHistoryItemRef } from '../../../../../../shared/git/history/git-history-types'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { getRuntimeGitRefs } from '@/runtime/source-control/git/runtime-git-status-client'
@@ -12,64 +12,64 @@ import {
 } from '@/runtime/source-control/git/runtime-git-branch-client'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
-import type { SourceControlScope } from '../panel/worktree-scope'
 import {
   buildFolderRepoBranchData,
   type FolderBranchCommitsState,
   type FolderRepoBranchesState
 } from './folder-repo-branch-data'
+import type { FolderBranchCacheKey } from './folder-branch-cache'
 import { branchErrorMessage, useFolderRepoBranchCommits } from './use-folder-repo-branch-commits'
-import {
-  invalidateFolderRepoRefs,
-  useFolderRepoRefsRevision
-} from './folder-repo-refs-invalidation'
+import { useFolderRepoRefsRevision } from './folder-repo-refs-invalidation'
 
-/** Branch list and per-branch commits for the selected nested repo; nested selectors only reach Git through RPC. */
+/** Where compare tabs open: the folder section's owner or the view's Source Control scope. */
+export type FolderBranchComparePlacement = {
+  placementWorkspaceId?: string
+  executionHostId?: ExecutionHostId
+  runtimeEnvironmentId?: string
+}
+
+/** Branch list and per-branch commits for one repo; nested selectors only reach Git through RPC. */
 export function useFolderRepoBranches(args: {
-  owner: SourceControlScope | null
-  target: RuntimeClientTarget | null
+  context: RuntimeGitContext | null
+  /** Where this view's commit pages are cached across remounts. */
+  cacheKey: FolderBranchCacheKey | null
+  placement?: FolderBranchComparePlacement
   /** False while the repo group is collapsed, so branches load only when shown. */
   enabled?: boolean
+  /** Moves when refs moved and shown pages should reload; defaults to the nested refs revision. */
+  refsSignature?: string
 }): {
   state: FolderRepoBranchesState
   commits: Record<string, FolderBranchCommitsState>
   loadCommits: (branch: GitHistoryItemRef) => void
   loadMore: (branch: GitHistoryItemRef) => void
   refresh: () => void
-  checkout: (branch: GitHistoryItemRef) => Promise<void>
+  /**
+   * Switches and toasts the outcome; the caller refreshes the repository after. `blocked` runs
+   * first, while the row shows busy, and a reason it resolves is toasted instead of switching.
+   */
+  checkout: (branch: GitHistoryItemRef, blocked?: () => Promise<string | null>) => Promise<void>
   checkoutBranchId: string | null
   compare: (branch: GitHistoryItemRef, baseRef: string) => Promise<void>
   compareRefs: (baseRef: string, headRef: string) => Promise<void>
   comparingBranchId: string | null
   comparingRefs: boolean
 } {
-  const worktreeId = args.owner?.worktreeId ?? null
-  const worktreePath = args.owner?.worktree.path ?? null
-  const routeTarget = args.owner?.gitCopy?.transport ?? args.target
-  const connectionId = args.owner?.repo.connectionId ?? undefined
+  const { context, placement } = args
+  const worktreeId = context?.worktreeId ?? null
+  const worktreePath = context?.worktreePath ?? null
   const enabled = args.enabled ?? true
-  const context = useMemo<RuntimeGitContext | null>(
-    () =>
-      routeTarget && worktreeId && worktreePath
-        ? {
-            target: routeTarget,
-            worktreeId,
-            worktreePath,
-            ...(connectionId === undefined ? {} : { connectionId })
-          }
-        : null,
-    [connectionId, routeTarget, worktreeId, worktreePath]
-  )
   const [state, setState] = useState<FolderRepoBranchesState>({ status: 'idle' })
   const { commits, loadCommits, loadMore, settleInFlight, clearCommits, reloadLoadedCommits } =
-    useFolderRepoBranchCommits({ worktreeId, context })
+    useFolderRepoBranchCommits({ cacheKey: args.cacheKey, context })
   const [refreshRevision, setRefreshRevision] = useState(0)
   const [checkoutBranchId, setCheckoutBranchId] = useState<string | null>(null)
   const [comparingBranchId, setComparingBranchId] = useState<string | null>(null)
   const [comparingRefs, setComparingRefs] = useState(false)
   const generation = useRef(0)
-  const refsRevision = useFolderRepoRefsRevision(worktreeId)
-  const loadedRefs = useRef<{ worktreeId: string | null; refsRevision: number } | null>(null)
+  const nestedRefsRevision = useFolderRepoRefsRevision(worktreeId)
+  const refsRevision = args.refsSignature ?? String(nestedRefsRevision)
+  const loadedRefs = useRef<{ worktreeId: string | null; refsRevision: string } | null>(null)
 
   useEffect(() => {
     if (!enabled) {
@@ -80,6 +80,8 @@ export function useFolderRepoBranches(args: {
     const loaded = loadedRefs.current
     const background =
       loaded !== null && loaded.worktreeId === worktreeId && loaded.refsRevision !== refsRevision
+    // Pages restored from the cache may predate refs that moved while unmounted (a fetch keeps HEAD).
+    const restored = loaded === null
     loadedRefs.current = { worktreeId, refsRevision }
     settleInFlight()
     if (!context) {
@@ -106,7 +108,7 @@ export function useFolderRepoBranches(args: {
             upstream?.hasUpstream ? upstream.upstreamName?.trim() || null : null
           )
         })
-        if (background) {
+        if (background || restored) {
           reloadLoadedCommits()
         }
       })
@@ -135,33 +137,37 @@ export function useFolderRepoBranches(args: {
   }, [clearCommits])
 
   const checkout = useCallback(
-    async (branch: GitHistoryItemRef): Promise<void> => {
+    async (branch: GitHistoryItemRef, blocked?: () => Promise<string | null>): Promise<void> => {
       if (!context || !worktreeId) {
         return
       }
       setCheckoutBranchId(branch.id)
       try {
-        const result = await switchRuntimeGitBranch(context, {
-          kind: 'local',
-          name: branch.name
-        })
-        if (result.warning) {
-          toast.warning(result.warning, { duration: 15000 })
+        const reason = blocked ? await blocked() : null
+        if (reason) {
+          toast.error(reason)
         } else {
-          toast.success(
-            translate(
-              'auto.components.right.sidebar.FolderRepoScm.checkedOutBranch',
-              'Checked out {{branch}}',
-              { branch: result.branch }
+          const result = await switchRuntimeGitBranch(context, {
+            kind: 'local',
+            name: branch.name
+          })
+          if (result.warning) {
+            toast.warning(result.warning, { duration: 15000 })
+          } else {
+            toast.success(
+              translate(
+                'auto.components.right.sidebar.FolderRepoScm.checkedOutBranch',
+                'Checked out {{branch}}',
+                { branch: result.branch }
+              )
             )
-          )
+          }
         }
-        invalidateFolderRepoRefs(worktreeId)
       } catch (error) {
         toast.error(branchErrorMessage(error, 'Failed to check out branch'))
-      } finally {
-        setCheckoutBranchId(null)
       }
+      // No `finally`: React Compiler cannot lower it, and the catch above swallows every error.
+      setCheckoutBranchId(null)
     },
     [context, worktreeId]
   )
@@ -171,7 +177,6 @@ export function useFolderRepoBranches(args: {
       if (!context || !worktreeId || !worktreePath) {
         return
       }
-      const owner = args.owner
       const result = await getRuntimeGitBranchCompare(context, baseRef, 'interactive', headRef)
       if (result.summary.status !== 'ready') {
         throw new Error(result.summary.errorMessage ?? 'Could not compare branches')
@@ -183,14 +188,14 @@ export function useFolderRepoBranches(args: {
         result.summary,
         undefined,
         {
-          placementWorkspaceId: owner?.placementWorkspaceId,
-          executionHostId: owner?.executionHostId,
-          runtimeEnvironmentId: owner?.worktree.runtimeOwnerEnvironmentId
+          placementWorkspaceId: placement?.placementWorkspaceId,
+          executionHostId: placement?.executionHostId,
+          runtimeEnvironmentId: placement?.runtimeEnvironmentId
         },
         result.entries
       )
     },
-    [args.owner, context, worktreeId, worktreePath]
+    [context, placement, worktreeId, worktreePath]
   )
 
   const compare = useCallback(
@@ -200,9 +205,8 @@ export function useFolderRepoBranches(args: {
         await openCompare(baseRef, branch.id)
       } catch (error) {
         toast.error(branchErrorMessage(error, 'Failed to compare branches'))
-      } finally {
-        setComparingBranchId(null)
       }
+      setComparingBranchId(null)
     },
     [openCompare]
   )
@@ -214,9 +218,8 @@ export function useFolderRepoBranches(args: {
         await openCompare(baseRef, headRef)
       } catch (error) {
         toast.error(branchErrorMessage(error, 'Failed to compare branches'))
-      } finally {
-        setComparingRefs(false)
       }
+      setComparingRefs(false)
     },
     [openCompare]
   )

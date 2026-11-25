@@ -66,62 +66,61 @@ export function useFolderRepoAutofetch(
       }
       running = true
       void (async () => {
-        try {
-          for (const entry of entriesRef.current) {
-            if (cancelled) {
-              return
-            }
-            const { scope } = entry
-            const gitCopy = scope.gitCopy
-            if (!gitCopy) {
+        for (const entry of entriesRef.current) {
+          if (cancelled) {
+            return
+          }
+          const { scope } = entry
+          const gitCopy = scope.gitCopy
+          if (!gitCopy) {
+            continue
+          }
+          const context = {
+            target: gitCopy.transport,
+            worktreeId: scope.worktreeId,
+            worktreePath: scope.worktree.path,
+            ...(scope.repo.connectionId ? { connectionId: scope.repo.connectionId } : {})
+          }
+          if (autofetch === 'all') {
+            let remotes: Awaited<ReturnType<typeof listRuntimeGitRemotes>>
+            try {
+              remotes = await listRuntimeGitRemotes(context)
+            } catch {
               continue
             }
-            const context = {
-              target: gitCopy.transport,
-              worktreeId: scope.worktreeId,
-              worktreePath: scope.worktree.path,
-              ...(scope.repo.connectionId ? { connectionId: scope.repo.connectionId } : {})
+            const before = await readFolderRepoRefsDigest(context)
+            let fetched = false
+            for (const remote of remotes) {
+              if (cancelled) {
+                return
+              }
+              try {
+                await fetchRuntimeGitRemote(context, remote.name)
+                fetched = true
+              } catch {
+                // One unreachable remote must not skip the remaining remotes or repos.
+              }
             }
-            if (autofetch === 'all') {
-              let remotes: Awaited<ReturnType<typeof listRuntimeGitRemotes>>
-              try {
-                remotes = await listRuntimeGitRemotes(context)
-              } catch {
-                continue
-              }
-              const before = await readFolderRepoRefsDigest(context)
-              let fetched = false
-              for (const remote of remotes) {
-                if (cancelled) {
-                  return
-                }
-                try {
-                  await fetchRuntimeGitRemote(context, remote.name)
-                  fetched = true
-                } catch {
-                  // One unreachable remote must not skip the remaining remotes or repos.
-                }
-              }
-              if (fetched && (await refsDigestMoved(context, before))) {
-                refsMoved(scope.worktreeId)
-              }
-            } else {
-              const before = await readFolderRepoRefsDigest(context)
-              try {
-                await fetchRuntimeGit(context)
-              } catch {
-                // Offline or no upstream: keep the previous refs and retry next period.
-                continue
-              }
-              if (await refsDigestMoved(context, before)) {
-                refsMoved(scope.worktreeId)
-              }
+            if (fetched && (await refsDigestMoved(context, before))) {
+              refsMoved(scope.worktreeId)
+            }
+          } else {
+            const before = await readFolderRepoRefsDigest(context)
+            try {
+              await fetchRuntimeGit(context)
+            } catch {
+              // Offline or no upstream: keep the previous refs and retry next period.
+              continue
+            }
+            if (await refsDigestMoved(context, before)) {
+              refsMoved(scope.worktreeId)
             }
           }
-        } finally {
-          running = false
         }
-      })()
+      })().finally(() => {
+        // A promise finally, not a try/finally block: React Compiler cannot lower the latter.
+        running = false
+      })
     }
     const stop = installWindowVisibilityInterval({
       run: tick,

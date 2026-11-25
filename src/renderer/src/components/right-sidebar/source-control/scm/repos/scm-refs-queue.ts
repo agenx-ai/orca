@@ -1,3 +1,4 @@
+import { invalidateOwnerRepoRefs } from '../../folder/folder-repo-refs-invalidation'
 import type { ScmRepo } from './scm-repo-types'
 import { scmRepoIdentity, type ScmStatusSchedulerDeps } from './scm-status-types'
 
@@ -80,6 +81,8 @@ export class ScmRefsQueue {
         return false
       }
       if (moved && repo.origin === 'owner') {
+        // Members publish no nested refs invalidation; their views follow this one.
+        invalidateOwnerRepoRefs(repo.key)
         this.host.ownerRefsMoved(repo.worktreeId)
       }
     }

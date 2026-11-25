@@ -14386,7 +14386,39 @@
       "right": {
         "sidebar": {
           "FolderRepoScm": {
-            "hostDisconnected": "主机已断开连接。重新连接后才能管理仓库。"
+            "hostDisconnected": "主机已断开连接。重新连接后才能管理仓库。",
+            "hostUpgrade": "请更新 {{host}} 上的 Orca 以使用多仓库源代码管理。",
+            "localBranches": "本地",
+            "remoteBranches": "远程",
+            "compare": "比较",
+            "compareRefsTitle": "比较引用",
+            "compareRefsDescription": "选择要比较的基准引用和目标引用。",
+            "baseRef": "基准引用",
+            "headRef": "目标引用",
+            "comparingRefs": "正在比较…",
+            "checkedOutBranch": "已签出 {{branch}}",
+            "stashMessagePlaceholder": "储藏消息（可选）",
+            "stashIncludeUntracked": "包含未跟踪的文件",
+            "stash": "储藏",
+            "stashing": "正在储藏…",
+            "cancel": "取消",
+            "dropStash": "删除储藏",
+            "dropStashTitle": "删除此储藏？",
+            "dropStashDescription": "该储藏将被永久删除。",
+            "tagNamePlaceholder": "标签名称",
+            "tagMessagePlaceholder": "消息（可选）",
+            "createTag": "创建标签",
+            "creatingTag": "正在创建…",
+            "deleteTag": "删除标签",
+            "deleteTagTitle": "删除此标签？",
+            "deleteTagDescription": "该标签将在本地删除，此操作无法撤销。",
+            "remoteNamePlaceholder": "远程名称",
+            "remoteUrlPlaceholder": "远程 URL",
+            "addRemote": "添加远程",
+            "addingRemote": "正在添加…",
+            "removeRemote": "删除远程",
+            "removeRemoteTitle": "删除此远程？",
+            "removeRemoteDescription": "该远程配置将在本地删除。"
           },
           "BulkActionBar": {
             "selectedCount_other": "已选择 {{count}} 项",
@@ -14802,7 +14834,6 @@
             "createPrIntentCreatingReview": "正在创建审查…",
             "a91f8e2b01": "以列表查看",
             "b82e9f3c12": "以树形查看",
-            "f71c4a8d90": "更多源代码管理操作",
             "c8e4a1f902": "筛选器：{{value0}}",
             "b3c8f1a902": "按文件名筛选",
             "d4f8c2a901": "清除并关闭筛选器",
@@ -14861,7 +14892,6 @@
             "markResolved": "标记为已解决",
             "keepFile": "保留文件",
             "keepDeletion": "保留删除",
-            "refreshAll": "全部刷新",
             "statusReadFailed": "Git 无法读取此工作区，显示的更改可能不是最新的",
             "rebaseResolveConflictsFirst": "请先解决冲突",
             "rebaseContinue": "继续",
@@ -19302,11 +19332,6 @@
           "actionsUnavailable": "此客户端不支持插件操作",
           "messageTooLarge": "消息超过大小限制",
           "tooManyRequests": "请求过多"
-        },
-        "FolderWorkspaceSourceControl": {
-          "openWorktree": "打开此工作树",
-          "reconnect": "请重新连接以查看此工作树的更改",
-          "changeCount_other": "{{count}} 项更改"
         },
         "PluginDeclarativePanel": {
           "dismissLoadError": "关闭",
@@ -24626,6 +24651,10 @@
     "loadingReviewDetails": "正在加载评审详情…"
   },
   "sourceControl": {
+    "panel": {
+      "directSshUnsupported": "源代码管理不支持直连 SSH 主机上的文件夹。请将该主机作为 Orca 服务器连接后再管理其中的仓库。",
+      "theHost": "该主机"
+    },
     "changes": {
       "title": "更改",
       "refresh": "刷新",
@@ -24649,7 +24678,8 @@
       "smartCommitDescription": "是否要暂存所有更改并直接提交？",
       "smartCommitConfirm": "全部暂存并提交",
       "syncChanges": "同步更改 {{behind}}↓ {{ahead}}↑",
-      "syncTitle": "拉取并推送提交"
+      "syncTitle": "拉取并推送提交",
+      "commitRequestExpired": "“更改”未能及时打开此仓库，因此未提交任何内容。请重试。"
     },
     "statusBar": {
       "syncWithCounts": "{{action}} {{counts}}"
@@ -24659,7 +24689,20 @@
       "resize": "调整窗格大小"
     },
     "views": {
-      "branches": "分支",
+      "branches": {
+        "compareUpgrade": "请升级 {{host}} 上的 Orca 以比较分支。",
+        "compareWith": "比较对象…",
+        "compareWithHead": "与 HEAD 比较",
+        "compareWithUpstream": "与上游比较",
+        "current": "当前分支",
+        "inWorktree": "已在其他工作树中签出",
+        "noBranches": "没有分支",
+        "switch": "切换到分支",
+        "switchTo": "切换到 {{branch}}",
+        "title": "分支",
+        "upstreamGone": "⇄ {{upstream}}（已不存在）",
+        "worktreeBadge": "工作树"
+      },
       "comingSoon": "即将推出",
       "commitNotPushed": "尚未推送",
       "commits": "提交",
@@ -24687,12 +24730,56 @@
       "refRemoteBranches": "远程分支",
       "refTags": "标签",
       "refresh": "刷新",
-      "remotes": "远程",
+      "remotes": {
+        "actionFailed": "远程操作失败。",
+        "addRemote": "添加远程…",
+        "added": "已添加远程 {{name}}。",
+        "fetch": "抓取",
+        "fetched": "已抓取 {{name}}。",
+        "fetching": "正在抓取…",
+        "noBranches": "没有远程分支",
+        "noRemotes": "没有远程",
+        "remove": "删除远程…",
+        "removed": "已删除远程 {{name}}。",
+        "title": "远程",
+        "upgrade": "请升级主机上的 Orca 以管理远程。"
+      },
       "setAsDefault": "设为默认",
       "showAllRepositories": "显示所有仓库",
       "showingRepositories": "正在显示 {{count}} 个仓库 — 点击筛选",
-      "stashes": "储藏",
-      "tags": "标签",
+      "stashes": {
+        "actionFailed": "储藏操作失败。",
+        "applied": "已应用储藏。",
+        "apply": "应用储藏",
+        "created": "已储藏更改。",
+        "drop": "删除储藏...",
+        "dropped": "已删除储藏。",
+        "empty": "没有储藏",
+        "hostUpgrade": "请更新该主机上的 Orca 以管理储藏。",
+        "loadFailed": "加载储藏失败",
+        "onBranch": "位于 {{branch}}",
+        "pop": "弹出储藏",
+        "popped": "已弹出储藏。",
+        "stashChanges": "储藏更改",
+        "stashIn": "储藏 {{repo}} 中的更改",
+        "title": "储藏"
+      },
+      "tags": {
+        "actionFailed": "标签操作失败。",
+        "create": "创建标签",
+        "created": "已创建标签 {{name}}。",
+        "createIn": "在 {{repo}} 的 HEAD 上创建标签",
+        "delete": "删除标签...",
+        "deleted": "已删除标签 {{name}}。",
+        "empty": "没有标签",
+        "hostUpgrade": "请更新该主机上的 Orca 以管理标签。",
+        "loadFailed": "加载标签失败",
+        "notACommit": "此标签未指向提交。",
+        "switch": "切换到标签",
+        "switched": "已切换到 {{name}}。",
+        "switchUpgrade": "请更新该主机上的 Orca 以切换到标签。",
+        "title": "标签"
+      },
       "updateHost": "请升级 {{host}} 上的 Orca 以使用{{view}}",
       "worktrees": "工作树"
     },
@@ -24712,7 +24799,6 @@
       "create": "创建",
       "createBranch": "创建分支…",
       "createTag": "创建标签…",
-      "directSshUnsupported": "不会扫描直连 SSH 主机上文件夹中的仓库。请改为将该主机作为 Orca 服务器连接",
       "empty": "此文件夹中未找到 Git 仓库",
       "exclude": "排除仓库",
       "excluded": "已排除 {{repo}}",
@@ -24742,7 +24828,6 @@
       "scanStopped": "扫描已停止",
       "scanTimedOut": "扫描超时，未能完成",
       "scanTruncated": "已达到仓库数量上限，部分仓库未显示",
-      "scanUpgrade": "请更新主机上的 Orca 以扫描此文件夹中的仓库",
       "scanning": "正在扫描仓库…",
       "scanningCount": "正在扫描仓库… {{count}}",
       "settingsInvalid": "无法读取或解析 .vscode/settings.json，已使用默认扫描设置",
@@ -24758,6 +24843,7 @@
       "stashMenu": "储藏",
       "stashMessage": "消息（可选）",
       "stashPopped": "已弹出储藏",
+      "stashKept": "已应用储藏，但无法删除，它仍在储藏列表中。",
       "stopScan": "停止",
       "stopSubmoduleAction": "停止子模块操作",
       "submoduleActionCancelled": "子模块操作已取消",
@@ -25069,6 +25155,11 @@
       "switchedIn": "在 {{workspace}} 中",
       "thisComputer": "此电脑",
       "updateHost": "请在 {{host}} 上更新 Orca，以便从这里切换分支"
+    },
+    "branchUpstream": {
+      "gone": "上游 {{upstream}} 已不存在",
+      "goneShort": "已删除",
+      "counts": "领先 {{upstream}} {{ahead}} 个提交，落后 {{behind}} 个提交"
     }
   },
   "rendererRecovery": {

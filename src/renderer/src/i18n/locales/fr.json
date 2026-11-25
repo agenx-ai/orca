@@ -15472,7 +15472,6 @@
             "createPrIntentCreatingReview": "Création de la revue…",
             "a91f8e2b01": "Afficher en liste",
             "b82e9f3c12": "Afficher en arbre",
-            "f71c4a8d90": "Plus d'actions du contrôle de code source",
             "c8e4a1f902": "Filtre : {{value0}}",
             "b3c8f1a902": "Filtrer les fichiers par nom",
             "d4f8c2a901": "Effacer et fermer le filtre",
@@ -15551,7 +15550,6 @@
             "markResolved": "Marquer comme résolu",
             "keepFile": "Conserver le fichier",
             "keepDeletion": "Conserver la suppression",
-            "refreshAll": "Tout actualiser",
             "rebaseResolveConflictsFirst": "Résolvez d’abord les conflits",
             "rebaseContinue": "Continuer",
             "continueRebasePausedAgain": "Rebase en pause au conflit suivant",
@@ -20121,13 +20119,6 @@
           "loadFailedKeptLastGood": "Échec du chargement de {{value0}}. Affichage de la dernière version chargée.",
           "pluginMessage": "Message de {{value0}} : {{value1}}",
           "reloaded": "Rechargé"
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_one": "{{count}} modification",
-          "changeCount_other": "{{count}} modifications",
-          "changeCount_many": "{{count}} modifications",
-          "openWorktree": "Ouvrir ce worktree",
-          "reconnect": "Reconnectez-vous pour voir les modifications de ce worktree."
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "Créer un worktree",

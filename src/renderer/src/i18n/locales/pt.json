@@ -11760,7 +11760,6 @@
             "createPrIntentCreatingReview": "Criando revisão…",
             "a91f8e2b01": "Ver como lista",
             "b82e9f3c12": "Ver como árvore",
-            "f71c4a8d90": "Mais ações de controle de versão",
             "c8e4a1f902": "Filtro: {{value0}}",
             "b3c8f1a902": "Filtrar arquivos por nome",
             "d4f8c2a901": "Limpar e fechar filtro",
@@ -11838,7 +11837,6 @@
             "markResolved": "Marcar como resolvido",
             "keepFile": "Manter arquivo",
             "keepDeletion": "Manter exclusão",
-            "refreshAll": "Atualizar tudo",
             "statusReadFailed": "O Git não conseguiu ler este espaço de trabalho. As alterações mostradas podem estar desatualizadas.",
             "rebaseResolveConflictsFirst": "Resolva os conflitos primeiro",
             "rebaseContinue": "Continuar",
@@ -20431,13 +20429,6 @@
           "actionsUnavailable": "As ações de plugin não estão disponíveis neste cliente.",
           "messageTooLarge": "A mensagem excede o limite de tamanho.",
           "tooManyRequests": "Muitas requisições."
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_one": "{{count}} alteração",
-          "changeCount_other": "{{count}} alterações",
-          "changeCount_many": "{{count}} alterações",
-          "openWorktree": "Abrir este worktree",
-          "reconnect": "Reconecte para ver as alterações deste worktree."
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "Criar worktree",

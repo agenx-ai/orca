@@ -4,6 +4,7 @@ import type {
   GitStatusEntry,
   GitUpstreamStatus
 } from '../../../../shared/git/status/git-status-types'
+import { shortBranchName } from '@/components/right-sidebar/source-control/scm/repos/scm-repo-list'
 
 /** Whether the repo has a remote to publish to; unknown when the host cannot list remotes. */
 export type ScmRemotePresence = 'present' | 'absent' | 'unknown' | 'pending'
@@ -95,7 +96,7 @@ function upstreamAction(
 
 /** Null until the branch or HEAD is known. Before the first status read the catalog row answers. */
 export function scmStatusBarView(input: {
-  /** undefined = no status read yet; null = detached. */
+  /** `refs/heads/<name>` as status reads report it; undefined = no status read yet; null = detached. */
   statusBranch: string | null | undefined
   statusHead: string | null
   /** The list's snapshot branch and the catalog HEAD of the same copy. */
@@ -108,7 +109,8 @@ export function scmStatusBarView(input: {
   remotes: ScmRemotePresence
 }): ScmStatusBarView | null {
   const read = input.statusBranch !== undefined
-  const branchName = read ? input.statusBranch : input.initialBranch
+  // Status reads report `refs/heads/<name>`; the label and the branch picker take the short name.
+  const branchName = shortBranchName(read ? input.statusBranch : input.initialBranch)
   const head = (read ? input.statusHead : null) ?? input.catalogHead
   const detached = !branchName
   const branch = branchName || (head && head !== UNBORN_HEAD ? head.slice(0, 8) : null)
