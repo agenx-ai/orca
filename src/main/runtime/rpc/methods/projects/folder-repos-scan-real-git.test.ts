@@ -124,6 +124,60 @@ describe('folderRepos.scan with real Git', () => {
     expect(rows(await scan(folder)).map((row) => row.path)).toEqual(['app', 'app/checkouts'])
   })
 
+  it('lists a submodule checkout only through submodule detection', async () => {
+    const folder = await tempFolder()
+    const source = await tempFolder()
+    await repoWithCommit(join(source, 'child'))
+    await repoWithCommit(join(folder, 'app'))
+    const app = join(folder, 'app')
+    git(
+      app,
+      '-c',
+      'protocol.file.allow=always',
+      'submodule',
+      'add',
+      '-q',
+      join(source, 'child'),
+      'libs/child'
+    )
+    git(app, 'commit', '-q', '-m', 'add submodule')
+    await writeFile(join(app, '.gitignore'), 'checkouts/\n')
+    await repoWithCommit(join(app, 'checkouts'))
+
+    expect(rows(await scan(folder))).toEqual([
+      { path: 'app', parent: null, kind: 'repository' },
+      { path: 'app/checkouts', parent: null, kind: 'repository' },
+      { path: 'app/libs/child', parent: 'app', kind: 'submodule' }
+    ])
+    const plainRows = [
+      { path: 'app', parent: null, kind: 'repository' },
+      { path: 'app/checkouts', parent: null, kind: 'repository' }
+    ]
+    const undetected = await scan(folder, { 'git.detectSubmodules': false })
+    expect(rows(undetected)).toEqual(plainRows)
+    expect(undetected.repos[0]?.hasSubmodules).toBe(true)
+    expect(rows(await scan(folder, { 'git.detectSubmodulesLimit': 0 }))).toEqual(plainRows)
+  })
+
+  it('keeps an ignored checkout a stale .gitmodules entry names but the index has no gitlink for', async () => {
+    const folder = await tempFolder()
+    await repoWithCommit(join(folder, 'app'))
+    const app = join(folder, 'app')
+    await writeFile(
+      join(app, '.gitmodules'),
+      '[submodule "checkouts"]\n\tpath = checkouts\n\turl = https://example.test/x.git\n'
+    )
+    await writeFile(join(app, '.gitignore'), 'checkouts/\n')
+    git(app, 'add', '.gitmodules', '.gitignore')
+    git(app, 'commit', '-q', '-m', 'stale submodule entry')
+    await repoWithCommit(join(app, 'checkouts'))
+
+    expect(rows(await scan(folder, { 'git.detectSubmodules': false }))).toEqual([
+      { path: 'app', parent: null, kind: 'repository' },
+      { path: 'app/checkouts', parent: null, kind: 'repository' }
+    ])
+  })
+
   it('shares the per-parent submodule limit and skips paths outside the parent', async () => {
     const folder = await tempFolder()
     const outside = await tempFolder()
