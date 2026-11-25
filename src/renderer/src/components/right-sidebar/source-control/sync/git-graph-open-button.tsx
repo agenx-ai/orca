@@ -13,6 +13,7 @@ import {
 } from '@/lib/source-control/graph/git-graph-tab'
 import { toSourceControlRowOpenEvent, type SourceControlRowOpenEvent } from '../listing/split-open'
 import { useTranslate } from '@/i18n/use-translate'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 export type GitGraphSupport = {
   /** Whether this worktree's host can open Git Graph: null while the first probe runs or when disabled. */
@@ -21,13 +22,19 @@ export type GitGraphSupport = {
   recheck: () => void
 }
 
-export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraphSupport {
+// `executionHostId` pins the host where one worktree id is listed on several hosts.
+export function useGitGraphSupport(
+  worktreeId: string,
+  enabled = true,
+  executionHostId?: ExecutionHostId
+): GitGraphSupport {
   // Hidden section bodies stop these subscriptions; a primitive key keeps unrelated writes from rendering.
   const owner = useSourceControlState((state) =>
-    JSON.stringify([worktreeId, gitGraphScope(worktreeId, state)?.route])
+    JSON.stringify([worktreeId, gitGraphScope(worktreeId, state, executionHostId)?.route])
   )
   const status = useAppStateValueWithHostStatuses((state, statuses) => {
-    const environmentId = gitGraphScope(worktreeId, state)?.route.runtimeEnvironmentId
+    const environmentId = gitGraphScope(worktreeId, state, executionHostId)?.route
+      .runtimeEnvironmentId
     return environmentId ? statuses.get(environmentId) : undefined
   })
   const [probe, setProbe] = useState<{ owner: string; support: boolean | null }>()
@@ -38,8 +45,8 @@ export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraph
       return
     }
     let current = true
-    setProbe({ owner, support: gitGraphSupport(worktreeId) })
-    void probeGitGraphSupport(worktreeId)
+    setProbe({ owner, support: gitGraphSupport(worktreeId, executionHostId) })
+    void probeGitGraphSupport(worktreeId, executionHostId)
       .then((value) => {
         if (current) {
           setProbe({ owner, support: value })
@@ -49,7 +56,7 @@ export function useGitGraphSupport(worktreeId: string, enabled = true): GitGraph
     return () => {
       current = false
     }
-  }, [enabled, worktreeId, owner, status, recheckCount])
+  }, [enabled, worktreeId, executionHostId, owner, status, recheckCount])
   return { support: enabled && probe?.owner === owner ? probe.support : null, recheck }
 }
 

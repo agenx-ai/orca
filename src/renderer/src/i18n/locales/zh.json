@@ -14499,7 +14499,12 @@
             "c76693e456": "无法加载此工作区的文件："
           },
           "GitHistoryPanel": {
-            "6d1e0a7c3b": "无法加载提交文件"
+            "6d1e0a7c3b": "无法加载提交文件",
+            "8232c8b2f2": "打开提交 {{value0}}：{{value1}}"
+          },
+          "GitHistoryRow": {
+            "2f9c41ab07": "显示提交{{value0}}中的文件：{{value1}}",
+            "4a8d9e0c1f": "隐藏提交{{value0}}中的文件：{{value1}}"
           },
           "HostedReviewActions": {
             "9845a71e17": "更多操作",
@@ -24652,6 +24657,44 @@
     "panes": {
       "moreActions": "更多操作",
       "resize": "调整窗格大小"
+    },
+    "views": {
+      "branches": "分支",
+      "comingSoon": "即将推出",
+      "commitNotPushed": "尚未推送",
+      "commits": "提交",
+      "compareChange": "与其他引用比较",
+      "compareClear": "清除比较",
+      "compareCounts": "{{files}} 个文件 · {{behind}}↓ {{ahead}}↑",
+      "comparePick": "将 {{branch}} 与 <分支、标签或引用> 比较",
+      "compareWith": "将 {{branch}} 与 {{ref}} 比较",
+      "compareWithEmpty": "没有匹配的引用",
+      "compareWithSearch": "搜索分支和标签",
+      "contributors": "贡献者",
+      "fileHistory": "文件历史",
+      "filterRepositoriesEmpty": "没有匹配的仓库",
+      "filterRepositoriesMenu": "筛选仓库...",
+      "filterRepositoriesSearch": "搜索仓库",
+      "historyChanged": "历史再次变化，请刷新后重试。",
+      "loadCommitsFailed": "加载提交失败",
+      "loadMore": "加载更多",
+      "loading": "正在加载…",
+      "noCommits": "暂无提交",
+      "noRepositories": "没有仓库",
+      "openChanges": "打开更改",
+      "openGitGraph": "打开 Git Graph",
+      "refBranches": "分支",
+      "refRemoteBranches": "远程分支",
+      "refTags": "标签",
+      "refresh": "刷新",
+      "remotes": "远程",
+      "setAsDefault": "设为默认",
+      "showAllRepositories": "显示所有仓库",
+      "showingRepositories": "正在显示 {{count}} 个仓库 — 点击筛选",
+      "stashes": "储藏",
+      "tags": "标签",
+      "updateHost": "请升级 {{host}} 上的 Orca 以使用{{view}}",
+      "worktrees": "工作树"
     },
     "repositories": {
       "abortMerge": "中止合并",

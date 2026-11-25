@@ -15416,7 +15416,12 @@
             "c76693e456": "Could not load files for this workspace:"
           },
           "GitHistoryPanel": {
-            "6d1e0a7c3b": "Failed to load commit files"
+            "6d1e0a7c3b": "Failed to load commit files",
+            "8232c8b2f2": "Open commit {{value0}}: {{value1}}"
+          },
+          "GitHistoryRow": {
+            "2f9c41ab07": "Show files in commit {{value0}}: {{value1}}",
+            "4a8d9e0c1f": "Hide files in commit {{value0}}: {{value1}}"
           },
           "HostedReviewActions": {
             "9845a71e17": "More actions",
@@ -25184,6 +25189,44 @@
     "panes": {
       "moreActions": "More actions",
       "resize": "Resize panes"
+    },
+    "views": {
+      "branches": "Branches",
+      "comingSoon": "Coming soon",
+      "commitNotPushed": "Not yet pushed",
+      "commits": "Commits",
+      "compareChange": "Compare with Another Ref",
+      "compareClear": "Clear Comparison",
+      "compareCounts": "{{files}} files · {{behind}}↓ {{ahead}}↑",
+      "comparePick": "Compare {{branch}} with <branch, tag, or ref>",
+      "compareWith": "Compare {{branch}} with {{ref}}",
+      "compareWithEmpty": "No matching refs",
+      "compareWithSearch": "Search branches and tags",
+      "contributors": "Contributors",
+      "fileHistory": "File History",
+      "filterRepositoriesEmpty": "No repositories match your search",
+      "filterRepositoriesMenu": "Filter Repositories...",
+      "filterRepositoriesSearch": "Search repositories",
+      "historyChanged": "History changed again. Refresh to try again.",
+      "loadCommitsFailed": "Failed to load commits",
+      "loadMore": "Load more",
+      "loading": "Loading…",
+      "noCommits": "No commits yet",
+      "noRepositories": "No repositories",
+      "openChanges": "Open Changes",
+      "openGitGraph": "Open Git Graph",
+      "refBranches": "Branches",
+      "refRemoteBranches": "Remote Branches",
+      "refTags": "Tags",
+      "refresh": "Refresh",
+      "remotes": "Remotes",
+      "setAsDefault": "Set as Default",
+      "showAllRepositories": "Show All Repositories",
+      "showingRepositories": "Showing {{count}} repositories — click to filter",
+      "stashes": "Stashes",
+      "tags": "Tags",
+      "updateHost": "Update Orca on {{host}} to use {{view}}",
+      "worktrees": "Worktrees"
     },
     "repositories": {
       "abortMerge": "Abort Merge",
