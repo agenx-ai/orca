@@ -1,5 +1,5 @@
 import { lstat, realpath } from 'node:fs/promises'
-import { basename, isAbsolute, join, relative, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import type { FolderNestedRepo } from '../../shared/folder-workspaces/folder-nested-git'
 import {
   isNestedGitCheckout,
@@ -12,9 +12,25 @@ import {
 } from '../git/source-control/submodules/submodule-paths'
 import { nestedRepoPathKey } from './nested-repo-scan-rules'
 
+function isInside(parent: string, path: string): boolean {
+  const inside = relative(parent, path)
+  return !isAbsolute(inside) && inside !== '..' && !inside.startsWith(`..${sep}`)
+}
+
+/** Realpath of `path`, or of its nearest existing ancestor when it does not exist yet. */
+async function canonicalLocation(path: string): Promise<string | null> {
+  for (let current = path; ; current = dirname(current)) {
+    const canonical = await realpath(current).catch(() => null)
+    if (canonical || dirname(current) === current) {
+      return canonical
+    }
+  }
+}
+
 /**
- * Initialized submodules become child rows of their parent repository.
- * detectSubmodulesLimit caps each parent; maxRepos still caps the whole folder.
+ * Initialized submodules become child rows of their parent repository; uninitialized ones are
+ * listed on the parent. Both share detectSubmodulesLimit per parent; maxRepos still caps the
+ * folder. Either cap reports truncation. Declared paths that resolve outside the parent are skipped.
  */
 export async function collectSubmoduleRepos(args: {
   folderPath: string
@@ -35,7 +51,8 @@ export async function collectSubmoduleRepos(args: {
     if (args.signal?.aborted) {
       break
     }
-    const parent = repos[index++]!
+    const parentIndex = index++
+    const parent = repos[parentIndex]!
     const parentPath = join(args.folderPath, ...parent.relativePath.split('/'))
     const gitmodules = join(parentPath, '.gitmodules')
     const marker = await lstat(gitmodules).catch(() => null)
@@ -43,7 +60,7 @@ export async function collectSubmoduleRepos(args: {
       continue
     }
     // Uninitialized submodules have no child checkout but still offer init/update/sync.
-    repos[index - 1] = { ...parent, hasSubmodules: true }
+    repos[parentIndex] = { ...parent, hasSubmodules: true }
     if (args.limit <= 0) {
       continue
     }
@@ -51,12 +68,10 @@ export async function collectSubmoduleRepos(args: {
     if (!parentCanonical) {
       continue
     }
+    const uninitialized: string[] = []
     let detected = 0
     for (const submodulePath of await listSubmodulePaths(parentPath)) {
       if (args.signal?.aborted) {
-        break
-      }
-      if (detected >= args.limit) {
         break
       }
       let resolved: string
@@ -66,14 +81,29 @@ export async function collectSubmoduleRepos(args: {
         continue
       }
       const canonical = await realpath(resolved).catch(() => null)
-      if (!canonical) {
+      if (!canonical || !(await isNestedGitCheckout(canonical))) {
+        const location = canonical ?? (await canonicalLocation(resolved))
+        const declared = `${parent.relativePath}/${submodulePath
+          .split(/[\\/]+/)
+          .filter(Boolean)
+          .join('/')}`
+        if (
+          !location ||
+          !isInside(parentCanonical, location) ||
+          args.ignored.has(nestedRepoPathKey(declared))
+        ) {
+          continue
+        }
+        if (detected >= args.limit) {
+          truncated = true
+          break
+        }
+        detected++
+        uninitialized.push(declared)
         continue
       }
       const inside = relative(parentCanonical, canonical)
-      if (!inside || isAbsolute(inside) || inside === '..' || inside.startsWith(`..${sep}`)) {
-        continue
-      }
-      if (!(await isNestedGitCheckout(canonical))) {
+      if (!inside || !isInside(parentCanonical, canonical)) {
         continue
       }
       const suffix = inside.split(sep).filter(Boolean).join('/')
@@ -85,10 +115,14 @@ export async function collectSubmoduleRepos(args: {
       if (args.ignoredAbsolute.size > 0 && args.ignoredAbsolute.has(canonical)) {
         continue
       }
+      if (detected >= args.limit) {
+        truncated = true
+        break
+      }
       detected++
       const existingIndex = indexByKey.get(key)
       if (existingIndex !== undefined) {
-        // A git.scanRepositories entry can name the submodule before the parent is processed.
+        // The folder scan or a git.scanRepositories entry found the checkout as its own row.
         const existing = repos[existingIndex]!
         if (!existing.isSubmodule) {
           repos[existingIndex] = {
@@ -113,6 +147,9 @@ export async function collectSubmoduleRepos(args: {
         isSubmodule: true,
         parentRelativePath: parent.relativePath
       })
+    }
+    if (uninitialized.length > 0) {
+      repos[parentIndex] = { ...repos[parentIndex]!, uninitializedSubmodules: uninitialized }
     }
   }
   return { repos, truncated }

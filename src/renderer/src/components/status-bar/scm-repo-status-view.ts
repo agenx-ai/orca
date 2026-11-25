@@ -59,6 +59,14 @@ export function scmStatusEntryMarkers(entries: readonly GitStatusEntry[] | undef
   return markers
 }
 
+/**
+ * VS Code's head label suffix (repository.ts headLabel): the `*`/`+` entry markers, then `!` only
+ * while a merge or rebase is in progress; cherry-pick and revert add none.
+ */
+export function scmHeadMarkers(entryMarkers: string, operation: GitConflictOperation): string {
+  return entryMarkers + (operation === 'merge' || operation === 'rebase' ? '!' : '')
+}
+
 /** The upstream action the Source Control panel's primary button would take for a clean tree. */
 function upstreamAction(
   upstream: GitUpstreamStatus,
@@ -107,7 +115,7 @@ export function scmStatusBarView(input: {
   if (!branch) {
     return null
   }
-  const markers = input.markers + (input.operation !== 'unknown' ? '!' : '')
+  const markers = scmHeadMarkers(input.markers, input.operation)
   const rebasing = input.operation === 'rebase'
   const { upstream } = input
   // A detached HEAD or an unread upstream offers nothing to sync.

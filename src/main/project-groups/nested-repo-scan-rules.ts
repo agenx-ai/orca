@@ -31,6 +31,8 @@ export type TraversalFolder = {
   depth: number
   segments: string[]
   ignoreRules: IgnoreRule[]
+  /** Entries read when the folder was checked for a repository, so it is not listed twice. */
+  entries?: NestedRepoDirectoryEntry[]
 }
 
 export type NormalizedNestedRepoScanOptions = {
@@ -223,12 +225,19 @@ function parseGitignoreRules(content: string, baseSegments: string[]): IgnoreRul
     .filter((rule) => rule.pattern.length > 0)
 }
 
-export function isIgnoredNestedRepoDirectory(
+/**
+ * 'skipped' for built-in and configured folder skips; 'gitignored' when only .gitignore rules hide
+ * it (folder scans still check such a folder itself for a repository, as VS Code does).
+ */
+export function nestedRepoDirectoryIgnore(
   name: string,
   segments: string[],
   rules: IgnoreRule[],
   extraIgnoredFolders?: ReadonlySet<string>
-): boolean {
+): 'skipped' | 'gitignored' | null {
+  if (shouldSkipDirectory(name, segments.length - 1, extraIgnoredFolders)) {
+    return 'skipped'
+  }
   let ignored = false
   for (const rule of rules) {
     if (segments.length <= rule.baseSegments.length) {
@@ -242,7 +251,7 @@ export function isIgnoredNestedRepoDirectory(
       ignored = !rule.negate
     }
   }
-  return ignored || shouldSkipDirectory(name, segments.length - 1, extraIgnoredFolders)
+  return ignored ? 'gitignored' : null
 }
 
 export async function readNestedRepoGitignoreRules(args: {

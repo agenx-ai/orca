@@ -245,7 +245,8 @@ export const FOLDER_REPO_METHODS = [
         }
         scanHandle?.setReposFound(repos.length)
         const nestedStartedAt = Date.now()
-        const nestedDetectionAllowed = !scan.stopped && !scan.timedOut && !scanSignal?.aborted
+        // A timed-out scan still attaches submodules and worktrees to the repositories it found.
+        const nestedDetectionAllowed = !scan.stopped && !scanSignal?.aborted
         const worktrees =
           settings.detectWorktrees && nestedDetectionAllowed
             ? await collectWorktreeRepos({

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { GitStatusEntry } from '../../../../shared/git/status/git-status-types'
-import { scmStatusBarView, scmStatusEntryMarkers } from './scm-repo-status-view'
+import { scmHeadMarkers, scmStatusBarView, scmStatusEntryMarkers } from './scm-repo-status-view'
 
 const read = {
   statusBranch: 'main',
@@ -82,6 +82,20 @@ describe('scmStatusBarView', () => {
     expect(view?.sync).toBeNull()
   })
 
+  it('adds `!` only for a merge or rebase in progress', () => {
+    expect(scmStatusBarView({ ...read, markers: '*', operation: 'merge' })?.markers).toBe('*!')
+    expect(scmStatusBarView({ ...read, markers: '*', operation: 'cherry-pick' })?.markers).toBe('*')
+    expect(scmStatusBarView({ ...read, markers: '+', operation: 'revert' })?.markers).toBe('+')
+  })
+
+  it('offers no publish while the remote list is still pending or the upstream is unread', () => {
+    const unpublished = { hasUpstream: false, ahead: 0, behind: 0 }
+    expect(
+      scmStatusBarView({ ...read, upstream: unpublished, remotes: 'pending' })?.sync
+    ).toBeNull()
+    expect(scmStatusBarView({ ...read, upstream: undefined })?.sync).toBeNull()
+  })
+
   it('falls back to the catalog HEAD before the first read', () => {
     const view = scmStatusBarView({
       ...read,
@@ -97,6 +111,16 @@ describe('scmStatusBarView', () => {
     expect(
       scmStatusBarView({ ...read, statusBranch: undefined, initialBranch: null, statusHead: null })
     ).toBeNull()
+  })
+})
+
+describe('scmHeadMarkers', () => {
+  it('appends `!` for merge and rebase only', () => {
+    expect(scmHeadMarkers('*+', 'merge')).toBe('*+!')
+    expect(scmHeadMarkers('', 'rebase')).toBe('!')
+    expect(scmHeadMarkers('*', 'cherry-pick')).toBe('*')
+    expect(scmHeadMarkers('+', 'revert')).toBe('+')
+    expect(scmHeadMarkers('', 'unknown')).toBe('')
   })
 })
 

@@ -14,8 +14,14 @@ export type ScmPaneLayoutState = {
   grow: Partial<Record<ScmPaneId, number>>
 }
 
+/** Repositories pane order: scan/attach order, name, or path. */
+export type ScmRepoSort = 'discovery' | 'name' | 'path'
+
 export type ScmWorkspaceLayout = {
   panes?: ScmPaneLayoutState
+  repoSort?: ScmRepoSort
+  /** Rows the Repositories pane fits its height to; 0 lets it be dragged freely. */
+  repositoriesVisible?: number
   /** Repository keys shown in Changes (ScmRepo.key); stale keys are ignored on read. */
   selectedRepoKeys?: string[]
   /** Focused repository, which drives the views pane, status bar and Git Graph. */
@@ -52,7 +58,7 @@ export function loadScmWorkspaceLayout(scopeKey: string): ScmWorkspaceLayout {
   if (!isPlainObject(layout)) {
     return {}
   }
-  const { panes, selectedRepoKeys, activeRepoKey } = layout
+  const { panes, selectedRepoKeys, activeRepoKey, repoSort, repositoriesVisible } = layout
   return {
     ...(isPlainObject(panes)
       ? {
@@ -66,7 +72,13 @@ export function loadScmWorkspaceLayout(scopeKey: string): ScmWorkspaceLayout {
     ...(Array.isArray(selectedRepoKeys)
       ? { selectedRepoKeys: selectedRepoKeys.filter((key) => typeof key === 'string') }
       : {}),
-    ...(typeof activeRepoKey === 'string' ? { activeRepoKey } : {})
+    ...(typeof activeRepoKey === 'string' ? { activeRepoKey } : {}),
+    ...(repoSort === 'discovery' || repoSort === 'name' || repoSort === 'path' ? { repoSort } : {}),
+    ...(typeof repositoriesVisible === 'number' &&
+    Number.isInteger(repositoriesVisible) &&
+    repositoriesVisible >= 0
+      ? { repositoriesVisible }
+      : {})
   }
 }
 
