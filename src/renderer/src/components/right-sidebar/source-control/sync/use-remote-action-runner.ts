@@ -295,8 +295,11 @@ export function useSourceControlRemoteActionRunner({
 
   // Run remote follow-ups only after commit succeeds.
   const runCompoundCommitAction = useCallback(
-    async (remoteKind: 'push' | 'sync'): Promise<void> => {
-      const ok = await handleCommit()
+    async (
+      remoteKind: 'push' | 'sync',
+      commitOptions?: Parameters<typeof handleCommit>[1]
+    ): Promise<void> => {
+      const ok = await handleCommit(undefined, commitOptions)
       if (!ok) {
         return
       }

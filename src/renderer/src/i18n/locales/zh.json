@@ -14640,7 +14640,6 @@
           },
           "SourceControl": {
             "1406954883": "清除所有笔记...",
-            "conflictsSection": "冲突",
             "cc05b2d088": "在文件资源管理器中打开",
             "03194cfff4": "本地会话状态源自你在此处打开的冲突",
             "27a50fe970": "评审冲突",
@@ -24622,6 +24621,31 @@
     "loadingReviewDetails": "正在加载评审详情…"
   },
   "sourceControl": {
+    "changes": {
+      "title": "更改",
+      "refresh": "刷新",
+      "commitAmend": "提交（修改）",
+      "amend": "修改上次提交",
+      "amendTitle": "用已暂存的更改替换上一次提交",
+      "amendingTitle": "正在修改上一次提交；请使用“提交（修改）”",
+      "amendHeadMoved": "上一次提交已变化，已取消修改提交。提交消息已保留。",
+      "noCommitToAmend": "没有可修改的提交。",
+      "continue": "继续",
+      "continueRebase": "继续变基",
+      "rebaseUpgrade": "在此继续或中止变基需要更新版本的 Orca 服务器。请更新服务器后重试。",
+      "rebaseStillConflicted": "仍在冲突中。请解决冲突并暂存后再继续变基。",
+      "rebaseContinueFailed": "无法继续变基。",
+      "mergeChanges": "合并更改",
+      "openFile": "打开文件",
+      "messagePlaceholder": "消息（按 {{shortcut}} 在“{{branch}}”上提交）",
+      "noChanges": "没有可提交的更改。",
+      "stageAllAndCommitTitle": "暂存所有更改并提交",
+      "smartCommitTitle": "没有可提交的暂存更改。",
+      "smartCommitDescription": "是否要暂存所有更改并直接提交？",
+      "smartCommitConfirm": "全部暂存并提交",
+      "syncChanges": "同步更改 {{behind}}↓ {{ahead}}↑",
+      "syncTitle": "拉取并推送提交"
+    },
     "statusBar": {
       "syncWithCounts": "{{action}} {{counts}}"
     },

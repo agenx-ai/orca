@@ -5,6 +5,7 @@ type RuntimeGitCommandName =
   | 'getRuntimeGitSubmoduleStatus'
   | 'checkRuntimeGitIgnoredPaths'
   | 'getRuntimeGitRefs'
+  | 'searchRuntimeGitRemoteRefs'
   | 'getRuntimeGitHistory'
   | 'getRuntimeGitConflictOperation'
   | 'getRuntimeGitMutationInFlight'
@@ -84,6 +85,7 @@ export function installRuntimeGitCommandSurface(
     getRuntimeGitSubmoduleStatus: commands.getRuntimeGitSubmoduleStatus.bind(commands),
     checkRuntimeGitIgnoredPaths: commands.checkRuntimeGitIgnoredPaths.bind(commands),
     getRuntimeGitRefs: commands.getRuntimeGitRefs.bind(commands),
+    searchRuntimeGitRemoteRefs: commands.searchRuntimeGitRemoteRefs.bind(commands),
     getRuntimeGitHistory: commands.getRuntimeGitHistory.bind(commands),
     getRuntimeGitConflictOperation: commands.getRuntimeGitConflictOperation.bind(commands),
     getRuntimeGitMutationInFlight: commands.getRuntimeGitMutationInFlight.bind(commands),

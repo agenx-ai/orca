@@ -293,3 +293,15 @@ export function resolveDropdownItems(
     ? [...primaryRows, { kind: 'separator', id: 'before-fallbacks' }, ...trailingRows]
     : trailingRows
 }
+
+/** Inserts Amend after the commit rows; callers that cannot amend leave the menu as resolved. */
+export function withCommitAmendDropdownItem(
+  entries: DropdownEntry[],
+  amend: Omit<DropdownItem, 'kind'>
+): DropdownEntry[] {
+  const at = entries.findIndex((entry) => entry.kind === 'commit_sync')
+  if (at === -1) {
+    return entries
+  }
+  return [...entries.slice(0, at + 1), { kind: 'commit_amend', ...amend }, ...entries.slice(at + 1)]
+}

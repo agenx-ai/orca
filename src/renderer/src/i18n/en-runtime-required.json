@@ -492,7 +492,6 @@
             "compareBaseCommitsBehind_other": "{{count}} commits behind {{ref}}",
             "conflictCount_one": "{{count}} conflict",
             "conflictCount_other": "{{count}} conflicts",
-            "conflictsSection": "Conflicts",
             "createPrIntentConfigureAi": "Add a commit message or configure Source Control AI settings.",
             "createPrIntentGenerateFailed": "Could not generate a commit message. Add one and retry.",
             "discardFailedSampleMore_one": "{{paths}}, +{{count}} more",
@@ -3897,6 +3896,9 @@
     "branchPicker": {
       "dirty_one": "Commit or discard {{count}} changed file before switching branches.",
       "dirty_other": "Commit or discard {{count}} changed files before switching branches."
+    },
+    "changes": {
+      "mergeChanges": "Merge Changes"
     },
     "createReviewFailure": {
       "stacked": {

@@ -39,8 +39,8 @@ const SECTION_LABELS: Record<SourceControlDisplaySectionArea, { key: string; fal
   }
 }
 const CONFLICTS_SECTION_LABEL = {
-  key: 'auto.components.right.sidebar.SourceControl.conflictsSection',
-  fallback: 'Conflicts'
+  key: 'sourceControl.changes.mergeChanges',
+  fallback: 'Merge Changes'
 }
 
 export function SourceControlUncommittedSections(props: {
@@ -84,6 +84,7 @@ export function SourceControlUncommittedSections(props: {
   revealInExplorer: (worktreeId: string, absolutePath: string) => void
   activeConnectionId: string | null
   handleOpenDiff: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
+  handleOpenFile: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
   handleStage: (path: string) => Promise<void>
   handleResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
@@ -207,6 +208,7 @@ export function SourceControlUncommittedSections(props: {
                   revealInExplorer={props.revealInExplorer}
                   activeConnectionId={props.activeConnectionId}
                   handleOpenDiff={props.handleOpenDiff}
+                  handleOpenFile={props.handleOpenFile}
                   handleStage={props.handleStage}
                   handleResolveConflict={props.handleResolveConflict}
                   handleUnstage={props.handleUnstage}

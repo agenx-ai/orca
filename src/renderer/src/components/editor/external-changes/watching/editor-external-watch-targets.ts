@@ -14,6 +14,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { editorWatchOwnerId, editorWatchPaths } from './editor-nested-watch-paths'
 import {
   canWatchLocalWindowsWslAliases,
   resolveEditorExternalWatchTargetRows
@@ -30,6 +31,8 @@ export type EditorExternalWatchTarget = {
   connectionId: string | undefined
   runtimeEnvironmentId: string | null
   allowLocalWindowsWslAliases?: true
+  /** A runtime nested repo's folder root, watched instead when the host lacks nested selectors. */
+  nestedFallback?: { worktreeId: string; worktreePath: string }
 }
 
 export type EditorExternalWatchTargetState = Pick<
@@ -196,7 +199,7 @@ export function selectEditorExternalWatchTargets(
       continue
     }
     // Why: background workspaces drop their native watch; switching back re-verifies their tabs against disk.
-    const consumers = watchEligibleIds.has(file.worktreeId)
+    const consumers = watchEligibleIds.has(editorWatchOwnerId(file.worktreeId))
       ? consumersByWorktreeId
       : unwatchedConsumersByWorktreeId
     addWatchConsumer(consumers, file.worktreeId, getOpenFileWatchConsumer(file))
@@ -293,18 +296,19 @@ function resolveWatchTargets(
   const targetsByKey = new Map<string, EditorExternalWatchTarget>()
   for (const [id, consumers] of consumersByWorktreeId) {
     for (const { owner, hostId } of consumers.values()) {
-      const rows = resolveEditorExternalWatchTargetRows(state, id, hostId)
+      const rows = resolveEditorExternalWatchTargetRows(state, editorWatchOwnerId(id), hostId)
       if (!rows || (rows.connectionId === undefined && rows.folderWorkspace)) {
         continue
       }
       const { worktree, folderWorkspace, connectionId } = rows
-      const target = {
+      const paths = editorWatchPaths(id, worktree?.path ?? folderWorkspace!.folderPath, owner)
+      const target: EditorExternalWatchTarget = {
         worktreeId: id,
-        worktreePath: worktree?.path ?? folderWorkspace!.folderPath,
+        ...paths,
         connectionId: connectionId ?? undefined,
         runtimeEnvironmentId: owner,
         ...(canWatchLocalWindowsWslAliases({
-          worktreePath: worktree?.path ?? folderWorkspace!.folderPath,
+          worktreePath: paths.worktreePath,
           runtimeEnvironmentId: owner,
           ...rows
         })

@@ -59,6 +59,8 @@ export const GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY = 'git.history.filters.v1' a
 // files.read/files.watch accept a nested folder repo selector; older hosts reject it, so clients
 // fall back to reading or watching through the folder root selector.
 export const FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY = 'files.nestedSelector.v1' as const
+// repo.searchRefs honors `worktree` for remote refs; older hosts strip it and search the catalog repo.
+export const REPO_SEARCH_REFS_WORKTREE_RUNTIME_CAPABILITY = 'repo.searchRefs.worktree.v1' as const
 export const GIT_VIEW_UPDATE_REQUIRED_MESSAGE =
   'This Git view requires a newer Orca server. Update the server and try again.'
 export const GIT_COMMIT_AMEND_UPDATE_REQUIRED_MESSAGE =
@@ -90,5 +92,6 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_WORKTREE_LIST_RUNTIME_CAPABILITY,
   GIT_CONTRIBUTORS_RUNTIME_CAPABILITY,
   GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
-  FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY
+  FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY,
+  REPO_SEARCH_REFS_WORKTREE_RUNTIME_CAPABILITY
 ] as const

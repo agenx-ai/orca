@@ -48,6 +48,54 @@ type SourceControlHeaderToolbarProps = SourceControlFileFilterProps & {
   toolsInFileListHeader: boolean
 }
 
+type SourceControlReviewControlProps = {
+  hostedReview: HostedReviewInfo | null
+  suppressedGitHubPRNumber: number | null
+  visibleCreatePrHeaderAction: PrimaryAction | null
+  isCreatePrIntentInFlight: boolean
+  isCreatingPr: boolean
+  onCreatePrHeaderClick: () => void
+  onOpenHostedReviewInChecks: () => void
+  onRelinkSuppressedGitHubPR: () => void
+}
+
+/** Linked review link, suppressed-PR relink, or Create PR; null when none applies. */
+export function renderSourceControlReviewControl({
+  hostedReview,
+  suppressedGitHubPRNumber,
+  visibleCreatePrHeaderAction,
+  isCreatePrIntentInFlight,
+  isCreatingPr,
+  onCreatePrHeaderClick,
+  onOpenHostedReviewInChecks,
+  onRelinkSuppressedGitHubPR
+}: SourceControlReviewControlProps): React.JSX.Element | null {
+  if (hostedReview) {
+    return (
+      <HostedReviewToolbarLink
+        review={hostedReview}
+        onOpenHostedReviewInChecks={onOpenHostedReviewInChecks}
+      />
+    )
+  }
+  if (suppressedGitHubPRNumber !== null) {
+    return (
+      <SuppressedGitHubPRToolbar
+        number={suppressedGitHubPRNumber}
+        onRelink={onRelinkSuppressedGitHubPR}
+      />
+    )
+  }
+  return visibleCreatePrHeaderAction ? (
+    <CreatePrHeaderButton
+      action={visibleCreatePrHeaderAction}
+      isCreatePrIntentInFlight={isCreatePrIntentInFlight}
+      isCreatingPr={isCreatingPr}
+      onClick={onCreatePrHeaderClick}
+    />
+  ) : null
+}
+
 export function SourceControlHeaderToolbar({
   filterQuery,
   filterExpanded,
@@ -77,24 +125,16 @@ export function SourceControlHeaderToolbar({
   const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
   const filterProps = { filterQuery, filterExpanded, onFilterQueryChange, onFilterExpandedChange }
 
-  const reviewControl = hostedReview ? (
-    <HostedReviewToolbarLink
-      review={hostedReview}
-      onOpenHostedReviewInChecks={onOpenHostedReviewInChecks}
-    />
-  ) : suppressedGitHubPRNumber !== null ? (
-    <SuppressedGitHubPRToolbar
-      number={suppressedGitHubPRNumber}
-      onRelink={onRelinkSuppressedGitHubPR}
-    />
-  ) : visibleCreatePrHeaderAction ? (
-    <CreatePrHeaderButton
-      action={visibleCreatePrHeaderAction}
-      isCreatePrIntentInFlight={isCreatePrIntentInFlight}
-      isCreatingPr={isCreatingPr}
-      onClick={onCreatePrHeaderClick}
-    />
-  ) : null
+  const reviewControl = renderSourceControlReviewControl({
+    hostedReview,
+    suppressedGitHubPRNumber,
+    visibleCreatePrHeaderAction,
+    isCreatePrIntentInFlight,
+    isCreatingPr,
+    onCreatePrHeaderClick,
+    onOpenHostedReviewInChecks,
+    onRelinkSuppressedGitHubPR
+  })
 
   const branchContext = (
     <SourceControlBranchContextRow

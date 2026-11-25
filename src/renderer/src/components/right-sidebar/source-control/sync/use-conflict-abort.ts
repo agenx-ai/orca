@@ -18,6 +18,8 @@ import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-
 import { refreshSourceControlAfterRemoteAction } from './remote-refresh'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { toastIfOperationRunChanged } from './operation-run-changed-toast'
+import { useScmWriteGate } from '../scm/repos/scm-write-gate'
+import { useLatest } from '../scm/changes/use-latest'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -46,6 +48,8 @@ export function useSourceControlConflictAbort({
 }) {
   const scope = useSourceControlScope()
   const confirmAction = useConfirmationDialog()
+  // The host can drop while the confirm is open; the abort re-reads the gate before writing.
+  const gateRef = useLatest(useScmWriteGate())
 
   const handleAbortOperation = useCallback(
     async (
@@ -91,7 +95,11 @@ export function useSourceControlConflictAbort({
             : translate('auto.components.right.sidebar.SourceControl.540ca8f78c', 'Abort merge'),
           confirmVariant: 'destructive'
         }))
-      if (!approved || operationStore.getState().isAbortingOperation) {
+      if (
+        !approved ||
+        !gateRef.current.writable ||
+        operationStore.getState().isAbortingOperation
+      ) {
         return
       }
 
@@ -164,6 +172,7 @@ export function useSourceControlConflictAbort({
       activeWorktreeId,
       confirmAction,
       conflictOperation,
+      gateRef,
       operationStore,
       refreshActiveGitStatusAfterMutation,
       refreshBranchCompareRef,

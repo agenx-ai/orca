@@ -176,12 +176,12 @@ export function useSourceControlBulkActions({
 
   // Scopes replace explicit paths; only the host can enumerate changes beyond the listing cap.
   const stagePaths = useCallback(
-    async (paths: readonly string[], scope?: GitStageWorktreeScope) => {
+    async (paths: readonly string[], scope?: GitStageWorktreeScope): Promise<boolean> => {
       if (!worktreePath || isExecutingBulk || (paths.length === 0 && !scope)) {
-        return
+        return false
       }
       setIsExecutingBulk(true)
-      await runWithFinally(
+      return runWithFinally(
         async () => {
           try {
             const context = {
@@ -196,8 +196,10 @@ export function useSourceControlBulkActions({
               : bulkStageRuntimeGitPaths(context, [...paths]))
             await refreshActiveGitStatusAfterMutation()
             clearSelection()
+            return true
           } catch (error) {
             reportBulkMutationFailure(error)
+            return false
           }
         },
         () => {
@@ -217,14 +219,17 @@ export function useSourceControlBulkActions({
   )
 
   const handleStageAllPaths = useCallback(
-    (paths: readonly string[]) => stagePaths(paths),
+    async (paths: readonly string[]) => {
+      await stagePaths(paths)
+    },
     [stagePaths]
   )
 
   // Resolve all on the host because a capped listing omits changes.
   const handleStageSectionPaths = useCallback(
-    (sectionId: SourceControlDisplaySectionId, paths: readonly string[]) =>
-      stagePaths(paths, isStatusTruncated && sectionId === 'unstaged' ? 'all' : undefined),
+    async (sectionId: SourceControlDisplaySectionId, paths: readonly string[]) => {
+      await stagePaths(paths, isStatusTruncated && sectionId === 'unstaged' ? 'all' : undefined)
+    },
     [isStatusTruncated, stagePaths]
   )
 
@@ -274,16 +279,19 @@ export function useSourceControlBulkActions({
   )
 
   // Stage is deliberately absent from DropdownActionKind, so it bypasses that dispatcher.
-  const handleStageAllPrimary = useCallback(async (): Promise<void> => {
+  // True only when this call staged: smart commit commits nothing it did not stage.
+  const handleStageAllPrimary = useCallback(async (): Promise<boolean> => {
     const filePaths = [
       ...getStageAllPaths(grouped.unstaged, 'unstaged'),
       ...getStageAllPaths(grouped.untracked, 'untracked')
     ]
-    await stagePaths(filePaths, isStatusTruncated ? 'all' : undefined)
+    return stagePaths(filePaths, isStatusTruncated ? 'all' : undefined)
   }, [grouped, isStatusTruncated, stagePaths])
 
   // Stage hidden changes after the capped prefix leaves no usable row/primary Stage All action.
-  const handleStageWorktreeChanges = useCallback(() => stagePaths([], 'all'), [stagePaths])
+  const handleStageWorktreeChanges = useCallback(async () => {
+    await stagePaths([], 'all')
+  }, [stagePaths])
 
   return {
     isExecutingBulk,

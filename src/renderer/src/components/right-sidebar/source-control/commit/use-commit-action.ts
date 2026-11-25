@@ -14,6 +14,7 @@ import type { SourceControlWorktreeContext } from '../listing/use-worktree-conte
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { commitHistoryKey, recordCommitMessage } from '../scm/changes/commit-message-history'
 
 /** Explicit targets keep Create PR commits on their starting worktree after navigation. */
 export function useSourceControlCommitAction({
@@ -48,6 +49,7 @@ export function useSourceControlCommitAction({
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
+  const commitHostId = activeWorktree?.hostId
   const handleCommit = useCallback(
     async (
       messageOverride?: string,
@@ -55,6 +57,7 @@ export function useSourceControlCommitAction({
         skipStagedSnapshotCheck?: boolean
         skipActiveConflictCheck?: boolean
         target?: SourceControlOperationTarget
+        amend?: boolean
       }
     ): Promise<boolean> => {
       const target =
@@ -74,7 +77,7 @@ export function useSourceControlCommitAction({
       const message = (messageOverride ?? commitMessage).trim()
       if (
         !message ||
-        (!options?.skipStagedSnapshotCheck && stagedCount === 0) ||
+        (!options?.skipStagedSnapshotCheck && !options?.amend && stagedCount === 0) ||
         (!options?.skipActiveConflictCheck && unresolvedConflictCount > 0)
       ) {
         return false
@@ -96,13 +99,15 @@ export function useSourceControlCommitAction({
                 worktreePath: target.worktreePath,
                 connectionId: target.connectionId
               },
-              message
+              message,
+              options?.amend ? { amend: true } : undefined
             )
             if (!commitResult.success) {
               operationStore.setState({ commitError: commitResult.error ?? 'Commit failed' })
               return false
             }
 
+            recordCommitMessage(commitHistoryKey(commitHostId, target.worktreeId), message)
             // Clear only an unchanged submitted draft so typing during commit cannot lose new edits.
             updateCommitDraft((current) => (current.trim() !== message ? current : ''))
             operationStore.setState({ commitError: null })
@@ -140,6 +145,7 @@ export function useSourceControlCommitAction({
     [
       scope,
       activeRepoTarget,
+      commitHostId,
       activeWorktree?.pushTarget,
       activeWorktreeId,
       beginGitBranchCompareRequest,

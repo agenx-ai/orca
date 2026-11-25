@@ -17,6 +17,7 @@ import {
 } from '../../../../../shared/rpc-contract/github/github-repo-target-params'
 import { hostQualifiedRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
 import { repoHooksCheckIsBackground } from '../../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
+import { REPO_SEARCH_REFS_DEFAULT_LIMIT } from '../../../../../shared/git/refs/repo-search-limits'
 import {
   projectRepoResultVisibilityForClient,
   projectRepoVisibilityForClient
@@ -230,14 +231,22 @@ export const REPO_METHODS = [
     params: RepoSearchRefs,
     handler: async (params, { runtime, clientCapabilities, signal }) =>
       projectRepoSearchRefsForClient(
-        await runtime.searchRepoRefs(
-          params.repo,
-          params.query,
-          params.limit,
-          repoSearchRefSelectorForm(clientCapabilities),
-          params.namespace,
-          signal
-        ),
+        params.namespace === 'remote' && params.worktree
+          ? await runtime.searchRuntimeGitRemoteRefs(
+              params.worktree,
+              params.query,
+              params.limit ?? REPO_SEARCH_REFS_DEFAULT_LIMIT,
+              repoSearchRefSelectorForm(clientCapabilities),
+              signal
+            )
+          : await runtime.searchRepoRefs(
+              params.repo,
+              params.query,
+              params.limit,
+              repoSearchRefSelectorForm(clientCapabilities),
+              params.namespace,
+              signal
+            ),
         clientCapabilities
       )
   }),

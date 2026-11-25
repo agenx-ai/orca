@@ -15557,7 +15557,6 @@
           },
           "SourceControl": {
             "1406954883": "Clear all notes...",
-            "conflictsSection": "Conflicts",
             "cc05b2d088": "Open in File Explorer",
             "03194cfff4": "Local session state derived from a conflict you opened here.",
             "27a50fe970": "Review conflicts",
@@ -25154,6 +25153,31 @@
     }
   },
   "sourceControl": {
+    "changes": {
+      "title": "Changes",
+      "refresh": "Refresh",
+      "commitAmend": "Commit (Amend)",
+      "amend": "Amend",
+      "amendTitle": "Replace the last commit with the staged changes",
+      "amendingTitle": "Amending the last commit; use Commit (Amend)",
+      "amendHeadMoved": "The last commit changed, so Amend was cancelled. Your message is kept.",
+      "noCommitToAmend": "There is no commit to amend.",
+      "continue": "Continue",
+      "continueRebase": "Continue the rebase",
+      "rebaseUpgrade": "Continuing or aborting a rebase here requires a newer Orca server. Update the server and try again.",
+      "rebaseStillConflicted": "Still in conflict. Resolve the conflicts, stage them, then continue the rebase.",
+      "rebaseContinueFailed": "Could not continue the rebase.",
+      "mergeChanges": "Merge Changes",
+      "openFile": "Open File",
+      "messagePlaceholder": "Message ({{shortcut}} to commit on \"{{branch}}\")",
+      "noChanges": "There are no changes to commit.",
+      "stageAllAndCommitTitle": "Stage all changes and commit",
+      "smartCommitTitle": "There are no staged changes to commit.",
+      "smartCommitDescription": "Would you like to stage all your changes and commit them directly?",
+      "smartCommitConfirm": "Stage All and Commit",
+      "syncChanges": "Sync Changes {{behind}}↓ {{ahead}}↑",
+      "syncTitle": "Pull and push commits"
+    },
     "statusBar": {
       "syncWithCounts": "{{action}} {{counts}}"
     },
