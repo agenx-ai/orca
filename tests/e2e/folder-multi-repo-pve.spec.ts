@@ -4,6 +4,7 @@ import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
 import { createFolderNestedGitSelector } from '../../src/shared/folder-workspaces/folder-nested-git'
+import { showRepositoriesPane } from './source-control/scm-panes'
 
 const PAIRING_URL = process.env.ORCA_PVE_PAIRING_URL ?? ''
 const FOLDER_PATH = process.env.ORCA_PVE_FOLDER_PATH ?? '/root/nested-git-p0'
@@ -473,6 +474,8 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
     },
     { environmentId, folderPath: SCAN_FOLDER, name: 'PVE Scan Control' }
   )
+  // One repository hides the Repositories pane by default; Rescan and the row live there.
+  await showRepositoriesPane(orcaPage)
   const scanRow = orcaPage.locator(
     '[data-testid="folder-repo-row"][data-relative-path="repo-scan"]'
   )
@@ -490,9 +493,12 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
   const disconnectedBanner = orcaPage.locator('[data-testid="folder-repos-disconnected"]')
   await expect(disconnectedBanner).toBeVisible({ timeout: 120_000 })
   await expect(orcaPage.getByTestId('scm-repos-rescan')).toBeDisabled()
-  await expect(
-    orcaPage.locator('[data-testid="folder-repo-actions"][data-repo="repo-scan"]')
-  ).toBeDisabled()
+  // The row menu stays open for read-only items; its Git writes are disabled with the reason.
+  await orcaPage.locator('[data-testid="folder-repo-actions"][data-repo="repo-scan"]').click()
+  // A blocked item's accessible name carries the reason after the label.
+  const fetchItem = orcaPage.getByRole('menuitem', { name: /^Fetch\. The host is disconnected/ })
+  await expect(fetchItem).toBeDisabled()
+  await orcaPage.keyboard.press('Escape')
 
   sshRun(
     'NODE="$(ls /root/orcad-install/runtimes/*/bin/node | head -n 1)"; setsid nohup "$NODE" /root/orcad-install/orcad/orcad.js --bind 0.0.0.0 --pairing-address 10.10.10.104 --port 6768 --allow-public --json >> /root/orcad-data/logs/orcad.log 2>&1 < /dev/null &'
