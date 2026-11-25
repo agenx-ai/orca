@@ -121,8 +121,15 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     createStash: (worktreePath, stashOptions) =>
       createGitStash(worktreePath, stashOptions ?? {}, interactive),
     applyStash: (worktreePath, index, applyOptions) =>
-      applyGitStash(worktreePath, index, applyOptions?.pop === true, interactive),
-    dropStash: (worktreePath, index) => dropGitStash(worktreePath, index, interactive),
+      applyGitStash(
+        worktreePath,
+        index,
+        applyOptions?.pop === true,
+        interactive,
+        applyOptions?.commit
+      ),
+    dropStash: (worktreePath, index, commit) =>
+      dropGitStash(worktreePath, index, interactive, commit),
     listTags: (worktreePath) => listGitTags(worktreePath, base),
     createTag: (worktreePath, name, message, target) =>
       createGitTag(worktreePath, name, message, target, interactive),

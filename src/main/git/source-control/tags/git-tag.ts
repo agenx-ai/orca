@@ -25,7 +25,7 @@ export async function listGitTags(
     [
       'for-each-ref',
       'refs/tags',
-      `--format=%(refname:short)${FIELD}%(objectname)${FIELD}%(objecttype)${FIELD}%(contents:subject)`
+      `--format=%(refname:lstrip=2)${FIELD}%(objectname)${FIELD}%(objecttype)${FIELD}%(*objectname)${FIELD}%(*objecttype)${FIELD}%(creatordate:iso-strict)${FIELD}%(contents:subject)`
     ],
     gitReadOptionsForWorktree(worktreePath, options)
   )
@@ -34,7 +34,7 @@ export async function listGitTags(
     if (!line) {
       continue
     }
-    const [name, commit, objectType, message] = line.split(FIELD)
+    const [name, commit, objectType, peeled, peeledType, date, message] = line.split(FIELD)
     if (!name) {
       continue
     }
@@ -42,7 +42,14 @@ export async function listGitTags(
     tags.push({
       name,
       commit: commit ?? '',
-      message: objectType === 'tag' ? message || null : null
+      message: objectType === 'tag' ? message || null : null,
+      target:
+        objectType === 'commit'
+          ? (commit ?? null)
+          : peeledType === 'commit'
+            ? (peeled ?? null)
+            : null,
+      date: date || null
     })
   }
   return tags

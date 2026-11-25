@@ -39,7 +39,11 @@ import type { RuntimeGitLocalBranches } from '../../../shared/worktree/catalog/r
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
 import type { GitSubmoduleAction } from '../../../shared/git/submodules/git-submodule-action'
-import type { GitStashCreateOptions, GitStashEntry } from '../../../shared/git/stash/git-stash'
+import type {
+  GitStashApplyResult,
+  GitStashCreateOptions,
+  GitStashEntry
+} from '../../../shared/git/stash/git-stash'
 import type { GitTagEntry } from '../../../shared/git/tags/git-tag'
 import type { GitRemoteEntry } from '../../../shared/git/remotes/git-remote-entry'
 import type {
@@ -63,8 +67,13 @@ export type IGitProvider = {
   ): Promise<void>
   listStashes(worktreePath: string): Promise<GitStashEntry[]>
   createStash(worktreePath: string, options?: GitStashCreateOptions): Promise<void>
-  applyStash(worktreePath: string, index: number, options?: { pop?: boolean }): Promise<void>
-  dropStash(worktreePath: string, index: number): Promise<void>
+  /** `commit` names the entry instead of `index`, which another writer may shift. */
+  applyStash(
+    worktreePath: string,
+    index: number,
+    options?: { pop?: boolean; commit?: string }
+  ): Promise<GitStashApplyResult>
+  dropStash(worktreePath: string, index: number, commit?: string): Promise<void>
   listTags(worktreePath: string): Promise<GitTagEntry[]>
   createTag(worktreePath: string, name: string, message?: string, target?: string): Promise<void>
   deleteTag(worktreePath: string, name: string): Promise<void>

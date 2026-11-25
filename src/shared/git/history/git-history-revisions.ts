@@ -25,7 +25,7 @@ export async function loadGitHistoryRefs(
   const { stdout } = await git(
     [
       'for-each-ref',
-      '--format=%(objectname)%00%(objecttype)%00%(*objectname)%00%(*objecttype)%00%(symref)%00%(refname)%00%(worktreepath)%00',
+      '--format=%(objectname)%00%(objecttype)%00%(*objectname)%00%(*objecttype)%00%(symref)%00%(refname)%00%(worktreepath)%00%(committerdate:unix)%00',
       'refs/heads',
       'refs/remotes',
       'refs/tags'
@@ -58,7 +58,7 @@ export async function loadGitHistoryRefs(
       })
   }
   const refs: GitHistoryItemRef[] = []
-  for (const [oid, type, peeledOid, peeledType, symref, name, worktreePath] of rows) {
+  for (const [oid, type, peeledOid, peeledType, symref, name, worktreePath, committed] of rows) {
     if (!name || symref) {
       continue
     }
@@ -67,9 +67,11 @@ export async function loadGitHistoryRefs(
     if (!revision || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(revision)) {
       continue
     }
+    const committedAt = type === 'commit' ? Number(committed) * 1000 : 0
     refs.push({
       ...gitHistoryRefFromFullName(name, name, revision),
-      ...(worktreePath ? { worktreePath } : {})
+      ...(worktreePath ? { worktreePath } : {}),
+      ...(committedAt > 0 ? { committedAt } : {})
     })
   }
   return refs
