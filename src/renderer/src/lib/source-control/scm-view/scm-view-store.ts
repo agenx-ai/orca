@@ -51,6 +51,8 @@ type ScmViewState = {
   publishRepos: (scope: ScmViewScope | null, repos: readonly ScmRepo[]) => void
   /** `orderedKeys` is the visible row order, needed for range selection. */
   selectRepo: (key: string, mode: ScmSelectMode, orderedKeys?: readonly string[]) => void
+  /** Makes a listed repository active (keyboard focus) without changing the selection. */
+  focusRepo: (key: string) => void
 }
 
 export type ScmSelection = { selectedKeys: string[]; activeKey: string | null }
@@ -146,6 +148,25 @@ export const useScmViewStore = create<ScmViewState>((set, get) => ({
       requestedActive: key,
       anchorKey: mode === 'range' ? (state.anchorKey ?? current.activeKey) : key
     })
+    if (state.persistKey) {
+      saveScmWorkspaceLayout(state.persistKey, {
+        selectedRepoKeys: selectedKeys,
+        activeRepoKey: key
+      })
+    }
+  },
+  focusRepo: (key) => {
+    const state = get()
+    if (state.requestedActive === key || !state.repos.some((repo) => repo.key === key)) {
+      return
+    }
+    // Pin the effective selection so a later list change cannot re-derive it from the new focus.
+    const { selectedKeys } = resolveScmSelection(
+      state.repos,
+      state.requestedSelection,
+      state.requestedActive
+    )
+    set({ requestedSelection: selectedKeys, requestedActive: key })
     if (state.persistKey) {
       saveScmWorkspaceLayout(state.persistKey, {
         selectedRepoKeys: selectedKeys,

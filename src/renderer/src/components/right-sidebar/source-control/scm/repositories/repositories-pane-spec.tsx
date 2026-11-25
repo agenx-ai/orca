@@ -1,0 +1,259 @@
+import { useMemo, useState } from 'react'
+import { ArrowUpDown, RefreshCw } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenuCheckboxItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger
+} from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import { selectScmPersistKey } from '@/lib/source-control/scm-view/scm-view-store'
+import type { ScmRepoSort } from '@/lib/source-control/scm-view/scm-layout-persistence'
+import { scmLockedBodyPx } from '../panes/scm-pane-layout'
+import type { ScmPaneSpec } from '../panes/scm-pane-stack'
+import type { ScmRepositoriesModel } from '../repos/use-scm-repositories'
+import { RepositoriesPane, type RepositoryNotice } from './repositories-pane'
+import { buildRepositoryRows } from './repository-rows'
+import { useSubmoduleTasks } from './submodule-actions-menu'
+import {
+  DEFAULT_REPOSITORIES_VISIBLE,
+  useRepositoriesViewState
+} from './use-repositories-view-state'
+
+export type RepositoriesPaneInput = {
+  model: ScmRepositoriesModel
+  /** useScmStatusRefresh().refreshRepo for the same model. */
+  refreshRepo: (key: string) => Promise<void>
+}
+
+function scanNotices(
+  model: ScmRepositoriesModel,
+  t: Translate
+): { leading: RepositoryNotice[]; trailing: RepositoryNotice[] } {
+  const leading: RepositoryNotice[] = []
+  const trailing: RepositoryNotice[] = []
+  if (model.nestedSupport === 'direct-ssh') {
+    leading.push({
+      id: 'direct-ssh',
+      tone: 'warning',
+      text: t(
+        'sourceControl.repositories.directSshUnsupported',
+        'Folders on direct SSH hosts are not scanned for repositories. Connect the host as an Orca server instead.'
+      )
+    })
+  } else if (model.nestedSupport === 'host-upgrade') {
+    leading.push({
+      id: 'host-upgrade',
+      tone: 'warning',
+      text: t(
+        'sourceControl.repositories.scanUpgrade',
+        'Update Orca on the host to scan this folder for repositories.'
+      )
+    })
+  }
+  const scan = model.scan
+  if (!scan) {
+    return { leading, trailing }
+  }
+  if (scan.scanning) {
+    leading.push({
+      id: 'scanning',
+      testId: 'folder-repos-scanning',
+      tone: 'muted',
+      text:
+        scan.scanProgress !== null
+          ? t('sourceControl.repositories.scanningCount', 'Scanning repositories… {{count}}', {
+              count: scan.scanProgress
+            })
+          : t('sourceControl.repositories.scanning', 'Scanning repositories…'),
+      action: {
+        label: t('sourceControl.repositories.stopScan', 'Stop'),
+        onClick: scan.cancelScan
+      }
+    })
+  }
+  const result = scan.result
+  if (result === null) {
+    if (scan.loading) {
+      trailing.push({
+        id: 'loading',
+        tone: 'muted',
+        text: t('sourceControl.repositories.loading', 'Loading repositories…')
+      })
+    } else if (scan.error) {
+      trailing.push({ id: 'error', tone: 'error', text: scan.error })
+    }
+    return { leading, trailing }
+  }
+  if (model.repos.length === 0) {
+    trailing.push({
+      id: 'empty',
+      tone: 'muted',
+      text: t('sourceControl.repositories.empty', 'No Git repositories found in this folder.')
+    })
+  }
+  if (scan.error) {
+    trailing.push({ id: 'error', tone: 'error', text: scan.error })
+  }
+  if (scan.stopped || result.stopped) {
+    trailing.push({
+      id: 'stopped',
+      tone: 'warning',
+      text: t('sourceControl.repositories.scanStopped', 'Scan was stopped.')
+    })
+  } else if (result.truncated) {
+    trailing.push({
+      id: 'truncated',
+      tone: 'warning',
+      text: t(
+        'sourceControl.repositories.scanTruncated',
+        'Repository limit reached; some repositories were hidden.'
+      )
+    })
+  } else if (result.timedOut) {
+    trailing.push({
+      id: 'timed-out',
+      tone: 'warning',
+      text: t('sourceControl.repositories.scanTimedOut', 'Scan timed out before finishing.')
+    })
+  }
+  if (result.settingsError) {
+    trailing.push({
+      id: 'settings',
+      tone: 'warning',
+      text: t(
+        'sourceControl.repositories.settingsInvalid',
+        '.vscode/settings.json could not be read or parsed; scan defaults are in use.'
+      )
+    })
+  }
+  return { leading, trailing }
+}
+
+/**
+ * The Repositories pane as a ScmPaneStack entry. Hidden by default while the workspace has exactly
+ * one repository (shown again from any pane's "…" menu); a folder with none yet stays visible so
+ * its scan state shows. The body locks to min(rows, visible) × 22px unless the user unlocks it.
+ */
+export function useRepositoriesPaneSpec({
+  model,
+  refreshRepo
+}: RepositoriesPaneInput): ScmPaneSpec {
+  const t = useTranslate()
+  const persistKey = useAppStore(selectScmPersistKey)
+  const view = useRepositoriesViewState(persistKey)
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
+  const rows = useMemo(
+    () => buildRepositoryRows(model.repos, view.sort, collapsed),
+    [collapsed, model.repos, view.sort]
+  )
+  const notices = scanNotices(model, t)
+  const noticeCount = notices.leading.length + notices.trailing.length
+  const scan = model.scan
+  const rescan = (): void => scan?.rescan()
+  // Submodule changes add or remove rows (rescan) and move the parent's own status.
+  const submoduleTasks = useSubmoduleTasks((key) => {
+    rescan()
+    void refreshRepo(key)
+  })
+
+  const toggleExpanded = (key: string, expanded?: boolean): void => {
+    setCollapsed((current) => {
+      const next = new Set(current)
+      if (expanded ?? next.has(key)) {
+        next.delete(key)
+      } else {
+        next.add(key)
+      }
+      return next
+    })
+  }
+
+  const title = t('sourceControl.repositories.title', 'Repositories')
+  const rescanLabel = t('sourceControl.repositories.rescan', 'Rescan Repositories')
+  const sortLabels: Record<ScmRepoSort, string> = {
+    discovery: t('sourceControl.repositories.sortDiscovery', 'Discovery Time'),
+    name: t('sourceControl.repositories.sortName', 'Name'),
+    path: t('sourceControl.repositories.sortPath', 'Path')
+  }
+
+  return {
+    id: 'repositories',
+    title,
+    visibleByDefault: model.folder ? model.repos.length !== 1 : model.repos.length > 1,
+    lockedBodyPx: scmLockedBodyPx(rows.length + noticeCount, view.visibleRows),
+    actions: scan ? (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            className="size-5"
+            data-testid="scm-repos-rescan"
+            aria-label={rescanLabel}
+            disabled={scan.scanning || model.disconnected}
+            onClick={rescan}
+          >
+            <RefreshCw className={cn('size-3.5', scan.scanning && 'animate-spin')} />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="top" sideOffset={4}>
+          {rescanLabel}
+        </TooltipContent>
+      </Tooltip>
+    ) : undefined,
+    menu: (
+      <>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <ArrowUpDown className="size-3.5" />
+            {t('sourceControl.repositories.sortBy', 'Sort By')}
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent>
+            <DropdownMenuRadioGroup
+              value={view.sort}
+              onValueChange={(value) => {
+                if (value === 'discovery' || value === 'name' || value === 'path') {
+                  view.setSort(value)
+                }
+              }}
+            >
+              {(['discovery', 'name', 'path'] as const).map((sort) => (
+                <DropdownMenuRadioItem key={sort} value={sort}>
+                  {sortLabels[sort]}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuCheckboxItem
+          checked={view.visibleRows > 0}
+          onCheckedChange={(checked) =>
+            view.setVisibleRows(checked === true ? DEFAULT_REPOSITORIES_VISIBLE : 0)
+          }
+        >
+          {t('sourceControl.repositories.fitHeight', 'Fit Height to Repositories')}
+        </DropdownMenuCheckboxItem>
+      </>
+    ),
+    children: (
+      <RepositoriesPane
+        rows={rows}
+        notices={notices}
+        repoCount={model.repos.length}
+        folder={model.folder}
+        refreshRepo={refreshRepo}
+        onRescan={rescan}
+        submoduleTasks={submoduleTasks}
+        onToggleExpanded={toggleExpanded}
+      />
+    )
+  }
+}

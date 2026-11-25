@@ -36,6 +36,8 @@ export type FolderNestedRepo = {
   parentRelativePath?: string
   /** True when the repository has a .gitmodules file, even if no submodule is checked out. */
   hasSubmodules?: boolean
+  /** Folder-relative paths of declared submodules without a checkout; older hosts omit it. */
+  uninitializedSubmodules?: string[]
 }
 
 export type FolderNestedRepoScanOptions = {

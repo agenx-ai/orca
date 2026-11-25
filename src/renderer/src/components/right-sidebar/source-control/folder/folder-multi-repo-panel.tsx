@@ -20,7 +20,7 @@ import { SourceControlScopeProvider } from '../panel/worktree-scope'
 import { FolderRepositoryTree, type FolderRepoViewMode } from './folder-repository-tree'
 import { FolderRepoBranchesSection } from './folder-repo-branches'
 import { FolderRepoViewMenu } from './folder-repo-view-menu'
-import { FolderSubmoduleActionsMenu } from './folder-submodule-actions-menu'
+import { FolderSubmoduleActionsMenu } from '../scm/repositories/submodule-actions-menu'
 import { folderNestedRepoScope } from './folder-nested-repo-scope'
 import { FolderStashesSection } from './folder-stashes'
 import { FolderTagsSection } from './folder-tags'
@@ -322,6 +322,7 @@ function FolderMultiRepoContent({
                 key={owner.worktreeId}
                 target={target}
                 worktreeId={owner.worktreeId}
+                disabled={disconnected}
                 onChanged={rescan}
               />
             ) : undefined
