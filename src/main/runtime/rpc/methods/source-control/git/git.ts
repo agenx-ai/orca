@@ -68,7 +68,8 @@ export const GIT_METHODS = [
         skip: params.skip,
         path: params.path,
         follow: params.follow,
-        author: params.author
+        author: params.author,
+        authorExact: params.authorExact
       })
   }),
   ...GIT_RECOVERY_METHODS,

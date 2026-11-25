@@ -174,6 +174,10 @@ export type RuntimeGitBranchUpstream = {
   behind: number
   /** The configured upstream no longer exists locally. */
   gone?: true
+  /** `branch.<name>.remote` (`.` for a local upstream); older hosts omit it. */
+  remote?: string
+  /** `branch.<name>.merge`, the upstream's ref on that remote; sent with `remote`. */
+  remoteRef?: string
 }
 
 export type RuntimeGitLocalBranches = {

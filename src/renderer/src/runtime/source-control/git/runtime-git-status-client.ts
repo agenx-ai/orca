@@ -18,6 +18,7 @@ import {
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { assertRuntimeGitCapability } from './runtime-git-commit-actions-client'
+import { gateRuntimeGitHistoryAuthorExact } from './runtime-git-history-author'
 import { GIT_READ_TIMEOUT_MS } from '../../../../../shared/git/commands/git-command-timeout'
 import {
   GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
@@ -274,10 +275,11 @@ export async function getRuntimeGitHistory(
         GIT_VIEW_UPDATE_REQUIRED_MESSAGE
       )
     : {}
+  const params = await gateRuntimeGitHistoryAuthorExact(target, options)
   return callRuntimeRpc<GitHistoryResult>(
     target,
     'git.history',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...options },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...params },
     { timeoutMs: filtered ? FILTERED_HISTORY_TIMEOUT_MS : 15_000, ...pinned }
   )
 }

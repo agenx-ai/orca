@@ -56,6 +56,8 @@ export const GIT_WORKTREE_LIST_RUNTIME_CAPABILITY = 'git.worktreeList.v1' as con
 export const GIT_CONTRIBUTORS_RUNTIME_CAPABILITY = 'git.contributors.v1' as const
 // git.history honors `path`/`follow`/`author`; older hosts strip them and return unfiltered history.
 export const GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY = 'git.history.filters.v1' as const
+// git.history honors `authorExact` (whole-ident author match); older hosts strip it and match a substring.
+export const GIT_HISTORY_AUTHOR_EXACT_RUNTIME_CAPABILITY = 'git.history.authorExact.v1' as const
 // files.read/files.watch accept a nested folder repo selector; older hosts reject it, so clients
 // fall back to reading or watching through the folder root selector.
 export const FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY = 'files.nestedSelector.v1' as const
@@ -92,6 +94,7 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_WORKTREE_LIST_RUNTIME_CAPABILITY,
   GIT_CONTRIBUTORS_RUNTIME_CAPABILITY,
   GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
+  GIT_HISTORY_AUTHOR_EXACT_RUNTIME_CAPABILITY,
   FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY,
   REPO_SEARCH_REFS_WORKTREE_RUNTIME_CAPABILITY
 ] as const

@@ -1,8 +1,9 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import { resolveRuntimeWorktreeByPath } from '../workspaces/web-runtime-worktree-catalog'
-import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
+import { callRuntimeResult, getRemoteRuntimeStatus } from '../../runtime/client/web-runtime-calls'
 import {
+  GIT_HISTORY_AUTHOR_EXACT_RUNTIME_CAPABILITY,
   GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
   GIT_VIEW_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
@@ -29,7 +30,8 @@ export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs
       historyToken,
       path,
       follow,
-      author
+      author,
+      authorExact
     }) => {
       const filtered = path !== undefined || follow !== undefined || author !== undefined
       if (filtered) {
@@ -38,6 +40,12 @@ export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs
           GIT_VIEW_UPDATE_REQUIRED_MESSAGE
         )
       }
+      // Hosts without the exact author match keep matching a substring, as before.
+      const exact =
+        authorExact === true &&
+        (await getRemoteRuntimeStatus()).capabilities?.includes(
+          GIT_HISTORY_AUTHOR_EXACT_RUNTIME_CAPABILITY
+        ) === true
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult(
         'git.history',
@@ -52,7 +60,8 @@ export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs
           skip,
           path,
           follow,
-          author
+          author,
+          ...(exact ? { authorExact: true } : {})
         },
         // A filter can walk the whole history; outlast the host's Git read timeout.
         filtered ? GIT_READ_TIMEOUT_MS + 10_000 : undefined

@@ -19,9 +19,10 @@ export async function listGitContributors(
   const execution = gitReadOptionsForWorktree(worktreePath, options)
   return withGitFailureMessage('Git could not list contributors.', async () => {
     // An unborn HEAD is no revision, but branches may still exist (an orphan checkout).
+    // `all` counts what git.history's refs 'all' lists: HEAD and every branch, remote branch and tag.
     const revisions = [
       ...((await hasHeadCommit(execution)) ? ['HEAD'] : []),
-      ...(scope === 'all' ? ['--branches', '--remotes'] : [])
+      ...(scope === 'all' ? ['--branches', '--remotes', '--tags'] : [])
     ]
     // With no revision shortlog reads a log from stdin; empty stdin then lists nobody.
     const { stdout } = await gitExecFileAsync(['shortlog', '-sne', ...revisions, '--'], {

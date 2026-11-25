@@ -33,6 +33,10 @@ export type GitBranchUpstream = {
   behind: number
   /** The configured upstream no longer exists. */
   gone?: boolean
+  /** The configured remote (`.` for a local upstream); absent from older hosts. */
+  remote?: string
+  /** The upstream's ref on `remote`, e.g. `refs/heads/feature/x`; sent with `remote`. */
+  remoteRef?: string
 }
 
 export type GitHistoryItemRef = {
@@ -94,6 +98,8 @@ export type GitHistoryOptions = {
   follow?: boolean
   /** Case-sensitive literal substring of the mailmapped author `Name <email>`. */
   author?: string
+  /** With `author`: the whole mailmapped `Name <email>` must equal it, not just contain it. */
+  authorExact?: boolean
 }
 
 export type GitHistoryBranchRange = {

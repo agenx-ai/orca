@@ -1,3 +1,4 @@
+import { filterGitHistoryByAuthor, gitHistoryAuthorArgs } from './git-history-author-filter'
 import { loadGitHistoryRefs, validateHistoryRefs } from './git-history-revisions'
 import { gitHistoryTokens } from './git-history-token-store'
 import {
@@ -256,7 +257,7 @@ export async function loadGitHistoryFromExecutor(
         ...(skip > 0 && !follow ? [`--skip=${skip}`] : []),
         `-n${follow ? GIT_HISTORY_FOLLOW_MAX_COMMITS : limit + 1}`,
         ...(options.author && !follow
-          ? ['--use-mailmap', '--fixed-strings', `--author=${options.author}`]
+          ? gitHistoryAuthorArgs(options.author, options.authorExact)
           : []),
         // Explicit either way so a user's log.follow cannot change what a path means.
         ...(options.path ? [follow ? '--follow' : '--no-follow'] : []),
@@ -274,7 +275,7 @@ export async function loadGitHistoryFromExecutor(
     throw error
   }
   const parsed = follow
-    ? followedHistoryPage(parseGitHistoryLog(stdout), options.author, skip, limit)
+    ? followedHistoryPage(parseGitHistoryLog(stdout), options, skip, limit)
     : parseGitHistoryLog(stdout)
   const items = parsed.slice(0, limit)
   if (branchBase && !options.branchListOnly) {
@@ -307,15 +308,11 @@ export async function loadGitHistoryFromExecutor(
 /** One page plus a look-ahead row, matching what `--skip`/`-n` return without --follow. */
 function followedHistoryPage(
   commits: GitHistoryItem[],
-  author: string | undefined,
+  options: Pick<GitHistoryOptions, 'author' | 'authorExact'>,
   skip: number,
   limit: number
 ): GitHistoryItem[] {
-  // Same as --use-mailmap --fixed-strings --author: case-sensitive substring of the mailmapped ident.
-  const matched = author
-    ? commits.filter((item) => `${item.author ?? ''} <${item.authorEmail ?? ''}>`.includes(author))
-    : commits
-  return matched.slice(skip, skip + limit + 1)
+  return filterGitHistoryByAuthor(commits, options).slice(skip, skip + limit + 1)
 }
 
 function clampHistorySkip(skip: number | undefined): number {

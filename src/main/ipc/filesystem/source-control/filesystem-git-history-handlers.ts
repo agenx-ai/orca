@@ -52,7 +52,8 @@ export function registerFilesystemGitHistoryHandlers(
         skip: args.skip,
         ...(args.path === undefined ? {} : { path: normalizeRuntimeGitRelativePath(args.path) }),
         follow: args.follow,
-        author: args.author
+        author: args.author,
+        authorExact: args.authorExact
       }
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       return readWorktreeGitUnlessWslStopped(

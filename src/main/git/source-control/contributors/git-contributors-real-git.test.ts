@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { getHistory } from '../history'
 import { listGitContributors } from './git-contributors'
 
 let directory: string
@@ -65,5 +66,25 @@ describe('listGitContributors', () => {
     expect(await listGitContributors(directory, 'all')).toEqual([
       { name: 'Alice', email: 'alice@example.test', commitCount: 1 }
     ])
+  })
+
+  it('counts across tags for all, as git.history lists all refs', async () => {
+    await commitAs('Alice', 'a1')
+    await git('checkout', '-q', '--detach')
+    await commitAs('Dan', 'd1')
+    await git('tag', 'only-tagged')
+    await git('checkout', '-q', 'main')
+
+    const all = await listGitContributors(directory, 'all')
+    expect(all).toEqual([
+      { name: 'Alice', email: 'alice@example.test', commitCount: 1 },
+      { name: 'Dan', email: 'dan@example.test', commitCount: 1 }
+    ])
+    const dan = await getHistory(directory, {
+      refs: 'all',
+      author: 'Dan <dan@example.test>',
+      authorExact: true
+    })
+    expect(dan.items.map((item) => item.subject)).toEqual(['d1'])
   })
 })

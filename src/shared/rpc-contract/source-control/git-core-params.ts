@@ -174,7 +174,9 @@ export const GitHistory = lazyZodSchema(() =>
     // Older hosts strip these and return unfiltered history; clients gate on GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY.
     path: z.string().min(1).max(4096).optional(),
     follow: z.boolean().optional(),
-    author: z.string().min(1).max(512).optional()
+    author: z.string().min(1).max(512).optional(),
+    // Older hosts strip it and match `author` as a substring; clients gate on GIT_HISTORY_AUTHOR_EXACT_RUNTIME_CAPABILITY.
+    authorExact: z.boolean().optional()
   })
 )
 

@@ -98,4 +98,26 @@ describe('listGitWorktreeEntries', () => {
       }
     ])
   })
+
+  it('flags a separate-git-dir main entry named by its Git directory', async () => {
+    const work = join(root, 'separate')
+    const gitDir = join(root, 'separate-admin.git')
+    const linked = join(root, 'separate-linked')
+    await git(root, 'init', '-q', `--separate-git-dir=${gitDir}`, work)
+    await git(work, 'config', 'user.name', 'Audit')
+    await git(work, 'config', 'user.email', 'audit@example.test')
+    await git(work, 'commit', '-q', '--allow-empty', '-m', 'base')
+    await git(work, 'worktree', 'add', '-q', '-b', 'linked', linked)
+
+    const fromLinked = await listGitWorktreeEntries(linked)
+    expect(fromLinked.find((entry) => entry.isMainWorktree)).toMatchObject({ adminDir: true })
+    // Asked from the main checkout, the entry names that checkout.
+    const fromMain = await listGitWorktreeEntries(work)
+    expect(fromMain.find((entry) => entry.isMainWorktree)?.adminDir).toBeUndefined()
+    // An ordinary repo's main entry is its checkout from anywhere.
+    const feature = join(root, 'wt-plain')
+    await git(main, 'worktree', 'add', '-q', '-b', 'plain', feature)
+    const plain = await listGitWorktreeEntries(feature)
+    expect(plain.find((entry) => entry.isMainWorktree)?.adminDir).toBeUndefined()
+  })
 })
