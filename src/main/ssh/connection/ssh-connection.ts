@@ -433,10 +433,13 @@ export class SshConnection {
     return isCurrent() ? responses : null
   }
 
-  private async attemptConnect(connectGeneration = ++this.connectGeneration): Promise<void> {
+  private async attemptConnect(
+    connectGeneration = ++this.connectGeneration,
+    backgroundReconnect?: true
+  ): Promise<void> {
     this.credentialAbortController.abort()
     this.credentialAbortController = new AbortController()
-    this.setState('connecting')
+    this.setState('connecting', undefined, backgroundReconnect)
     this.killProxy()
     this.keyboardInteractiveCancelled = false
     this.keyboardInteractivePasswordState = { passwordAutoAnswered: false }
@@ -551,7 +554,7 @@ export class SshConnection {
       claimGeneration: () => ++this.connectGeneration,
       currentGeneration: () => this.connectGeneration,
       isCurrentAttempt: (connectGeneration) => this.isCurrentConnectAttempt(connectGeneration),
-      attemptConnect: (connectGeneration) => this.attemptConnect(connectGeneration),
+      attemptConnect: (connectGeneration) => this.attemptConnect(connectGeneration, true),
       closeTransportsForReconnect: () => this.closeTransportsForReconnect(),
       setReconnectAttempt: (attempt) => {
         this.state.reconnectAttempt = attempt
@@ -894,14 +897,16 @@ export class SshConnection {
     }
   }
 
-  private setState(status: SshConnectionStatus, error?: string): void {
+  private setState(status: SshConnectionStatus, error?: string, backgroundReconnect?: true): void {
     if (status === 'auth-failed' || status === 'connected') {
       this.signInVerified = status === 'connected'
     }
+    const { backgroundReconnect: _previousReconnect, ...state } = this.state
     this.state = {
-      ...this.state,
+      ...state,
       status,
       error: error ?? null,
+      ...(backgroundReconnect ? { backgroundReconnect } : {}),
       supportsFolderDownload: status === 'connected' && !this.useSystemSshTransport
     }
     this.callbacks.onStateChange(this.target.id, { ...this.state })

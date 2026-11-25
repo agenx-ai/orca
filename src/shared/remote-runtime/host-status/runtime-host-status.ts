@@ -21,6 +21,8 @@ export type RuntimeHostStatusSnapshot = {
   /** Set only while a refused status probe holds `verification` at blocked. */
   blockedReason?: RuntimeHostBlockedReason
   transport: 'unknown' | 'connecting' | 'ready' | 'disconnected'
+  /** A transport handshake reached ready during this status owner's lifetime. */
+  hasBeenReady?: true
   remoteControl?: RemoteRuntimeSharedConnectionDiagnostics | null
   retired?: true
 }

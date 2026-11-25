@@ -9,7 +9,7 @@ import { createCallbacks, createTarget } from './testing/ssh-connection-test-fix
 import { SshConnection } from './ssh-connection'
 import { resolveWithSshG } from '../config/ssh-g-config-resolution'
 import { RECONNECT_BACKOFF_MS } from './ssh-connection-timing'
-import '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionState } from '../../../shared/remote-runtime/ssh/ssh-types'
 
 vi.mock('../authentication/ssh2-module-load', async () =>
   (await import('./testing/ssh-connection-test-client')).createSsh2LoaderModule()
@@ -121,7 +121,7 @@ describe('SshConnection', () => {
   })
 
   it('publishes no cancellation error when a connect supersedes a parked ladder attempt', async () => {
-    const published: { status: string; error?: string }[] = []
+    const published: SshConnectionState[] = []
     let releaseParked: (() => void) | null = null
     vi.mocked(resolveWithSshG).mockImplementationOnce(
       () =>
@@ -132,13 +132,20 @@ describe('SshConnection', () => {
     const conn = new SshConnection(
       createTarget(),
       createCallbacks({
-        onStateChange: vi.fn((_id, state) => published.push({ status: state.status, ...state }))
+        onStateChange: vi.fn((_id, state) => published.push(state))
       })
     )
 
     // Park automatic reconnect in ssh -G while the user starts a new connection.
     const parked = conn.reconnect()
-    await conn.connect()
+    expect(conn.getState()).toMatchObject({ status: 'connecting', backgroundReconnect: true })
+    expect(published.at(-1)).toMatchObject({ status: 'connecting', backgroundReconnect: true })
+
+    const manual = conn.connect()
+    expect(conn.getState().status).toBe('connecting')
+    expect(conn.getState()).not.toHaveProperty('backgroundReconnect')
+    expect(published.at(-1)).not.toHaveProperty('backgroundReconnect')
+    await manual
     releaseParked!()
     await parked
 

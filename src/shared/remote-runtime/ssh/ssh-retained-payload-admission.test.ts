@@ -90,6 +90,26 @@ describe('SSH retained payload admission', () => {
     ).toEqual(relay)
   })
 
+  it('retains the background redial on a connecting snapshot even without complete authority', () => {
+    const state = {
+      targetId: 'ssh-a',
+      status: 'connecting',
+      error: null,
+      reconnectAttempt: 0,
+      backgroundReconnect: true
+    }
+    expect(admitSshConnectionState(state, 'ssh-a')).toMatchObject({ backgroundReconnect: true })
+    expect(
+      admitSshConnectionStateForAuthorityReconciliation(
+        { ...state, providerEpoch: 'partial' },
+        'ssh-a'
+      )
+    ).toMatchObject({ backgroundReconnect: true })
+    expect(admitSshConnectionState({ ...state, status: 'connected' }, 'ssh-a')).not.toHaveProperty(
+      'backgroundReconnect'
+    )
+  })
+
   it('rejects partial and malformed provider authority', () => {
     const state = {
       targetId: 'ssh-a',

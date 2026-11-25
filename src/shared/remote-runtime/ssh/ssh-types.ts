@@ -237,6 +237,8 @@ export type SshConnectionState = {
   error: string | null
   /** Number of reconnection attempts since last disconnect. */
   reconnectAttempt: number
+  /** This connecting handshake is a background redial, not an explicit Connect. */
+  backgroundReconnect?: true
   /** Opaque provider-incarnation token issued by main. */
   providerEpoch?: SshProviderEpoch | null
   /** Non-secret owner token used to reject mutations captured for an obsolete SSH session. */
@@ -432,7 +434,5 @@ export type DetectedPort = {
 }
 
 /** Main maps terminal-advertised URLs onto relay scan rows for IPC/UI. */
-export type EnrichedDetectedPort = DetectedPort & {
-  advertisedUrl?: string
-  advertisedProtocol?: 'http' | 'https'
-}
+export type EnrichedDetectedPort = DetectedPort &
+  Pick<PortForwardEntry, 'advertisedUrl' | 'advertisedProtocol'>

@@ -9,10 +9,11 @@ const UNREACHABLE_SSH_STATUSES: ReadonlySet<SshConnectionStatus> = new Set([
   'disconnected',
   'auth-failed',
   'error',
+  'reconnecting',
   'reconnection-failed'
 ])
 
-/** True while a host lost contact or refused this client; connecting still counts as reachable. */
+/** True after loss of contact or refusal; a first handshake is not a disconnect. */
 export function isScmHostUnreachable(
   state: Pick<AppState, 'runtimeStatusByEnvironmentId' | 'sshConnectionStates'>,
   target: RuntimeClientTarget | null,
@@ -22,14 +23,19 @@ export function isScmHostUnreachable(
     const snapshot = state.runtimeStatusByEnvironmentId.get(target.environmentId)?.snapshot
     if (
       snapshot?.transport === 'disconnected' ||
+      (snapshot?.transport === 'connecting' && snapshot.hasBeenReady === true) ||
       snapshot?.verification === 'blocked' ||
       snapshot?.retired === true
     ) {
       return true
     }
   }
-  const sshStatus = connectionId ? state.sshConnectionStates.get(connectionId)?.status : undefined
-  return sshStatus !== undefined && UNREACHABLE_SSH_STATUSES.has(sshStatus)
+  const ssh = connectionId ? state.sshConnectionStates.get(connectionId) : undefined
+  return (
+    ssh !== undefined &&
+    (UNREACHABLE_SSH_STATUSES.has(ssh.status) ||
+      (ssh.status === 'connecting' && ssh.backgroundReconnect === true))
+  )
 }
 
 /** Transport answered again, not merely connecting; reads issued earlier would fail. */
