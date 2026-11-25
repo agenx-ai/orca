@@ -79,6 +79,9 @@ export function admitSshConnectionState(
     status: input.status as SshConnectionStatus,
     error,
     reconnectAttempt: input.reconnectAttempt,
+    ...(input.status === 'connecting' && input.backgroundReconnect === true
+      ? { backgroundReconnect: true }
+      : {}),
     providerEpoch: hasProviderEpoch ? (input.providerEpoch as SshProviderEpoch) : null,
     ...(hasProviderEpoch ? { connectionGeneration: input.connectionGeneration as number } : {}),
     ...(typeof input.supportsFolderDownload === 'boolean'
@@ -133,6 +136,7 @@ export function admitSshConnectionStateForAuthorityReconciliation(
       status: input.status,
       error: input.error,
       reconnectAttempt: input.reconnectAttempt,
+      backgroundReconnect: input.backgroundReconnect,
       supportsFolderDownload: input.supportsFolderDownload,
       remotePlatform: input.remotePlatform,
       plainSsh: input.plainSsh,
