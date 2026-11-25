@@ -5,6 +5,7 @@ import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
+import { showRepositoriesPane } from './source-control/scm-panes'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -68,6 +69,15 @@ async function openFolderWorkspace(
 const repoRow = (orcaPage: Page, relativePath: string) =>
   orcaPage.locator(`[data-testid="folder-repo-row"][data-relative-path="${relativePath}"]`)
 
+const showView = async (orcaPage: Page, view: string): Promise<void> => {
+  const icon = orcaPage.locator(`[data-scm-view-icon="${view}"]`)
+  await expect(icon).toBeVisible({ timeout: 60_000 })
+  if ((await icon.getAttribute('aria-pressed')) !== 'true') {
+    await icon.click()
+  }
+  await expect(icon).toHaveAttribute('aria-pressed', 'true')
+}
+
 test('folder nested repo stashes, applies, and drops changes', async ({
   orcaPage,
   registerPostElectronShutdownCleanup
@@ -82,36 +92,89 @@ test('folder nested repo stashes, applies, and drops changes', async ({
 
   await waitForSessionReady(orcaPage)
   await openFolderWorkspace(orcaPage, root, 'Nested Git Stash')
+  await showRepositoriesPane(orcaPage)
   await expect(repoRow(orcaPage, 'stash-repo')).toBeVisible({ timeout: 60_000 })
+  await showView(orcaPage, 'stashes')
+  const stashesView = orcaPage.getByTestId('scm-stashes-view')
+  await expect(stashesView).toContainText('No stashes', { timeout: 60_000 })
 
-  const stashButton = orcaPage.getByRole('button', { name: 'Stash changes' })
-  await expect(stashButton).toBeVisible({ timeout: 60_000 })
-  await stashButton.click()
+  await orcaPage.getByTestId('scm-stashes-create').click()
   await orcaPage.getByLabel('Stash message (optional)').fill('e2e stash one')
   await orcaPage.getByRole('checkbox', { name: 'Include untracked' }).click()
   await orcaPage.getByRole('button', { name: 'Stash', exact: true }).click()
   await expect(orcaPage.getByText('Changes stashed.')).toBeVisible({ timeout: 30_000 })
 
-  const stashRow = orcaPage.locator('[data-testid="folder-stash-row"]')
+  const stashRow = stashesView.getByTestId('scm-stash-row')
   await expect(stashRow).toContainText('e2e stash one', { timeout: 30_000 })
   expect(git(repoPath, 'status', '--porcelain')).toBe('')
   expect(git(repoPath, 'stash', 'list')).toContain('e2e stash one')
 
+  // The stash lists its tracked and its untracked files; an untracked one opens as an added file.
+  await stashRow.locator(':scope > button').click()
+  const stashFiles = stashesView.getByTestId('git-history-commit-file')
+  await expect(stashFiles.filter({ hasText: 'README.md' })).toHaveCount(1, { timeout: 30_000 })
+  await stashFiles.filter({ hasText: 'untracked.txt' }).click()
+  await expect(orcaPage.locator('.editor-header-path').first()).toContainText('untracked.txt', {
+    timeout: 30_000
+  })
+  await expect(
+    orcaPage.locator('.modified-in-monaco-diff-editor .view-line').filter({ hasText: 'new' })
+  ).toBeVisible({ timeout: 30_000 })
+  await expect(orcaPage.getByText(/Error loading diff/)).toHaveCount(0)
+  await stashRow.locator(':scope > button').click()
+
   // Apply keeps the entry and restores the tracked and untracked changes.
-  await stashRow.getByRole('button', { name: 'Stash actions' }).click()
-  await orcaPage.getByRole('menuitem', { name: 'Apply stash' }).click()
+  await stashRow.hover()
+  await stashRow.getByTestId('scm-stash-apply').click()
   await expect(orcaPage.getByText('Stash applied.')).toBeVisible({ timeout: 30_000 })
   await expect(stashRow).toHaveCount(1)
   expect(git(repoPath, 'status', '--porcelain')).toContain('README.md')
   expect(git(repoPath, 'status', '--porcelain')).toContain('untracked.txt')
 
+  // A stash from the Repositories row shows in the view; Pop Latest Stash pops that newest entry.
+  const rowActions = orcaPage.locator('[data-testid="folder-repo-actions"][data-repo="stash-repo"]')
+  const stashSubmenu = orcaPage.locator('[data-slot=dropdown-menu-sub-content]')
+  const openStashSubmenu = async (): Promise<void> => {
+    await rowActions.click()
+    // Open the submenu from the keyboard: a pointer path to it can cross other rows and close it.
+    const stashItem = orcaPage.getByRole('menuitem', { name: 'Stash', exact: true })
+    await stashItem.hover()
+    await stashItem.press('ArrowRight')
+    await expect(stashSubmenu).toBeVisible()
+  }
+  await openStashSubmenu()
+  await stashSubmenu.getByRole('menuitem', { name: 'Stash…', exact: true }).press('Enter')
+  const prompt = orcaPage.getByRole('dialog')
+  await prompt.getByLabel('Message (optional)').fill('e2e row stash')
+  await prompt.getByRole('button', { name: 'Stash', exact: true }).click()
+  await expect(stashRow).toHaveCount(2, { timeout: 30_000 })
+  await expect(stashRow.first()).toContainText('e2e row stash')
+  expect(git(repoPath, 'status', '--porcelain')).not.toContain('README.md')
+
+  await openStashSubmenu()
+  const popLatest = stashSubmenu.getByRole('menuitem', { name: 'Pop Latest Stash', exact: true })
+  await expect(popLatest).toBeEnabled({ timeout: 30_000 })
+  await popLatest.press('Enter')
+  await expect(orcaPage.getByText('Stash popped.')).toBeVisible({ timeout: 30_000 })
+  await expect(stashRow).toHaveCount(1, { timeout: 30_000 })
+  expect(git(repoPath, 'stash', 'list')).not.toContain('e2e row stash')
+  expect(git(repoPath, 'status', '--porcelain')).toContain('README.md')
+
   // Drop permanently removes the entry through the confirmation dialog.
-  await stashRow.getByRole('button', { name: 'Stash actions' }).click()
-  await orcaPage.getByRole('menuitem', { name: 'Drop stash' }).click()
+  await stashRow.hover()
+  await stashRow.getByTestId('scm-stash-drop').click()
   await orcaPage.getByRole('dialog').getByRole('button', { name: 'Drop stash' }).click()
   await expect(orcaPage.getByText('Stash dropped.')).toBeVisible({ timeout: 30_000 })
   await expect(stashRow).toHaveCount(0)
   expect(git(repoPath, 'stash', 'list')).toBe('')
+
+  // Without stashes the Repositories row cannot apply or pop one.
+  await openStashSubmenu()
+  await expect(
+    stashSubmenu.getByRole('menuitem', { name: 'Apply Latest Stash', exact: true })
+  ).toBeDisabled()
+  await expect(popLatest).toBeDisabled()
+  await orcaPage.keyboard.press('Escape')
 })
 
 test('folder nested repo creates and deletes tags', async ({
@@ -126,23 +189,62 @@ test('folder nested repo creates and deletes tags', async ({
 
   await waitForSessionReady(orcaPage)
   await openFolderWorkspace(orcaPage, root, 'Nested Git Tags')
+  await showRepositoriesPane(orcaPage)
   await expect(repoRow(orcaPage, 'tag-repo')).toBeVisible({ timeout: 60_000 })
+  await showView(orcaPage, 'tags')
+  const tagsView = orcaPage.getByTestId('scm-tags-view')
+  await expect(tagsView).toContainText('No tags', { timeout: 60_000 })
 
-  const createTagButton = orcaPage.getByRole('button', { name: 'Create tag' })
-  await expect(createTagButton).toBeVisible({ timeout: 60_000 })
-  await createTagButton.click()
+  await orcaPage.getByTestId('scm-tags-create').click()
   await orcaPage.getByLabel('Tag name').fill('v1.0.0-e2e')
   await orcaPage.getByLabel('Message (optional)').fill('release candidate')
-  await orcaPage.getByRole('button', { name: 'Create tag' }).last().click()
+  await orcaPage.getByRole('button', { name: 'Create tag', exact: true }).click()
   await expect(orcaPage.getByText('Tag v1.0.0-e2e created.')).toBeVisible({ timeout: 30_000 })
 
-  const tagRow = orcaPage.locator('[data-testid="folder-tag-row"]')
+  const tagRow = tagsView.getByTestId('scm-tag-row')
   await expect(tagRow).toContainText('v1.0.0-e2e', { timeout: 30_000 })
   expect(git(repoPath, 'tag', '--list')).toBe('v1.0.0-e2e')
   expect(git(repoPath, 'tag', '--list', '--format=%(contents)')).toContain('release candidate')
 
-  await tagRow.getByRole('button', { name: 'Tag actions' }).click()
-  await orcaPage.getByRole('menuitem', { name: 'Delete tag' }).click()
+  // A tag expands to the commits it reaches, and each commit to its files.
+  await tagRow.locator(':scope > button').click()
+  const tagCommit = tagsView.getByTestId('scm-commit-row').filter({ hasText: 'initial' })
+  await expect(tagCommit).toBeVisible({ timeout: 30_000 })
+  await tagCommit.locator(':scope > button').click()
+  await expect(
+    tagsView.getByTestId('git-history-commit-file').filter({ hasText: 'README.md' })
+  ).toBeVisible({ timeout: 30_000 })
+  await tagRow.locator(':scope > button').click()
+
+  // Switch to Tag checks out the tagged commit, detached.
+  const tagged = git(repoPath, 'rev-parse', 'HEAD')
+  git(repoPath, 'commit', '--allow-empty', '-m', 'after tag')
+  await tagRow.hover()
+  await tagRow.getByTestId('scm-tag-switch').click()
+  await expect(orcaPage.getByText('Switched to v1.0.0-e2e.')).toBeVisible({ timeout: 30_000 })
+  expect(git(repoPath, 'rev-parse', 'HEAD')).toBe(tagged)
+  expect(git(repoPath, 'branch', '--show-current')).toBe('')
+  git(repoPath, 'checkout', '-q', 'main')
+
+  // A tag named like a branch is listed and addressed as the tag, not `tags/main`.
+  git(repoPath, 'tag', 'main', tagged)
+  const mainTag = tagsView.locator('[data-testid="scm-tag-row"][data-tag="main"]')
+  await orcaPage.getByTestId('scm-views-refresh').click()
+  await expect(mainTag).toBeVisible({ timeout: 30_000 })
+  await mainTag.locator(':scope > button').click()
+  await expect(tagsView.getByTestId('scm-commit-row').filter({ hasText: 'initial' })).toBeVisible({
+    timeout: 30_000
+  })
+  await expect(tagsView.getByTestId('scm-commit-row').filter({ hasText: 'after tag' })).toHaveCount(
+    0
+  )
+  await mainTag.locator(':scope > button').click()
+  git(repoPath, 'tag', '-d', 'main')
+  await orcaPage.getByTestId('scm-views-refresh').click()
+  await expect(mainTag).toHaveCount(0, { timeout: 30_000 })
+
+  await tagRow.click({ button: 'right' })
+  await orcaPage.getByRole('menuitem', { name: 'Delete Tag...' }).click()
   await orcaPage.getByRole('dialog').getByRole('button', { name: 'Delete tag' }).click()
   await expect(orcaPage.getByText('Tag v1.0.0-e2e deleted.')).toBeVisible({ timeout: 30_000 })
   await expect(tagRow).toHaveCount(0)
@@ -168,34 +270,36 @@ test('folder nested repo adds, fetches, and removes a remote', async ({
 
   await waitForSessionReady(orcaPage)
   await openFolderWorkspace(orcaPage, root, 'Nested Git Remotes')
+  await showRepositoriesPane(orcaPage)
   await expect(repoRow(orcaPage, 'remote-repo')).toBeVisible({ timeout: 60_000 })
+  await showView(orcaPage, 'remotes')
+  const remotesView = orcaPage.getByTestId('scm-remotes-view')
+  await expect(remotesView).toContainText('No remotes', { timeout: 60_000 })
 
-  const addRemoteButton = orcaPage.getByRole('button', { name: 'Add remote' })
-  await expect(addRemoteButton).toBeVisible({ timeout: 60_000 })
-  await addRemoteButton.click()
+  await remotesView.getByTestId('scm-remote-add').click()
   await orcaPage.getByLabel('Remote name').fill('backup')
   await orcaPage.getByLabel('Remote URL').fill(remotePath)
-  await orcaPage.getByRole('button', { name: 'Add remote' }).last().click()
+  await remotesView.getByRole('button', { name: 'Add remote' }).click()
   await expect(orcaPage.getByText('Remote backup added.')).toBeVisible({ timeout: 30_000 })
 
-  const remoteRow = orcaPage.locator('[data-testid="folder-remote-row"]')
+  const remoteRow = remotesView.locator('[data-testid="folder-remote-row"][data-remote="backup"]')
   await expect(remoteRow).toContainText('backup', { timeout: 30_000 })
   expect(git(repoPath, 'remote')).toBe('backup')
 
-  await remoteRow.getByRole('button', { name: 'Remote actions' }).click()
-  await orcaPage.getByRole('menuitem', { name: 'Fetch' }).click()
+  await remoteRow.hover()
+  await remoteRow.getByTestId('scm-remote-fetch').click()
   await expect(orcaPage.getByText('Fetched backup.')).toBeVisible({ timeout: 30_000 })
   expect(git(repoPath, 'rev-parse', '--verify', 'refs/remotes/backup/main')).toBeTruthy()
 
-  await remoteRow.getByRole('button', { name: 'Remote actions' }).click()
-  await orcaPage.getByRole('menuitem', { name: 'Remove remote' }).click()
+  await remoteRow.click({ button: 'right' })
+  await orcaPage.getByTestId('scm-remote-menu-remove').click()
   await orcaPage.getByRole('dialog').getByRole('button', { name: 'Remove remote' }).click()
   await expect(orcaPage.getByText('Remote backup removed.')).toBeVisible({ timeout: 30_000 })
   await expect(remoteRow).toHaveCount(0)
   expect(git(repoPath, 'remote')).toBe('')
 })
 
-test('folder branch list filters repositories', async ({
+test('folder views pane filters repositories', async ({
   orcaPage,
   registerPostElectronShutdownCleanup
 }) => {
@@ -211,25 +315,27 @@ test('folder branch list filters repositories', async ({
   await expect(repoRow(orcaPage, 'filter-repo-a')).toBeVisible({ timeout: 60_000 })
   await expect(repoRow(orcaPage, 'filter-repo-b')).toBeVisible()
 
-  const branchRepo = (relativePath: string) =>
-    orcaPage.locator(`[data-testid="folder-branch-repo"][data-repo="${relativePath}"]`)
-  await expect(branchRepo('filter-repo-a')).toBeVisible({ timeout: 60_000 })
-  await expect(branchRepo('filter-repo-b')).toBeVisible()
+  // The views pane groups repositories under a summary row that opens the repository filter.
+  const viewRepo = (name: string) =>
+    orcaPage.locator('[data-scm-view-repo]').filter({ hasText: name })
+  await expect(viewRepo('filter-repo-a')).toBeVisible({ timeout: 60_000 })
+  await expect(viewRepo('filter-repo-b')).toBeVisible()
 
-  const filterButton = orcaPage.getByTestId('folder-branch-repo-filter')
-  await expect(filterButton).toBeVisible()
-  await filterButton.click()
-  await orcaPage.getByRole('menuitemcheckbox', { name: 'filter-repo-b' }).click()
-  await expect(branchRepo('filter-repo-b')).toHaveCount(0)
-  await expect(branchRepo('filter-repo-a')).toHaveCount(1)
+  const filterSummary = orcaPage.getByTestId('scm-views-repo-filter-summary')
+  await expect(filterSummary).toContainText('Showing 2 repositories')
+  await filterSummary.click()
+  const filter = orcaPage.getByTestId('scm-views-repo-filter')
+  await filter.getByRole('option', { name: /filter-repo-b/ }).click()
+  await expect(viewRepo('filter-repo-b')).toHaveCount(0)
+  await expect(viewRepo('filter-repo-a')).toHaveCount(1)
 
-  await orcaPage.getByRole('menuitem', { name: 'Show all repositories' }).click()
+  await filter.getByRole('option', { name: 'Show All Repositories' }).click()
   await orcaPage.keyboard.press('Escape')
-  await expect(branchRepo('filter-repo-b')).toHaveCount(1)
-  await expect(branchRepo('filter-repo-a')).toHaveCount(1)
+  await expect(viewRepo('filter-repo-b')).toHaveCount(1)
+  await expect(viewRepo('filter-repo-a')).toHaveCount(1)
 })
 
-test('folder branch compare refs opens an arbitrary branch diff', async ({
+test('folder commits view compares HEAD with another ref', async ({
   orcaPage,
   registerPostElectronShutdownCleanup
 }) => {
@@ -242,28 +348,26 @@ test('folder branch compare refs opens an arbitrary branch diff', async ({
   writeFileSync(path.join(repoPath, 'two.txt'), 'two\n')
   git(repoPath, 'add', '.')
   git(repoPath, 'commit', '-m', 'two change')
-  git(repoPath, 'checkout', 'main')
 
   await waitForSessionReady(orcaPage)
   await openFolderWorkspace(orcaPage, root, 'Nested Git Compare')
+  await showRepositoriesPane(orcaPage)
   await expect(repoRow(orcaPage, 'compare-repo')).toBeVisible({ timeout: 60_000 })
 
-  const mainRow = orcaPage.locator('[data-testid="folder-branch-row"][data-branch="main"]')
-  await expect(mainRow).toHaveAttribute('aria-current', 'true', { timeout: 60_000 })
-  await expect(mainRow).toHaveAttribute('aria-expanded', 'true')
-
-  const repoGroup = orcaPage.locator('[data-testid="folder-branch-repo"][data-repo="compare-repo"]')
-  await repoGroup.getByRole('button', { name: 'Compare refs' }).click()
-  await orcaPage.getByTestId('folder-compare-base').click()
-  await orcaPage.getByRole('option', { name: 'main' }).click()
-  await orcaPage.getByTestId('folder-compare-head').click()
-  await orcaPage.getByRole('option', { name: 'feature/two' }).click()
-  await orcaPage.getByTestId('folder-compare-submit').click()
-
-  await expect(orcaPage.getByRole('button', { name: /Branch Changes \(main\)/ })).toBeVisible({
-    timeout: 30_000
-  })
-  await expect(orcaPage.getByText('two.txt', { exact: true }).first()).toBeVisible({
+  // Commits compares HEAD (feature/two) with a picked ref and lists the files HEAD changed.
+  const commitsView = orcaPage.getByTestId('scm-commits-view')
+  const compareRow = commitsView.getByTestId('scm-commits-compare')
+  await expect(compareRow).toContainText('Compare feature/two with', { timeout: 60_000 })
+  await compareRow.click()
+  await orcaPage
+    .getByTestId('scm-commits-compare-picker')
+    .getByRole('option', { name: 'main', exact: true })
+    .click()
+  await expect(compareRow).toContainText('Compare feature/two with main', { timeout: 30_000 })
+  const changedFile = commitsView.getByText('two.txt', { exact: true }).first()
+  await expect(changedFile).toBeVisible({ timeout: 30_000 })
+  await changedFile.click()
+  await expect(orcaPage.locator('.editor-header-path').first()).toContainText('two.txt', {
     timeout: 30_000
   })
   await expect(orcaPage.getByText(/Error loading diff/)).toHaveCount(0)
@@ -284,13 +388,14 @@ test('folder nested repo opens the Git Graph and commit diffs on the folder work
 
   await waitForSessionReady(orcaPage)
   await openFolderWorkspace(orcaPage, root, 'Nested Git Graph')
+  await showRepositoriesPane(orcaPage)
   await expect(repoRow(orcaPage, 'graph-repo')).toBeVisible({ timeout: 60_000 })
   await expect(
-    orcaPage.locator('[data-testid="folder-branch-row"][data-branch="main"]')
-  ).toHaveAttribute('aria-expanded', 'true', { timeout: 60_000 })
+    orcaPage.getByTestId('scm-commit-row').filter({ hasText: 'graph change' })
+  ).toBeVisible({ timeout: 60_000 })
 
-  const repoGroup = orcaPage.locator('[data-testid="folder-branch-repo"][data-repo="graph-repo"]')
-  const graphButton = repoGroup.getByRole('button', { name: 'Git Graph' })
+  // The Commits view header opens the Git Graph of the active repository.
+  const graphButton = orcaPage.getByTestId('scm-views-open-git-graph')
   await expect(graphButton).toBeEnabled({ timeout: 60_000 })
   await graphButton.click()
 

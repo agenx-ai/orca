@@ -1,5 +1,4 @@
 import { useGitCommitActionsSupport } from '@/runtime/source-control/git/git-commit-actions-capability'
-import { GitHistoryPanel } from '../sync/git-history-panel'
 import { shouldShowSourceControlCompareUnavailableCard } from './header-toolbar'
 import { shouldRenderCommitArea } from '../commit/component-gates'
 import { SourceControlBranchSection } from '../listing/branch-section'
@@ -9,14 +8,10 @@ import { CompareUnavailable } from '../sync/compare-summary'
 import { SourceControlCommitSurface } from './commit-surface'
 import { SourceControlForkPushNotice } from './fork-push-notice'
 import type { SourceControlPanelReadyProps } from './panel-props'
-import { useSourceControlScope } from './worktree-scope'
-import { openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
 import { useScmWriteGate } from '../scm/repos/scm-write-gate'
 
 export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
   const { activeWorktree, currentWorktreeId, model, worktreePath } = props
-  // Folder sections sit in cards, so the dock matches the card instead of the sidebar.
-  const dockBackground = useSourceControlScope() ? 'bg-card/95' : 'bg-sidebar/95'
   const { writable } = useScmWriteGate()
   const {
     activeConnectionId,
@@ -33,9 +28,7 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
     fileListScrollElement,
     filterQuery,
     filteredBranchEntries,
-    gitHistoryState,
     handleAbortOperationForConflict,
-    handleCommitAction,
     handleCompleteMerge,
     handleContextMenu,
     handleOpenDiff,
@@ -55,20 +48,14 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
     isCheckingRecoveryAdmission,
     isCommitting,
     isExecutingBulk,
-    isGitHistoryVisible,
-    loadCommitFiles,
     normalizedFilter,
     openAllDiffs,
     openBranchAllDiffs,
-    openCommitFile,
     openCommittedDiff,
     openConflictReview,
-    openHistoryCommitDiff,
     refreshActiveGitStatus,
     refreshBranchCompare,
-    refreshGitHistory,
     repositoryHuge,
-    resolveSplitTargetGroupId,
     requestDiscardAllInArea,
     requestDiscardEntry,
     requestDiscardPaths,
@@ -242,30 +229,6 @@ export function SourceControlPanelContent(props: SourceControlPanelReadyProps) {
           openBranchAllDiffs={openBranchAllDiffs}
           diffCommentCountByPath={diffCommentCountByPath}
         />
-      )}
-
-      {isGitHistoryVisible && !props.changesPane && (
-        // Dock history as reference context while the rest of the pane scrolls.
-        <div
-          className={`sticky bottom-0 z-10 mt-auto shrink-0 border-t border-border ${dockBackground} backdrop-blur-sm`}
-        >
-          <GitHistoryPanel
-            worktreeId={currentWorktreeId ?? undefined}
-            state={gitHistoryState}
-            collapsed={collapsedSections.has('history')}
-            onToggle={() => toggleSection('history')}
-            onRefresh={() => void refreshGitHistory({ wakeWslDistro: true })}
-            onOpenCommit={(item) => void openHistoryCommitDiff(item)}
-            onLoadCommitFiles={loadCommitFiles}
-            onOpenCommitFile={openCommitFile}
-            onCommitAction={handleCommitAction}
-            onOpenGitGraph={(event) => {
-              if (currentWorktreeId) {
-                void openGitGraph(currentWorktreeId, () => resolveSplitTargetGroupId(event))
-              }
-            }}
-          />
-        </div>
       )}
     </>
   )

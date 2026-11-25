@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { isFolderNestedGitSelector } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
-import { clearFolderBranchCommits } from './folder-branch-cache'
+import { clearFolderBranchCommitsWhere } from './folder-branch-cache'
 
 const revisions = new Map<string, number>()
 const observedSignatures = new Map<string, string>()
@@ -31,7 +31,7 @@ export function invalidateFolderRepoRefs(worktreeId: string): boolean {
   revisions.set(worktreeId, (revisions.get(worktreeId) ?? 0) + 1)
   awaitingStatus.add(worktreeId)
   // Unmounted branch groups restore cached pages on remount; they must not outlive the refs they came from.
-  clearFolderBranchCommits(worktreeId)
+  clearFolderBranchCommitsWhere('worktreeId', worktreeId)
   emit()
   return true
 }
@@ -44,6 +44,31 @@ export function useFolderRepoRefsRevision(worktreeId: string | null): number {
   return useSyncExternalStore(subscribeFolderRepoRefs, () =>
     worktreeId ? readFolderRepoRefsRevision(worktreeId) : 0
   )
+}
+
+const ownerRevisions = new Map<string, number>()
+const ownerListeners = new Set<() => void>()
+
+function subscribeOwnerRepoRefs(listener: () => void): () => void {
+  ownerListeners.add(listener)
+  return () => ownerListeners.delete(listener)
+}
+
+/**
+ * Refs of a project-group member moved where its status does not show it (autofetch, a sampled
+ * outside fetch): its views reload. Keyed by ScmRepo key, so the same worktree on another host is
+ * untouched; status rereads stay with the caller.
+ */
+export function invalidateOwnerRepoRefs(repoKey: string): void {
+  ownerRevisions.set(repoKey, (ownerRevisions.get(repoKey) ?? 0) + 1)
+  clearFolderBranchCommitsWhere('repoKey', repoKey)
+  for (const listener of ownerListeners) {
+    listener()
+  }
+}
+
+export function useOwnerRepoRefsRevision(repoKey: string): number {
+  return useSyncExternalStore(subscribeOwnerRepoRefs, () => ownerRevisions.get(repoKey) ?? 0)
 }
 
 const UNBORN_HEAD = '(initial)'
@@ -81,6 +106,8 @@ export function observeFolderRepoStatusSignature(
     return
   }
   invalidateFolderRepoRefs(worktreeId)
+  // This read already shows the move; the next read's changes are outside moves, not ours.
+  awaitingStatus.delete(worktreeId)
 }
 
 /** The read after an invalidation landed: adopt its signature, so later changes count as outside moves again. */

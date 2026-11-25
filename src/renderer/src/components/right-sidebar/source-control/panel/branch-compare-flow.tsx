@@ -79,7 +79,6 @@ function BaseLine({
 // Stack head and base so narrow sidebars do not truncate both refs on one line.
 export function StackedCompareFlow({
   headDisplay,
-  headControl,
   baseRef,
   baseLabel,
   onChangeBaseRef,
@@ -89,7 +88,6 @@ export function StackedCompareFlow({
   headTrailing
 }: {
   headDisplay: WorktreeGitIdentityDisplay | null
-  headControl?: React.ReactNode
   baseRef: string
   baseLabel: string
   onChangeBaseRef: () => void
@@ -124,7 +122,7 @@ export function StackedCompareFlow({
       {/* Use gap-2 so colored counts do not read as part of an ellipsized branch name. */}
       <div className="flex min-w-0 items-center gap-2">
         <span className="flex min-w-0 flex-1 items-center">
-          {headControl ?? <HeadIdentity display={headDisplay} />}
+          <HeadIdentity display={headDisplay} />
         </span>
         {headTrailing}
       </div>

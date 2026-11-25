@@ -69,7 +69,6 @@ function useCommitSection(worktreeId: string) {
     operationStore: state.operationStore,
     refreshActiveGitStatusAfterMutation: async () => {},
     refreshBranchCompareRef: { current: async () => {} },
-    refreshGitHistoryRef: { current: async () => {} },
     stagedCount: 1,
     unresolvedConflictCount: 0,
     updateCommitDraft: state.updateCommitDraft,

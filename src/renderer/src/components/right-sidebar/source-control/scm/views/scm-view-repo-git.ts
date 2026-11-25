@@ -5,7 +5,8 @@ import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git
 import { isFolderNestedGitSelector } from '../../../../../../../shared/folder-workspaces/folder-nested-git'
 import {
   folderRepoStatusSignature,
-  useFolderRepoRefsRevision
+  useFolderRepoRefsRevision,
+  useOwnerRepoRefsRevision
 } from '../../folder/folder-repo-refs-invalidation'
 import { requireGitOwnerTarget } from '../../sync/worktree-git-owner-target'
 import type { ScmRepo } from '../repos/scm-repo-types'
@@ -29,7 +30,8 @@ export function scmRepoGitContext(repo: ScmRepo): RuntimeGitContext {
 /**
  * Moves when a view's Git reads should rerun. Nested folder repos publish a refs revision, which
  * already follows their status reads; other repos follow HEAD, branch and upstream counts from
- * status. While `failed`, regaining contact with the repo's host retries too.
+ * status, and project-group members also their own refs revision (other remote branches, tags).
+ * While `failed`, regaining contact with the repo's host retries too.
  */
 export function useScmRepoRefsSignature(repo: ScmRepo, failed = false): string {
   const id = repo.worktreeId
@@ -44,6 +46,7 @@ export function useScmRepoRefsSignature(repo: ScmRepo, failed = false): string {
         ) ?? '')
   )
   const revision = useFolderRepoRefsRevision(id)
+  const ownerRevision = useOwnerRepoRefsRevision(repo.key)
   const environmentId = repo.target?.kind === 'environment' ? repo.target.environmentId : null
   const [retry, setRetry] = useState(0)
   const failedRef = useRef(failed)
@@ -61,5 +64,5 @@ export function useScmRepoRefsSignature(repo: ScmRepo, failed = false): string {
       }
     })
   }, [environmentId])
-  return `${status}\0${revision}\0${retry}`
+  return `${status}\0${revision}\0${ownerRevision}\0${retry}`
 }

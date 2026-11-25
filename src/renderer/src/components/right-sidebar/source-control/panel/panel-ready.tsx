@@ -1,7 +1,5 @@
 import type React from 'react'
-import { SourceControlBranchPicker } from '../branches/SourceControlBranchPicker'
 import { BulkActionBar } from '../commit/bulk-action-bar'
-import { SourceControlHeaderToolbar } from './header-toolbar'
 import { SourceControlNotesShelf } from '../notes/notes-shelf'
 import { SourceControlPanelContent } from './panel-content'
 import { SourceControlPanelDialogs } from './panel-dialogs'
@@ -78,104 +76,6 @@ export function SourceControlPanelBody(
         ) : null}
       </div>
       <SourceControlPanelDialogs model={model} {...rest} />
-    </>
-  )
-}
-
-export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
-  const { model, worktreePath } = props
-  const {
-    branchLineTotal,
-    branchSummary,
-    compareBaseRef,
-    diffCommentCount,
-    filterExpanded,
-    filterQuery,
-    gitIdentityDisplay,
-    handleCreatePrHeaderClick,
-    handleRelinkSuppressedGitHubPR,
-    handleSourceControlKeyDown,
-    handleToggleSourceControlViewMode,
-    hostedReview,
-    isCreatePrIntentInFlight,
-    isCreatingPr,
-    manualReviewUrl,
-    openHostedReviewInChecks,
-    prGenerating,
-    refreshBranchCompare,
-    selectedKeys,
-    setBaseRefDialogOpen,
-    setDiffCommentsExpanded,
-    setFileListScrollElement,
-    setFilterExpanded,
-    setFilterQuery,
-    setSourceControlRoot,
-    settings,
-    sourceControlViewMode,
-    suppressedGitHubPRState,
-    visibleCreatePrHeaderAction
-  } = model
-
-  return (
-    <>
-      <div
-        ref={setSourceControlRoot}
-        className={
-          model.scope
-            ? 'relative flex flex-col overflow-hidden'
-            : 'relative flex h-full flex-col overflow-hidden'
-        }
-        onKeyDown={handleSourceControlKeyDown}
-      >
-        <SourceControlHeaderToolbar
-          headControl={
-            gitIdentityDisplay?.kind === 'branch' ? (
-              <SourceControlBranchPicker model={model} />
-            ) : undefined
-          }
-          filterQuery={filterQuery}
-          filterExpanded={filterExpanded}
-          onFilterQueryChange={setFilterQuery}
-          onFilterExpandedChange={setFilterExpanded}
-          visibleCreatePrHeaderAction={visibleCreatePrHeaderAction}
-          hostedReview={hostedReview}
-          isCreatePrIntentInFlight={isCreatePrIntentInFlight}
-          isCreatingPr={isCreatingPr || prGenerating}
-          onCreatePrHeaderClick={handleCreatePrHeaderClick}
-          onOpenHostedReviewInChecks={openHostedReviewInChecks}
-          suppressedGitHubPRNumber={
-            suppressedGitHubPRState?.status === 'matched' ? suppressedGitHubPRState.number : null
-          }
-          onRelinkSuppressedGitHubPR={handleRelinkSuppressedGitHubPR}
-          sourceControlViewMode={sourceControlViewMode}
-          viewModeToggleDisabled={settings === null}
-          onToggleViewMode={handleToggleSourceControlViewMode}
-          onChangeBaseRef={() => setBaseRefDialogOpen(true)}
-          onRefreshBranchCompare={() => void refreshBranchCompare()}
-          branchCompareRefreshDisabled={!branchSummary || branchSummary.status === 'loading'}
-          diffCommentCount={diffCommentCount}
-          onExpandNotes={() => setDiffCommentsExpanded(true)}
-          branchSummary={branchSummary}
-          branchLineTotal={branchLineTotal}
-          compareBaseRef={compareBaseRef}
-          headDisplay={gitIdentityDisplay}
-          manualReviewUrl={manualReviewUrl}
-        />
-
-        <PanelNotesShelf model={model} worktreePath={worktreePath} />
-
-        <div
-          ref={setFileListScrollElement}
-          className="relative flex flex-1 flex-col overflow-auto scrollbar-sleek pt-1"
-          style={{ paddingBottom: selectedKeys.size > 0 ? 50 : undefined }}
-        >
-          <SourceControlPanelContent {...props} />
-        </div>
-
-        {selectedKeys.size > 0 && <PanelBulkActionBar model={model} />}
-      </div>
-
-      <SourceControlPanelDialogs {...props} />
     </>
   )
 }

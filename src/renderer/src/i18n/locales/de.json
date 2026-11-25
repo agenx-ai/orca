@@ -13616,13 +13616,7 @@
             "c76693e456": "Die Dateien für diesen Arbeitsbereich konnten nicht geladen werden:"
           },
           "GitHistoryPanel": {
-            "cf7cad58d2": "Noch keine Commits",
-            "d0fb0f4bf2": "Commits aktualisieren",
-            "9f7535d22b": "Referenzen sind Branch- oder Tag-Namen, die genau auf diesen Commit verweisen. Sie erscheinen nur dort, wo Git eine benannte Referenz für den Commit hat.",
-            "9289ba0cb9": "Was sind Referenzen?",
-            "d836037d02": "Commits",
             "8232c8b2f2": "Commit {{value0}} öffnen: {{value1}}",
-            "e5e81e59a6": "Größe des Commit-Bereichs ändern",
             "6d1e0a7c3b": "Commit-Dateien konnten nicht geladen werden"
           },
           "HostedReviewActions": {
@@ -13922,7 +13916,6 @@
             "createPrIntentCreatingReview": "Review wird erstellt…",
             "a91f8e2b01": "Als Liste anzeigen",
             "b82e9f3c12": "Als Baum anzeigen",
-            "f71c4a8d90": "Weitere Aktionen der Quellcodeverwaltung",
             "c8e4a1f902": "Filter: {{value0}}",
             "b3c8f1a902": "Dateien nach Namen filtern",
             "d4f8c2a901": "Filter leeren und schließen",
@@ -13992,8 +13985,7 @@
             "clearNotesFromFile_other": "{{count}} Notizen aus {{path}} löschen?",
             "markResolved": "Als gelöst markieren",
             "keepFile": "Datei behalten",
-            "keepDeletion": "Löschung beibehalten",
-            "refreshAll": "Alle aktualisieren"
+            "keepDeletion": "Löschung beibehalten"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Der ausgewählte Agent konnte nicht gestartet werden.",
@@ -18327,10 +18319,6 @@
           "actionsUnavailable": "Plugin-Aktionen sind in diesem Client nicht verfügbar.",
           "messageTooLarge": "Die Nachricht überschreitet die Größenbeschränkung.",
           "tooManyRequests": "Zu viele Anfragen."
-        },
-        "FolderWorkspaceSourceControl": {
-          "openWorktree": "Diesen Worktree öffnen",
-          "reconnect": "Stelle die Verbindung wieder her, um die Änderungen dieses Worktrees zu sehen."
         }
       },
       "link": {

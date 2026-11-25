@@ -32,9 +32,6 @@ export function useSourceControlPanelFoundation() {
     conflictOperation,
     entries,
     filterQuery,
-    isBranchVisible,
-    isFolder,
-    isGitHistoryExpanded,
     isMac,
     openSettingsPage,
     openSettingsTarget,
@@ -47,7 +44,6 @@ export function useSourceControlPanelFoundation() {
     sourceControlViewMode,
     updateRepo,
     updateSettings,
-    worktreeMap,
     worktreePath
   } = panelState
 
@@ -60,12 +56,8 @@ export function useSourceControlPanelFoundation() {
     branchSummary,
     collapsedSections,
     collapsedTreeDirs,
-    compareBaseRef: reviewContext.compareBaseRef,
     entries,
     filterQuery,
-    isBranchVisible,
-    isFolder,
-    isGitHistoryExpanded,
     isMac,
     refreshActiveGitStatusAfterMutation,
     remoteActionError,
@@ -74,7 +66,6 @@ export function useSourceControlPanelFoundation() {
     sourceControlGroupOrder,
     sourceControlRef,
     sourceControlViewMode,
-    worktreeMap,
     worktreePath
   })
   const ai = useSourceControlAi({

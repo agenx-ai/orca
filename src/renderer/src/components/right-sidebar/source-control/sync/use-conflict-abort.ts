@@ -24,7 +24,6 @@ export function useSourceControlConflictAbort({
   operationStore,
   refreshActiveGitStatusAfterMutation,
   refreshBranchCompareRef,
-  refreshGitHistoryRef,
   worktreePath
 }: {
   activeRepoTarget: SourceControlWorktreeContext['activeRepoTarget']
@@ -33,7 +32,6 @@ export function useSourceControlConflictAbort({
   operationStore: SourceControlWorktreeOperationState['operationStore']
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   refreshBranchCompareRef: React.RefObject<() => Promise<void>>
-  refreshGitHistoryRef: React.RefObject<() => Promise<void>>
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
@@ -136,8 +134,7 @@ export function useSourceControlConflictAbort({
         refreshSourceControlAfterRemoteAction({
           worktreeId: activeWorktreeId,
           refreshGitStatus: refreshActiveGitStatusAfterMutation,
-          refreshBranchCompare: refreshBranchCompareRef.current,
-          refreshGitHistory: refreshGitHistoryRef.current
+          refreshBranchCompare: refreshBranchCompareRef.current
         })
       }
     },
@@ -151,7 +148,6 @@ export function useSourceControlConflictAbort({
       operationStore,
       refreshActiveGitStatusAfterMutation,
       refreshBranchCompareRef,
-      refreshGitHistoryRef,
       worktreePath
     ]
   )

@@ -1,71 +1,18 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import React, { useEffect, useRef } from 'react'
-import { createPortal } from 'react-dom'
 import { Search, X } from 'lucide-react'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitBranchLineTotal } from '../../../../../../shared/git/status/git-status-types'
 import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { PrimaryAction } from '../review/source-control-primary-action-types'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
 import {
   HostedReviewToolbarLink,
   CreatePrHeaderButton,
   SuppressedGitHubPRToolbar
 } from './header-review-actions'
-import { SourceControlBranchContextRow } from './branch-context-row'
-import { shouldShowSourceControlBranchContextChrome } from './branch-context-stats'
-import { SourceControlHeaderOverflowMenu } from './header-overflow-menu'
-import { useSourceControlHeaderActionsSlot } from './header-actions-slot'
-import { useSourceControlScope } from './worktree-scope'
-
-type SourceControlHeaderToolbarProps = {
-  filterQuery: string
-  filterExpanded: boolean
-  onFilterQueryChange: (value: string) => void
-  onFilterExpandedChange: (expanded: boolean) => void
-  visibleCreatePrHeaderAction: PrimaryAction | null
-  hostedReview: HostedReviewInfo | null
-  isCreatePrIntentInFlight: boolean
-  isCreatingPr: boolean
-  onCreatePrHeaderClick: () => void
-  onOpenHostedReviewInChecks: () => void
-  suppressedGitHubPRNumber: number | null
-  onRelinkSuppressedGitHubPR: () => void
-  sourceControlViewMode: SourceControlViewMode
-  viewModeToggleDisabled: boolean
-  onToggleViewMode: () => void
-  onChangeBaseRef: () => void
-  onRefreshBranchCompare: () => void
-  branchCompareRefreshDisabled: boolean
-  diffCommentCount: number
-  onExpandNotes: () => void
-  branchSummary: GitBranchCompareSummary | null
-  compareBaseRef: string | null
-  headControl?: React.ReactNode
-  headDisplay?: WorktreeGitIdentityDisplay | null
-  manualReviewUrl?: string | null
-  branchLineTotal?: GitBranchLineTotal | null
-}
-
-function renderOverflowMenu(
-  props: Pick<
-    SourceControlHeaderToolbarProps,
-    | 'sourceControlViewMode'
-    | 'viewModeToggleDisabled'
-    | 'onToggleViewMode'
-    | 'onChangeBaseRef'
-    | 'onRefreshBranchCompare'
-    | 'branchCompareRefreshDisabled'
-    | 'diffCommentCount'
-    | 'onExpandNotes'
-  >
-): React.JSX.Element {
-  return <SourceControlHeaderOverflowMenu panelActions={props} />
-}
 
 type SourceControlReviewControlProps = {
   hostedReview: HostedReviewInfo | null
@@ -218,153 +165,6 @@ export function SourceControlFilterRow({
         <X className="size-3.5" />
       </Button>
     </>
-  )
-}
-
-export function SourceControlHeaderToolbar({
-  filterQuery,
-  filterExpanded,
-  onFilterQueryChange,
-  onFilterExpandedChange,
-  visibleCreatePrHeaderAction,
-  hostedReview,
-  isCreatePrIntentInFlight,
-  isCreatingPr,
-  onCreatePrHeaderClick,
-  onOpenHostedReviewInChecks,
-  suppressedGitHubPRNumber,
-  onRelinkSuppressedGitHubPR,
-  sourceControlViewMode,
-  viewModeToggleDisabled,
-  onToggleViewMode,
-  onChangeBaseRef,
-  onRefreshBranchCompare,
-  branchCompareRefreshDisabled,
-  diffCommentCount,
-  onExpandNotes,
-  branchSummary,
-  compareBaseRef,
-  headDisplay = null,
-  headControl,
-  manualReviewUrl,
-  branchLineTotal
-}: SourceControlHeaderToolbarProps): React.JSX.Element {
-  const embedded = useSourceControlScope() !== null
-  const actionsSlot = useSourceControlHeaderActionsSlot()
-  const showCollapsedToolbar = !filterExpanded
-  const overflowProps = {
-    sourceControlViewMode,
-    viewModeToggleDisabled,
-    onToggleViewMode,
-    onChangeBaseRef,
-    onRefreshBranchCompare,
-    branchCompareRefreshDisabled,
-    diffCommentCount,
-    onExpandNotes
-  }
-
-  const reviewControl = renderSourceControlReviewControl({
-    hostedReview,
-    suppressedGitHubPRNumber,
-    visibleCreatePrHeaderAction,
-    isCreatePrIntentInFlight,
-    isCreatingPr,
-    onCreatePrHeaderClick,
-    onOpenHostedReviewInChecks,
-    onRelinkSuppressedGitHubPR,
-    compact: embedded
-  })
-
-  const filterToggle = (
-    <SourceControlFilterToggle
-      filterQuery={filterQuery}
-      filterExpanded={filterExpanded}
-      compact={embedded}
-      onFilterExpandedChange={onFilterExpandedChange}
-    />
-  )
-
-  const filterRow = (
-    <SourceControlFilterRow
-      filterQuery={filterQuery}
-      onFilterQueryChange={onFilterQueryChange}
-      onFilterExpandedChange={onFilterExpandedChange}
-    />
-  )
-
-  const showBranchContext = shouldShowSourceControlBranchContextChrome(
-    branchSummary,
-    compareBaseRef,
-    headDisplay
-  )
-  const branchContextRow = (reviewTrailing?: React.ReactNode) => (
-    <SourceControlBranchContextRow
-      summary={branchSummary}
-      compareBaseRef={compareBaseRef}
-      headDisplay={headDisplay}
-      headControl={headControl}
-      manualReviewUrl={manualReviewUrl}
-      branchLineTotal={branchLineTotal}
-      reviewControl={reviewTrailing}
-      onChangeBaseRef={onChangeBaseRef}
-      onRetry={onRefreshBranchCompare}
-    />
-  )
-
-  if (embedded) {
-    // The card header owns filter and overflow; the PR control joins the compare row's base line.
-    const reviewRowShown = reviewControl !== null && !showBranchContext
-    return (
-      <>
-        {actionsSlot
-          ? createPortal(
-              <>
-                {filterToggle}
-                {renderOverflowMenu(overflowProps)}
-              </>,
-              actionsSlot
-            )
-          : null}
-        {filterExpanded || showBranchContext || reviewRowShown ? (
-          <div className="flex flex-col gap-1 border-b border-border px-3 py-1.5">
-            {filterExpanded ? (
-              <div className="mb-1.5 flex min-w-0 items-center gap-1.5 border-b border-border pb-1.5">
-                {filterRow}
-              </div>
-            ) : null}
-            {showBranchContext ? branchContextRow(reviewControl) : null}
-            {reviewRowShown ? (
-              <div className="flex min-w-0 items-center">{reviewControl}</div>
-            ) : null}
-          </div>
-        ) : null}
-      </>
-    )
-  }
-
-  return (
-    <div className="border-b border-border px-3 pt-1.5 pb-1">
-      <div
-        className={cn('flex min-w-0 items-center gap-1', filterExpanded && 'w-full gap-1.5')}
-        data-filter-expanded={filterExpanded ? 'true' : 'false'}
-      >
-        {showCollapsedToolbar ? (
-          <>
-            {reviewControl ?? <span className="min-w-0 flex-1" aria-hidden="true" />}
-            {(visibleCreatePrHeaderAction || suppressedGitHubPRNumber !== null) && !hostedReview ? (
-              // Pin filter/overflow right without stretching Create PR.
-              <span className="min-w-0 flex-1" aria-hidden="true" />
-            ) : null}
-            {filterToggle}
-            {renderOverflowMenu(overflowProps)}
-          </>
-        ) : (
-          filterRow
-        )}
-      </div>
-
-      {showBranchContext ? <div className="mt-1">{branchContextRow()}</div> : null}
-    </div>
   )
 }
 

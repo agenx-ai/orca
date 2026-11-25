@@ -13272,13 +13272,7 @@
             "c76693e456": "No se pudieron cargar archivos para este espacio de trabajo:"
           },
           "GitHistoryPanel": {
-            "cf7cad58d2": "Aún no hay commits",
-            "d0fb0f4bf2": "Actualizar commits",
-            "9f7535d22b": "Las refs son nombres de ramas o tags que apuntan a ese commit exacto. Solo aparecen cuando Git tiene una ref con nombre para el commit.",
-            "9289ba0cb9": "¿Qué son las refs?",
-            "d836037d02": "Commits",
             "8232c8b2f2": "Abrir commit {{value0}}: {{value1}}",
-            "e5e81e59a6": "Cambiar tamaño del panel de commits",
             "6d1e0a7c3b": "No se pudieron cargar los archivos del commit"
           },
           "HostedReviewActions": {
@@ -13580,7 +13574,6 @@
             "createPrIntentCreatingReview": "Creando revisión…",
             "a91f8e2b01": "Ver como lista",
             "b82e9f3c12": "Ver como árbol",
-            "f71c4a8d90": "Más acciones de Source Control",
             "c8e4a1f902": "Filtro: {{value0}}",
             "b3c8f1a902": "Filtrar archivos por nombre",
             "d4f8c2a901": "Limpiar y cerrar filtro",
@@ -13660,8 +13653,7 @@
             "clearNotesFromFile_many": "¿Borrar {{count}} notas de {{path}}?",
             "markResolved": "Marcar como resuelto",
             "keepFile": "Conservar archivo",
-            "keepDeletion": "Mantener eliminación",
-            "refreshAll": "Actualizar todo"
+            "keepDeletion": "Mantener eliminación"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "No se pudo iniciar el agente seleccionado.",
@@ -18063,10 +18055,6 @@
           "actionsUnavailable": "Las acciones de plugins no están disponibles en este cliente.",
           "messageTooLarge": "El mensaje supera el límite de tamaño.",
           "tooManyRequests": "Demasiadas solicitudes."
-        },
-        "FolderWorkspaceSourceControl": {
-          "openWorktree": "Abrir este worktree",
-          "reconnect": "Vuelve a conectarte para ver los cambios de este worktree."
         }
       },
       "link": {

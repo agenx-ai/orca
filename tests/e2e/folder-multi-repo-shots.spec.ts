@@ -6,7 +6,8 @@ import { expect } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
 
-const SHOTS_DIR = '/tmp/hermes-p0-shots-hd'
+// /tmp is a small tmpfs on the test hosts; the repo's .tmp/ is gitignored.
+const SHOTS_DIR = path.resolve(__dirname, '../../.tmp/hermes-p0-shots-hd')
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -80,21 +81,10 @@ test('capture folder multi-repo UI walkthrough', async ({
   })
   await orcaPage.screenshot({ path: path.join(SHOTS_DIR, '01-repositories.png') })
 
-  const servicesRow = orcaPage.getByRole('button', { name: /services/ }).first()
-  const repositoriesSection = orcaPage
-    .locator('section')
-    .filter({ hasText: 'Repositories' })
-    .first()
-  await servicesRow.click()
-  await expect(repositoriesSection.getByText('repo-beta', { exact: true })).toHaveCount(0)
-  await orcaPage.screenshot({ path: path.join(SHOTS_DIR, '01b-tree-collapsed.png') })
-  await servicesRow.click()
-  await expect(repositoriesSection.getByText('repo-beta', { exact: true })).toBeVisible()
-
-  await orcaPage
-    .getByRole('button', { name: /repo-beta/ })
-    .first()
-    .click()
+  const repoRow = (relativePath: string) =>
+    orcaPage.locator(`[data-testid="folder-repo-row"][data-relative-path="${relativePath}"]`)
+  // Click the name: the row's middle can hold its branch button, which opens the branch picker.
+  await repoRow('services/repo-beta').getByText('repo-beta', { exact: true }).click()
   await expect(orcaPage.getByText('beta.txt', { exact: true }).first()).toBeVisible({
     timeout: 20_000
   })
@@ -131,7 +121,18 @@ test('capture folder multi-repo UI walkthrough', async ({
   await unstageButton.press('Enter')
   await expect(unstagedBetaRow).toBeVisible({ timeout: 15_000 })
 
-  await orcaPage.getByRole('button', { name: 'Stage All', exact: true }).click()
+  // As in VS Code, Stage All sits on the change groups' headers, not the commit button.
+  const stageAll = orcaPage
+    .getByRole('button', { name: 'Stage all', exact: true })
+    .filter({ visible: true })
+  await expect(stageAll.first()).toBeVisible({ timeout: 10_000 })
+  // One click per group; a group's button goes away once its changes are staged.
+  for (let pass = 0; pass < 3 && (await stageAll.count()) > 0; pass++) {
+    const before = await stageAll.count()
+    await stageAll.first().click()
+    await expect(stageAll).toHaveCount(before - 1, { timeout: 30_000 })
+  }
+  await expect(stageAll).toHaveCount(0)
   await expect(orcaPage.getByText('Staged Changes', { exact: true })).toBeVisible({
     timeout: 15_000
   })
@@ -149,25 +150,19 @@ test('capture folder multi-repo UI walkthrough', async ({
   })
   await orcaPage.screenshot({ path: path.join(SHOTS_DIR, '05-committed.png') })
 
-  await orcaPage
-    .getByRole('button', { name: /repo-alpha/ })
-    .first()
-    .click()
+  await repoRow('repo-alpha').getByText('repo-alpha', { exact: true }).click()
   await expect(orcaPage.locator('[data-testid="source-control-entry"]')).toHaveCount(0, {
     timeout: 20_000
   })
   await orcaPage.screenshot({ path: path.join(SHOTS_DIR, '06-clean-repo.png') })
 
-  await orcaPage
-    .getByRole('button', { name: /repo-gamma/ })
-    .first()
-    .click()
-  await expect(orcaPage.getByText('feature/gamma', { exact: true }).first()).toBeVisible({
+  await repoRow('services/repo-gamma').getByText('repo-gamma', { exact: true }).click()
+  await expect(repoRow('services/repo-gamma')).toContainText('feature/gamma', {
     timeout: 20_000
   })
   await orcaPage.screenshot({ path: path.join(SHOTS_DIR, '07-other-branch.png') })
 
-  await orcaPage.getByRole('button', { name: 'Rescan repositories' }).click()
+  await orcaPage.getByTestId('scm-repos-rescan').click()
   await expect(orcaPage.getByText('repo-beta', { exact: true }).first()).toBeVisible({
     timeout: 20_000
   })

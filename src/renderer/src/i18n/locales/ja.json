@@ -13716,13 +13716,7 @@
             "c76693e456": "このワークスペースのファイルをロードできませんでした:"
           },
           "GitHistoryPanel": {
-            "cf7cad58d2": "まだコミットはありません",
-            "d0fb0f4bf2": "コミットを更新する",
-            "9f7535d22b": "Ref は、そのコミットそのものを指すブランチ名またはタグ名です。これらは、Git にコミットの名前付き参照がある場合にのみ表示されます。",
-            "9289ba0cb9": "リファレンスとは何ですか?",
-            "d836037d02": "コミット",
             "8232c8b2f2": "commit {{value0}}: {{value1}} を開く",
-            "e5e81e59a6": "コミットのサイズ変更",
             "6d1e0a7c3b": "コミットファイルを読み込めませんでした"
           },
           "HostedReviewActions": {
@@ -14022,7 +14016,6 @@
             "createPrIntentCreatingReview": "レビューを作成中…",
             "a91f8e2b01": "リスト表示",
             "b82e9f3c12": "ツリー表示",
-            "f71c4a8d90": "その他のソース管理操作",
             "c8e4a1f902": "フィルター: {{value0}}",
             "b3c8f1a902": "ファイル名でフィルター",
             "d4f8c2a901": "フィルターをクリアして閉じる",
@@ -14084,8 +14077,7 @@
             "clearNotesFromFile_other": "{{path}} から {{count}} 件のメモを削除しますか？",
             "markResolved": "解決済みとしてマーク",
             "keepFile": "ファイルを残す",
-            "keepDeletion": "削除を維持",
-            "refreshAll": "すべて更新"
+            "keepDeletion": "削除を維持"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "選択した Agent を開始できませんでした。",
@@ -18468,11 +18460,6 @@
           "loadFailedKeptLastGood": "{{value0}} の読み込みに失敗しました。最後に読み込めたバージョンを表示しています。",
           "pluginMessage": "{{value0}} からのメッセージ: {{value1}}",
           "reloaded": "再読み込みしました"
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_other": "{{count}} 件の変更",
-          "openWorktree": "このワークツリーを開く",
-          "reconnect": "再接続して、このワークツリーの変更を表示してください。"
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "ワークツリーを作成",

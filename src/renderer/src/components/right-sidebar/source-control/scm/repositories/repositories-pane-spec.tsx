@@ -38,25 +38,7 @@ function scanNotices(
 ): { leading: RepositoryNotice[]; trailing: RepositoryNotice[] } {
   const leading: RepositoryNotice[] = []
   const trailing: RepositoryNotice[] = []
-  if (model.nestedSupport === 'direct-ssh') {
-    leading.push({
-      id: 'direct-ssh',
-      tone: 'warning',
-      text: t(
-        'sourceControl.repositories.directSshUnsupported',
-        'Folders on direct SSH hosts are not scanned for repositories. Connect the host as an Orca server instead.'
-      )
-    })
-  } else if (model.nestedSupport === 'host-upgrade') {
-    leading.push({
-      id: 'host-upgrade',
-      tone: 'warning',
-      text: t(
-        'sourceControl.repositories.scanUpgrade',
-        'Update Orca on the host to scan this folder for repositories.'
-      )
-    })
-  }
+  // Direct-SSH and older-host notices are the panel's banner (ScmPanel).
   const scan = model.scan
   if (!scan) {
     return { leading, trailing }

@@ -27,7 +27,6 @@ export function useSourceControlCommitAction({
   operationStore,
   refreshActiveGitStatusAfterMutation,
   refreshBranchCompareRef,
-  refreshGitHistoryRef,
   stagedCount,
   unresolvedConflictCount,
   updateCommitDraft,
@@ -42,7 +41,6 @@ export function useSourceControlCommitAction({
   operationStore: SourceControlWorktreeOperationState['operationStore']
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   refreshBranchCompareRef: React.RefObject<() => Promise<void>>
-  refreshGitHistoryRef: React.RefObject<() => Promise<void>>
   stagedCount: number
   unresolvedConflictCount: number
   updateCommitDraft: SourceControlWorktreeOperationState['updateCommitDraft']
@@ -125,7 +123,6 @@ export function useSourceControlCommitAction({
           window.dispatchEvent(
             new CustomEvent(GIT_GRAPH_REFRESH_EVENT, { detail: target.worktreeId })
           )
-          void refreshGitHistoryRef.current()
         }
         return true
       } catch (error) {
@@ -149,7 +146,6 @@ export function useSourceControlCommitAction({
       operationStore,
       refreshActiveGitStatusAfterMutation,
       refreshBranchCompareRef,
-      refreshGitHistoryRef,
       stagedCount,
       updateCommitDraft,
       unresolvedConflictCount,
@@ -199,7 +195,6 @@ export function useSourceControlCommitAction({
     }
     void refreshBranchCompareRef.current()
     window.dispatchEvent(new CustomEvent(GIT_GRAPH_REFRESH_EVENT, { detail: activeWorktreeId }))
-    void refreshGitHistoryRef.current()
   }, [
     activeRepoTarget,
     activeWorktreeId,
@@ -208,7 +203,6 @@ export function useSourceControlCommitAction({
     operationStore,
     refreshActiveGitStatusAfterMutation,
     refreshBranchCompareRef,
-    refreshGitHistoryRef,
     scope,
     unresolvedConflictCount,
     worktreePath

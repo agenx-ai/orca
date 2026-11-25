@@ -10370,7 +10370,6 @@
             "createPrIntentCreatingReview": "Criando revisão…",
             "a91f8e2b01": "Ver como lista",
             "b82e9f3c12": "Ver como árvore",
-            "f71c4a8d90": "Mais ações de controle de versão",
             "c8e4a1f902": "Filtro: {{value0}}",
             "b3c8f1a902": "Filtrar arquivos por nome",
             "d4f8c2a901": "Limpar e fechar filtro",
@@ -10451,7 +10450,6 @@
             "markResolved": "Marcar como resolvido",
             "keepFile": "Manter arquivo",
             "keepDeletion": "Manter exclusão",
-            "refreshAll": "Atualizar tudo",
             "statusReadFailed": "O Git não conseguiu ler este espaço de trabalho. As alterações mostradas podem estar desatualizadas."
           },
           "checks": {
@@ -11461,13 +11459,7 @@
             "trashFailed": "Não foi possível mover '{{name}}' para a Lixeira."
           },
           "GitHistoryPanel": {
-            "cf7cad58d2": "Ainda sem commits",
-            "d0fb0f4bf2": "Atualizar commits",
-            "9f7535d22b": "Refs são nomes de branch ou tag que apontam para esse commit exato. Eles só aparecem onde o Git tem uma ref nomeada para o commit.",
-            "9289ba0cb9": "O que são refs?",
-            "d836037d02": "Commits",
             "8232c8b2f2": "Abrir commit {{value0}}: {{value1}}",
-            "e5e81e59a6": "Redimensionar commits",
             "6d1e0a7c3b": "Falha ao carregar os arquivos do commit"
           },
           "pull": {
@@ -18829,10 +18821,6 @@
           "actionsUnavailable": "As ações de plugin não estão disponíveis neste cliente.",
           "messageTooLarge": "A mensagem excede o limite de tamanho.",
           "tooManyRequests": "Muitas requisições."
-        },
-        "FolderWorkspaceSourceControl": {
-          "openWorktree": "Abrir este worktree",
-          "reconnect": "Reconecte para ver as alterações deste worktree."
         },
         "PluginDeclarativePanel": {
           "dismissLoadError": "Descartar",

@@ -100,20 +100,16 @@ export function SourceControlBranchContextRow({
   summary,
   compareBaseRef,
   headDisplay = null,
-  headControl,
   manualReviewUrl,
   branchLineTotal,
-  reviewControl,
   onChangeBaseRef,
   onRetry
 }: {
   summary: GitBranchCompareSummary | null
   compareBaseRef: string | null
   headDisplay?: WorktreeGitIdentityDisplay | null
-  headControl?: React.ReactNode
   manualReviewUrl?: string | null
   branchLineTotal?: GitBranchLineTotal | null
-  reviewControl?: React.ReactNode
   onChangeBaseRef: () => void
   onRetry: () => void
 }): React.JSX.Element | null {
@@ -128,9 +124,8 @@ export function SourceControlBranchContextRow({
     return (
       <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
         <span className="min-w-0 flex-1">
-          {headControl ?? <HeadIdentity display={headDisplay} />}
+          <HeadIdentity display={headDisplay} />
         </span>
-        {reviewControl}
       </div>
     )
   }
@@ -158,18 +153,12 @@ export function SourceControlBranchContextRow({
       >
         <StackedCompareFlow
           headDisplay={headDisplay}
-          headControl={headControl}
           baseRef={displayedBaseRef}
           baseLabel={baseLabel}
           onChangeBaseRef={onChangeBaseRef}
           changeBaseTitle={changeBaseTitle}
           leading={<Loader2 className="size-3 shrink-0 animate-spin" aria-hidden="true" />}
-          trailing={
-            <>
-              <ManualReviewLinkButton url={manualReviewUrl} />
-              {reviewControl}
-            </>
-          }
+          trailing={<ManualReviewLinkButton url={manualReviewUrl} />}
         />
         <span className="sr-only">
           {t('auto.components.right.sidebar.SourceControl.11b5dd8e41', 'Comparing against')}
@@ -186,7 +175,6 @@ export function SourceControlBranchContextRow({
       >
         <StackedCompareFlow
           headDisplay={headDisplay}
-          headControl={headControl}
           baseRef={displayedBaseRef}
           baseLabel={baseLabel}
           onChangeBaseRef={onChangeBaseRef}
@@ -199,7 +187,6 @@ export function SourceControlBranchContextRow({
                 label={t('auto.components.right.sidebar.SourceControl.286dbda4d6', 'Retry')}
                 onClick={onRetry}
               />
-              {reviewControl}
             </>
           }
         />
@@ -226,7 +213,6 @@ export function SourceControlBranchContextRow({
     <CompareFlowGroup flowLabel={flowLabel} className="min-w-0 text-[11px] text-muted-foreground">
       <StackedCompareFlow
         headDisplay={headDisplay}
-        headControl={headControl}
         baseRef={displayedBaseRef}
         baseLabel={baseLabel}
         onChangeBaseRef={onChangeBaseRef}
@@ -235,7 +221,6 @@ export function SourceControlBranchContextRow({
           <>
             {compareStatNodes}
             <ManualReviewLinkButton url={manualReviewUrl} />
-            {reviewControl}
           </>
         }
         headTrailing={<SourceControlBranchLineTotalChip branchLineTotal={branchLineTotal} />}

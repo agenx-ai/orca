@@ -5,6 +5,7 @@ import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
+import { showRepositoriesPane } from './source-control/scm-panes'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -85,15 +86,25 @@ async function openFolderWorkspace(
   )
 }
 
+const repoRow = (orcaPage: Page) =>
+  orcaPage.locator('[data-testid="folder-repo-row"][data-relative-path="repo-a"]')
+
+/** Opens `branch` of `remote` in the Remotes view; returns its commit rows. */
+async function openRemoteBranchHistory(orcaPage: Page, remote: string, branch: string) {
+  await orcaPage.locator('[data-scm-view-icon="remotes"]').click()
+  const remotesView = orcaPage.getByTestId('scm-remotes-view')
+  await remotesView.locator(`[data-testid="folder-remote-row"][data-remote="${remote}"]`).click()
+  await remotesView
+    .locator(`[data-testid="scm-remote-branch-row"][data-branch="${remote}/${branch}"]`)
+    .click()
+  return remotesView.locator('[data-testid="folder-branch-commits"] [data-testid="scm-commit-row"]')
+}
+
 async function openNestedRepo(orcaPage: Page, root: string): Promise<string> {
   await waitForSessionReady(orcaPage)
   await openFolderWorkspace(orcaPage, root, 'Autofetch Folder')
-  const repoRow = orcaPage.locator('[data-testid="folder-repo-row"][data-relative-path="repo-a"]')
-  await expect(repoRow).toBeVisible({ timeout: 60_000 })
-  await repoRow.getByRole('button').first().click()
-  await expect(
-    orcaPage.locator('[data-testid="folder-branch-row"][data-branch="main"]')
-  ).toHaveAttribute('aria-current', 'true', { timeout: 60_000 })
+  await showRepositoriesPane(orcaPage)
+  await expect(repoRow(orcaPage)).toHaveAttribute('aria-current', 'true', { timeout: 60_000 })
   return path.join(root, 'repo-a')
 }
 
@@ -120,9 +131,10 @@ test('git.autofetch fetches the default remote on the configured period', async 
   writeAutofetchSettings(root, true)
 
   await openNestedRepo(orcaPage, root)
-  const remoteRow = orcaPage.locator('[data-testid="folder-branch-row"][data-branch="origin/main"]')
-  await remoteRow.click()
-  const commitRows = orcaPage.locator('[data-testid="folder-branch-commit-row"]')
+  const sync = repoRow(orcaPage).getByTestId('scm-repo-sync')
+  await expect(sync).toBeVisible({ timeout: 30_000 })
+  await expect(sync).not.toContainText('↓')
+  const commitRows = await openRemoteBranchHistory(orcaPage, 'origin', 'main')
   await expect(commitRows.filter({ hasText: 'initial' }).first()).toBeVisible({ timeout: 30_000 })
   const before = git(repoPath, 'rev-parse', 'origin/main')
   const pushed = commitAndPush(cloneRoot, remotePath)
@@ -135,7 +147,9 @@ test('git.autofetch fetches the default remote on the configured period', async 
       intervals: [5_000]
     })
     .toBe(pushed)
-  // The fetched commit reaches the open remote branch history without a manual refresh.
+  // The fetched commit reaches the repository's sync counts and the open remote branch history
+  // without a manual refresh.
+  await expect(sync).toContainText('1↓', { timeout: 30_000 })
   await expect(commitRows.filter({ hasText: 'remote commit' }).first()).toBeVisible({
     timeout: 30_000
   })
@@ -167,6 +181,9 @@ test('git.autofetch all fetches every remote', async ({
   writeAutofetchSettings(root, 'all')
 
   await openNestedRepo(orcaPage, root)
+  // backup/main is no upstream: only the refs invalidation can reload its open history.
+  const commitRows = await openRemoteBranchHistory(orcaPage, 'backup', 'main')
+  await expect(commitRows.filter({ hasText: 'initial' }).first()).toBeVisible({ timeout: 30_000 })
   const backupBefore = git(repoPath, 'rev-parse', 'backup/main')
   const pushed = commitAndPush(cloneRoot, backupPath)
   expect(pushed).not.toBe(backupBefore)
@@ -182,4 +199,7 @@ test('git.autofetch all fetches every remote', async ({
   expect(git(repoPath, 'rev-parse', 'origin/main')).toBe(
     git(repoPath, 'rev-parse', 'backup/main~1')
   )
+  await expect(commitRows.filter({ hasText: 'remote commit' }).first()).toBeVisible({
+    timeout: 30_000
+  })
 })

@@ -53,7 +53,6 @@ export function useSourceControlRemoteActionRunner({
   rebaseFromBase,
   refreshActiveGitStatusAfterMutation,
   refreshBranchCompareRef,
-  refreshGitHistoryRef,
   remoteStatus,
   remoteStatusForActions,
   syncBranch,
@@ -74,7 +73,6 @@ export function useSourceControlRemoteActionRunner({
   rebaseFromBase: SourceControlStoreActions['rebaseFromBase']
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   refreshBranchCompareRef: React.RefObject<() => Promise<void>>
-  refreshGitHistoryRef: React.RefObject<() => Promise<void>>
   remoteStatus: SourceControlWorktreeContext['remoteStatus']
   remoteStatusForActions: SourceControlWorktreeContext['remoteStatus']
   syncBranch: SourceControlStoreActions['syncBranch']
@@ -242,8 +240,7 @@ export function useSourceControlRemoteActionRunner({
           refreshSourceControlAfterRemoteAction({
             worktreeId: target.worktreeId,
             refreshGitStatus: refsInvalidated ? skipRefresh : refreshActiveGitStatusAfterMutation,
-            refreshBranchCompare: refreshBranchCompareRef.current,
-            refreshGitHistory: refsInvalidated ? skipRefresh : refreshGitHistoryRef.current
+            refreshBranchCompare: refreshBranchCompareRef.current
           })
         }
       }
@@ -266,7 +263,6 @@ export function useSourceControlRemoteActionRunner({
       rebaseFromBase,
       refreshActiveGitStatusAfterMutation,
       refreshBranchCompareRef,
-      refreshGitHistoryRef,
       syncBranch,
       worktreePath
     ]

@@ -12970,13 +12970,7 @@
             "c76693e456": "이 워크스페이스에 대한 파일을 로드할 수 없습니다:"
           },
           "GitHistoryPanel": {
-            "cf7cad58d2": "아직 commits이 없습니다",
-            "d0fb0f4bf2": "commits 새로 고침",
-            "9f7535d22b": "Refs는 정확한 commit을 가리키는 브랜치 또는 태그 이름입니다. Git에 commit에 대한 명명된 참조가 있는 경우에만 나타납니다.",
-            "9289ba0cb9": "refs란 무엇인가요?",
-            "d836037d02": "Commits",
             "8232c8b2f2": "{{value0}} commit 열기: {{value1}}",
-            "e5e81e59a6": "commits 크기 조정",
             "6d1e0a7c3b": "commit 파일을 로드하지 못했습니다"
           },
           "HostedReviewActions": {
@@ -13276,7 +13270,6 @@
             "createPrIntentCreatingReview": "리뷰 생성 중…",
             "a91f8e2b01": "목록으로 보기",
             "b82e9f3c12": "트리로 보기",
-            "f71c4a8d90": "더 많은 소스 제어 작업",
             "c8e4a1f902": "필터: {{value0}}",
             "b3c8f1a902": "파일 이름으로 필터링",
             "d4f8c2a901": "필터 지우고 닫기",
@@ -13337,8 +13330,7 @@
             "clearNotesFromFile_other": "{{path}}에서 메모 {{count}}개를 지울까요?",
             "markResolved": "해결됨으로 표시",
             "keepFile": "파일 유지",
-            "keepDeletion": "삭제 유지",
-            "refreshAll": "모두 새로 고침"
+            "keepDeletion": "삭제 유지"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "선택한 agent를 시작할 수 없습니다.",
@@ -17616,10 +17608,6 @@
           "actionsUnavailable": "이 클라이언트에서는 플러그인 작업을 사용할 수 없습니다.",
           "messageTooLarge": "메시지가 크기 제한을 초과합니다.",
           "tooManyRequests": "요청이 너무 많습니다."
-        },
-        "FolderWorkspaceSourceControl": {
-          "openWorktree": "이 워크트리 열기",
-          "reconnect": "이 워크트리의 변경 사항을 보려면 다시 연결하세요."
         }
       },
       "link": {

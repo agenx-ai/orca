@@ -3,7 +3,7 @@ import type { GitStatusEntry } from '../../../../shared/git/status/git-status-ty
 import { scmHeadMarkers, scmStatusBarView, scmStatusEntryMarkers } from './scm-repo-status-view'
 
 const read = {
-  statusBranch: 'main',
+  statusBranch: 'refs/heads/main',
   statusHead: '0123456789abcdef',
   initialBranch: 'main',
   catalogHead: null,

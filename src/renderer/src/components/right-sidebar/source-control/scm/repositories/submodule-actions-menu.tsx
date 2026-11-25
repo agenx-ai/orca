@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowDownToLine, CircleStop, GitFork, Link2, RefreshCw } from 'lucide-react'
+import { ArrowDownToLine, CircleStop, Link2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import type {
   GitSubmoduleAction,
@@ -7,14 +7,7 @@ import type {
 } from '../../../../../../../shared/git/submodules/git-submodule-action'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { GIT_SUBMODULE_TASK_RUNTIME_CAPABILITY } from '../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger
-} from '@/components/ui/dropdown-menu'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
@@ -37,9 +30,6 @@ type Job = { target: RuntimeClientTarget; worktreeId: string }
 
 type Entry = Job & { running: boolean; cancelling: boolean; task: RunningTask | null }
 
-/** Which catalog the copy comes from: the folder panel keeps its original keys. */
-export type SubmoduleCopyKeys = 'repositories' | 'folder'
-
 type SubmoduleCopy = {
   action: (action: GitSubmoduleAction) => string
   failed: string
@@ -53,39 +43,7 @@ function pick(action: GitSubmoduleAction, init: string, update: string, sync: st
   return action === 'init' ? init : action === 'update' ? update : sync
 }
 
-// Literal keys per catalog so extraction sees every call.
-function submoduleCopy(t: Translate, keys: SubmoduleCopyKeys): SubmoduleCopy {
-  if (keys === 'folder') {
-    return {
-      action: (action) =>
-        pick(
-          action,
-          t('auto.components.right.sidebar.FolderRepoScm.submoduleInit', 'Initialize submodules'),
-          t('auto.components.right.sidebar.FolderRepoScm.submoduleUpdate', 'Update submodules'),
-          t('auto.components.right.sidebar.FolderRepoScm.submoduleSync', 'Sync submodule URLs')
-        ),
-      failed: t(
-        'auto.components.right.sidebar.FolderRepoScm.submoduleActionFailed',
-        'Submodule action failed.'
-      ),
-      done: t(
-        'auto.components.right.sidebar.FolderRepoScm.submoduleActionDone',
-        'Submodule action completed.'
-      ),
-      cancelled: t(
-        'auto.components.right.sidebar.FolderRepoScm.submoduleActionCancelled',
-        'Submodule action cancelled.'
-      ),
-      stop: t(
-        'auto.components.right.sidebar.FolderRepoScm.stopSubmoduleAction',
-        'Stop submodule action'
-      ),
-      actions: t(
-        'auto.components.right.sidebar.FolderRepoScm.submoduleActions',
-        'Submodule actions'
-      )
-    }
-  }
+function submoduleCopy(t: Translate): SubmoduleCopy {
   return {
     action: (action) =>
       pick(
@@ -125,12 +83,9 @@ export type SubmoduleTasks = {
  * Init/update/sync tasks keyed by repository, polled until they finish. Kept by the pane rather
  * than a row, so collapsing a parent does not drop a running task. `onFinished` runs after success.
  */
-export function useSubmoduleTasks(
-  onFinished: (key: string) => void,
-  keys: SubmoduleCopyKeys = 'repositories'
-): SubmoduleTasks {
+export function useSubmoduleTasks(onFinished: (key: string) => void): SubmoduleTasks {
   const t = useTranslate()
-  const copy = submoduleCopy(t, keys)
+  const copy = submoduleCopy(t)
   const [entries, setEntries] = useState<Readonly<Record<string, Entry>>>({})
   const entriesRef = useRef(entries)
   const latest = useRef({ copy, onFinished })
@@ -353,58 +308,5 @@ export function SubmoduleActionsMenuItems({
         {copy.action('sync')}
       </DropdownMenuItem>
     </>
-  )
-}
-
-/** The folder panel's standalone submodule menu for its selected repository. */
-export function FolderSubmoduleActionsMenu({
-  target,
-  worktreeId,
-  disabled,
-  onChanged
-}: {
-  target: RuntimeClientTarget
-  worktreeId: string
-  /** The host is disconnected; actions check it again when they run. */
-  disabled: boolean
-  onChanged: () => void
-}): React.JSX.Element {
-  const tasks = useSubmoduleTasks(onChanged, 'folder')
-  // Re-read when an item is chosen: the menu renders with the panel, so this is the live state.
-  const actions = submoduleActionsFor(tasks, worktreeId, { target, worktreeId }, () => !disabled)
-  const { task } = actions
-  return (
-    <DropdownMenu>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              size="icon-xs"
-              variant="ghost"
-              aria-busy={task !== null}
-              aria-label={tasks.copy.actions}
-              disabled={actions.running}
-            >
-              {task ? (
-                <RefreshCw className="size-3.5 animate-spin text-muted-foreground" />
-              ) : (
-                <GitFork className="size-3.5 text-muted-foreground" />
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={6}>
-          {task
-            ? `${tasks.copy.action(task.action)}…${
-                task.progress.steps > 0 ? ` ${task.progress.steps}` : ''
-              }`
-            : tasks.copy.actions}
-        </TooltipContent>
-      </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-[180px]">
-        <SubmoduleActionsMenuItems actions={actions} disabled={disabled} />
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }

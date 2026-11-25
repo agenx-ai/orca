@@ -8,20 +8,11 @@ import type { SourceControlStoreActions } from '../listing/use-store-actions'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
 import { useScmChangesExpansion, useScmChangesPaneState } from '../scm/changes/scm-changes-context'
 
-const DEFAULT_COLLAPSED_SECTIONS = ['history'] as const
-
-function createDefaultCollapsedSections(): Set<string> {
-  return new Set(DEFAULT_COLLAPSED_SECTIONS)
-}
-
 // Preserve per-worktree disclosure across sidebar-tab unmounts for this renderer session.
 const collapsedSectionsByWorktree = new BoundedMap<string, Set<string>>({ maxEntries: 512 })
 
 function readCollapsedSections(worktreeId: string | null): Set<string> {
-  return (
-    (worktreeId ? collapsedSectionsByWorktree.get(worktreeId) : undefined) ??
-    createDefaultCollapsedSections()
-  )
+  return (worktreeId ? collapsedSectionsByWorktree.get(worktreeId) : undefined) ?? new Set<string>()
 }
 
 export function useSourceControlPanelViewState({
@@ -52,7 +43,6 @@ export function useSourceControlPanelViewState({
   const [collapsedTreeDirs, setCollapsedTreeDirs] = useState<Set<string>>(new Set())
   const [baseRefDialogOpen, setBaseRefDialogOpen] = useState(false)
   const [filterQuery, setFilterQuery] = useState('')
-  const isGitHistoryExpanded = !collapsedSections.has('history')
 
   const handleToggleSourceControlViewMode = useCallback(() => {
     const current = useAppStore.getState().settings
@@ -115,8 +105,6 @@ export function useSourceControlPanelViewState({
     filterExpanded,
     filterQuery: pane ? pane.filterQuery : filterQuery,
     handleToggleSourceControlViewMode,
-    // The Changes pane shows no history, so it never loads one.
-    isGitHistoryExpanded: pane ? false : isGitHistoryExpanded,
     isMac,
     setBaseRefDialogOpen,
     setFileListScrollElement,

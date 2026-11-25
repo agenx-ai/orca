@@ -43,7 +43,6 @@ export type SourceControlFileProjection = {
   grouped: SourceControlEntryGroups
   fileFilterState: SourceControlFileFilterState
   normalizedFilter: string
-  isGitHistoryVisible: boolean
   displaySections: SourceControlDisplaySection[]
   unfilteredDisplaySectionsById: ReadonlyMap<
     SourceControlDisplaySectionId,
@@ -78,9 +77,6 @@ export function useSourceControlFileProjection({
   branchEntries,
   filterQuery,
   sourceControlGroupOrder,
-  activeWorktreeId,
-  worktreePath,
-  isFolder,
   collapsedTreeDirs,
   expandedSubmoduleKeys,
   submoduleStatusByKey,
@@ -91,9 +87,6 @@ export function useSourceControlFileProjection({
   branchEntries: GitBranchChangeEntry[]
   filterQuery: string
   sourceControlGroupOrder: readonly SourceControlDisplaySectionArea[]
-  activeWorktreeId: string | null
-  worktreePath: string | null
-  isFolder: boolean
   collapsedTreeDirs: Set<string>
   expandedSubmoduleKeys: Set<string>
   submoduleStatusByKey: Record<string, SubmoduleStatusState>
@@ -105,10 +98,6 @@ export function useSourceControlFileProjection({
 
   const fileFilterState = useMemo(() => getSourceControlFileFilterState(filterQuery), [filterQuery])
   const normalizedFilter = fileFilterState.normalizedFilter
-  const isGitHistoryVisible =
-    !normalizedFilter &&
-    !fileFilterState.tooLarge &&
-    Boolean(activeWorktreeId && worktreePath && !isFolder)
 
   const unfilteredDisplaySections = useMemo(
     () => buildSourceControlDisplaySections(grouped, sourceControlGroupOrder),
@@ -263,7 +252,6 @@ export function useSourceControlFileProjection({
     grouped,
     fileFilterState,
     normalizedFilter,
-    isGitHistoryVisible,
     displaySections,
     unfilteredDisplaySectionsById,
     filteredBranchEntries,

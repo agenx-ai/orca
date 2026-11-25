@@ -13444,13 +13444,7 @@
             "c76693e456": "無法載入此工作區的檔案："
           },
           "GitHistoryPanel": {
-            "cf7cad58d2": "尚無提交",
-            "d0fb0f4bf2": "重新整理提交記錄",
-            "9f7535d22b": "引用是指向該確切提交的分支或標籤名稱。它們僅出現在 Git 具有該提交的命名引用的位置。",
-            "9289ba0cb9": "什麼是引用？",
-            "d836037d02": "提交",
             "8232c8b2f2": "開啟提交 {{value0}}: {{value1}}",
-            "e5e81e59a6": "調整提交記錄高度",
             "6d1e0a7c3b": "無法載入提交檔案"
           },
           "HostedReviewActions": {
@@ -13750,7 +13744,6 @@
             "createPrIntentCreatingReview": "正在建立審查…",
             "a91f8e2b01": "以清單檢視",
             "b82e9f3c12": "以樹形檢視",
-            "f71c4a8d90": "更多原始碼控制操作",
             "c8e4a1f902": "篩選器：{{value0}}",
             "b3c8f1a902": "按檔名篩選",
             "d4f8c2a901": "清除並關閉篩選器",
@@ -13811,8 +13804,7 @@
             "clearNotesFromFile_other": "清除 {{path}} 中的 {{count}} 則筆記？",
             "markResolved": "標記為已解決",
             "keepFile": "保留檔案",
-            "keepDeletion": "保留刪除",
-            "refreshAll": "全部重新整理"
+            "keepDeletion": "保留刪除"
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "無法啟動選定的代理程式。",
@@ -18085,10 +18077,6 @@
           "actionsUnavailable": "此用戶端不支援外掛操作。",
           "messageTooLarge": "訊息超過大小限制。",
           "tooManyRequests": "請求過多。"
-        },
-        "FolderWorkspaceSourceControl": {
-          "openWorktree": "開啟此工作樹",
-          "reconnect": "請重新連線以查看此工作樹的變更。"
         }
       },
       "link": {

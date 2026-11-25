@@ -6,7 +6,6 @@ import { useSourceControlSubmoduleStatus } from './use-submodule-status'
 import type { SourceControlActionError } from '../sync/action-error'
 import { useSourceControlBulkActions } from '../commit/use-bulk-actions'
 import type { SourceControlPanelViewState } from '../panel/use-panel-view-state'
-import { useSourceControlGitHistory } from '../sync/use-git-history'
 import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { useSourceControlFileProjection } from './use-file-projection'
 import { useSourceControlRowOpening } from './use-row-opening'
@@ -21,12 +20,8 @@ export function useSourceControlFileListing({
   branchSummary,
   collapsedSections,
   collapsedTreeDirs,
-  compareBaseRef,
   entries,
   filterQuery,
-  isBranchVisible,
-  isFolder,
-  isGitHistoryExpanded,
   isMac,
   refreshActiveGitStatusAfterMutation,
   remoteActionError,
@@ -35,7 +30,6 @@ export function useSourceControlFileListing({
   sourceControlGroupOrder,
   sourceControlRef,
   sourceControlViewMode,
-  worktreeMap,
   worktreePath
 }: {
   activeRemoteActionSequence: number | null
@@ -46,12 +40,8 @@ export function useSourceControlFileListing({
   branchSummary: SourceControlWorktreeContext['branchSummary']
   collapsedSections: Set<string>
   collapsedTreeDirs: Set<string>
-  compareBaseRef: string | null
   entries: SourceControlWorktreeContext['entries']
   filterQuery: string
-  isBranchVisible: boolean
-  isFolder: boolean
-  isGitHistoryExpanded: boolean
   isMac: boolean
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   remoteActionError: SourceControlActionError | null
@@ -60,7 +50,6 @@ export function useSourceControlFileListing({
   sourceControlGroupOrder: SourceControlPanelViewState['sourceControlGroupOrder']
   sourceControlRef: SourceControlPanelViewState['sourceControlRef']
   sourceControlViewMode: SourceControlPanelViewState['sourceControlViewMode']
-  worktreeMap: SourceControlWorktreeContext['worktreeMap']
   worktreePath: string | null
 }) {
   const { expandedSubmoduleKeys, submoduleStatusByKey, toggleSubmodule } =
@@ -74,7 +63,6 @@ export function useSourceControlFileListing({
     grouped,
     fileFilterState,
     normalizedFilter,
-    isGitHistoryVisible,
     displaySections,
     unfilteredDisplaySectionsById,
     filteredBranchEntries,
@@ -87,26 +75,11 @@ export function useSourceControlFileListing({
     branchEntries,
     filterQuery,
     sourceControlGroupOrder,
-    activeWorktreeId,
-    worktreePath,
-    isFolder,
     collapsedTreeDirs,
     expandedSubmoduleKeys,
     submoduleStatusByKey,
     sourceControlViewMode,
     collapsedSections
-  })
-  const { gitHistoryState, refreshGitHistory, refreshGitHistoryRef } = useSourceControlGitHistory({
-    activeRepoTarget,
-    activeWorktreeId,
-    worktreePath,
-    branchName,
-    compareBaseRef,
-    isFolder,
-    isBranchVisible,
-    isGitHistoryExpanded,
-    isGitHistoryVisible,
-    worktreeMap
   })
 
   const visibleBranchRowKeys = useMemo(() => {
@@ -214,7 +187,6 @@ export function useSourceControlFileListing({
     fileFilterState,
     filteredBranchEntries,
     flatEntriesByKey,
-    gitHistoryState,
     grouped,
     handleBulkStage,
     handleBulkUnstage,
@@ -228,12 +200,9 @@ export function useSourceControlFileListing({
     handleStageWorktreeChanges,
     handleUnstagePaths,
     isExecutingBulk,
-    isGitHistoryVisible,
     normalizedFilter,
     openCommittedDiff,
     pushRecovery,
-    refreshGitHistory,
-    refreshGitHistoryRef,
     resolveSplitTargetGroupId,
     selectedKeySet,
     selectedKeys,

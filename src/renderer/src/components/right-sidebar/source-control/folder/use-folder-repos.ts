@@ -9,18 +9,9 @@ import { useFolderReposWatch } from './use-folder-repos-watch'
 import { useFolderReposDisconnected, useFolderReposTransportReady } from './use-folder-repo-actions'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 
-const selectedPathByRoot = new Map<string, string>()
 const SETTINGS_RECHECK_MS = 5_000
 // Roots whose cached scan went stale while hidden or unmounted; the next scan must bypass freshness.
 const staleFolderReposRoots = new Set<string>()
-
-export function readFolderRepoSelection(rootKey: string | null): string | null {
-  return rootKey ? (selectedPathByRoot.get(rootKey) ?? null) : null
-}
-
-export function rememberFolderRepoSelection(rootKey: string, relativePath: string): void {
-  selectedPathByRoot.set(rootKey, relativePath)
-}
 
 export function useFolderReposScan(args: {
   enabled: boolean

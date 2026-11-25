@@ -30,7 +30,6 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     rebaseFromBase,
     refreshActiveGitStatusAfterMutation,
     refreshBranchCompareRef,
-    refreshGitHistoryRef,
     remoteStatus,
     remoteStatusForActions,
     setCommitMessageGenerationRecord,
@@ -51,7 +50,6 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     operationStore,
     refreshActiveGitStatusAfterMutation,
     refreshBranchCompareRef,
-    refreshGitHistoryRef,
     stagedCount: grouped.staged.length,
     unresolvedConflictCount: unresolvedConflicts.length,
     updateCommitDraft,
@@ -102,7 +100,6 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     rebaseFromBase,
     refreshActiveGitStatusAfterMutation,
     refreshBranchCompareRef,
-    refreshGitHistoryRef,
     remoteStatus,
     remoteStatusForActions,
     syncBranch,
@@ -115,7 +112,6 @@ export function useSourceControlCommitFlows(foundation: SourceControlPanelFounda
     operationStore,
     refreshActiveGitStatusAfterMutation,
     refreshBranchCompareRef,
-    refreshGitHistoryRef,
     worktreePath
   })
 

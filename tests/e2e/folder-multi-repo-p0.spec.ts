@@ -97,38 +97,27 @@ test('folder project discovers nested repos and drives source control', async ({
   await expect(orcaPage.getByText('repo-gamma', { exact: true }).first()).toBeVisible()
   await orcaPage.screenshot({ path: path.join(root, 'p0-repositories.png') })
 
-  await orcaPage
-    .getByRole('button', { name: /repo-beta/ })
-    .first()
-    .click()
+  const repoRow = (relativePath: string) =>
+    orcaPage.locator(`[data-testid="folder-repo-row"][data-relative-path="${relativePath}"]`)
+  // Click the name: the row's middle can hold its branch button, which opens the branch picker.
+  await repoRow('services/repo-beta').getByText('repo-beta', { exact: true }).click()
+  await expect(repoRow('services/repo-beta')).toHaveAttribute('aria-current', 'true')
   await expect(orcaPage.getByText('beta.txt', { exact: true }).first()).toBeVisible({
     timeout: 20_000
   })
   await expect(orcaPage.getByText('new.txt', { exact: true }).first()).toBeVisible()
 
-  const branchRow = (name: string) =>
-    orcaPage.locator(`[data-testid="folder-branch-row"][data-branch="${name}"]`)
-  const branchHistory = (name: string) =>
-    orcaPage.locator(`[data-testid="folder-branch-history"][data-branch="${name}"]`)
-  await expect(branchRow('main')).toHaveAttribute('aria-expanded', 'true', { timeout: 20_000 })
-  await expect(branchRow('main')).toHaveAttribute('aria-current', 'true')
-  await expect(branchRow('feature/history')).toHaveAttribute('aria-expanded', 'false')
-  await expect(branchRow('feature/older')).toBeVisible()
-  await expect(branchRow('origin/main')).toBeVisible()
-  await expect(
-    branchHistory('main')
-      .locator('[data-testid="folder-branch-commit-row"]')
-      .filter({ hasText: 'initial' })
-      .first()
-  ).toBeVisible()
-  await branchRow('feature/history').click()
-  await expect(branchRow('feature/history')).toHaveAttribute('aria-expanded', 'true')
-  await expect(
-    branchHistory('feature/history')
-      .locator('[data-testid="folder-branch-commit-row"]')
-      .filter({ hasText: 'history commit' })
-      .first()
-  ).toBeVisible({ timeout: 15_000 })
+  // The views pane expands the active repository's group; Commits shows its branch history.
+  const commitsView = orcaPage
+    .locator('[data-scm-view-repo]')
+    .filter({ hasText: 'repo-beta' })
+    .getByTestId('scm-commits-view')
+  const commitRows = commitsView.getByTestId('scm-commit-row')
+  await expect(commitsView.getByTestId('scm-commits-branch')).toContainText('main', {
+    timeout: 20_000
+  })
+  await expect(commitRows.filter({ hasText: 'initial' }).first()).toBeVisible({ timeout: 20_000 })
+  await expect(commitRows.filter({ hasText: 'history commit' })).toHaveCount(0)
   await orcaPage.screenshot({ path: path.join(root, 'p0-branches.png') })
 
   await orcaPage.getByText('beta.txt', { exact: true }).first().click()
@@ -195,12 +184,24 @@ test('folder project discovers nested repos and drives source control', async ({
   await unstageButton.press('Enter')
   await expect(unstagedBetaRow).toBeVisible({ timeout: 15_000 })
 
-  const stageAll = orcaPage.getByRole('button', { name: 'Stage All', exact: true })
-  await expect(stageAll).toBeVisible({ timeout: 10_000 })
-  await stageAll.click()
+  // As in VS Code, Stage All sits on the change groups' headers, not the commit button.
+  const stageAll = orcaPage
+    .getByRole('button', { name: 'Stage all', exact: true })
+    .filter({ visible: true })
+  await expect(stageAll.first()).toBeVisible({ timeout: 10_000 })
+  // One click per group; a group's button goes away once its changes are staged.
+  for (let pass = 0; pass < 3 && (await stageAll.count()) > 0; pass++) {
+    const before = await stageAll.count()
+    await stageAll.first().click()
+    await expect(stageAll).toHaveCount(before - 1, { timeout: 30_000 })
+  }
+  await expect(stageAll).toHaveCount(0)
   await expect(orcaPage.getByText('Staged Changes', { exact: true })).toBeVisible({
     timeout: 15_000
   })
+  await expect(
+    orcaPage.locator('[data-testid="source-control-entry"][data-source-control-area="unstaged"]')
+  ).toHaveCount(0)
 
   const message = `nested commit ${Date.now()}`
   const composer = orcaPage.getByRole('textbox', { name: 'Commit message' })
@@ -211,13 +212,8 @@ test('folder project discovers nested repos and drives source control', async ({
     .toBe(message)
   expect(git(betaPath, 'status', '--porcelain')).toBe('')
 
-  await orcaPage.getByRole('button', { name: 'Refresh branches' }).click()
-  await expect(
-    branchHistory('main')
-      .locator('[data-testid="folder-branch-commit-row"]')
-      .filter({ hasText: message })
-      .first()
-  ).toBeVisible({ timeout: 20_000 })
+  await orcaPage.getByTestId('scm-views-refresh').click()
+  await expect(commitRows.filter({ hasText: message }).first()).toBeVisible({ timeout: 20_000 })
 
   const otherRoot = mkdtempSync(path.join(os.tmpdir(), 'orca-nested-git-empty-'))
   registerPostElectronShutdownCleanup(async () =>
