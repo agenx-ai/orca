@@ -45,6 +45,8 @@ export type GitHistoryItemRef = {
   color?: GitHistoryGraphColorId
   /** Branch rows only; absent when the host does not report tracking. */
   upstream?: GitBranchUpstream
+  /** Committer time (ms) of the commit a branch ref points at, from git.refs; older hosts omit it. */
+  committedAt?: number
 }
 
 export type GitHistoryItemStatistics = {
