@@ -28,6 +28,8 @@ function createRepo(root: string, relativePath: string): string {
   git(repoPath, 'init', '-b', 'main')
   git(repoPath, 'config', 'user.name', 'Orca Test')
   git(repoPath, 'config', 'user.email', 'orca@test.local')
+  // Git for Windows defaults core.autocrlf=true, which would check out the LF content asserted below as CRLF.
+  git(repoPath, 'config', 'core.autocrlf', 'false')
   commitFile(repoPath, 'README.md', `${relativePath}\n`, 'initial')
   return repoPath
 }
@@ -383,7 +385,8 @@ test('folder remotes view prunes and tags view pushes to a picked remote', async
   git(repoPath, 'remote', 'add', 'alpha', alpha)
   git(repoPath, 'remote', 'add', 'beta', beta)
   git(repoPath, 'push', 'alpha', 'main', 'main:gone-branch')
-  git(repoPath, 'fetch', 'alpha')
+  // Git >= 2.48 fetch also creates refs/remotes/alpha/HEAD; older Git ignores this key.
+  git(repoPath, '-c', 'remote.alpha.followRemoteHEAD=never', 'fetch', 'alpha')
   git(alpha, 'branch', '-D', 'gone-branch')
   git(repoPath, 'tag', 'v-push')
 

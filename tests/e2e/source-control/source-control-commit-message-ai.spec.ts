@@ -52,8 +52,16 @@ test.describe('Source Control AI commit messages', () => {
       expected: 'empty'
     }
   ]) {
-    test(`${label} the commit-message recipe`, async ({ orcaPage, testRepoPath }) => {
+    test(`${label} the commit-message recipe`, async ({
+      orcaPage,
+      testRepoPath,
+      registerPostElectronShutdownCleanup
+    }) => {
       const { branchName, worktreePath } = createWorktreeWithStagedChange(testRepoPath)
+      // Windows keeps the active worktree directory locked while Orca runs, so remove it after shutdown.
+      registerPostElectronShutdownCleanup(async () =>
+        cleanupWorktree(testRepoPath, worktreePath, branchName)
+      )
       const generatorPath = path.join(os.tmpdir(), `${branchName}-linked-issue-generator.cjs`)
       writeLinkedIssueEchoGenerator(generatorPath, ['  process.stdout.write(`saw-issue:${issue}`)'])
 
@@ -104,7 +112,6 @@ test.describe('Source Control AI commit messages', () => {
         await expect(textarea).toHaveValue(`saw-issue:${expected}`, { timeout: 15_000 })
       } finally {
         rmSync(generatorPath, { force: true })
-        cleanupWorktree(testRepoPath, worktreePath, branchName)
       }
     })
   }

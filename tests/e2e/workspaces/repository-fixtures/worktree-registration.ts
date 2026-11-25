@@ -17,27 +17,34 @@ async function resolveE2eWorktreeId(
     .poll(
       async () => {
         worktreeId = await page.evaluate(
-          async ({ repoPath, targetWorktreePath }) => {
+          async ({ repoPath, targetWorktreePath, isWindows }) => {
             const store = window.__store
             if (!store) {
               throw new Error('window.__store is not available')
             }
+            // Windows stores Git roots with `/` separators; compare paths case-insensitively there.
+            const normalize = (value: string): string => {
+              const unprefixed = value.startsWith('/private/var/')
+                ? value.slice('/private'.length)
+                : value
+              return isWindows ? unprefixed.replace(/\\/g, '/').toLowerCase() : unprefixed
+            }
             await store.getState().fetchRepos({ runtimeEnvironmentId: null, throwOnError: true })
-            const repo = store.getState().repos.find((entry) => entry.path === repoPath)
+            const repo = store
+              .getState()
+              .repos.find((entry) => normalize(entry.path) === normalize(repoPath))
             if (!repo) {
               throw new Error(`Seeded E2E repo was not registered: ${repoPath}`)
             }
             // Use the same store fetch as loadWorktreesUntilPathsPresent to keep TTL workarounds aligned.
             await store.getState().fetchWorktrees(repo.id)
             const listedWorktrees = store.getState().worktreesByRepo[repo.id] ?? []
-            const normalize = (value: string): string =>
-              value.startsWith('/private/var/') ? value.slice('/private'.length) : value
             const worktree = listedWorktrees.find(
               (entry) => normalize(entry.path) === normalize(targetWorktreePath)
             )
             return worktree?.id ?? null
           },
-          { repoPath, targetWorktreePath }
+          { repoPath, targetWorktreePath, isWindows: process.platform === 'win32' }
         )
         return worktreeId
       },

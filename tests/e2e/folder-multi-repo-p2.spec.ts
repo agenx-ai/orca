@@ -316,7 +316,21 @@ test('folder scan honors .vscode/settings.json and invalidates cached results', 
       { timeout: 30_000 }
     )
     .toBe(1)
-  rmSync(path.join(root, 'live-repo'), { recursive: true, force: true })
+  // Windows keeps the new checkout's directory open for several seconds; retry while the app refreshes.
+  await expect
+    .poll(
+      async () => {
+        await orcaPage.clock.fastForward(1_000)
+        try {
+          rmSync(path.join(root, 'live-repo'), { recursive: true, force: true })
+          return true
+        } catch {
+          return false
+        }
+      },
+      { timeout: 30_000 }
+    )
+    .toBe(true)
   await expect
     .poll(
       async () => {
