@@ -1,4 +1,4 @@
-import { basename, isAbsolute, relative, resolve, sep } from 'node:path'
+import { basename, isAbsolute, resolve } from 'node:path'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -22,11 +22,10 @@ import {
 import { requireReachableFilesystemRoute } from '../../providers/execution-host-provider-dispatch'
 import { assertWslUncPathRunning } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { rawRelativePathInsideRoot } from '../../filesystem/raw-path-containment'
 
-/** Raw real-path containment: comparison-level NFC/case folding must not admit a distinct Linux directory. */
 export function isRawPathInsideOrEqual(rootPath: string, candidatePath: string): boolean {
-  const relativePath = relative(rootPath, candidatePath)
-  return relativePath !== '..' && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath)
+  return rawRelativePathInsideRoot(rootPath, candidatePath) !== null
 }
 
 export function resolvedWorktreeFromFolderWorkspace(folder: FolderWorkspace): ResolvedWorktree {
@@ -138,7 +137,7 @@ export async function resolveFolderNestedGitTarget(args: {
     throw new Error('selector_not_found')
   }
   const repoPath = await realpathAcrossWslDriveMount(candidatePath)
-  if (!isRawPathInsideOrEqual(rootPath, repoPath) || relative(rootPath, repoPath) === '') {
+  if (!rawRelativePathInsideRoot(rootPath, repoPath)) {
     throw new Error('selector_not_found')
   }
   if (!(await isNestedGitCheckout(repoPath))) {

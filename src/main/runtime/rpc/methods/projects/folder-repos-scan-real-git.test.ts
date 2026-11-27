@@ -107,6 +107,7 @@ describe('folderRepos.scan with real Git', () => {
       join(folder, 'app', '.gitmodules'),
       '[submodule "legacy"]\n\tpath = libs/legacy\n\turl = https://example.test/legacy.git\n'
     )
+    git(join(folder, 'app'), 'add', 'libs/legacy')
 
     expect(rows(await scan(folder))).toEqual([
       { path: 'app', parent: null, kind: 'repository' },
@@ -172,10 +173,12 @@ describe('folderRepos.scan with real Git', () => {
     git(app, 'commit', '-q', '-m', 'stale submodule entry')
     await repoWithCommit(join(app, 'checkouts'))
 
-    expect(rows(await scan(folder, { 'git.detectSubmodules': false }))).toEqual([
+    const independentRows = [
       { path: 'app', parent: null, kind: 'repository' },
       { path: 'app/checkouts', parent: null, kind: 'repository' }
-    ])
+    ]
+    expect(rows(await scan(folder, { 'git.detectSubmodules': false }))).toEqual(independentRows)
+    expect(rows(await scan(folder))).toEqual(independentRows)
   })
 
   it('shares the per-parent submodule limit and skips paths outside the parent', async () => {
@@ -193,6 +196,16 @@ describe('folderRepos.scan with real Git', () => {
         )
         .join('')
     )
+    git(join(folder, 'app'), 'add', 'one', 'two')
+    for (const path of ['linked/escape', 'three']) {
+      git(
+        join(folder, 'app'),
+        'update-index',
+        '--add',
+        '--cacheinfo',
+        `160000,${'1'.repeat(40)},${path}`
+      )
+    }
 
     const limited = await scan(folder, { 'git.detectSubmodulesLimit': 2 })
     expect(rows(limited)).toEqual([

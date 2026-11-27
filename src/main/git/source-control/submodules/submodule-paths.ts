@@ -198,6 +198,21 @@ export async function listIndexedGitlinks(
   return gitlinks
 }
 
+/** `.gitmodules` paths the index records as gitlinks, in declaration order; all of them if the index is unreadable. */
+export async function listGitlinkSubmodulePaths(
+  worktreePath: string,
+  options: GitRuntimeOptions = {}
+): Promise<string[]> {
+  const submodulePaths = await listSubmodulePaths(worktreePath, options)
+  const gitlinks = await listIndexedGitlinks(worktreePath, submodulePaths, options).then(
+    (paths) => new Set(paths),
+    () => null
+  )
+  return gitlinks
+    ? submodulePaths.filter((submodulePath) => gitlinks.has(submodulePath))
+    : submodulePaths
+}
+
 export function findContainingSubmodule(submodulePaths: string[], filePath: string): string | null {
   const normalized = filePath.replace(/\\/g, '/').replace(/\/+$/, '')
   let best: string | null = null

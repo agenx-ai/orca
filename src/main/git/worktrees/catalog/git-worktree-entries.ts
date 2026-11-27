@@ -2,7 +2,7 @@ import type { GitWorktreeListEntry } from '../../../../shared/git/worktrees/git-
 import { isWorktreeCreatePreparation } from '../../../../shared/worktree/creation/create-preparation'
 import { withGitFailureMessage } from '../../command-runner/git-failure-diagnostic'
 import type { GitWorktreeExecOptions } from '../worktree-operation-options'
-import { areWorktreePathsEqual } from './worktree-path-comparison'
+import { areWorktreePathsEqual, translateWorktreePath } from './worktree-path-comparison'
 import { readRepoCommonDirFromGit } from './worktree-list-reader'
 import { listWorktreeGraphSharedStrict } from './worktree-scan-cache'
 
@@ -21,6 +21,7 @@ export async function listGitWorktreeEntries(
     main && !areWorktreePathsEqual(main.path, worktreePath)
       ? await readRepoCommonDirFromGit(worktreePath, options)
       : undefined
+  const hostCommonDir = commonDir && translateWorktreePath(commonDir, worktreePath, options)
   return worktrees
     .filter((worktree) => !isWorktreeCreatePreparation(worktree))
     .map((worktree) => ({
@@ -35,7 +36,7 @@ export async function listGitWorktreeEntries(
       prunable: worktree.prunable === true,
       ...(worktree.prunableReason ? { prunableReason: worktree.prunableReason } : {}),
       isCurrent: areWorktreePathsEqual(worktree.path, worktreePath),
-      ...(worktree === main && commonDir && areWorktreePathsEqual(worktree.path, commonDir)
+      ...(worktree === main && hostCommonDir && areWorktreePathsEqual(worktree.path, hostCommonDir)
         ? { adminDir: true as const }
         : {})
     }))
