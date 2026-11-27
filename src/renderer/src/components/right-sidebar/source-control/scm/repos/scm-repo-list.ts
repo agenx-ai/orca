@@ -6,6 +6,7 @@ import { normalizeRuntimePathForComparison } from '../../../../../../../shared/f
 import { attachedWorktreeOwnerKey } from '../../../folder-workspaces/folder-workspace-attached-worktrees'
 import type { FolderNestedRepoScopeEntry } from '../../folder/folder-nested-repo-scope'
 import type { SourceControlScope } from '../../panel/worktree-scope'
+import { sourceControlSshConnectionId } from '../../sync/source-control-ssh-owner'
 import type { ScmRepo, ScmRepoKind } from './scm-repo-types'
 
 export type ScmRepoListInput = {
@@ -66,7 +67,7 @@ export function buildScmRepoList(input: ScmRepoListInput): ScmRepo[] {
         worktreeId: worktree.id,
         worktreePath: worktree.path,
         executionHostId,
-        connectionId: repo.connectionId ?? null,
+        connectionId: sourceControlSshConnectionId(worktree, repo, executionHostId),
         target,
         name: repo.displayName,
         pathLabel: worktree.path,
@@ -88,7 +89,7 @@ export function buildScmRepoList(input: ScmRepoListInput): ScmRepo[] {
     worktreeId: scope.worktreeId,
     worktreePath: scope.worktree.path,
     executionHostId: scope.executionHostId,
-    connectionId: scope.repo.connectionId ?? null,
+    connectionId: sourceControlSshConnectionId(scope.worktree, scope.repo, scope.executionHostId),
     target,
     name: scope.worktree.displayName || scope.repo.displayName,
     pathLabel: scope.worktree.path,
@@ -126,7 +127,7 @@ export function buildScmRepoList(input: ScmRepoListInput): ScmRepo[] {
       worktreeId: scope.worktreeId,
       worktreePath: scope.worktree.path,
       executionHostId: scope.executionHostId,
-      connectionId: scope.repo.connectionId ?? null,
+      connectionId: sourceControlSshConnectionId(scope.worktree, scope.repo, scope.executionHostId),
       target: scope.gitCopy?.transport ?? null,
       name: nested.displayName,
       pathLabel: nested.relativePath,

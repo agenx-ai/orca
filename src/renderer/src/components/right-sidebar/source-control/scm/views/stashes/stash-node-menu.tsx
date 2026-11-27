@@ -11,6 +11,7 @@ import type { GitHistoryItem } from '../../../../../../../../shared/git/history/
 import type { GitStashEntry } from '../../../../../../../../shared/git/stash/git-stash'
 import type { CommitNodeActions } from '../commits/commit-node-menu'
 import type { StashActions } from './use-stash-actions'
+import { openAllStashChanges } from './stash-rows'
 
 type Icon = React.ComponentType<{ className?: string }>
 
@@ -64,7 +65,7 @@ export function StashNodeMenu({
   const t = useTranslate()
   return (
     <ContextMenuContent className="min-w-[180px]">
-      <ContextMenuItem onSelect={() => void commitActions.openHistoryCommitDiff(item)}>
+      <ContextMenuItem onSelect={() => void openAllStashChanges(entry, item, commitActions)}>
         <FileDiff className="size-3.5" />
         {t('sourceControl.views.openChanges', 'Open Changes')}
       </ContextMenuItem>

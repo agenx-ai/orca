@@ -22,10 +22,14 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { GIT_GRAPH_TAB_CAPABILITY } from '../../../../../shared/source-control/runtime/git-graph-capabilities'
+import { FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { runtimeEnvironmentSupportsCapabilities } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
   getSshTargetIdForExecutionHost,
+  normalizeExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -35,9 +39,77 @@ import {
 } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import { folderIdOfSelector } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 type ScopeState = WorktreeOperationRouteState &
   Pick<ReturnType<typeof useAppStore.getState>, 'repos' | 'worktreesByRepo'>
+
+type SavedTab = Pick<Tab, 'contentType' | 'entityId' | 'executionHostId'>
+type GraphTabState = ScopeState & {
+  openFiles: readonly Pick<OpenFile, 'id' | 'operationProvenance' | 'runtimeEnvironmentId'>[]
+  unifiedTabsByWorktree?: Record<string, readonly SavedTab[]>
+}
+
+const GIT_GRAPH_TAB_ID_SUFFIX = '::git-graph'
+const GIT_GRAPH_TAB_HOST_SEPARATOR = `${GIT_GRAPH_TAB_ID_SUFFIX}::`
+
+/** Host-qualified: one worktree id can be listed on several hosts, each with its own graph tab. */
+export function gitGraphTabId(worktreeId: string, executionHostId: ExecutionHostId | null): string {
+  const id = `${worktreeId}${GIT_GRAPH_TAB_ID_SUFFIX}`
+  return executionHostId ? `${id}::${executionHostId}` : id
+}
+
+/** Null for unqualified ids, which tabs saved before ids carried hosts still use. */
+export function gitGraphTabIdHost(tabId: string): ExecutionHostId | null {
+  const at = tabId.lastIndexOf(GIT_GRAPH_TAB_HOST_SEPARATOR)
+  return at === -1
+    ? null
+    : normalizeExecutionHostId(tabId.slice(at + GIT_GRAPH_TAB_HOST_SEPARATOR.length))
+}
+
+/**
+ * Unqualified ids come from before tabs carried hosts; a restored one has no provenance, so its saved
+ * tab-bar host or runtime owner names the host, else a sole owner. Never the active selection: the
+ * same id on another host would claim it.
+ */
+export function gitGraphTabHost(
+  tab: { tabId: string; worktreeId: string; executionHostId?: ExecutionHostId | undefined },
+  state: GraphTabState = useAppStore.getState()
+): ExecutionHostId | undefined {
+  const file = state.openFiles.find((entry) => entry.id === tab.tabId)
+  const savedTabHost = Object.values(state.unifiedTabsByWorktree ?? {})
+    .flat()
+    .find(
+      (entry) => entry.contentType === 'git-graph' && entry.entityId === tab.tabId
+    )?.executionHostId
+  return (
+    gitGraphTabIdHost(tab.tabId) ??
+    file?.operationProvenance?.generation.route.executionHostId ??
+    savedTabHost ??
+    (file?.runtimeEnvironmentId ? toRuntimeExecutionHostId(file.runtimeEnvironmentId) : null) ??
+    tab.executionHostId ??
+    gitGraphScope(tab.worktreeId, { ...state, activeWorktreeId: null })?.route.executionHostId ??
+    undefined
+  )
+}
+
+/** The open graph tab showing `worktreeId` on `executionHostId`, including an unqualified one on that host. */
+export function findOpenGitGraphTabId(
+  state: GraphTabState,
+  worktreeId: string,
+  executionHostId: ExecutionHostId | null
+): string | null {
+  const id = gitGraphTabId(worktreeId, executionHostId)
+  if (state.openFiles.some((file) => file.id === id)) {
+    return id
+  }
+  const unqualifiedId = gitGraphTabId(worktreeId, null)
+  return state.openFiles.some((file) => file.id === unqualifiedId) &&
+    gitGraphTabHost({ tabId: unqualifiedId, worktreeId }, state) === executionHostId
+    ? unqualifiedId
+    : null
+}
 
 export function gitGraphScopeInputs(state: ReturnType<typeof useAppStore.getState>) {
   return {
@@ -146,6 +218,15 @@ export function gitGraphScope(
   return nestedFolderGraphScope(worktreeId, state, route)
 }
 
+/** Hosts declaring the graph tab before their Git resolver accepted "Open as Folder" roots for nested
+ *  selectors lack files.nestedSelector.v1, which resolves through that same resolver. */
+function gitGraphCapabilities(worktreeId: string): RuntimeCapability[] {
+  const nested = parseFolderNestedGitSelector(worktreeId)
+  return nested && !folderIdOfSelector(nested.folderSelector)
+    ? [GIT_GRAPH_TAB_CAPABILITY, FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY]
+    : [GIT_GRAPH_TAB_CAPABILITY]
+}
+
 // `executionHostId` pins the repo's host where one worktree id is listed on several hosts.
 export function gitGraphSupport(
   worktreeId: string,
@@ -155,9 +236,14 @@ export function gitGraphSupport(
   if (!scope) {
     return null
   }
-  return scope.target.kind === 'local'
-    ? true
-    : readCachedRuntimeEnvironmentCapability(scope.target.environmentId, GIT_GRAPH_TAB_CAPABILITY)
+  if (scope.target.kind === 'local') {
+    return true
+  }
+  const { environmentId } = scope.target
+  const cached = gitGraphCapabilities(worktreeId).map((capability) =>
+    readCachedRuntimeEnvironmentCapability(environmentId, capability)
+  )
+  return cached.includes(null) ? null : cached.every(Boolean)
 }
 
 export async function probeGitGraphSupport(
@@ -170,7 +256,12 @@ export async function probeGitGraphSupport(
   }
   return scope.target.kind === 'local'
     ? true
-    : runtimeEnvironmentSupportsCapability(scope.target.environmentId, GIT_GRAPH_TAB_CAPABILITY)
+    : (
+        await runtimeEnvironmentSupportsCapabilities(
+          scope.target.environmentId,
+          gitGraphCapabilities(worktreeId)
+        )
+      ).every(Boolean)
 }
 
 export function gitGraphUpdateMessage(
@@ -213,18 +304,19 @@ export async function openGitGraph(
     return
   }
   const state = useAppStore.getState()
-  const id = `${worktreeId}::git-graph`
+  const id = gitGraphTabId(worktreeId, scope.route.executionHostId)
   const label = translate('gitGraph.title', 'Git Graph')
-  if (state.openFiles.some((file) => file.id === id)) {
+  const openId = findOpenGitGraphTabId(state, worktreeId, scope.route.executionHostId)
+  if (openId) {
     const placementHasTab =
       state.unifiedTabsByWorktree?.[placementWorkspaceId]?.some(
-        (tab) => tab.contentType === 'git-graph' && tab.entityId === id
+        (tab) => tab.contentType === 'git-graph' && tab.entityId === openId
       ) ?? false
     const targetGroupId = placementHasTab ? undefined : resolveTargetGroupId?.()
     // Why: the resolver may create the split group, so read state after it runs.
     openWorkspaceEditorItem(
       useAppStore.getState(),
-      id,
+      openId,
       placementWorkspaceId,
       label,
       'git-graph',

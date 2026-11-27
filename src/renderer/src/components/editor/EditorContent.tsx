@@ -141,9 +141,10 @@ export function EditorContent({
   if (activeFile.mode === 'git-graph') {
     return (
       <GitGraphTab
-        key={activeFile.worktreeId}
+        key={activeFile.id}
         worktreeId={activeFile.worktreeId}
         tabId={viewStateScopeId}
+        fileId={activeFile.id}
       />
     )
   }

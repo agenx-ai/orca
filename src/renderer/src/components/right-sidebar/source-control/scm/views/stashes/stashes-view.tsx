@@ -12,6 +12,7 @@ import type { SourceControlRowOpenEvent } from '../../../listing/split-open'
 import { FolderStashDropDialog } from '../../../folder/folder-stash-drop-dialog'
 import { useGitHistoryCommitActions } from '../../../sync/use-git-history-commit-actions'
 import { useGitHistoryCommitFiles } from '../../../sync/use-git-history-commit-files'
+import { useScmStashRevision } from '../../repos/scm-stash-revision'
 import type { ScmViewContentProps } from '../scm-view-registry'
 import { SCM_VIEW_INDENT_PX } from '../scm-view-tree-row'
 import { useScmViewRepoRead } from '../use-scm-view-repo-read'
@@ -43,14 +44,15 @@ export function StashesView({
   depth
 }: ScmViewContentProps): React.JSX.Element {
   const t = useTranslate()
-  // `git stash` in a terminal moves no ref the refs signature follows, but it changes the working tree.
+  // Also follow worktree changes for a faster reload on stash push/pop than the refs sample.
   const workingTree = useAppStore((state) => state.gitStatusByWorktree[repo.worktreeId])
+  const stashRevision = useScmStashRevision(repo.key)
   const stashes = useScmViewRepoRead(
     repo,
     refreshRevision,
     listRuntimeGitStashes,
     t('sourceControl.views.stashes.loadFailed', 'Failed to load stashes'),
-    String(statusReadIdentity(workingTree))
+    `${statusReadIdentity(workingTree)}:${stashRevision}`
   )
   const actions = useStashActions(repo)
   const { resolveSplitTargetGroupId } = useScmViewRowOpening(repo)

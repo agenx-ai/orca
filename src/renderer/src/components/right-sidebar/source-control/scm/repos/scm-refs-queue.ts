@@ -4,7 +4,7 @@ import { scmRepoIdentity, type ScmStatusSchedulerDeps } from './scm-status-types
 
 type ScmRefsQueueHost = {
   repo: (key: string) => ScmRepo | undefined
-  /** Scanned, polling and reachable. */
+  /** Polling and reachable. */
   eligible: (repo: ScmRepo) => boolean
   revision: (worktreeId: string) => number
   identity: (key: string) => string | undefined
@@ -80,10 +80,11 @@ export class ScmRefsQueue {
         this.keys.add(key)
         return false
       }
-      if (moved && repo.origin === 'owner') {
-        // Members publish no nested refs invalidation; their views follow this one.
+      if (moved && repo.origin !== 'nested') {
         invalidateOwnerRepoRefs(repo.key)
-        this.host.ownerRefsMoved(repo.worktreeId)
+        if (repo.origin === 'owner') {
+          this.host.ownerRefsMoved(repo.worktreeId)
+        }
       }
     }
     return true

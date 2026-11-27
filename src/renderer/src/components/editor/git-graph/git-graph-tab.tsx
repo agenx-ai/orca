@@ -31,14 +31,23 @@ const sameGroup = () => undefined
 // About 200px of rows, so scrolling fetches before the end shows.
 const PAGE_AHEAD_ROWS = 8
 
-export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: string }) {
+export function GitGraphTab({
+  worktreeId,
+  tabId,
+  fileId
+}: {
+  worktreeId: string
+  tabId: string
+  // The graph's open-file id, which names its host; one file can show in several workspaces' tabs.
+  fileId: string
+}) {
   const t = useTranslate()
   // A folder workspace can show a child worktree's graph; its diffs belong next to it.
   const placementWorkspaceId = useAppStore((state) =>
     editorTabWorkspace(state.unifiedTabsByWorktree, tabId)
   )
   const intlLocale = useIntlLocale()
-  const history = useGitGraphHistory(worktreeId)
+  const history = useGitGraphHistory(worktreeId, fileId)
   const { result, scope, selectedId, revealId, controller, loading } = history
   const nestedFolderPlacementId = parseFolderNestedGitSelector(worktreeId)?.folderSelector
   const commitActionSupport = useGitCommitActionsSupport(

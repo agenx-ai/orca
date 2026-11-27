@@ -3,6 +3,7 @@ import {
   resolveWorktreeGitCopy,
   type WorktreeGitCopy
 } from '@/lib/workspace/ownership/worktree-git-copy'
+import { listRuntimeGitStashes } from '@/runtime/source-control/git/runtime-git-stash-client'
 import type { ExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
 import { isFolderNestedGitSelector } from '../../../../../../../shared/folder-workspaces/folder-nested-git'
 import type { GitStatusResult } from '../../../../../../../shared/git/status/git-status-types'
@@ -16,9 +17,11 @@ import {
   settleFolderRepoStatusSignature
 } from '../../folder/folder-repo-refs-invalidation'
 import { readFolderRepoRefsDigest } from '../../folder/use-folder-repo-autofetch'
+import { invalidateScmStashes } from './scm-stash-revision'
 
 export type ScmStatusReadTarget = {
   worktreeId: string
+  connectionId?: string | null
   worktreePath: string
   executionHostId: ExecutionHostId
   /** Synthetic nested repos carry their route; catalog worktrees resolve theirs when the read starts. */
@@ -57,7 +60,7 @@ export async function readScmRepoStatus(
     ownerHostId: copy.hostId,
     worktreeId,
     worktreePath: target.worktreePath,
-    ...(copy.connectionId ? { connectionId: copy.connectionId } : {}),
+    connectionId: target.connectionId ?? copy.connectionId,
     ...(target.pushTarget ? { pushTarget: target.pushTarget } : {}),
     deps: useAppStore.getState(),
     request: {
@@ -88,15 +91,17 @@ export async function readScmRepoStatus(
 }
 
 const refsBaselines = new Map<string, { digest: string; revision: number }>()
+const stashBaselines = new Map<string, string>()
 
 /**
  * Status only sees HEAD and the upstream, so a terminal fetch that moved other remote branches or
  * tags goes unnoticed. A sample counts only when no refs invalidation landed while it ran (our own
  * write, autofetch), and is compared only with a baseline taken at the same revision; the
  * scheduler re-samples after each invalidation, so later outside moves still compare. Nested repos
- * publish the move; for project-group members the caller rereads status. Returns whether refs moved.
+ * publish the move; for catalog worktrees the caller invalidates views. Returns whether refs moved.
  */
 export async function sampleScmRepoRefs(
+  repoKey: string,
   target: ScmStatusReadTarget,
   request: { signal?: AbortSignal; shouldApply?: () => boolean }
 ): Promise<boolean> {
@@ -106,27 +111,47 @@ export async function sampleScmRepoRefs(
   }
   const { worktreeId } = target
   const revision = readFolderRepoRefsRevision(worktreeId)
-  const digest = await readFolderRepoRefsDigest({
+  const context = {
     target: copy.transport,
     worktreeId,
     worktreePath: target.worktreePath,
-    ...(copy.connectionId ? { connectionId: copy.connectionId } : {})
-  })
-  if (
-    digest === null ||
-    request.signal?.aborted ||
-    request.shouldApply?.() === false ||
-    readFolderRepoRefsRevision(worktreeId) !== revision
-  ) {
+    connectionId: target.connectionId ?? copy.connectionId
+  }
+  const current = (): boolean => !request.signal?.aborted && request.shouldApply?.() !== false
+  const digest = await readFolderRepoRefsDigest(context)
+  if (digest === null || !current()) {
     return false
   }
-  const previous = refsBaselines.get(worktreeId)
-  refsBaselines.set(worktreeId, { digest, revision })
+  // Dropping an older stash changes the reflog without moving the refs/stash tip.
+  const stashes = await listRuntimeGitStashes(context).catch(() => null)
+  if (!current()) {
+    return false
+  }
+  const baselineKey = JSON.stringify([
+    copy.hostId,
+    copy.transport,
+    context.connectionId,
+    worktreeId,
+    target.worktreePath
+  ])
+  if (stashes !== null) {
+    const stashDigest = JSON.stringify(stashes.map((stash) => stash.commit))
+    const previous = stashBaselines.get(baselineKey)
+    stashBaselines.set(baselineKey, stashDigest)
+    if (previous !== undefined && previous !== stashDigest) {
+      invalidateScmStashes(repoKey)
+    }
+  }
+  if (readFolderRepoRefsRevision(worktreeId) !== revision) {
+    return false
+  }
+  const previous = refsBaselines.get(baselineKey)
+  refsBaselines.set(baselineKey, { digest, revision })
   const moved =
     previous !== undefined && previous.revision === revision && previous.digest !== digest
   if (moved && invalidateFolderRepoRefs(worktreeId)) {
     // The sample is the moved state; keep comparing against it at the new revision.
-    refsBaselines.set(worktreeId, { digest, revision: readFolderRepoRefsRevision(worktreeId) })
+    refsBaselines.set(baselineKey, { digest, revision: readFolderRepoRefsRevision(worktreeId) })
   }
   return moved
 }

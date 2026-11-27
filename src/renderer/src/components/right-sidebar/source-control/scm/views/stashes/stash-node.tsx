@@ -15,6 +15,7 @@ import type { CommitNodeActions } from '../commits/commit-node-menu'
 import { ScmViewRowAction } from '../scm-view-row-action'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
 import { StashNodeMenu } from './stash-node-menu'
+import { openAllStashChanges } from './stash-rows'
 import type { StashActions } from './use-stash-actions'
 
 /** One stash: message, `on <branch>` and age; expands to its files. */
@@ -103,7 +104,7 @@ export function StashNode({
             state={files ?? { status: 'loading' }}
             timestamp={item.timestamp}
             onOpenFile={onOpenFile}
-            onOpenAll={() => void commitActions.openHistoryCommitDiff(item)}
+            onOpenAll={() => void openAllStashChanges(entry, item, commitActions)}
           />
         </div>
       ) : null}

@@ -12,6 +12,7 @@ import type { GitWorktreeListEntry } from '../../../../../../../shared/git/workt
 import { normalizeRuntimePathForComparison } from '../../../../../../../shared/file-access/cross-platform-path'
 import type { ScmRepo } from '../repos/scm-repo-types'
 import { shortBranchName } from '../repos/scm-repo-list'
+import { worktreesOnHost } from '../views/worktrees/worktree-rows'
 
 type Listing =
   | { status: 'loading' }
@@ -31,11 +32,17 @@ export function RepositoryWorktreesMenu({ repo }: { repo: ScmRepo }): React.JSX.
   const catalogRepoId = useAppStore((state) =>
     repo.origin === 'nested'
       ? null
-      : (repo.scope?.repoId ?? state.getKnownWorktreeById(repo.worktreeId)?.repoId ?? null)
+      : (repo.scope?.repoId ??
+        state.getKnownWorktreeById(repo.worktreeId, repo.executionHostId)?.repoId ??
+        null)
   )
   const catalogWorktrees = useAppStore((state) =>
     catalogRepoId ? state.worktreesByRepo[catalogRepoId] : undefined
   )
+  // Only this host's copies: the same project on another host can reuse paths.
+  const hostWorktrees = catalogWorktrees
+    ? worktreesOnHost(catalogWorktrees, repo.executionHostId)
+    : undefined
 
   const { target, worktreeId } = repo
   useEffect(() => {
@@ -92,7 +99,7 @@ export function RepositoryWorktreesMenu({ repo }: { repo: ScmRepo }): React.JSX.
             normalizeRuntimePathForComparison(candidate.worktreePath) === path
         )
         const workspace =
-          !listed && catalogWorktrees ? findWorktreeByPath(catalogWorktrees, entry.path) : undefined
+          !listed && hostWorktrees ? findWorktreeByPath(hostWorktrees, entry.path) : undefined
         const open = listed
           ? () => selectRepo(listed.key, 'single')
           : workspace

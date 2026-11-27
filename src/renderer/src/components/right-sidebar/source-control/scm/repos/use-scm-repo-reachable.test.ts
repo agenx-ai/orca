@@ -7,8 +7,15 @@ import { isScmHostReady, isScmHostUnreachable } from './use-scm-repo-reachable'
 
 vi.mock('@/store/index', () => ({ useAppStore: vi.fn() }))
 
-function createHostState(): Pick<AppState, 'runtimeStatusByEnvironmentId' | 'sshConnectionStates'> {
-  return { runtimeStatusByEnvironmentId: new Map(), sshConnectionStates: new Map() }
+function createHostState(): Pick<
+  AppState,
+  'runtimeStatusByEnvironmentId' | 'sshConnectionStates' | 'sshStateByEnvironment'
+> {
+  return {
+    runtimeStatusByEnvironmentId: new Map(),
+    sshConnectionStates: new Map(),
+    sshStateByEnvironment: new Map()
+  }
 }
 
 it.each(['desktop', 'web'] as const)(
@@ -133,4 +140,48 @@ it('does not keep an SSH host unreachable after its connection entry is deleted'
   state.sshConnectionStates.delete(sshTargetId)
   expect(isScmHostUnreachable(state, null, sshTargetId)).toBe(false)
   expect(isScmHostReady(state, null, sshTargetId)).toBe(false)
+})
+
+it('uses the paired runtime’s SSH snapshot and never falls back to a local twin', () => {
+  const state = createHostState()
+  const target = { kind: 'environment', environmentId: 'hub' } as const
+  state.runtimeStatusByEnvironmentId.set(
+    'hub',
+    runtimeEnvironmentStatusFromSnapshot({
+      environmentId: 'hub',
+      pairingRevision: 1,
+      sequence: 1,
+      checkedAt: 0,
+      transport: 'ready',
+      verification: 'verified',
+      status: null
+    })
+  )
+  state.sshConnectionStates.set(sshTargetId, { ...sshState, status: 'connected' })
+  expect(isScmHostReady(state, target, sshTargetId)).toBe(false)
+
+  const connectionStates = new Map<string, SshConnectionState>()
+  state.sshStateByEnvironment.set('hub', {
+    connectionStates,
+    targetLabels: new Map(),
+    targetGenerations: new Map(),
+    removedTargetLabels: new Map(),
+    targetsHydrated: true
+  })
+  connectionStates.set(sshTargetId, {
+    ...sshState,
+    status: 'connecting',
+    backgroundReconnect: true
+  })
+  expect(isScmHostUnreachable(state, target, sshTargetId)).toBe(true)
+  expect(isScmHostReady(state, target, sshTargetId)).toBe(false)
+  expect(isScmHostUnreachable(state, null, sshTargetId)).toBe(false)
+
+  state.sshConnectionStates.set(sshTargetId, { ...sshState, status: 'disconnected' })
+  connectionStates.set(sshTargetId, { ...sshState, status: 'connected' })
+  expect(isScmHostUnreachable(state, target, sshTargetId)).toBe(false)
+  expect(isScmHostReady(state, target, sshTargetId)).toBe(true)
+  connectionStates.delete(sshTargetId)
+  expect(isScmHostUnreachable(state, target, sshTargetId)).toBe(false)
+  expect(isScmHostReady(state, target, sshTargetId)).toBe(false)
 })

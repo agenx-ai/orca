@@ -34,7 +34,7 @@ function nestedEntry(repo: FolderNestedRepo) {
 function owner(args: {
   worktreeId: string
   path: string
-  hostId: 'local' | `runtime:${string}`
+  hostId: 'local' | `runtime:${string}` | `ssh:${string}`
   name: string
   attachedAt: number
 }): SourceControlScope {
@@ -117,6 +117,38 @@ describe('buildScmRepoList', () => {
         hasScope: false
       }
     ])
+  })
+
+  it('routes stamp-only SSH worktrees to their target on the owning runtime, or directly', () => {
+    const scope = owner({
+      worktreeId: 'catalog-repo::/srv/app',
+      path: '/srv/app',
+      hostId: 'ssh:deploy%3Aapp',
+      name: 'app',
+      attachedAt: 1
+    })
+    const paired = buildScmRepoList({
+      ...baseInput,
+      single: null,
+      nested: [],
+      owners: [{ scope, target: { kind: 'environment', environmentId: 'hub' } }]
+    })
+    expect(paired[0]).toMatchObject({
+      connectionId: 'deploy:app',
+      target: { kind: 'environment', environmentId: 'hub' }
+    })
+    const direct = buildScmRepoList({
+      ...baseInput,
+      single: {
+        worktree: scope.worktree,
+        repo: scope.repo,
+        executionHostId: scope.executionHostId,
+        target: { kind: 'local' }
+      },
+      nested: [],
+      owners: []
+    })
+    expect(direct[0]).toMatchObject({ connectionId: 'deploy:app', target: { kind: 'local' } })
   })
 
   it('merges scanned repos and owners, keeping the owner where both name one checkout', () => {
