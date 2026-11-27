@@ -29,10 +29,10 @@ const sameGroup = () => undefined
 // About 200px of rows, so scrolling fetches before the end shows.
 const PAGE_AHEAD_ROWS = 8
 
-export function GitGraphTab({ worktreeId }: { worktreeId: string }) {
+export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: string }) {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const history = useGitGraphHistory(worktreeId)
+  const history = useGitGraphHistory(worktreeId, tabId)
   const { result, scope, selectedId, revealId, controller, loading } = history
   const nestedFolderPlacementId = parseFolderNestedGitSelector(worktreeId)?.folderSelector
   const commitActionSupport = useGitCommitActionsSupport(

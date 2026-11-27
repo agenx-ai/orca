@@ -29,8 +29,8 @@ export function scmRepoGitContext(repo: ScmRepo): RuntimeGitContext {
 
 /**
  * Moves when a view's Git reads should rerun. Nested folder repos publish a refs revision, which
- * already follows their status reads; other repos follow HEAD, branch and upstream counts from
- * status, and project-group members also their own refs revision (other remote branches, tags).
+ * already follows their status reads; catalog worktrees follow HEAD, branch and upstream counts
+ * from status and their own refs revision (other remote branches and tags).
  * While `failed`, regaining contact with the repo's host retries too.
  */
 export function useScmRepoRefsSignature(repo: ScmRepo, failed = false): string {

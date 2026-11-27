@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { selectSshConnectionSnapshot } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
 import {
   isWindowVisible,
   windowPollSlowdown
@@ -43,6 +44,7 @@ export function scmRepoStatusTarget(repo: ScmRepo): ScmStatusReadTarget {
   const pushTarget = repo.scope?.worktree.pushTarget
   return {
     worktreeId: repo.worktreeId,
+    connectionId: repo.connectionId,
     worktreePath: repo.worktreePath,
     executionHostId: repo.executionHostId,
     gitCopy: repo.scope?.gitCopy ?? null,
@@ -58,7 +60,7 @@ function createSchedulerDeps(): ScmStatusSchedulerDeps {
         signal: request.signal,
         shouldApply: request.shouldApply
       }),
-    sampleRefs: (repo, request) => sampleScmRepoRefs(scmRepoStatusTarget(repo), request),
+    sampleRefs: (repo, request) => sampleScmRepoRefs(repo.key, scmRepoStatusTarget(repo), request),
     ownerRefresh: scmOwnerRefresher,
     isReachable: (repo) =>
       !isScmHostUnreachable(useAppStore.getState(), repo.target, repo.connectionId),
@@ -102,7 +104,7 @@ function autofetchEntriesOf(repos: readonly ScmRepo[]): FolderNestedRepoScopeEnt
  * Keeps every listed repository's status and refs current while the Source Control panel and the
  * window are visible (see ScmStatusScheduler for the cadences). Selected project-group members are
  * read by their observers (ScmOwnerStatusObservers, mounted beside this hook); the single-repo
- * workspace keeps the global observer and is only read here on manual refresh.
+ * workspace keeps the global status observer and shares this hook's refs sampling.
  */
 export function useScmStatusRefresh(args: {
   scopeKey: string | null
@@ -125,8 +127,29 @@ export function useScmStatusRefresh(args: {
     const scheduler = new ScmStatusScheduler(createSchedulerDeps())
     schedulerRef.current = scheduler
     const stopRefs = subscribeFolderRepoRefs(() => scheduler.refsChanged())
+    const stopSsh = useAppStore.subscribe((state, previous) => {
+      if (
+        state.sshConnectionStates !== previous.sshConnectionStates ||
+        state.sshStateByEnvironment !== previous.sshStateByEnvironment
+      ) {
+        // The mounted worktree observers resume their own SSH reads.
+        scheduler.hostRegained(({ target, connectionId }) => {
+          if (!connectionId) {
+            return false
+          }
+          const environmentId = target?.kind === 'environment' ? target.environmentId : null
+          const prior = selectSshConnectionSnapshot(previous, environmentId, connectionId)
+          return (
+            prior !== undefined &&
+            prior.status !== 'connected' &&
+            selectSshConnectionSnapshot(state, environmentId, connectionId)?.status === 'connected'
+          )
+        }, true)
+      }
+    })
     return () => {
       stopRefs()
+      stopSsh()
       scheduler.dispose()
       schedulerRef.current = null
     }
@@ -154,7 +177,9 @@ export function useScmStatusRefresh(args: {
       .split('\n')
       .map((environmentId) =>
         subscribeRuntimeHostContactRegained(environmentId, () =>
-          schedulerRef.current?.hostRegained(environmentId)
+          schedulerRef.current?.hostRegained(
+            ({ target }) => target?.kind === 'environment' && target.environmentId === environmentId
+          )
         )
       )
     return () => {

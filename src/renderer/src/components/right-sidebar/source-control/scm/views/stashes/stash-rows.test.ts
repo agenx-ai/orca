@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { gitDateMs } from '../scm-view-git-date'
-import { stashHistoryItem, stashSubject } from './stash-rows'
+import { openAllStashChanges, stashHistoryItem, stashSubject } from './stash-rows'
 
 describe('stashSubject', () => {
   it('drops the branch prefix of messages and WIP entries', () => {
@@ -36,6 +36,38 @@ describe('stashHistoryItem', () => {
       displayId: 'stash@{0}',
       timestamp: 1704135845000
     })
+  })
+})
+
+describe('openAllStashChanges', () => {
+  const entry = {
+    index: 0,
+    selector: 'stash@{0}',
+    commit: 'abc123',
+    untrackedCommit: 'def456',
+    message: 'On main: wip',
+    branch: 'main',
+    date: null
+  }
+  const stash = { id: 'abc123', parentIds: [], subject: 'wip', message: 'On main: wip' }
+
+  async function openedIds(trackedFiles: string[]): Promise<string[]> {
+    const opened: string[] = []
+    await openAllStashChanges(entry, stash, {
+      loadCommitFiles: async () => trackedFiles,
+      openHistoryCommitDiff: async (item) => {
+        opened.push(item.id)
+      }
+    })
+    return opened
+  }
+
+  it('opens the untracked files from their own commit after the tracked changes', async () => {
+    expect(await openedIds(['src/a.ts'])).toEqual(['abc123', 'def456'])
+  })
+
+  it('opens only the untracked files when the stash has no tracked changes', async () => {
+    expect(await openedIds([])).toEqual(['def456'])
   })
 })
 

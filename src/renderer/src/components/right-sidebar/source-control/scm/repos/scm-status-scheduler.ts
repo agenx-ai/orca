@@ -151,11 +151,9 @@ export class ScmStatusScheduler {
     this.rereadWhere((repo) => repo.worktreeId === worktreeId)
   }
 
-  /** The runtime answers again: selected repos read now, the rest through the serial pass. */
-  hostRegained(environmentId: string): void {
-    this.rereadWhere(
-      (repo) => repo.target?.kind === 'environment' && repo.target.environmentId === environmentId
-    )
+  /** Selected repos read now, the rest through the serial pass. */
+  hostRegained(matches: (repo: ScmRepo) => boolean, observersAlreadyResume = false): void {
+    this.rereadWhere((repo) => matches(repo) && (!observersAlreadyResume || !this.delegate(repo)))
   }
 
   /** Manual refresh; resolves after a read that started after this call. */
@@ -255,7 +253,7 @@ export class ScmStatusScheduler {
   }
 
   private refsEligible(repo: ScmRepo): boolean {
-    return repo.nested !== null && this.polls(repo)
+    return repo.origin === 'workspace' || this.polls(repo)
   }
 
   private requestSelectedRead(repo: ScmRepo): void {

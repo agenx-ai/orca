@@ -27,3 +27,23 @@ export function stashUntrackedItem(
 ): GitHistoryItem | null {
   return entry.untrackedCommit ? { ...stash, id: entry.untrackedCommit } : null
 }
+
+/** Opens a stash's tracked changes, then its untracked files from their own commit, as their rows open them. */
+export async function openAllStashChanges(
+  entry: GitStashEntry,
+  stash: GitHistoryItem,
+  actions: {
+    loadCommitFiles: (item: GitHistoryItem) => Promise<readonly unknown[]>
+    openHistoryCommitDiff: (item: GitHistoryItem) => Promise<void>
+  }
+): Promise<void> {
+  const untrackedItem = stashUntrackedItem(entry, stash)
+  // `stash -u` with no tracked changes would open an empty tab; the compare is cached for the open.
+  const tracked = untrackedItem ? await actions.loadCommitFiles(stash).catch(() => null) : null
+  if (tracked?.length !== 0) {
+    await actions.openHistoryCommitDiff(stash)
+  }
+  if (untrackedItem) {
+    await actions.openHistoryCommitDiff(untrackedItem)
+  }
+}

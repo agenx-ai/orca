@@ -139,7 +139,9 @@ export function EditorContent({
       activeFile.diffSource === 'combined-commit')
 
   if (activeFile.mode === 'git-graph') {
-    return <GitGraphTab key={activeFile.worktreeId} worktreeId={activeFile.worktreeId} />
+    return (
+      <GitGraphTab key={activeFile.id} worktreeId={activeFile.worktreeId} tabId={activeFile.id} />
+    )
   }
 
   if (activeFile.mode === 'check-details') {

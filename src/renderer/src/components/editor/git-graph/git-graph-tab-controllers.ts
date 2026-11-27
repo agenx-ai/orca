@@ -1,12 +1,14 @@
 import { GitGraphHistoryController } from './git-graph-history-controller'
 
 const controllers = new Map<string, GitGraphHistoryController>()
-export function gitGraphHistoryForTab(worktreeId: string): GitGraphHistoryController {
-  const id = `${worktreeId}::git-graph`
-  let controller = controllers.get(id)
+export function gitGraphHistoryForTab(
+  worktreeId: string,
+  tabId: string
+): GitGraphHistoryController {
+  let controller = controllers.get(tabId)
   if (!controller) {
-    controller = new GitGraphHistoryController(worktreeId)
-    controllers.set(id, controller)
+    controller = new GitGraphHistoryController(worktreeId, tabId)
+    controllers.set(tabId, controller)
   }
   return controller
 }

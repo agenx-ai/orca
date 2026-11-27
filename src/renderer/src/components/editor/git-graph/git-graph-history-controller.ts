@@ -4,7 +4,14 @@ import { gitGraphOwnerKey, switchGitGraphWorkspace } from './git-graph-workspace
 import { createStore } from 'zustand/vanilla'
 import { shallow } from 'zustand/shallow'
 import { useAppStore } from '@/store'
-import { gitGraphScope, gitGraphScopeInputs } from '@/lib/source-control/graph/git-graph-tab'
+import {
+  gitGraphScope,
+  gitGraphScopeInputs,
+  gitGraphTabHost,
+  gitGraphUpdateMessage,
+  probeGitGraphSupport
+} from '@/lib/source-control/graph/git-graph-tab'
+import { adoptResolvedGitGraphFilter, readGitGraphFilter } from './git-graph-filter-state'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { translate } from '@/i18n/i18n'
@@ -14,8 +21,9 @@ import type {
 } from '../../../../../shared/git/history/git-history-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
-const filterFor = (worktreeId: string) =>
-  useAppStore.getState().gitGraphFiltersByWorktree?.[worktreeId] ?? 'all'
+// Without a host the tab reads nothing: routing would pick the active copy of a shared worktree id.
+const scopeOf = (worktreeId: string, executionHostId: ExecutionHostId | undefined) =>
+  executionHostId ? gitGraphScope(worktreeId, useAppStore.getState(), executionHostId) : null
 
 export class GitGraphHistoryController {
   readonly actions = new GitGraphCommitActionsController(this)
@@ -42,15 +50,13 @@ export class GitGraphHistoryController {
   private pending?: Promise<GitHistoryResult | undefined>
   private unsubscribe?: () => void
 
-  constructor(readonly worktreeId: string) {
-    const state = useAppStore.getState()
-    const file = state.openFiles.find((file) => file.id === `${worktreeId}::git-graph`)
-    this.executionHostId =
-      file?.operationProvenance?.generation.route.executionHostId ??
-      gitGraphScope(worktreeId, state)?.route.executionHostId ??
-      undefined
-    this.scope = gitGraphScope(worktreeId, state, this.executionHostId)
-    this.filter = filterFor(worktreeId)
+  constructor(
+    readonly worktreeId: string,
+    readonly tabId: string
+  ) {
+    this.executionHostId = gitGraphTabHost(this)
+    this.scope = scopeOf(worktreeId, this.executionHostId)
+    this.filter = this.readFilter()
   }
 
   attach(): () => void {
@@ -59,8 +65,7 @@ export class GitGraphHistoryController {
       this.unsubscribe = useAppStore.subscribe((state, previous) => {
         if (
           state.openFiles === previous.openFiles &&
-          state.gitGraphFiltersByWorktree?.[this.worktreeId] ===
-            previous.gitGraphFiltersByWorktree?.[this.worktreeId] &&
+          state.gitGraphFiltersByWorktree === previous.gitGraphFiltersByWorktree &&
           shallow(gitGraphScopeInputs(state), gitGraphScopeInputs(previous))
         ) {
           return
@@ -80,11 +85,9 @@ export class GitGraphHistoryController {
 
   private synchronize(): void {
     const state = useAppStore.getState()
-    const file = state.openFiles.find((file) => file.id === `${this.worktreeId}::git-graph`)
-    this.executionHostId =
-      file?.operationProvenance?.generation.route.executionHostId ?? this.executionHostId
-    const scope = gitGraphScope(this.worktreeId, state, this.executionHostId)
-    const filter = filterFor(this.worktreeId)
+    this.executionHostId = gitGraphTabHost(this, state)
+    const scope = scopeOf(this.worktreeId, this.executionHostId)
+    const filter = this.readFilter()
     if (
       gitGraphOwnerKey(scope) === gitGraphOwnerKey(this.scope) &&
       (filter === this.filter || JSON.stringify(filter) === JSON.stringify(this.filter))
@@ -97,6 +100,11 @@ export class GitGraphHistoryController {
     this.scrollOffset = 0
     this.view.setState({ loading: false }, true)
     this.invalidate()
+  }
+
+  readFilter(): GitHistoryRefs {
+    const filters = useAppStore.getState().gitGraphFiltersByWorktree
+    return readGitGraphFilter(filters, this.worktreeId, this.executionHostId)
   }
 
   private invalidate(): void {
@@ -206,6 +214,13 @@ export class GitGraphHistoryController {
       let recovered = false
       let error: string | undefined
       try {
+        // Restored tabs never passed openGitGraph's check; an old host gets the update prompt.
+        if (
+          !append &&
+          (await probeGitGraphSupport(this.worktreeId, this.executionHostId)) === false
+        ) {
+          throw new Error(gitGraphUpdateMessage(this.worktreeId, translate, this.executionHostId))
+        }
         do {
           const page = await getRuntimeGitHistory(
             {
@@ -287,19 +302,7 @@ export class GitGraphHistoryController {
         selectedId,
         ...(selectionGone ? { revealId: selectedId } : {})
       })
-      if (
-        Array.isArray(filter) &&
-        result?.resolvedRefs &&
-        JSON.stringify(filter) !== JSON.stringify(result.resolvedRefs)
-      ) {
-        const refs = result.resolvedRefs
-        useAppStore.setState((state) => ({
-          gitGraphFiltersByWorktree: {
-            ...state.gitGraphFiltersByWorktree,
-            [this.worktreeId]: refs.length ? refs : 'head'
-          }
-        }))
-      }
+      adoptResolvedGitGraphFilter(this.worktreeId, this.executionHostId, filter, result)
       return result
     }
     const pending = run().finally(() => {
