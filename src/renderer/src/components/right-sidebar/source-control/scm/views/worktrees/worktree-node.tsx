@@ -9,10 +9,40 @@ import type { CommitNodeActions } from '../commits/commit-node-menu'
 import { ScmViewRefCommits } from '../scm-view-ref-commits'
 import { ScmViewRowAction } from '../scm-view-row-action'
 import { ScmViewTreeRow } from '../scm-view-tree-row'
+import { useRefCommitPages } from '../use-ref-commit-pages'
 import { WorktreeNodeMenu, type WorktreeNodeActions } from './worktree-node-menu'
 import { worktreeRowDescription, type WorktreeRow } from './worktree-rows'
 
-/** One worktree: name, branch (short SHA when detached), tracking and changes; expands to its branch, then commits. */
+function DetachedCommits({
+  row,
+  repo,
+  depth,
+  refreshRevision,
+  commitActions
+}: {
+  row: WorktreeRow
+  repo: ScmRepo
+  depth: number
+  refreshRevision: number
+  commitActions: CommitNodeActions
+}): React.JSX.Element {
+  const commits = useRefCommitPages(repo, row.head, refreshRevision)
+  return (
+    <ScmViewRefCommits
+      state={commits.state}
+      repo={repo}
+      actions={commitActions}
+      inHeadHistory={row.current}
+      depth={depth}
+      onLoadMore={commits.loadMore}
+    />
+  )
+}
+
+/**
+ * One worktree: name, branch (short SHA when detached), tracking and changes; expands to its
+ * branch, then commits. A detached one expands straight to its commits when `detachedCommits`.
+ */
 export function WorktreeNode({
   row,
   depth,
@@ -22,6 +52,8 @@ export function WorktreeNode({
   branchExpanded,
   commits,
   repo,
+  refreshRevision,
+  detachedCommits,
   commitActions,
   actions,
   onToggle,
@@ -38,6 +70,9 @@ export function WorktreeNode({
   branchExpanded: boolean
   commits: FolderBranchCommitsState | undefined
   repo: ScmRepo
+  refreshRevision: number
+  /** The host lists commits of a commit OID (older hosts do not), so detached rows expand. */
+  detachedCommits: boolean
   commitActions: CommitNodeActions
   actions: WorktreeNodeActions
   onToggle: () => void
@@ -63,6 +98,7 @@ export function WorktreeNode({
     .filter(Boolean)
     .join('\n')
   const upstream = branch?.upstream
+  const expandable = branch !== null || detachedCommits
   return (
     <>
       <ContextMenu>
@@ -73,7 +109,7 @@ export function WorktreeNode({
             data-dirty={dirty === null ? 'unknown' : dirty ? 'true' : undefined}
             aria-current={row.current ? 'true' : undefined}
             depth={depth}
-            expanded={branch ? expanded : undefined}
+            expanded={expandable ? expanded : undefined}
             icon={
               row.current ? (
                 <Check className="size-3.5 text-foreground" />
@@ -84,7 +120,7 @@ export function WorktreeNode({
             label={row.current ? <span className="font-semibold">{row.name}</span> : row.name}
             description={worktreeRowDescription(row, upstream, dirty) || undefined}
             tooltip={tooltip}
-            onActivate={branch ? onToggle : undefined}
+            onActivate={expandable ? onToggle : undefined}
             actions={
               <ScmViewRowAction
                 data-testid="scm-worktree-open"
@@ -131,6 +167,15 @@ export function WorktreeNode({
             />
           ) : null}
         </>
+      ) : null}
+      {expanded && !branch && detachedCommits ? (
+        <DetachedCommits
+          row={row}
+          repo={repo}
+          depth={depth + 1}
+          refreshRevision={refreshRevision}
+          commitActions={commitActions}
+        />
       ) : null}
     </>
   )

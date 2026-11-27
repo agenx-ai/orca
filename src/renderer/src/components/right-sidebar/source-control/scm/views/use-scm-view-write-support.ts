@@ -1,7 +1,10 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { GIT_COMMIT_ACTIONS_CAPABILITY } from '../../../../../../../shared/source-control/runtime/git-graph-capabilities'
-import { GIT_REF_ACTIONS_RUNTIME_CAPABILITY } from '../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import {
+  GIT_REF_ACTIONS_RUNTIME_CAPABILITY,
+  GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY
+} from '../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { useRuntimeTargetCapability } from '../../folder/use-runtime-target-capability'
 import { useScmRepoHeadMoveBlocker } from '../repos/scm-repo-head-move-blocker'
 import type { ScmRepo } from '../repos/scm-repo-types'
@@ -17,6 +20,10 @@ export function useScmViewWriteSupport(repo: ScmRepo): ScmViewWriteSupport {
   const gate = useScmWriteGate()
   const refActions = useRuntimeTargetCapability(repo.target, GIT_REF_ACTIONS_RUNTIME_CAPABILITY)
   const commitActions = useRuntimeTargetCapability(repo.target, GIT_COMMIT_ACTIONS_CAPABILITY)
+  const refActionsV2 = useRuntimeTargetCapability(
+    repo.target,
+    GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY
+  )
   const headMove = useScmRepoHeadMoveBlocker(t, repo)
   const environmentId = repo.target?.kind === 'environment' ? repo.target.environmentId : null
   const hostName = useAppStore((state) =>
@@ -28,6 +35,7 @@ export function useScmViewWriteSupport(repo: ScmRepo): ScmViewWriteSupport {
     gateReason: gate.reason,
     refActions,
     commitActions,
+    refActionsV2,
     headMove,
     upgrade: t('sourceControl.views.writeUpgrade', 'Update Orca on {{host}} to use this action.', {
       host: hostName ?? environmentId ?? ''

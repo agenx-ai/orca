@@ -30,9 +30,11 @@ import {
   branchPushPlan,
   isBranchNotMergedError,
   onlyPushRemote,
+  upstreamRemoteBranch,
   type BranchPushPlan
 } from '../scm-view-write-rules'
 import { useScmViewWrite } from '../use-scm-view-write'
+import { deleteRemoteBranch } from '../remotes/remote-branch-delete'
 
 /** `git branch -d`, reporting a branch Git keeps because it is not merged instead of failing. */
 async function deleteMergedBranch(
@@ -288,6 +290,14 @@ export function useBranchWriteActions(repo: ScmRepo) {
     }
   }
 
+  // The upstream as the row read it; Git deletes exactly the branch the dialog names.
+  const removeRemote = (branch: GitHistoryItemRef): void => {
+    const target = upstreamRemoteBranch(branch)
+    if (target) {
+      void deleteRemoteBranch(t, write, dialog.confirm, target.remote, target.name)
+    }
+  }
+
   return {
     busy: write.busy,
     dialog: dialog.dialog(write.busy || write.blocked !== null),
@@ -295,6 +305,7 @@ export function useBranchWriteActions(repo: ScmRepo) {
     rebase: (branch: GitHistoryItemRef) => integrate(branch, 'rebase'),
     push,
     rename: (branch: GitHistoryItemRef) => void rename(branch),
-    remove: (branch: GitHistoryItemRef) => void remove(branch)
+    remove: (branch: GitHistoryItemRef) => void remove(branch),
+    removeRemote
   }
 }

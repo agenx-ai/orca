@@ -1,16 +1,30 @@
 import React, { useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Archive, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { GIT_STASH_RUNTIME_CAPABILITY } from '../../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { FolderStashCreateForm } from '../../../folder/folder-stash-create-form'
 import { useRuntimeTargetCapability } from '../../../folder/use-runtime-target-capability'
 import type { ScmRepo } from '../../repos/scm-repo-types'
+import { ActionItem } from '../../repositories/repository-action-item'
+import {
+  askRepositoryFields,
+  repositoryActionCopy
+} from '../../repositories/repository-action-prompts'
 import type { ScmViewTitleActionsProps } from '../scm-view-registry'
 import { ScmViewRepoScope } from '../scm-view-repo-scope'
-import { useStashActions } from './use-stash-actions'
+import { scmWriteReason } from '../scm-view-write-rules'
+import { useScmViewWriteSupport } from '../use-scm-view-write-support'
+import { useStashActions, type StashActions } from './use-stash-actions'
 
 function StashChangesButton({ repo }: { repo: ScmRepo }): React.JSX.Element {
   const t = useTranslate()
@@ -79,7 +93,87 @@ function StashChangesButton({ repo }: { repo: ScmRepo }): React.JSX.Element {
   )
 }
 
-/** Stashes header: Stash Changes (message, include untracked) in the active repository. */
+/** Stash Staged (message) and Drop All Stashes (confirmed), mounted while the menu is open. */
+function StashMoreActionsItems({
+  repo,
+  actions
+}: {
+  repo: ScmRepo
+  actions: StashActions
+}): React.JSX.Element {
+  const t = useTranslate()
+  const copy = repositoryActionCopy(t)
+  const prompt = useConfirmationDialog()
+  const support = useScmViewWriteSupport(repo)
+  const reason = scmWriteReason(support.gateReason, support.refActionsV2, support.upgrade)
+  const stashStaged = async (): Promise<void> => {
+    const values = await askRepositoryFields(prompt, {
+      title: copy.stashStaged,
+      confirmLabel: copy.stashConfirm,
+      inputs: [{ id: 'message', label: copy.stashMessage }]
+    })
+    if (values) {
+      await actions.createStaged(values.message.trim())
+    }
+  }
+  return (
+    <>
+      <ActionItem
+        icon={Archive}
+        label={copy.stashStaged}
+        reason={reason}
+        disabled={actions.busy}
+        onSelect={() => void stashStaged()}
+      />
+      <DropdownMenuSeparator />
+      <ActionItem
+        icon={Trash2}
+        label={t('sourceControl.views.stashes.dropAll', 'Drop All Stashes…')}
+        reason={reason}
+        disabled={actions.busy}
+        onSelect={actions.dropAll}
+      />
+    </>
+  )
+}
+
+function StashMoreActions({ repo }: { repo: ScmRepo }): React.JSX.Element {
+  const t = useTranslate()
+  // Outside the menu: its dialogs and writes outlive the menu closing.
+  const actions = useStashActions(repo)
+  const label = t('sourceControl.views.stashes.moreActions', 'More Stash Actions')
+  return (
+    <>
+      <Tooltip>
+        <DropdownMenu>
+          <TooltipTrigger asChild>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="size-5"
+                data-testid="scm-stashes-more"
+                aria-label={label}
+              >
+                <MoreHorizontal className="size-3.5" />
+              </Button>
+            </DropdownMenuTrigger>
+          </TooltipTrigger>
+          <DropdownMenuContent align="end" className="min-w-[180px]">
+            <StashMoreActionsItems repo={repo} actions={actions} />
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <TooltipContent side="top" sideOffset={4}>
+          {label}
+        </TooltipContent>
+      </Tooltip>
+      {actions.dialog}
+    </>
+  )
+}
+
+/** Stashes header: Stash Changes (message, include untracked), then Stash Staged and Drop All in "…". */
 export function StashesTitleActions({
   activeRepo
 }: ScmViewTitleActionsProps): React.JSX.Element | null {
@@ -89,6 +183,7 @@ export function StashesTitleActions({
   return (
     <ScmViewRepoScope key={activeRepo.key} repo={activeRepo}>
       <StashChangesButton repo={activeRepo} />
+      <StashMoreActions repo={activeRepo} />
     </ScmViewRepoScope>
   )
 }

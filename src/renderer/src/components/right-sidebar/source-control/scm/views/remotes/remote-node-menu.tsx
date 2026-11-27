@@ -21,6 +21,8 @@ export type RemoteNodeActions = {
   prune: (remote: GitRemoteEntry) => void
   /** Asks to confirm, then removes. */
   remove: (remote: GitRemoteEntry) => void
+  /** Asks to confirm, then deletes `branch` on the remote. */
+  deleteBranch: (remote: string, branch: string) => void
   /** A remote write is running; others wait for it. */
   busy: boolean
 }
@@ -114,6 +116,49 @@ export function RemoteNodeMenu({
         onSelect={() => {
           if (gate.writable) {
             actions.remove(remote)
+          }
+        }}
+      />
+    </ContextMenuContent>
+  )
+}
+
+/** Right-click menu of a remote branch row: Delete Remote Branch (confirmed). */
+export function RemoteBranchNodeMenu({
+  remote,
+  branch,
+  repo,
+  actions
+}: {
+  remote: string
+  /** The branch's name on the remote, from its fetch refspecs; null when they do not name one. */
+  branch: string | null
+  repo: ScmRepo
+  actions: RemoteNodeActions
+}): React.JSX.Element {
+  const t = useTranslate()
+  const support = useScmViewWriteSupport(repo)
+  const reason =
+    scmWriteReason(support.gateReason, support.refActionsV2, support.upgrade) ??
+    (branch === null
+      ? t(
+          'sourceControl.views.remotes.deleteBranchUnresolved',
+          "{{remote}}'s fetch refspecs do not name one branch for this ref; delete it from a terminal.",
+          { remote }
+        )
+      : null)
+  return (
+    <ContextMenuContent className="w-56" data-testid="scm-remote-branch-menu">
+      <MenuItem
+        icon={Trash2}
+        label={t('sourceControl.views.remotes.deleteBranch', 'Delete Remote Branch…')}
+        reason={reason}
+        disabled={actions.busy}
+        variant="destructive"
+        testId="scm-remote-branch-menu-delete"
+        onSelect={() => {
+          if (reason === null && branch !== null) {
+            actions.deleteBranch(remote, branch)
           }
         }}
       />

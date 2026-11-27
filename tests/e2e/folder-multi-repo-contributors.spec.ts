@@ -112,6 +112,10 @@ test('folder contributors view lists authors, their commits, and switches scope'
   await expect(rows.nth(0).locator(':scope > button')).toHaveAttribute('title', 'ada@test.local')
   await expect(rows.nth(1)).toContainText('Orca Test')
   await expect(rows.nth(1)).toContainText('1 commit')
+  // The repository's configured user is marked, as GitLens does.
+  await expect(rows.nth(1)).toHaveAttribute('data-current', 'true')
+  await expect(rows.nth(1)).toContainText('Orca Test (you)')
+  await expect(rows.nth(0)).not.toHaveAttribute('data-current', 'true')
 
   // A contributor expands to only their commits, and a commit to its files.
   const ada = view.locator('[data-testid="scm-contributor-row"][data-contributor="ada@test.local"]')

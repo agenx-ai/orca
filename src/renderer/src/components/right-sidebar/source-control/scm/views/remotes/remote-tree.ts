@@ -41,3 +41,61 @@ export function remoteBranchTipTimes(
   }
   return times
 }
+
+/** The part of `value` a refspec side's single `*` stands for ('' for an exact match); null if it does not match. */
+function refspecCapture(pattern: string, value: string): string | null {
+  const star = pattern.indexOf('*')
+  if (star === -1) {
+    return pattern === value ? '' : null
+  }
+  const prefix = pattern.slice(0, star)
+  const suffix = pattern.slice(star + 1)
+  return value.length >= prefix.length + suffix.length &&
+    value.startsWith(prefix) &&
+    value.endsWith(suffix)
+    ? value.slice(prefix.length, value.length - suffix.length)
+    : null
+}
+
+/**
+ * The branch on the remote that `trackingRef` (`refs/remotes/...`) is fetched from, reversing the
+ * remote's fetch refspecs; null unless exactly one `refs/heads/*` source maps to it (refspecs from
+ * an older host are unknown).
+ */
+export function remoteTrackingSourceBranch(
+  trackingRef: string,
+  refspecs: readonly string[] | undefined
+): string | null {
+  if (!refspecs) {
+    return null
+  }
+  const sources = new Set<string>()
+  const excluded: string[] = []
+  for (const refspec of refspecs) {
+    const spec = refspec.startsWith('+') ? refspec.slice(1) : refspec
+    if (spec.startsWith('^')) {
+      excluded.push(spec.slice(1))
+      continue
+    }
+    const colon = spec.indexOf(':')
+    if (colon === -1) {
+      continue
+    }
+    const src = spec.slice(0, colon)
+    const dst = spec.slice(colon + 1)
+    if (src.includes('*') !== dst.includes('*')) {
+      continue
+    }
+    const capture = refspecCapture(dst, trackingRef)
+    if (capture !== null) {
+      sources.add(src.replace('*', capture))
+    }
+  }
+  const kept = [...sources].filter((source) =>
+    excluded.every((pattern) => refspecCapture(pattern, source) === null)
+  )
+  const prefix = 'refs/heads/'
+  return kept.length === 1 && kept[0].startsWith(prefix) && kept[0].length > prefix.length
+    ? kept[0].slice(prefix.length)
+    : null
+}

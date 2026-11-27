@@ -1,5 +1,6 @@
 import type { GitCommitActionResult } from '../../../../../shared/git/commands/git-commit-action'
 import type { GitResetMode } from '../../../../../shared/git/commands/git-ref-actions'
+import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   GIT_REF_ACTIONS_RUNTIME_CAPABILITY,
   GIT_REF_ACTIONS_UPDATE_REQUIRED_MESSAGE
@@ -20,14 +21,15 @@ export async function callRuntimeGitRefAction<TResult>(
   context: RefActionContext,
   method: string,
   params: Record<string, unknown>,
-  timeoutMs = MUTATION_TIMEOUT_MS
+  timeoutMs = MUTATION_TIMEOUT_MS,
+  capability: RuntimeCapability = GIT_REF_ACTIONS_RUNTIME_CAPABILITY
 ): Promise<TResult> {
   if (!context.worktreeId) {
     throw new Error('Missing worktree selector')
   }
   const pinned = await assertRuntimeGitCapability(
     context,
-    GIT_REF_ACTIONS_RUNTIME_CAPABILITY,
+    capability,
     GIT_REF_ACTIONS_UPDATE_REQUIRED_MESSAGE
   )
   return callRuntimeRpc<TResult>(

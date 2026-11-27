@@ -37,6 +37,7 @@ import {
   FOLDER_REPO_EXCLUDE_RUNTIME_CAPABILITY,
   GIT_COMMIT_AMEND_RUNTIME_CAPABILITY,
   GIT_REF_ACTIONS_RUNTIME_CAPABILITY,
+  GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY,
   GIT_REMOTES_RUNTIME_CAPABILITY,
   GIT_STASH_RUNTIME_CAPABILITY,
   GIT_TAGS_RUNTIME_CAPABILITY,
@@ -141,6 +142,7 @@ export function RepositoryRowMenu({
   const target = repo.target
   const capable = {
     refActions: useRuntimeTargetCapability(target, GIT_REF_ACTIONS_RUNTIME_CAPABILITY),
+    refActionsV2: useRuntimeTargetCapability(target, GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY),
     remotes: useRuntimeTargetCapability(target, GIT_REMOTES_RUNTIME_CAPABILITY),
     stash: useRuntimeTargetCapability(target, GIT_STASH_RUNTIME_CAPABILITY),
     tags: useRuntimeTargetCapability(target, GIT_TAGS_RUNTIME_CAPABILITY),
@@ -327,20 +329,20 @@ export function RepositoryRowMenu({
         <RemotePickItems repo={repo} actions={actions} reason={writeReason(capable.remotes)} />
       </Submenu>
       <Submenu icon={Archive} label={t('sourceControl.repositories.stashMenu', 'Stash')}>
-        <ActionItem
-          icon={Archive}
-          label={copy.stash}
-          reason={writeReason(capable.stash)}
-          disabled={busy}
-          onSelect={() => void actions.stash(false)}
-        />
-        <ActionItem
-          icon={Archive}
-          label={copy.stashIncludeUntracked}
-          reason={writeReason(capable.stash)}
-          disabled={busy}
-          onSelect={() => void actions.stash(true)}
-        />
+        {[
+          { label: copy.stash, untracked: false, staged: false },
+          { label: copy.stashIncludeUntracked, untracked: true, staged: false },
+          { label: copy.stashStaged, untracked: false, staged: true }
+        ].map((item) => (
+          <ActionItem
+            key={item.label}
+            icon={Archive}
+            label={item.label}
+            reason={writeReason(item.staged ? capable.refActionsV2 : capable.stash)}
+            disabled={busy}
+            onSelect={() => void actions.stash(item.untracked, item.staged)}
+          />
+        ))}
         <DropdownMenuSeparator />
         <LatestStashItems repo={repo} actions={actions} reason={writeReason(capable.stash)} />
         <DropdownMenuSeparator />

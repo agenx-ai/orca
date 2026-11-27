@@ -74,11 +74,12 @@ export async function loadCommitsPages(
 }
 
 /**
- * Shown commits the upstream lacks. Pushed = reachable from the merge base with the upstream (the
+ * Shown commits the upstream lacks. Pushed = reachable from a merge base with the upstream (the
  * upstream tip when HEAD is level or behind); without an upstream nothing counts as unpushed.
+ * Hosts that send only one merge base miss the other side of a criss-cross merge.
  */
 export function unpushedCommitIds(
-  result: Pick<GitHistoryResult, 'items' | 'remoteRef' | 'mergeBase'>
+  result: Pick<GitHistoryResult, 'items' | 'remoteRef' | 'mergeBase' | 'mergeBases'>
 ): ReadonlySet<string> {
   const upstreamTip = result.remoteRef?.revision
   // Deliberately unlike GitHistoryBranchRange.unpushed (all commits without an upstream): no ↑ then.
@@ -87,7 +88,9 @@ export function unpushedCommitIds(
   }
   const parents = new Map(result.items.map((item) => [item.id, item.parentIds]))
   const pushed = new Set<string>()
-  const pending = [result.mergeBase ?? upstreamTip]
+  const pending = result.mergeBases?.length
+    ? [...result.mergeBases]
+    : [result.mergeBase ?? upstreamTip]
   while (pending.length > 0) {
     const id = pending.pop()!
     const parentIds = parents.get(id)

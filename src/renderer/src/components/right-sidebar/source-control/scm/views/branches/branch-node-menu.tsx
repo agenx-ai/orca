@@ -6,6 +6,7 @@ import {
   GitCompareArrows,
   GitMerge,
   GitPullRequestArrow,
+  CloudOff,
   PenLine,
   Trash2
 } from 'lucide-react'
@@ -19,7 +20,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { GitHistoryItemRef } from '../../../../../../../../shared/git/history/git-history-types'
 import type { ScmRepo } from '../../repos/scm-repo-types'
 import { useScmWriteGate } from '../../repos/scm-write-gate'
-import { branchPushPlan, branchWriteReasons } from '../scm-view-write-rules'
+import {
+  branchPushPlan,
+  branchWriteReasons,
+  scmWriteReason,
+  upstreamRemoteBranch
+} from '../scm-view-write-rules'
 import { useScmViewWriteSupport } from '../use-scm-view-write-support'
 import { branchPushBlockedReason } from './use-branch-write-actions'
 
@@ -36,6 +42,8 @@ export type BranchNodeActions = {
   rename: (branch: GitHistoryItemRef) => void
   /** Asks to confirm, then deletes (and asks again before force-deleting an unmerged branch). */
   remove: (branch: GitHistoryItemRef) => void
+  /** Asks to confirm, then deletes the branch's upstream on its remote. */
+  removeRemote: (branch: GitHistoryItemRef) => void
   /** A switch is running; another waits for it. */
   switchBusy: boolean
   /** A merge, rebase, push, rename or delete is running; others wait for it. */
@@ -112,10 +120,12 @@ export function BranchNodeMenu({
     branch.worktreePath && !current
       ? t('sourceControl.views.branches.inWorktree', 'Checked out in another worktree')
       : null
-  const reasons = branchWriteReasons(useScmViewWriteSupport(repo), {
+  const support = useScmViewWriteSupport(repo)
+  const reasons = branchWriteReasons(support, {
     occupied,
     pushBlocked: branchPushBlockedReason(t, branchPushPlan(branch))
   })
+  const remoteBranch = upstreamRemoteBranch(branch)
   const upstream = branch.upstream && !branch.upstream.gone ? branch.upstream.name : null
   const busy = actions.writeBusy
   return (
@@ -206,6 +216,17 @@ export function BranchNodeMenu({
           onSelect={() => actions.remove(branch)}
         />
       )}
+      {remoteBranch ? (
+        <MenuItem
+          icon={CloudOff}
+          label={t('sourceControl.views.remotes.deleteBranch', 'Delete Remote Branch…')}
+          reason={scmWriteReason(support.gateReason, support.refActionsV2, support.upgrade)}
+          disabled={busy}
+          destructive
+          testId="scm-branch-menu-delete-remote"
+          onSelect={() => actions.removeRemote(branch)}
+        />
+      ) : null}
     </ContextMenuContent>
   )
 }

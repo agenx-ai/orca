@@ -221,9 +221,9 @@ export function useRepositoryActions({
     }
   }
 
-  const stash = async (includeUntracked: boolean): Promise<void> => {
+  const stash = async (includeUntracked: boolean, staged = false): Promise<void> => {
     const values = await askRepositoryFields(confirm, {
-      title: includeUntracked ? copy.stashIncludeUntracked : copy.stash,
+      title: staged ? copy.stashStaged : includeUntracked ? copy.stashIncludeUntracked : copy.stash,
       confirmLabel: copy.stashConfirm,
       inputs: [{ id: 'message', label: copy.stashMessage }]
     })
@@ -232,7 +232,7 @@ export function useRepositoryActions({
       await write(async (context) => {
         await createRuntimeGitStash(context, {
           ...(message ? { message } : {}),
-          includeUntracked
+          ...(staged ? { staged: true } : { includeUntracked })
         })
         return { message: copy.stashCreated }
       })

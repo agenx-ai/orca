@@ -3,7 +3,11 @@ import type {
   GitHistoryItem,
   GitHistoryItemRef
 } from '../../../../../../../../shared/git/history/git-history-types'
-import { groupRemoteBranches, remoteBranchTipTimes } from './remote-tree'
+import {
+  groupRemoteBranches,
+  remoteBranchTipTimes,
+  remoteTrackingSourceBranch
+} from './remote-tree'
 
 function remoteRef(name: string, revision?: string): GitHistoryItemRef {
   return {
@@ -58,5 +62,41 @@ describe('remoteBranchTipTimes', () => {
       { id: 'bbb', parentIds: [], subject: 's', message: 's', timestamp: 1000 }
     ]
     expect([...remoteBranchTipTimes(branches, items)]).toEqual([['refs/remotes/origin/main', 2000]])
+  })
+})
+
+describe('remoteTrackingSourceBranch', () => {
+  const standard = '+refs/heads/*:refs/remotes/origin/*'
+
+  it('reverses the standard refspec, branch folders included', () => {
+    expect(remoteTrackingSourceBranch('refs/remotes/origin/feature/x', [standard])).toBe(
+      'feature/x'
+    )
+  })
+
+  it('names the remote branch a renamed mapping fetches, not the tracking name', () => {
+    expect(
+      remoteTrackingSourceBranch('refs/remotes/origin/topic', [
+        '+refs/heads/feature:refs/remotes/origin/topic'
+      ])
+    ).toBe('feature')
+  })
+
+  it('refuses refs fetched from outside refs/heads or from two sources', () => {
+    const pulls = '+refs/pull/*/head:refs/remotes/origin/pr/*'
+    expect(remoteTrackingSourceBranch('refs/remotes/origin/pr/5', [pulls])).toBeNull()
+    expect(remoteTrackingSourceBranch('refs/remotes/origin/pr/5', [standard, pulls])).toBeNull()
+    expect(remoteTrackingSourceBranch('refs/remotes/origin/main', [standard, pulls])).toBe('main')
+  })
+
+  it('refuses refs no refspec maps, excluded sources, and refspecs it does not know', () => {
+    expect(remoteTrackingSourceBranch('refs/remotes/origin/main', [])).toBeNull()
+    expect(
+      remoteTrackingSourceBranch('refs/remotes/origin/main', ['+refs/heads/*:refs/remotes/up/*'])
+    ).toBeNull()
+    expect(
+      remoteTrackingSourceBranch('refs/remotes/origin/wip/a', [standard, '^refs/heads/wip/*'])
+    ).toBeNull()
+    expect(remoteTrackingSourceBranch('refs/remotes/origin/main', undefined)).toBeNull()
   })
 })

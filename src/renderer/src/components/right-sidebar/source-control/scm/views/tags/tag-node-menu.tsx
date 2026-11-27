@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowRightLeft, ArrowUp, Trash2 } from 'lucide-react'
+import { ArrowRightLeft, ArrowUp, CloudOff, Trash2 } from 'lucide-react'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -66,6 +66,11 @@ export function TagNodeMenu({
   const t = useTranslate()
   const support = useScmViewWriteSupport(repo)
   const pushBlocked = scmWriteReason(support.gateReason, support.refActions, support.upgrade)
+  const remoteDeleteBlocked = scmWriteReason(
+    support.gateReason,
+    support.refActionsV2,
+    support.upgrade
+  )
   return (
     <ContextMenuContent className="min-w-[180px]">
       <WriteItem
@@ -91,6 +96,15 @@ export function TagNodeMenu({
         busy={actions.busy}
         destructive
         onSelect={() => actions.requestDelete(tag)}
+      />
+      <WriteItem
+        icon={CloudOff}
+        label={t('sourceControl.views.tags.deleteRemote', 'Delete Remote Tag…')}
+        blocked={remoteDeleteBlocked}
+        busy={actions.busy}
+        destructive
+        testId="scm-tag-menu-delete-remote"
+        onSelect={() => actions.removeRemote(tag)}
       />
     </ContextMenuContent>
   )

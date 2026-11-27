@@ -12,8 +12,8 @@ import { ScmViewRefCommits } from '../scm-view-ref-commits'
 import { ScmViewRowAction } from '../scm-view-row-action'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
 import type { ScmViewBranches } from '../use-scm-view-branches'
-import { RemoteNodeMenu, type RemoteNodeActions } from './remote-node-menu'
-import type { RemoteBranchGroup } from './remote-tree'
+import { RemoteBranchNodeMenu, RemoteNodeMenu, type RemoteNodeActions } from './remote-node-menu'
+import { remoteTrackingSourceBranch, type RemoteBranchGroup } from './remote-tree'
 import { useRemoteBranchTimes } from './use-remote-branch-times'
 
 const TIME_TICK_MS = 60_000
@@ -112,21 +112,31 @@ export function RemoteNode({
               (page?.status === 'ready' ? page.result.items[0]?.timestamp : undefined)
             return (
               <React.Fragment key={ref.id}>
-                <ScmViewTreeRow
-                  data-testid="scm-remote-branch-row"
-                  data-branch={ref.name}
-                  depth={depth + 1}
-                  expanded={open}
-                  icon={<GitBranch className="size-3.5 text-muted-foreground" />}
-                  label={shortName}
-                  description={
-                    time === undefined
-                      ? undefined
-                      : formatUiCoarseRelativeTime(time - now, intlLocale)
-                  }
-                  tooltip={ref.name}
-                  onActivate={() => branches.toggleBranch(ref)}
-                />
+                <ContextMenu>
+                  <ContextMenuTrigger asChild>
+                    <ScmViewTreeRow
+                      data-testid="scm-remote-branch-row"
+                      data-branch={ref.name}
+                      depth={depth + 1}
+                      expanded={open}
+                      icon={<GitBranch className="size-3.5 text-muted-foreground" />}
+                      label={shortName}
+                      description={
+                        time === undefined
+                          ? undefined
+                          : formatUiCoarseRelativeTime(time - now, intlLocale)
+                      }
+                      tooltip={ref.name}
+                      onActivate={() => branches.toggleBranch(ref)}
+                    />
+                  </ContextMenuTrigger>
+                  <RemoteBranchNodeMenu
+                    remote={remote.name}
+                    branch={remoteTrackingSourceBranch(ref.id, remote.fetchRefspecs)}
+                    repo={repo}
+                    actions={actions}
+                  />
+                </ContextMenu>
                 {open ? (
                   <ScmViewRefCommits
                     state={page}
