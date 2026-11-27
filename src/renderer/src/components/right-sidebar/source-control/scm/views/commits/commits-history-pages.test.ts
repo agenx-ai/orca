@@ -66,6 +66,24 @@ describe('unpushedCommitIds', () => {
       ...unpushedCommitIds(page(linear.slice(0, 2), { remoteRef: remote('c1'), mergeBase: 'c1' }))
     ]).toEqual(['c3', 'c2'])
   })
+
+  it('counts both sides of a criss-cross merge as pushed from every merge base', () => {
+    const items = [
+      commit('mx', ['x1', 'y1']),
+      commit('x1', ['b']),
+      commit('y1', ['b']),
+      commit('b', [])
+    ]
+    expect([
+      ...unpushedCommitIds(
+        page(items, { remoteRef: remote('my'), mergeBase: 'x1', mergeBases: ['x1', 'y1'] })
+      )
+    ]).toEqual(['mx'])
+    // Hosts sending one merge base keep the old walk from it.
+    expect([
+      ...unpushedCommitIds(page(items, { remoteRef: remote('my'), mergeBase: 'x1' }))
+    ]).toEqual(['mx', 'y1'])
+  })
 })
 
 describe('appendCommitsPage', () => {

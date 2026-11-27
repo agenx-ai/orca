@@ -508,3 +508,114 @@ test('folder Repositories menu merges, rebases and deletes branches and picks re
   expect(git(repoPath, 'stash', 'list')).toBe('')
   expect(readFileSync(path.join(repoPath, 'README.md'), 'utf8')).toBe('second stash\n')
 })
+
+test('folder views delete remote branches and tags, stash staged changes and drop all stashes', async ({
+  orcaPage,
+  registerPostElectronShutdownCleanup
+}) => {
+  // Why: real Git operations against local repositories plus UI round-trips need CI headroom.
+  test.setTimeout(240_000)
+  const root = mkdtempSync(path.join(os.tmpdir(), 'orca-nested-git-remote-delete-'))
+  const remoteRoot = mkdtempSync(path.join(os.tmpdir(), 'orca-nested-git-remote-delete-bare-'))
+  registerPostElectronShutdownCleanup(async () => rmSync(root, { recursive: true, force: true }))
+  registerPostElectronShutdownCleanup(async () =>
+    rmSync(remoteRoot, { recursive: true, force: true })
+  )
+  const repoPath = createRepo(root, 'delete-repo')
+  const origin = createBare(remoteRoot, 'origin')
+  const backup = createBare(remoteRoot, 'backup')
+  git(repoPath, 'remote', 'add', 'origin', origin)
+  git(repoPath, 'remote', 'add', 'backup', backup)
+  git(repoPath, 'branch', 'gone-topic')
+  git(repoPath, 'branch', 'tracked-topic')
+  git(repoPath, 'tag', 'v-delete')
+  git(repoPath, 'push', 'origin', 'main', 'gone-topic', 'refs/tags/v-delete')
+  git(repoPath, 'push', '-u', 'origin', 'tracked-topic')
+  git(repoPath, 'push', 'backup', 'refs/tags/v-delete')
+  git(repoPath, '-c', 'remote.origin.followRemoteHEAD=never', 'fetch', 'origin')
+  writeFileSync(path.join(repoPath, 'README.md'), 'first stash\n')
+  git(repoPath, 'stash', 'push', '-m', 'first stash')
+  writeFileSync(path.join(repoPath, 'README.md'), 'second stash\n')
+  git(repoPath, 'stash', 'push', '-m', 'second stash')
+  const originRefs = (): string => git(origin, 'for-each-ref', '--format=%(refname)')
+
+  await openRepo(orcaPage, root, 'Nested Git Remote Delete', 'delete-repo')
+
+  // Remotes view: a remote branch row deletes that branch on its remote after a confirmation.
+  await showView(orcaPage, 'remotes')
+  const remotesView = orcaPage.getByTestId('scm-remotes-view')
+  await remotesView.locator('[data-testid="folder-remote-row"][data-remote="origin"]').click()
+  const goneRow = remotesView.locator(
+    '[data-testid="scm-remote-branch-row"][data-branch="origin/gone-topic"]'
+  )
+  await menuAction(orcaPage, goneRow, 'scm-remote-branch-menu-delete')
+  await confirmViewDialog(orcaPage, 'Delete Remote Branch')
+  await expect(orcaPage.getByText('Deleted gone-topic on origin.')).toBeVisible({
+    timeout: 30_000
+  })
+  expect(originRefs()).not.toContain('refs/heads/gone-topic')
+  expect(git(repoPath, 'branch', '--list', 'gone-topic')).toBe('gone-topic')
+
+  // Branches view: a branch with an upstream deletes the upstream; the local branch stays.
+  await showView(orcaPage, 'branches')
+  const trackedRow = orcaPage
+    .getByTestId('scm-branches-view')
+    .locator('[data-testid="folder-branch-row"][data-branch="tracked-topic"]')
+  await menuAction(orcaPage, trackedRow, 'scm-branch-menu-delete-remote')
+  await confirmViewDialog(orcaPage, 'Delete Remote Branch')
+  await expect(orcaPage.getByText('Deleted tracked-topic on origin.')).toBeVisible({
+    timeout: 30_000
+  })
+  expect(originRefs()).not.toContain('refs/heads/tracked-topic')
+  expect(git(repoPath, 'branch', '--list', 'tracked-topic')).toBe('tracked-topic')
+
+  // Tags view: origin is taken unasked, then the deletion is confirmed; backup keeps its tag.
+  await showView(orcaPage, 'tags')
+  const tagRow = orcaPage.locator('[data-testid="scm-tag-row"][data-tag="v-delete"]')
+  await menuAction(orcaPage, tagRow, 'scm-tag-menu-delete-remote')
+  await confirmViewDialog(orcaPage, 'Delete Remote Tag')
+  await expect(orcaPage.getByText('Deleted tag v-delete on origin.')).toBeVisible({
+    timeout: 30_000
+  })
+  expect(originRefs()).not.toContain('refs/tags/v-delete')
+  expect(git(backup, 'tag', '--list')).toBe('v-delete')
+  expect(git(repoPath, 'tag', '--list')).toBe('v-delete')
+
+  // Stashes view: Stash Staged keeps unstaged changes in the working tree (Git 2.35+).
+  await showView(orcaPage, 'stashes')
+  writeFileSync(path.join(repoPath, 'README.md'), 'staged change\n')
+  git(repoPath, 'add', 'README.md')
+  writeFileSync(path.join(repoPath, 'notes.txt'), 'untracked\n')
+  const runStashMenu = async (item: string): Promise<void> => {
+    await orcaPage.getByTestId('scm-stashes-more').click()
+    await orcaPage.getByRole('menuitem', { name: item, exact: true }).click()
+  }
+  await runStashMenu('Stash Staged…')
+  const prompt = orcaPage.getByRole('dialog')
+  await prompt.getByLabel('Message (optional)').fill('staged only')
+  await prompt.getByRole('button', { name: 'Stash', exact: true }).click()
+  const [major, minor] = (/\d+\.\d+/.exec(git(repoPath, '--version'))?.[0] ?? '0.0')
+    .split('.')
+    .map(Number)
+  if (major > 2 || (major === 2 && minor >= 35)) {
+    await expect(orcaPage.getByText('Staged changes stashed.')).toBeVisible({ timeout: 30_000 })
+    expect(git(repoPath, 'stash', 'list', '--format=%gs')).toContain('staged only')
+    expect(git(repoPath, 'diff', '--cached', '--name-only')).toBe('')
+    expect(readFileSync(path.join(repoPath, 'notes.txt'), 'utf8')).toBe('untracked\n')
+  } else {
+    await expect(orcaPage.getByText(/Stash Staged needs Git 2\.35 or later/)).toBeVisible({
+      timeout: 30_000
+    })
+    expect(git(repoPath, 'diff', '--cached', '--name-only')).toBe('README.md')
+  }
+
+  // Drop All drops the entries listed when it asks, after a destructive confirmation.
+  const count = git(repoPath, 'stash', 'list').split('\n').filter(Boolean).length
+  await runStashMenu('Drop All Stashes…')
+  await confirmViewDialog(orcaPage, 'Drop All')
+  await expect(orcaPage.getByText(`Dropped ${count} stashes.`)).toBeVisible({ timeout: 30_000 })
+  expect(git(repoPath, 'stash', 'list')).toBe('')
+  await expect(orcaPage.getByTestId('scm-stashes-view').getByText('No stashes')).toBeVisible({
+    timeout: 30_000
+  })
+})

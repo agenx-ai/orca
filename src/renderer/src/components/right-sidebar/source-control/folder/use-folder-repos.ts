@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { FolderNestedRepoScanResult } from '../../../../../../shared/folder-workspaces/folder-nested-git'
+import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { getFolderReposSettings } from '@/runtime/source-control/folder-repos/folder-repos-client'
 import { useSourceControlWatchConsumer } from '@/components/editor/external-changes/watching/source-control-watch-consumers'
-import { loadFolderRepos, peekFolderRepos, updateFolderRepoBranch } from './folder-repos-cache'
+import {
+  folderReposScanResultToShow,
+  isPartialFolderReposScan,
+  loadFolderRepos,
+  peekFolderRepos,
+  updateFolderRepoBranch
+} from './folder-repos-cache'
 import { useFolderReposScanProgress } from './use-folder-repos-scan-progress'
 import { useFolderReposWatch } from './use-folder-repos-watch'
 import { useFolderReposDisconnected, useFolderReposTransportReady } from './use-folder-repo-actions'
@@ -39,7 +46,7 @@ export function useFolderReposScan(args: {
   const { enabled, rootKey, folderWorktree, folderPath, connectionId, target } = args
   const runtimeEnvironmentId = target?.kind === 'environment' ? target.environmentId : null
   const scanControl = useFolderReposScanProgress({ target, folderWorktree })
-  const { begin: beginScan, end: endScan } = scanControl
+  const { startPreflight, begin: beginScan, end: endScan } = scanControl
   const [result, setResult] = useState<FolderNestedRepoScanResult | null>(() =>
     rootKey ? (peekFolderRepos(rootKey)?.result ?? null) : null
   )
@@ -96,6 +103,7 @@ export function useFolderReposScan(args: {
       }
       const token = ++requestToken.current
       runningToken.current = token
+      const preflight = startPreflight()
       setSettingsVerified(false)
       setRootVerified(false)
       let cached = peekFolderRepos(rootKey)
@@ -106,7 +114,6 @@ export function useFolderReposScan(args: {
       setScanning(true)
       setStopped(false)
       setError(null)
-      let activeScanId = beginScan()
       try {
         // Always verify the cached entry's settings fingerprint, even while it is fresh.
         const loaded = await loadFolderRepos({
@@ -114,12 +121,13 @@ export function useFolderReposScan(args: {
           target,
           folderWorktree,
           force,
-          ...(activeScanId ? { scanId: activeScanId } : {}),
-          // Adopt a joined scan immediately, so Stop and progress track the scan actually running.
+          signal: preflight,
+          scanId: createNonSecureContextUuid(),
           onScanId: (scanId) => {
-            if (token === requestToken.current && scanId !== activeScanId) {
-              activeScanId = beginScan(scanId)
+            if (token !== requestToken.current) {
+              return
             }
+            beginScan(scanId)
           },
           onRootChecked: (sameRoot) => {
             if (token !== requestToken.current) {
@@ -135,37 +143,34 @@ export function useFolderReposScan(args: {
             setRootVerified(true)
           }
         })
-        if (loaded.scanId && loaded.scanId !== activeScanId) {
-          // A reused in-flight scan registered its own id; track that one for progress and Stop.
-          activeScanId = beginScan(loaded.scanId)
-        }
         const next = loaded.result
         if (token === requestToken.current) {
-          // A stopped scan returns a partial list; keep the previous complete list on screen.
-          if (!(next.stopped && cached)) {
-            applyResult(rootKey, next)
-          }
+          const shown = folderReposScanResultToShow(next, cached?.result)
+          applyResult(rootKey, shown)
           setStopped(next.stopped)
           settingsBaseline.current = {
             fingerprint: next.settingsFingerprint,
             folderPath: next.folderPath
           }
-          setSettingsVerified(true)
+          setSettingsVerified(shown.settingsFingerprint === next.settingsFingerprint)
           setRootVerified(true)
-          if (force) {
+          if (force && !isPartialFolderReposScan(next)) {
             staleFolderReposRoots.delete(rootKey)
           }
         }
       } catch (scanError) {
         if (token === requestToken.current) {
-          setError(scanError instanceof Error ? scanError.message : 'Repository scan failed')
+          const message = scanError instanceof Error ? scanError.message : 'Repository scan failed'
+          const cancelled = preflight.aborted || message === 'request_aborted'
+          setStopped(cancelled)
+          setError(cancelled ? null : message)
         }
         if (!transportReadyRef.current) {
           reconnectRescanPending.current = true
         }
       } finally {
-        endScan(activeScanId)
         if (token === requestToken.current) {
+          endScan()
           runningToken.current = null
           setLoading(false)
           setScanning(false)
@@ -181,7 +186,7 @@ export function useFolderReposScan(args: {
         }
       }
     },
-    [applyResult, beginScan, enabled, endScan, folderWorktree, rootKey, target]
+    [applyResult, beginScan, enabled, endScan, folderWorktree, rootKey, startPreflight, target]
   )
   runRef.current = run
 

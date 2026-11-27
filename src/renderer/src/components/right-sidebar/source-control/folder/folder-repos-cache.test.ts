@@ -1,13 +1,22 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FolderNestedRepoScanResult } from '../../../../../../shared/folder-workspaces/folder-nested-git'
+import type * as ClientModule from '@/runtime/source-control/folder-repos/folder-repos-client'
 
 const client = vi.hoisted(() => ({
   getFolderReposSettings: vi.fn(),
   scanFolderNestedRepos: vi.fn()
 }))
-vi.mock('@/runtime/source-control/folder-repos/folder-repos-client', () => client)
+vi.mock('@/runtime/source-control/folder-repos/folder-repos-client', async (importOriginal) => ({
+  ...(await importOriginal<typeof ClientModule>()),
+  ...client
+}))
 
-import { folderReposRootKey, loadFolderRepos, peekFolderRepos } from './folder-repos-cache'
+import {
+  folderReposRootKey,
+  folderReposScanResultToShow,
+  loadFolderRepos,
+  peekFolderRepos
+} from './folder-repos-cache'
 
 function scanResult(folderPath: string, repo: string): FolderNestedRepoScanResult {
   return {
@@ -30,6 +39,98 @@ function scanResult(folderPath: string, repo: string): FolderNestedRepoScanResul
 beforeEach(() => {
   client.getFolderReposSettings.mockReset()
   client.scanFolderNestedRepos.mockReset()
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+it('retains the complete cache entry when a forced scan times out', async () => {
+  const target = { kind: 'local' } as const
+  const rootKey = folderReposRootKey('local', '/home/u/complete')
+  const args = { rootKey, target, folderWorktree: 'folder:complete' }
+  client.getFolderReposSettings.mockResolvedValue({
+    fingerprint: 'fp',
+    folderPath: '/home/u/complete'
+  })
+  const complete = scanResult('/home/u/complete', 'complete')
+  client.scanFolderNestedRepos.mockResolvedValueOnce(complete)
+  await loadFolderRepos(args)
+  const cached = peekFolderRepos(rootKey)
+  client.scanFolderNestedRepos.mockResolvedValueOnce({ ...complete, repos: [], timedOut: true })
+
+  const { result } = await loadFolderRepos({ ...args, force: true })
+  expect(folderReposScanResultToShow(result, cached?.result)).toMatchObject({
+    timedOut: true,
+    repos: [{ relativePath: 'complete' }]
+  })
+  expect(peekFolderRepos(rootKey)?.result.repos.map((repo) => repo.relativePath)).toEqual([
+    'complete'
+  ])
+  expect(peekFolderRepos(rootKey)).toBe(cached)
+})
+
+it('returns a marked partial result on a cold scan without caching it', async () => {
+  const target = { kind: 'local' } as const
+  const rootKey = folderReposRootKey('local', '/home/u/cold')
+  client.getFolderReposSettings.mockResolvedValue({ fingerprint: 'fp' })
+  client.scanFolderNestedRepos.mockResolvedValue({
+    ...scanResult('/home/u/cold', 'partial'),
+    timedOut: true
+  })
+  const { result } = await loadFolderRepos({ rootKey, target, folderWorktree: 'folder:cold' })
+  expect(folderReposScanResultToShow(result)).toMatchObject({
+    timedOut: true,
+    repos: [{ relativePath: 'partial' }]
+  })
+  expect(peekFolderRepos(rootKey)).toBeUndefined()
+})
+
+it.each(['stop', 'timeout'] as const)('ends a hung settings preflight on %s', async (outcome) => {
+  vi.useFakeTimers()
+  const controller = new AbortController()
+  const settings = Promise.withResolvers<{ fingerprint: string }>()
+  client.getFolderReposSettings.mockReturnValue(settings.promise)
+  const load = loadFolderRepos({
+    rootKey: `preflight-${outcome}`,
+    target: { kind: 'local' },
+    folderWorktree: 'folder:slow',
+    options: { timeoutMs: 1_000 },
+    signal: controller.signal
+  })
+  const checked = expect(load).rejects.toThrow(outcome === 'stop' ? 'stopped' : 'timed out')
+  try {
+    if (outcome === 'stop') {
+      controller.abort(new Error('stopped'))
+    } else {
+      await vi.advanceTimersByTimeAsync(1_000)
+    }
+    await checked
+  } finally {
+    settings.resolve({ fingerprint: 'fp' })
+  }
+  expect(client.scanFolderNestedRepos).not.toHaveBeenCalled()
+})
+
+it('passes only the remaining settings preflight budget to the host scan', async () => {
+  vi.useFakeTimers()
+  const settings = Promise.withResolvers<{ fingerprint: string }>()
+  client.getFolderReposSettings.mockReturnValue(settings.promise)
+  client.scanFolderNestedRepos.mockImplementation(
+    async (_target, _folder, _options, _scanId, preflight) => {
+      expect(preflight.startScan()).toBe(1_200)
+      return scanResult('/home/u/budget', 'repo')
+    }
+  )
+  const scan = loadFolderRepos({
+    rootKey: 'budget',
+    target: { kind: 'local' },
+    folderWorktree: 'folder:budget',
+    options: { timeoutMs: 2_000 }
+  })
+  await vi.advanceTimersByTimeAsync(800)
+  settings.resolve({ fingerprint: 'fp' })
+  await expect(scan).resolves.toMatchObject({ result: { timedOut: false } })
 })
 
 describe('folder repos cache identity', () => {

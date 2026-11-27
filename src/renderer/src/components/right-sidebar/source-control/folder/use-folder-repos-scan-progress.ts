@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import {
   cancelFolderReposScan,
   getFolderReposScanProgress
 } from '@/runtime/source-control/folder-repos/folder-repos-client'
 
 const PROGRESS_POLL_MS = 400
-// The scan RPC reads settings before registering, so a Stop click can arrive first.
+// Stop can reach the runtime before the scan RPC registers.
 const CANCEL_RETRY_MS = 200
 const CANCEL_RETRY_WINDOW_MS = 30_000
 
 export type FolderReposScanProgress = {
   progress: number | null
-  begin: (scanId?: string) => string | null
-  end: (scanId: string | null) => void
+  startPreflight: () => AbortSignal
+  begin: (scanId: string) => void
+  end: () => void
   cancel: () => void
 }
 
@@ -26,26 +26,40 @@ export function useFolderReposScanProgress(args: {
   const { target, folderWorktree } = args
   const [progress, setProgress] = useState<number | null>(null)
   const activeScanId = useRef<string | null>(null)
+  const preflight = useRef<AbortController | null>(null)
   const generation = useRef(0)
   const timer = useRef<number | null>(null)
 
   const stopPolling = useCallback((): void => {
     generation.current++
     if (timer.current !== null) {
-      window.clearInterval(timer.current)
+      window.clearTimeout(timer.current)
       timer.current = null
     }
     activeScanId.current = null
     setProgress(null)
   }, [])
 
+  const end = useCallback((): void => {
+    preflight.current?.abort()
+    preflight.current = null
+    stopPolling()
+  }, [stopPolling])
+
+  const startPreflight = useCallback((): AbortSignal => {
+    end()
+    const controller = new AbortController()
+    preflight.current = controller
+    return controller.signal
+  }, [end])
+
   const begin = useCallback(
-    (requestedScanId?: string): string | null => {
+    (scanId: string): void => {
       if (!target || !folderWorktree) {
-        return null
+        return
       }
+      preflight.current = null
       stopPolling()
-      const scanId = requestedScanId ?? createNonSecureContextUuid()
       activeScanId.current = scanId
       const pollGeneration = generation.current
       setProgress(0)
@@ -67,33 +81,24 @@ export function useFolderReposScanProgress(args: {
           })
       }
       poll()
-      return scanId
     },
     [folderWorktree, stopPolling, target]
   )
 
-  const end = useCallback(
-    (scanId: string | null): void => {
-      if (scanId !== null && activeScanId.current === scanId) {
-        stopPolling()
-      }
-    },
-    [stopPolling]
-  )
-
   const cancel = useCallback((): void => {
-    if (!target || !folderWorktree) {
+    const scanId = activeScanId.current
+    if (!target || !folderWorktree || !scanId) {
+      preflight.current?.abort()
       return
     }
+    const scanGeneration = generation.current
     const deadline = Date.now() + CANCEL_RETRY_WINDOW_MS
     const attempt = (): void => {
-      // Read the live id: a reused in-flight scan adopts its id after the click.
-      const scanId = activeScanId.current
-      if (!scanId) {
+      if (generation.current !== scanGeneration) {
         return
       }
       const retry = (): void => {
-        if (activeScanId.current && Date.now() < deadline) {
+        if (generation.current === scanGeneration && Date.now() < deadline) {
           window.setTimeout(attempt, CANCEL_RETRY_MS)
         }
       }
@@ -108,7 +113,7 @@ export function useFolderReposScanProgress(args: {
     attempt()
   }, [folderWorktree, target])
 
-  useEffect(() => stopPolling, [stopPolling])
+  useEffect(() => end, [folderWorktree, end, target])
 
-  return { progress, begin, end, cancel }
+  return { progress, startPreflight, begin, end, cancel }
 }

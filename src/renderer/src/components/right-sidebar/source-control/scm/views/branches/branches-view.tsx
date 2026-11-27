@@ -108,6 +108,7 @@ function useBranchNodeActions(
     push: writes.push,
     rename: writes.rename,
     remove: writes.remove,
+    removeRemote: writes.removeRemote,
     writeBusy: writes.busy,
     switchTo: (branch) => {
       // Menus and hover buttons settle after render; the gate is read again when the switch runs.

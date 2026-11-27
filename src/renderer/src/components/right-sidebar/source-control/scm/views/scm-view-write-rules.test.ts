@@ -8,6 +8,7 @@ import {
   isBranchNotMergedError,
   onlyPushRemote,
   scmWriteReason,
+  upstreamRemoteBranch,
   type ScmViewWriteSupport
 } from './scm-view-write-rules'
 
@@ -15,6 +16,7 @@ const OK: ScmViewWriteSupport = {
   gateReason: null,
   refActions: true,
   commitActions: true,
+  refActionsV2: true,
   headMove: null,
   upgrade: 'Update the host.'
 }
@@ -264,5 +266,36 @@ describe('isBranchNotMergedError', () => {
   it("recognizes Git's refusal to delete an unmerged branch", () => {
     expect(isBranchNotMergedError("error: The branch 'topic' is not fully merged.")).toBe(true)
     expect(isBranchNotMergedError("error: branch 'topic' not found.")).toBe(false)
+  })
+})
+
+describe('upstreamRemoteBranch', () => {
+  const upstream = { name: 'origin/feature/x', ahead: 0, behind: 0 }
+
+  it('names the branch on the remote, which may differ from the local name', () => {
+    expect(
+      upstreamRemoteBranch({
+        upstream: { ...upstream, remote: 'origin', remoteRef: 'refs/heads/feature/x' }
+      })
+    ).toEqual({ remote: 'origin', name: 'feature/x' })
+    expect(
+      upstreamRemoteBranch({
+        upstream: { ...upstream, remote: 'fork', remoteRef: 'refs/heads/other' }
+      })
+    ).toEqual({ remote: 'fork', name: 'other' })
+  })
+
+  it('offers nothing without a remote branch to delete', () => {
+    expect(upstreamRemoteBranch({})).toBeNull()
+    expect(
+      upstreamRemoteBranch({
+        upstream: { ...upstream, gone: true, remote: 'origin', remoteRef: 'refs/heads/feature/x' }
+      })
+    ).toBeNull()
+    expect(
+      upstreamRemoteBranch({ upstream: { ...upstream, remote: '.', remoteRef: 'refs/heads/main' } })
+    ).toBeNull()
+    // An older host names the upstream only by its short form.
+    expect(upstreamRemoteBranch({ upstream })).toBeNull()
   })
 })

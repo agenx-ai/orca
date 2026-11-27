@@ -1,5 +1,6 @@
 import type { GitPushRefTarget } from '../../../../../shared/git/commands/git-ref-actions'
 import type { GitRemoteEntry } from '../../../../../shared/git/remotes/git-remote-entry'
+import { GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import type { RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -81,5 +82,20 @@ export async function pushRuntimeGitRef(
     'git.pushRef',
     { remote, ref, ...(options?.setUpstream ? { setUpstream: true } : {}) },
     FETCH_TIMEOUT_MS
+  )
+}
+
+/** Deletes `ref` on `remote` (`git push <remote> --delete`); older hosts lack the method. */
+export async function deleteRuntimeGitRemoteRef(
+  context: Pick<RuntimeGitContext, 'target' | 'worktreeId'>,
+  remote: string,
+  ref: GitPushRefTarget
+): Promise<void> {
+  await callRuntimeGitRefAction(
+    context,
+    'git.remoteRefDelete',
+    { remote, ref },
+    FETCH_TIMEOUT_MS,
+    GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY
   )
 }

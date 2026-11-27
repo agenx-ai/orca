@@ -61,6 +61,14 @@ function scanNotices(
     })
   }
   const result = scan.result
+  const stopped = scan.stopped || result?.stopped
+  if (stopped) {
+    trailing.push({
+      id: 'stopped',
+      tone: 'warning',
+      text: t('sourceControl.repositories.scanStopped', 'Scan was stopped.')
+    })
+  }
   if (result === null) {
     if (scan.loading) {
       trailing.push({
@@ -73,7 +81,7 @@ function scanNotices(
     }
     return { leading, trailing }
   }
-  if (model.repos.length === 0) {
+  if (model.repos.length === 0 && !stopped && !result.timedOut) {
     trailing.push({
       id: 'empty',
       tone: 'muted',
@@ -83,13 +91,13 @@ function scanNotices(
   if (scan.error) {
     trailing.push({ id: 'error', tone: 'error', text: scan.error })
   }
-  if (scan.stopped || result.stopped) {
+  if (!stopped && result.timedOut) {
     trailing.push({
-      id: 'stopped',
+      id: 'timed-out',
       tone: 'warning',
-      text: t('sourceControl.repositories.scanStopped', 'Scan was stopped.')
+      text: t('sourceControl.repositories.scanTimedOut', 'Scan timed out before finishing.')
     })
-  } else if (result.truncated) {
+  } else if (!stopped && result.truncated) {
     trailing.push({
       id: 'truncated',
       tone: 'warning',
@@ -97,12 +105,6 @@ function scanNotices(
         'sourceControl.repositories.scanTruncated',
         'Repository limit reached; some repositories were hidden.'
       )
-    })
-  } else if (result.timedOut) {
-    trailing.push({
-      id: 'timed-out',
-      tone: 'warning',
-      text: t('sourceControl.repositories.scanTimedOut', 'Scan timed out before finishing.')
     })
   }
   if (result.settingsError) {

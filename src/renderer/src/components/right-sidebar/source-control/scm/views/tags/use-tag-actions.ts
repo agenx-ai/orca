@@ -5,7 +5,10 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import { pushRuntimeGitRef } from '@/runtime/source-control/git/runtime-git-remote-client'
+import {
+  deleteRuntimeGitRemoteRef,
+  pushRuntimeGitRef
+} from '@/runtime/source-control/git/runtime-git-remote-client'
 import {
   createRuntimeGitTag,
   deleteRuntimeGitTag
@@ -124,6 +127,59 @@ export function useTagActions(repo: ScmRepo) {
     )
   }
 
+  // The remote comes as for Push; when the user picks it, that destructive dialog is the confirmation.
+  const removeRemoteNow = async (tag: GitTagEntry): Promise<void> => {
+    const title = t('sourceControl.views.tags.deleteRemoteTitle', 'Delete this remote tag?')
+    const confirmLabel = t('sourceControl.views.tags.deleteRemoteConfirm', 'Delete Remote Tag')
+    let picked = false
+    const remote = await pickScmPushRemote(repo, (remotes) => {
+      picked = true
+      return pushDialog.choose({
+        title,
+        description: t(
+          'sourceControl.views.tags.deleteRemoteChooseDescription',
+          'Choose the remote to delete this tag from. The local tag is kept. This cannot be undone.'
+        ),
+        subject: tag.name,
+        confirmLabel,
+        destructive: true,
+        choice: { label: t('sourceControl.views.remoteLabel', 'Remote'), options: remotes }
+      })
+    })
+    if (!remote) {
+      return
+    }
+    const confirmed =
+      picked ||
+      (await pushDialog.confirm({
+        title,
+        description: t(
+          'sourceControl.views.tags.deleteRemoteDescription',
+          'The tag will be deleted on {{remote}} for everyone using it. The local tag is kept. This cannot be undone.',
+          { remote }
+        ),
+        subject: tag.name,
+        confirmLabel,
+        destructive: true
+      }))
+    if (confirmed) {
+      await write.run(
+        (context) => deleteRuntimeGitRemoteRef(context, remote, { kind: 'tag', name: tag.name }),
+        t('sourceControl.views.tags.remoteDeleted', 'Deleted tag {{name}} on {{remote}}.', {
+          name: tag.name,
+          remote
+        }),
+        failed
+      )
+    }
+  }
+
+  const removeRemote = (tag: GitTagEntry): void => {
+    void removeRemoteNow(tag).catch((error: unknown) =>
+      toast.error(scmViewErrorMessage(error, failed))
+    )
+  }
+
   const create = (name: string, message: string): Promise<boolean> =>
     write.run(
       (context) => createRuntimeGitTag(context, name, message || undefined),
@@ -142,6 +198,7 @@ export function useTagActions(repo: ScmRepo) {
     requestDelete: setPendingDelete,
     cancelDelete: () => setPendingDelete(null),
     remove,
+    removeRemote,
     create
   }
 }

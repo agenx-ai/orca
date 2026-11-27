@@ -76,11 +76,18 @@ export function ContributorNode({
       <ScmViewTreeRow
         data-testid="scm-contributor-row"
         data-contributor={contributor.email}
+        data-current={contributor.current || undefined}
         depth={depth}
         expanded={commitsBlocked === null ? open : undefined}
         aria-disabled={commitsBlocked !== null || undefined}
         icon={<User className="size-3.5 text-muted-foreground" />}
-        label={contributor.name}
+        label={
+          contributor.current
+            ? t('sourceControl.views.contributors.you', '{{name}} (you)', {
+                name: contributor.name
+              })
+            : contributor.name
+        }
         description={count}
         tooltip={commitsBlocked ? `${contributor.email}\n${commitsBlocked}` : contributor.email}
         onActivate={commitsBlocked === null ? onToggle : undefined}

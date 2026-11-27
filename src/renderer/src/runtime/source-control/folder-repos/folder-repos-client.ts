@@ -7,19 +7,20 @@ import type {
 } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 
-const DEFAULT_SCAN_TIMEOUT_MS = 15_000
+export const DEFAULT_FOLDER_REPOS_SCAN_TIMEOUT_MS = 15_000
 const SCAN_PROGRESS_TIMEOUT_MS = 2_000
 const SCAN_CANCEL_TIMEOUT_MS = 2_000
 
 export function getFolderReposSettings(
   target: RuntimeClientTarget,
-  folderWorktree: string
+  folderWorktree: string,
+  budget?: { timeoutMs: number; signal: AbortSignal }
 ): Promise<FolderReposSettingsResult> {
   return callRuntimeRpc<FolderReposSettingsResult>(
     target,
     'folderRepos.settings',
     { folderWorktree },
-    { timeoutMs: 5_000 }
+    budget ?? { timeoutMs: 5_000 }
   )
 }
 
@@ -27,21 +28,28 @@ export function scanFolderNestedRepos(
   target: RuntimeClientTarget,
   folderWorktree: string,
   options: FolderNestedRepoScanOptions = {},
-  scanId?: string
+  scanId?: string,
+  preflight?: { signal: AbortSignal; startScan: () => number }
 ): Promise<FolderNestedRepoScanResult> {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_FOLDER_REPOS_SCAN_TIMEOUT_MS
+  const scanOptions = {
+    timeoutMs,
+    ...(options.maxDepth === undefined ? {} : { maxDepth: options.maxDepth }),
+    ...(options.maxRepos === undefined ? {} : { maxRepos: options.maxRepos })
+  }
   return callRuntimeRpc<FolderNestedRepoScanResult>(
     target,
     'folderRepos.scan',
+    { folderWorktree, ...(scanId ? { scanId } : {}), options: scanOptions },
     {
-      folderWorktree,
-      ...(scanId ? { scanId } : {}),
-      options: {
-        timeoutMs: options.timeoutMs ?? DEFAULT_SCAN_TIMEOUT_MS,
-        ...(options.maxDepth === undefined ? {} : { maxDepth: options.maxDepth }),
-        ...(options.maxRepos === undefined ? {} : { maxRepos: options.maxRepos })
-      }
-    },
-    { timeoutMs: DEFAULT_SCAN_TIMEOUT_MS + 5_000 }
+      timeoutMs: timeoutMs + 5_000,
+      ...(preflight && {
+        signal: preflight.signal,
+        beforeSend: () => {
+          scanOptions.timeoutMs = preflight.startScan()
+        }
+      })
+    }
   )
 }
 

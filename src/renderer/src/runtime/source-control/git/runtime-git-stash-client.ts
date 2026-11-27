@@ -1,9 +1,12 @@
 import type {
   GitStashApplyResult,
   GitStashCreateOptions,
+  GitStashDropManyResult,
   GitStashEntry
 } from '../../../../../shared/git/stash/git-stash'
+import { GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import type { RuntimeGitContext } from './runtime-git-client-context'
+import { callRuntimeGitRefAction } from './runtime-git-ref-actions-client'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -31,6 +34,17 @@ export async function createRuntimeGitStash(
   context: Pick<RuntimeGitContext, 'target' | 'worktreeId'>,
   options: GitStashCreateOptions
 ): Promise<void> {
+  if (options.staged) {
+    // Older hosts strip `staged` and would stash every change.
+    await callRuntimeGitRefAction(
+      context,
+      'git.stashCreate',
+      { ...options },
+      MUTATION_TIMEOUT_MS,
+      GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY
+    )
+    return
+  }
   await callRuntimeRpc(
     context.target,
     'git.stashCreate',
@@ -64,5 +78,19 @@ export async function dropRuntimeGitStash(
     'git.stashDrop',
     { worktree: worktree(context), index, ...(commit ? { commit } : {}) },
     { timeoutMs: MUTATION_TIMEOUT_MS }
+  )
+}
+
+/** Drops these entries by commit; a stash pushed since they were listed is kept. */
+export function dropRuntimeGitStashes(
+  context: Pick<RuntimeGitContext, 'target' | 'worktreeId'>,
+  commits: readonly string[]
+): Promise<GitStashDropManyResult> {
+  return callRuntimeGitRefAction(
+    context,
+    'git.stashDropMany',
+    { commits },
+    MUTATION_TIMEOUT_MS,
+    GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY
   )
 }

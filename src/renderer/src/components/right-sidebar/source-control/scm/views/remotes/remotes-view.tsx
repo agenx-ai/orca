@@ -21,6 +21,8 @@ import { useScmViewBranches } from '../use-scm-view-branches'
 import { useScmViewRepoRead } from '../use-scm-view-repo-read'
 import { useScmViewRowOpening } from '../use-scm-view-row-opening'
 import { useScmViewWrite } from '../use-scm-view-write'
+import { useScmViewConfirm } from '../scm-view-confirm-dialog'
+import { deleteRemoteBranch } from './remote-branch-delete'
 import { RemoteNode } from './remote-node'
 import type { RemoteNodeActions } from './remote-node-menu'
 import { groupRemoteBranches } from './remote-tree'
@@ -55,6 +57,7 @@ function RemotesTree({ repo, refreshRevision, depth }: ScmViewContentProps): Rea
   const failed = t('sourceControl.views.remotes.actionFailed', 'Remote action failed.')
   const list = useScmViewRepoRead(repo, refreshRevision, listRuntimeGitRemotes, failed)
   const write = useScmViewWrite(repo)
+  const dialog = useScmViewConfirm()
   const { resolveSplitTargetGroupId } = useScmViewRowOpening(repo)
   const commitActions = useGitHistoryCommitActions({
     activeWorktreeId: repo.worktreeId,
@@ -92,7 +95,9 @@ function RemotesTree({ repo, refreshRevision, depth }: ScmViewContentProps): Rea
         failed
       )
     },
-    remove: setPendingRemove
+    remove: setPendingRemove,
+    deleteBranch: (remote, branch) =>
+      void deleteRemoteBranch(t, write, dialog.confirm, remote, branch)
   }
 
   const addRemote = (): void => {
@@ -204,6 +209,7 @@ function RemotesTree({ repo, refreshRevision, depth }: ScmViewContentProps): Rea
           }}
         />
       )}
+      {dialog.dialog(write.busy || write.blocked !== null)}
       <FolderRemoteRemoveDialog
         remote={pendingRemove}
         busy={write.busy || write.blocked !== null}

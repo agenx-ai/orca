@@ -9,7 +9,11 @@ import { useScmViewStore } from '@/lib/source-control/scm-view/scm-view-store'
 import { listRuntimeGitWorktrees } from '@/runtime/source-control/git/runtime-git-repository-view-client'
 import type { GitHistoryItemRef } from '../../../../../../../../shared/git/history/git-history-types'
 import type { Worktree } from '../../../../../../../../shared/worktree/types'
-import { GIT_WORKTREE_LIST_RUNTIME_CAPABILITY } from '../../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { isGitHistoryCommitId } from '../../../../../../../../shared/git/history/git-history-revisions'
+import {
+  GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY,
+  GIT_WORKTREE_LIST_RUNTIME_CAPABILITY
+} from '../../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { useRuntimeTargetCapability } from '../../../folder/use-runtime-target-capability'
 import { useGitHistoryCommitActions } from '../../../sync/use-git-history-commit-actions'
 import type { ScmRepo } from '../../repos/scm-repo-types'
@@ -114,6 +118,9 @@ function WorktreeList({
     resolveSplitTargetGroupId
   })
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
+  // Older hosts accept only ref names in git.history, so their detached rows stay leaves.
+  const commitRefs =
+    useRuntimeTargetCapability(repo.target, GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY) === true
   if (rows.length === 0) {
     return (
       <Note depth={depth} text={t('sourceControl.views.worktrees.noWorktrees', 'No worktrees')} />
@@ -149,6 +156,8 @@ function WorktreeList({
             branchExpanded={branch ? branches.expanded.has(branch.id) : false}
             commits={branch ? (branches.commits[branch.id] ?? branchError) : undefined}
             repo={repo}
+            refreshRevision={refreshRevision}
+            detachedCommits={commitRefs && isGitHistoryCommitId(row.head)}
             commitActions={commitActions}
             onToggle={() => toggle(row.path)}
             onToggleBranch={() => branch && branches.toggleBranch(branch)}

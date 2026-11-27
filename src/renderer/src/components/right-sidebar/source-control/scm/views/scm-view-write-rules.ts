@@ -19,6 +19,8 @@ export type ScmViewWriteSupport = {
   refActions: boolean | null
   /** `git.commit-actions.v1`: cherry-pick, revert, create branch at a commit. */
   commitActions: boolean | null
+  /** `git.ref-actions.v2`: delete a remote branch or tag, stash staged changes, drop all stashes. */
+  refActionsV2: boolean | null
   /** Why HEAD must not move now (the branch switch rules); null when it may. */
   headMove: string | null
   upgrade: string
@@ -144,6 +146,27 @@ export function branchWriteReasons(
     rename: ref,
     delete: ref ?? branch.occupied
   }
+}
+
+/**
+ * The remote branch a local branch's upstream names, which Delete Remote Branch deletes; null
+ * without one: no upstream, a gone or local one, or an older host that names it only in short form.
+ */
+export function upstreamRemoteBranch(
+  branch: Pick<GitHistoryItemRef, 'upstream'>
+): { remote: string; name: string } | null {
+  const upstream = branch.upstream
+  const prefix = 'refs/heads/'
+  if (
+    !upstream ||
+    upstream.gone ||
+    !upstream.remote ||
+    upstream.remote === '.' ||
+    !upstream.remoteRef?.startsWith(prefix)
+  ) {
+    return null
+  }
+  return { remote: upstream.remote, name: upstream.remoteRef.slice(prefix.length) }
 }
 
 /** Git refusing `branch -d` for a branch whose commits are not merged anywhere. */

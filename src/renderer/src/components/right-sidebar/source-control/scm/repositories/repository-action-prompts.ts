@@ -86,6 +86,7 @@ export function repositoryActionCopy(t: Translate) {
       'sourceControl.repositories.stashIncludeUntracked',
       'Stash (Include Untracked)…'
     ),
+    stashStaged: t('sourceControl.repositories.stashStaged', 'Stash Staged…'),
     stashConfirm: t('sourceControl.repositories.stashConfirm', 'Stash'),
     stashMessage: t('sourceControl.repositories.stashMessage', 'Message (optional)'),
     stashCreated: t('sourceControl.repositories.stashCreated', 'Changes stashed.'),

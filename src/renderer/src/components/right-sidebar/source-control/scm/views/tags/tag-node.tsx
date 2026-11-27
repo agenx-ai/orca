@@ -10,9 +10,9 @@ import { gitDateMs } from '../scm-view-git-date'
 import { ScmViewRefCommits } from '../scm-view-ref-commits'
 import { ScmViewRowAction } from '../scm-view-row-action'
 import { ScmViewTreeRow } from '../scm-view-tree-row'
+import { useRefCommitPages } from '../use-ref-commit-pages'
 import { TagNodeMenu } from './tag-node-menu'
 import type { TagActions } from './use-tag-actions'
-import { useTagCommits } from './use-tag-commits'
 
 function TagCommits({
   repo,
@@ -27,7 +27,7 @@ function TagCommits({
   refreshRevision: number
   commitActions: CommitNodeActions
 }): React.JSX.Element {
-  const commits = useTagCommits(repo, tag.name, refreshRevision)
+  const commits = useRefCommitPages(repo, `refs/tags/${tag.name}`, refreshRevision)
   return (
     <ScmViewRefCommits
       state={commits.state}

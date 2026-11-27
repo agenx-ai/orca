@@ -122,6 +122,15 @@ test('folder nested repo lists its worktrees and opens a listed one', async ({
   await expect(view.getByTestId('folder-branch-commits')).toContainText('initial', {
     timeout: 30_000
   })
+  await current.locator(':scope > button').click()
+  await expect(view.getByTestId('folder-branch-commits')).toHaveCount(0)
+
+  // A detached worktree expands straight to the commits of its HEAD.
+  await detached.locator(':scope > button').click()
+  await expect(detached.locator(':scope > button')).toHaveAttribute('aria-expanded', 'true')
+  await expect(view.getByTestId('folder-branch-commits')).toContainText('initial', {
+    timeout: 30_000
+  })
 
   // A worktree outside this workspace is only listed.
   await detached.hover()

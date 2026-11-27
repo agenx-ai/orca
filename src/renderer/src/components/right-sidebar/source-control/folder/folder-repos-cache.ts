@@ -8,7 +8,9 @@ import {
   normalizeRuntimePathSeparators
 } from '../../../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
 import {
+  DEFAULT_FOLDER_REPOS_SCAN_TIMEOUT_MS,
   getFolderReposSettings,
   scanFolderNestedRepos
 } from '@/runtime/source-control/folder-repos/folder-repos-client'
@@ -82,6 +84,19 @@ export function updateFolderRepoBranch(
   remember(rootKey, { ...entry.result, repos })
 }
 
+export function isPartialFolderReposScan(result: FolderNestedRepoScanResult): boolean {
+  return result.stopped || result.timedOut
+}
+
+export function folderReposScanResultToShow(
+  result: FolderNestedRepoScanResult,
+  complete?: FolderNestedRepoScanResult
+): FolderNestedRepoScanResult {
+  return isPartialFolderReposScan(result) && complete?.folderPath === result.folderPath
+    ? { ...complete, stopped: result.stopped, timedOut: result.timedOut }
+    : result
+}
+
 function folderReposAreFresh(entry: FolderReposCacheEntry, now = Date.now()): boolean {
   return now - entry.fetchedAt < FOLDER_REPOS_FRESH_MS
 }
@@ -103,6 +118,7 @@ export async function loadFolderRepos(args: {
   target: RuntimeClientTarget
   folderWorktree: string
   options?: FolderNestedRepoScanOptions
+  signal?: AbortSignal
   /** Rescan starts a new scan even when stale revalidation is already in flight. */
   force?: boolean
   /** Lets the caller poll progress and cancel this scan from the runtime. */
@@ -115,13 +131,25 @@ export async function loadFolderRepos(args: {
    */
   onRootChecked?: (sameRoot: boolean) => void
 }): Promise<{ result: FolderNestedRepoScanResult; scanId: string | null }> {
+  const timeoutMs = args.options?.timeoutMs ?? DEFAULT_FOLDER_REPOS_SCAN_TIMEOUT_MS
+  const expiresAt = performance.now() + timeoutMs
+  const deadline = new AbortController()
+  const timeoutError = new Error('Folder repository scan timed out')
+  const timer = setTimeout(() => deadline.abort(timeoutError), timeoutMs)
+  const signal = args.signal ? AbortSignal.any([args.signal, deadline.signal]) : deadline.signal
   const readFingerprint = async (): Promise<SettingsIdentity | null> =>
-    getFolderReposSettings(args.target, args.folderWorktree).then(
+    waitForPromiseWithSignal(
+      getFolderReposSettings(args.target, args.folderWorktree, { timeoutMs, signal }),
+      signal
+    ).then(
       (settings) => ({
         fingerprint: settings.fingerprint,
         ...(settings.folderPath !== undefined ? { folderPath: settings.folderPath } : {})
       }),
-      () => null
+      () => {
+        signal.throwIfAborted()
+        return null
+      }
     )
   const checkRoot = (settings: SettingsIdentity | null): void => {
     if (!settings) {
@@ -134,62 +162,88 @@ export async function loadFolderRepos(args: {
     }
     args.onRootChecked?.(!moved)
   }
-  const fingerprint = args.force ? undefined : await readFingerprint()
-  if (fingerprint !== undefined) {
-    checkRoot(fingerprint)
-  }
-  const existing = inFlight.get(args.rootKey)
-  if (
-    existing &&
-    !args.force &&
-    fingerprint !== undefined &&
-    sameSettings(await existing.fingerprint, fingerprint)
-  ) {
-    if (existing.scanId) {
-      args.onScanId?.(existing.scanId)
+  try {
+    signal.throwIfAborted()
+    const fingerprint = args.force ? undefined : await readFingerprint()
+    if (fingerprint !== undefined) {
+      checkRoot(fingerprint)
     }
-    return { result: await existing.promise, scanId: existing.scanId }
-  }
-  const sequence = ++requestSequence
-  latestRequestByRoot.set(args.rootKey, sequence)
-  const fingerprintPromise: Promise<SettingsIdentity | null> =
-    fingerprint === undefined ? readFingerprint() : Promise.resolve(fingerprint)
-  const request = (async (): Promise<FolderNestedRepoScanResult> => {
-    // Settings live on the execution host; a fingerprint check keeps folder switches cheap while
-    // still invalidating a fresh cache when .vscode/settings.json changed.
-    const settings = await fingerprintPromise
-    if (fingerprint === undefined) {
-      checkRoot(settings)
-    }
-    const cached = cache.get(args.rootKey)
-    // Older hosts omit the real root; within one root key their fingerprint alone decides.
+    const existing = inFlight.get(args.rootKey)
     if (
+      existing &&
       !args.force &&
-      settings &&
-      cached &&
-      folderReposAreFresh(cached) &&
-      cached.result.settingsFingerprint === settings.fingerprint
+      fingerprint !== undefined &&
+      sameSettings(
+        await waitForPromiseWithSignal(
+          existing.fingerprint.catch(() => null),
+          signal
+        ),
+        fingerprint
+      )
     ) {
-      return cached.result
+      if (existing.scanId) {
+        args.onScanId?.(existing.scanId)
+      }
+      return { result: await existing.promise, scanId: existing.scanId }
     }
-    const result = await scanFolderNestedRepos(
-      args.target,
-      args.folderWorktree,
-      args.options,
-      args.scanId
-    )
-    // A forced scan may finish before the stale one it superseded; only the latest request writes.
-    // A stopped scan is a partial list, so it must not replace a complete cached result.
-    if (latestRequestByRoot.get(args.rootKey) === sequence && !result.stopped) {
-      remember(args.rootKey, result)
-    }
-    return result
-  })().finally(() => {
-    if (inFlight.get(args.rootKey)?.promise === request) {
-      inFlight.delete(args.rootKey)
-    }
-  })
-  const entry = { promise: request, fingerprint: fingerprintPromise, scanId: args.scanId ?? null }
-  inFlight.set(args.rootKey, entry)
-  return { result: await request, scanId: entry.scanId }
+    const sequence = ++requestSequence
+    latestRequestByRoot.set(args.rootKey, sequence)
+    const fingerprintPromise: Promise<SettingsIdentity | null> =
+      fingerprint === undefined ? readFingerprint() : Promise.resolve(fingerprint)
+    const request = (async (): Promise<FolderNestedRepoScanResult> => {
+      // Settings live on the execution host; a fingerprint check keeps folder switches cheap while
+      // still invalidating a fresh cache when .vscode/settings.json changed.
+      const settings = await fingerprintPromise
+      if (fingerprint === undefined) {
+        checkRoot(settings)
+      }
+      const cached = cache.get(args.rootKey)
+      // Older hosts omit the real root; within one root key their fingerprint alone decides.
+      if (
+        !args.force &&
+        settings &&
+        cached &&
+        folderReposAreFresh(cached) &&
+        cached.result.settingsFingerprint === settings.fingerprint
+      ) {
+        return cached.result
+      }
+      const result = await scanFolderNestedRepos(
+        args.target,
+        args.folderWorktree,
+        args.options,
+        args.scanId,
+        {
+          signal,
+          startScan: () => {
+            signal.throwIfAborted()
+            const remaining = Math.ceil(expiresAt - performance.now())
+            // The host's scan schema accepts a minimum of 500 ms.
+            if (remaining < 500) {
+              throw timeoutError
+            }
+            clearTimeout(timer)
+            if (args.scanId) {
+              args.onScanId?.(args.scanId)
+            }
+            return remaining
+          }
+        }
+      )
+      // A forced scan may finish before the stale one it superseded; only the latest request writes.
+      if (latestRequestByRoot.get(args.rootKey) === sequence && !isPartialFolderReposScan(result)) {
+        remember(args.rootKey, result)
+      }
+      return result
+    })().finally(() => {
+      if (inFlight.get(args.rootKey)?.promise === request) {
+        inFlight.delete(args.rootKey)
+      }
+    })
+    const entry = { promise: request, fingerprint: fingerprintPromise, scanId: args.scanId ?? null }
+    inFlight.set(args.rootKey, entry)
+    return { result: await request, scanId: entry.scanId }
+  } finally {
+    clearTimeout(timer)
+  }
 }
