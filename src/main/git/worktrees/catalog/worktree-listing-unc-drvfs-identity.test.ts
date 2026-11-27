@@ -39,6 +39,7 @@ vi.mock('fs/promises', async () => {
 
 import { resetWorktreeRemovalState } from '../removal/remove-worktree-test-harness'
 import { listWorktreesStrict } from './worktree-listing'
+import { listGitWorktreeEntries } from './git-worktree-entries'
 
 const REPO_ID = 'repo-1'
 const UNC_REPO = String.raw`\\wsl.localhost\Ubuntu\mnt\c\src\app`
@@ -91,6 +92,29 @@ describe('listing a UNC drive-folder repo through WSL Git', () => {
     expect(`${REPO_ID}::${worktrees[0].path}`).toBe(
       getRepoMainWorktreeId({ id: REPO_ID, path: UNC_REPO })
     )
+  })
+
+  it('flags the main administration directory when called from a WSL linked worktree', async () => {
+    gitExecFileAsyncMock.mockImplementation(async (args: string[]) => ({
+      stdout:
+        args[0] === 'worktree'
+          ? 'worktree /home/me/admin.git\0HEAD abc123\0branch refs/heads/main\0\0' +
+            'worktree /home/me/linked\0HEAD def456\0branch refs/heads/linked\0\0'
+          : args.includes('--show-toplevel')
+            ? '/home/me/linked\n/home/me/admin.git\n/home/me/admin.git/worktrees/linked\n'
+            : '/home/me/admin.git\n',
+      stderr: ''
+    }))
+
+    const entries = await listGitWorktreeEntries(String.raw`\\wsl$\Ubuntu\home\me\linked`)
+
+    expect(entries.find((entry) => entry.isMainWorktree)).toMatchObject({
+      path: String.raw`\\wsl.localhost\Ubuntu\home\me\admin.git`,
+      adminDir: true
+    })
+    expect(entries.find((entry) => entry.isCurrent)).toMatchObject({
+      path: String.raw`\\wsl.localhost\Ubuntu\home\me\linked`
+    })
   })
 
   it('still gives a drive project whose Git runs in WSL its drive paths', async () => {

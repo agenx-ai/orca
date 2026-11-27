@@ -7,10 +7,13 @@ import {
 } from '../git/repositories/nested-repo-head-branch'
 import { listLinkedWorktreePaths } from '../git/repositories/nested-worktree-paths'
 import {
+  listGitlinkSubmodulePaths,
   listIndexedGitlinks,
   listSubmodulePaths,
   resolveSubmoduleWorktreePath
 } from '../git/source-control/submodules/submodule-paths'
+import { rawRelativePathInsideRoot } from '../filesystem/raw-path-containment'
+import { realpathAcrossWslDriveMount } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { nestedRepoPathKey } from './nested-repo-scan-rules'
 
 function isInside(parent: string, path: string): boolean {
@@ -79,7 +82,9 @@ export async function collectSubmoduleRepos(args: {
     }
     const uninitialized: string[] = []
     let detected = 0
-    for (const submodulePath of await listSubmodulePaths(parentPath, { signal: args.signal })) {
+    // A stale .gitmodules entry without an index gitlink is neither a submodule nor counted.
+    const submodulePaths = await listGitlinkSubmodulePaths(parentPath, { signal: args.signal })
+    for (const submodulePath of submodulePaths) {
       if (args.signal?.aborted) {
         break
       }
@@ -261,7 +266,7 @@ export async function collectWorktreeRepos(args: {
       continue
     }
     const parentPath = join(args.folderPath, ...parent.relativePath.split('/'))
-    const parentCanonical = await realpath(parentPath).catch(() => null)
+    const parentCanonical = await realpathAcrossWslDriveMount(parentPath).catch(() => null)
     if (!parentCanonical) {
       continue
     }
@@ -270,15 +275,12 @@ export async function collectWorktreeRepos(args: {
       if (args.signal?.aborted) {
         break
       }
-      const canonical = await realpath(worktreePath).catch(() => null)
+      const canonical = await realpathAcrossWslDriveMount(worktreePath).catch(() => null)
       if (!canonical || canonical === parentCanonical) {
         continue
       }
-      const inside = relative(args.folderPath, canonical)
-      if (!inside || isAbsolute(inside) || inside === '..' || inside.startsWith(`..${sep}`)) {
-        continue
-      }
-      if (!(await isNestedGitCheckout(canonical))) {
+      const inside = rawRelativePathInsideRoot(args.folderPath, canonical)
+      if (!inside || !(await isNestedGitCheckout(canonical))) {
         continue
       }
       const relativePath = inside.split(sep).filter(Boolean).join('/')

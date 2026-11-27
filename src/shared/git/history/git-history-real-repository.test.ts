@@ -67,6 +67,37 @@ async function createRepository(inheritedEnv: NodeJS.ProcessEnv = process.env) {
   return { repo, git }
 }
 
+describe('real Windows file history', () => {
+  it.each(['false', 'true'])(
+    'uses the index spelling with core.ignorecase=%s',
+    async (ignoreCase) => {
+      const { repo, git } = await createRepository()
+      await git(['config', 'core.ignorecase', ignoreCase])
+      await mkdir(join(repo, 'Lib'))
+      await writeFile(join(repo, 'Lib', 'Old[1].txt'), 'one\n')
+      await git(['add', '--', ':(literal)Lib/Old[1].txt'])
+      await git(['commit', '--quiet', '-m', 'add old file'])
+      await git(['mv', 'Lib/Old[1].txt', 'Lib/New[1].txt'])
+      await git(['commit', '--quiet', '-m', 'rename file'])
+
+      const execute = (args: string[]) => git(args)
+      const path = 'lib/new[1].TXT'
+      const windowsRoot = String.raw`C:\repo`
+      const wslRoot = String.raw`\\wsl.localhost\Ubuntu\home\repo`
+      const plain = await loadGitHistoryFromExecutor(execute, windowsRoot, { path })
+      const followed = await loadGitHistoryFromExecutor(execute, windowsRoot, {
+        path,
+        follow: true
+      })
+      const linux = await loadGitHistoryFromExecutor(execute, wslRoot, { path })
+
+      expect(plain.items.map((item) => item.subject)).toEqual(['rename file'])
+      expect(followed.items.map((item) => item.subject)).toEqual(['rename file', 'add old file'])
+      expect(linux.items).toEqual([])
+    }
+  )
+})
+
 describe('real branch-only history', () => {
   it('stops at the base, marks commits the upstream has, and pages with skip', async () => {
     const { repo, git } = await createRepository()

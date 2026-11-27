@@ -1,3 +1,4 @@
+import { resolveFileHistoryArgs } from './git-history-pathspec'
 import { filterGitHistoryByAuthor, gitHistoryAuthorArgs } from './git-history-author-filter'
 import {
   isGitHistoryRefName,
@@ -236,7 +237,7 @@ export async function loadGitHistoryFromExecutor(
     return { ...empty, ...echo }
   }
   const skip = clampHistorySkip(options.skip)
-  const follow = Boolean(options.path && options.follow)
+  const { follow, pathArgs } = await resolveFileHistoryArgs(git, cwd, options)
 
   const mergeBases =
     remoteRef?.revision && currentRef?.revision && remoteRef.revision !== currentRef.revision
@@ -262,10 +263,8 @@ export async function loadGitHistoryFromExecutor(
         ...(options.author && !follow
           ? gitHistoryAuthorArgs(options.author, options.authorExact)
           : []),
-        // Explicit either way so a user's log.follow cannot change what a path means.
-        ...(options.path ? [follow ? '--follow' : '--no-follow'] : []),
         ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin']),
-        ...(options.path ? ['--', `:(literal)${options.path}`] : [])
+        ...pathArgs
       ],
       cwd,
       refs === 'head' && !pinned ? undefined : `${historyRevisions.join('\n')}\n`

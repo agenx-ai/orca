@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as wslAccessGate from '../../wsl/filesystem/wsl-unc-access-gate'
-import { resolveFolderNestedGitTarget } from './folder-nested-git-target'
+import { isRawPathInsideOrEqual, resolveFolderNestedGitTarget } from './folder-nested-git-target'
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 
 const roots: string[] = []
@@ -42,6 +42,19 @@ const parsed = (relativePath: string) => ({ folderSelector: 'folder:test', relat
 afterEach(async () => {
   vi.restoreAllMocks()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
+})
+
+describe('isRawPathInsideOrEqual', () => {
+  it('only folds WSL UNC aliases and distro names, not the Linux directory names', () => {
+    const root = String.raw`\\wsl$\Ubuntu\home\me\Workspace`
+    expect(isRawPathInsideOrEqual(root, '//WSL.LOCALHOST/ubuntu/home/me/Workspace/repo')).toBe(true)
+    expect(isRawPathInsideOrEqual(root, String.raw`\\wsl$\Ubuntu\home\me\workspace\repo`)).toBe(
+      false
+    )
+    expect(isRawPathInsideOrEqual(root, '//wsl.localhost/Debian/home/me/Workspace/repo')).toBe(
+      false
+    )
+  })
 })
 
 describe('resolveFolderNestedGitTarget', () => {
