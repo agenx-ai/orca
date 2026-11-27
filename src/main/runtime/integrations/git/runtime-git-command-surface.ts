@@ -19,6 +19,7 @@ type RuntimeGitCommandName =
   | 'createRuntimeGitStash'
   | 'applyRuntimeGitStash'
   | 'dropRuntimeGitStash'
+  | 'dropRuntimeGitStashes'
   | 'listRuntimeGitTags'
   | 'createRuntimeGitTag'
   | 'deleteRuntimeGitTag'
@@ -28,6 +29,7 @@ type RuntimeGitCommandName =
   | 'fetchRuntimeGitRemote'
   | 'pruneRuntimeGitRemote'
   | 'pushRuntimeGitRef'
+  | 'deleteRuntimeGitRemoteRef'
   | 'undoRuntimeGitCommit'
   | 'resetRuntimeGit'
   | 'mergeRuntimeGitRef'
@@ -100,6 +102,7 @@ export function installRuntimeGitCommandSurface(
     createRuntimeGitStash: commands.createRuntimeGitStash.bind(commands),
     applyRuntimeGitStash: commands.applyRuntimeGitStash.bind(commands),
     dropRuntimeGitStash: commands.dropRuntimeGitStash.bind(commands),
+    dropRuntimeGitStashes: commands.dropRuntimeGitStashes.bind(commands),
     listRuntimeGitTags: commands.listRuntimeGitTags.bind(commands),
     createRuntimeGitTag: commands.createRuntimeGitTag.bind(commands),
     deleteRuntimeGitTag: commands.deleteRuntimeGitTag.bind(commands),
@@ -109,6 +112,7 @@ export function installRuntimeGitCommandSurface(
     fetchRuntimeGitRemote: commands.fetchRuntimeGitRemote.bind(commands),
     pruneRuntimeGitRemote: commands.pruneRuntimeGitRemote.bind(commands),
     pushRuntimeGitRef: commands.pushRuntimeGitRef.bind(commands),
+    deleteRuntimeGitRemoteRef: commands.deleteRuntimeGitRemoteRef.bind(commands),
     undoRuntimeGitCommit: commands.undoRuntimeGitCommit.bind(commands),
     resetRuntimeGit: commands.resetRuntimeGit.bind(commands),
     mergeRuntimeGitRef: commands.mergeRuntimeGitRef.bind(commands),

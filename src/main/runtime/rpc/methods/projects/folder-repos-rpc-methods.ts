@@ -1,6 +1,10 @@
 import { realpath } from 'node:fs/promises'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { relative, sep } from 'node:path'
 import { defineMethod } from '../../core'
+import {
+  isAbortSignalReason,
+  waitForPromiseWithSignal
+} from '../../../../../shared/concurrency/abort-signal-reason'
 import {
   FolderReposExclude,
   FolderReposScan,
@@ -30,6 +34,8 @@ import {
 import {
   folderGitSettingsFingerprint,
   readFolderGitScanSettings,
+  resolveFolderGitIgnoredRepositories,
+  resolveFolderGitScanRoots,
   type FolderGitScanSettings
 } from '../../../../project-groups/folder-git-settings'
 import {
@@ -45,78 +51,31 @@ import {
   type ResolvedRuntimeFileTarget
 } from '../../../files/file-target'
 
-/** git.scanRepositories paths, canonicalized and constrained to the folder root. */
-async function resolveScanRoots(
-  folderPath: string,
-  scanRepositories: readonly string[],
-  signal?: AbortSignal
-): Promise<{ path: string; segments: string[] }[]> {
-  const roots: { path: string; segments: string[] }[] = []
-  for (const relativePath of scanRepositories) {
-    if (signal?.aborted) {
-      break
-    }
-    const canonical = await realpath(resolve(folderPath, ...relativePath.split('/'))).catch(
-      () => null
-    )
-    if (!canonical) {
-      continue
-    }
-    const inside = relative(folderPath, canonical)
-    // A junction can resolve to another drive, where relative() returns an absolute path.
-    if (!inside || isAbsolute(inside) || inside.startsWith(`..${sep}`) || inside === '..') {
-      continue
-    }
-    roots.push({ path: canonical, segments: inside.split(sep).filter(Boolean) })
-  }
-  return roots
-}
-
-/**
- * Absolute git.ignoredRepositories entries compare by realpath, as VS Code does. Entries inside
- * the folder also become relative keys so they are filtered before consuming the repo cap.
- */
-async function resolveIgnoredRepositories(
-  folderPath: string,
-  ignoredRepositories: readonly string[],
-  signal?: AbortSignal
-): Promise<{ absolute: Set<string>; relative: string[] }> {
-  const absolute = new Set<string>()
-  const relativePaths: string[] = []
-  for (const repositoryPath of ignoredRepositories) {
-    if (signal?.aborted) {
-      break
-    }
-    const canonical = await realpath(repositoryPath).catch(() => null)
-    if (!canonical) {
-      continue
-    }
-    absolute.add(canonical)
-    const inside = relative(folderPath, canonical)
-    if (inside && !isAbsolute(inside) && inside !== '..' && !inside.startsWith(`..${sep}`)) {
-      relativePaths.push(nestedRepoPathKey(inside.split(sep).filter(Boolean).join('/')))
-    }
-  }
-  return { absolute, relative: relativePaths }
-}
-
 type Runtime = {
   resolveRuntimeFileTarget: (selector: string) => Promise<ResolvedRuntimeFileTarget>
 }
 
 /** Scans read this process's disk; a direct-SSH folder must be refused, never scanned locally. */
-async function resolveFolderPath(folderWorktree: string, runtime: Runtime): Promise<string> {
+async function resolveFolderPath(
+  folderWorktree: string,
+  runtime: Runtime,
+  signal?: AbortSignal
+): Promise<string> {
+  signal?.throwIfAborted()
   const target = await runtime.resolveRuntimeFileTarget(folderWorktree)
+  signal?.throwIfAborted()
   requireLocalRuntimeFileRoute(target)
   return realpath(target.worktree.path)
 }
 
 async function readSettings(
   folderWorktree: string,
-  runtime: Runtime
+  runtime: Runtime,
+  signal?: AbortSignal
 ): Promise<{ folderPath: string; settings: FolderGitScanSettings }> {
-  const folderPath = await resolveFolderPath(folderWorktree, runtime)
-  return { folderPath, settings: await readFolderGitScanSettings(folderPath) }
+  const folderPath = await resolveFolderPath(folderWorktree, runtime, signal)
+  signal?.throwIfAborted()
+  return { folderPath, settings: await readFolderGitScanSettings(folderPath, signal) }
 }
 
 export const FOLDER_REPO_METHODS = [
@@ -124,8 +83,11 @@ export const FOLDER_REPO_METHODS = [
     name: 'folderRepos.settings',
     permission: 'workspace',
     params: FolderReposSettings,
-    handler: async (params, { runtime }): Promise<FolderReposSettingsResult> => {
-      const { folderPath, settings } = await readSettings(params.folderWorktree, runtime)
+    handler: async (params, { runtime, signal }): Promise<FolderReposSettingsResult> => {
+      const { folderPath, settings } = await waitForPromiseWithSignal(
+        readSettings(params.folderWorktree, runtime, signal),
+        signal
+      )
       return {
         fingerprint: folderGitSettingsFingerprint(settings),
         error: settings.invalid,
@@ -147,133 +109,169 @@ export const FOLDER_REPO_METHODS = [
     permission: 'workspace',
     params: FolderReposScan,
     handler: async (params, { runtime, signal }): Promise<FolderNestedRepoScanResult> => {
+      const startedAt = Date.now()
+      const normalized = normalizeNestedRepoScanOptions(params.options)
       const scanHandle = params.scanId
         ? beginFolderRepoScan(folderRepoScanKey(params.folderWorktree, params.scanId), signal)
         : null
-      const scanSignal = scanHandle?.signal ?? signal
-      try {
-        const { folderPath, settings } = await readSettings(params.folderWorktree, runtime)
-        const settingsFingerprint = folderGitSettingsFingerprint(settings)
-        const normalized = normalizeNestedRepoScanOptions(params.options)
+      const stopSignal = scanHandle?.signal ?? signal
+      const deadline = new AbortController()
+      const scanSignal = stopSignal
+        ? AbortSignal.any([stopSignal, deadline.signal])
+        : deadline.signal
+      let result: FolderNestedRepoScanResult | undefined
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const scanFolder = async (): Promise<FolderNestedRepoScanResult> => {
+        const { folderPath, settings } = await readSettings(
+          params.folderWorktree,
+          runtime,
+          scanSignal
+        )
+        scanSignal.throwIfAborted()
+        const maxDepth =
+          !settings.scanEnabled || params.options?.maxDepth === undefined
+            ? settings.maxDepth
+            : normalized.maxDepth
+        const repos: FolderNestedRepo[] = []
+        result = {
+          folderPath,
+          repos,
+          truncated: false,
+          timedOut: false,
+          stopped: false,
+          durationMs: 0,
+          maxDepth,
+          maxRepos: normalized.maxRepos,
+          settingsFingerprint: folderGitSettingsFingerprint(settings),
+          settingsError: settings.invalid,
+          autorefresh: settings.autorefresh,
+          autofetch: settings.autofetch,
+          autofetchPeriod: settings.autofetchPeriod
+        }
         if (!settings.scanEnabled) {
-          return {
-            folderPath,
-            repos: [],
-            truncated: false,
-            timedOut: false,
-            stopped: false,
-            durationMs: 0,
-            maxDepth: settings.maxDepth,
-            maxRepos: normalized.maxRepos,
-            settingsFingerprint,
-            settingsError: settings.invalid,
-            autorefresh: settings.autorefresh,
-            autofetch: settings.autofetch,
-            autofetchPeriod: settings.autofetchPeriod
-          }
+          return result
         }
         const [extraRoots, ignoredAbsolute] = await Promise.all([
-          resolveScanRoots(folderPath, settings.scanRepositories, scanSignal),
-          resolveIgnoredRepositories(folderPath, settings.ignoredAbsoluteRepositories, scanSignal)
+          resolveFolderGitScanRoots(folderPath, settings.scanRepositories, scanSignal),
+          resolveFolderGitIgnoredRepositories(
+            folderPath,
+            settings.ignoredAbsoluteRepositories,
+            scanSignal
+          )
         ])
         const ignoredRepositories = [
           ...new Set([...settings.ignoredRelativeRepositories, ...ignoredAbsolute.relative])
         ]
-        const maxDepth =
-          params.options?.maxDepth === undefined ? settings.maxDepth : normalized.maxDepth
+        const ignoredRelativePaths = new Set(ignoredRepositories)
         const scan = await scanNestedRepos({
           path: folderPath,
-          options: { ...params.options, maxDepth },
-          ...(scanSignal ? { signal: scanSignal } : {}),
+          options: { ...normalized, maxDepth, timeoutMs: null },
+          signal: scanSignal,
           ...(scanHandle
             ? { onProgress: (progressScan) => scanHandle.setReposFound(progressScan.repos.length) }
             : {}),
           extraRoots,
           ignoredFolders: settings.ignoredFolders,
           ignoredRepositories,
-          vsCodeDepth: true
-        })
-        const ignoredRelativePaths = new Set(ignoredRepositories)
-        const repos: FolderNestedRepo[] = []
-        for (const repo of scan.repos) {
-          if (scanSignal?.aborted) {
-            break
-          }
-          const relativeRepoPath = relative(folderPath, repo.path)
-          if (!relativeRepoPath || !(await isNestedGitCheckout(repo.path))) {
-            continue
-          }
-          const normalizedRelativePath = relativeRepoPath.split(sep).join('/')
-          if (ignoredRelativePaths.has(nestedRepoPathKey(normalizedRelativePath))) {
-            continue
-          }
-          if (ignoredAbsolute.absolute.size > 0) {
-            const canonical = await realpath(repo.path).catch(() => null)
-            if (canonical && ignoredAbsolute.absolute.has(canonical)) {
-              continue
+          vsCodeDepth: true,
+          onCandidate: async (repo) => {
+            const relativeRepoPath = relative(folderPath, repo.path)
+            if (
+              scanSignal.aborted ||
+              !relativeRepoPath ||
+              !(await isNestedGitCheckout(repo.path)) ||
+              scanSignal.aborted
+            ) {
+              return
             }
+            const normalizedRelativePath = relativeRepoPath.split(sep).join('/')
+            if (ignoredRelativePaths.has(nestedRepoPathKey(normalizedRelativePath))) {
+              return
+            }
+            if (ignoredAbsolute.absolute.size > 0) {
+              const canonical = await realpath(repo.path).catch(() => null)
+              if (scanSignal.aborted || (canonical && ignoredAbsolute.absolute.has(canonical))) {
+                return
+              }
+            }
+            repos.push({
+              relativePath: normalizedRelativePath,
+              displayName: repo.displayName,
+              depth: repo.depth,
+              branch: await readNestedGitBranch(repo.path)
+            })
           }
-          repos.push({
-            relativePath: normalizedRelativePath,
-            displayName: repo.displayName,
-            depth: repo.depth,
-            branch: await readNestedGitBranch(repo.path)
-          })
-        }
-        scanHandle?.setReposFound(repos.length)
-        const nestedStartedAt = Date.now()
-        // A timed-out scan still attaches submodules and worktrees to the repositories it found.
-        const nestedDetectionAllowed = !scan.stopped && !scanSignal?.aborted
-        const worktrees =
-          settings.detectWorktrees && nestedDetectionAllowed
-            ? await collectWorktreeRepos({
-                folderPath,
-                repos,
-                limit: settings.detectWorktreesLimit,
-                maxRepos: scan.maxRepos,
-                ignored: ignoredRelativePaths,
-                ignoredAbsolute: ignoredAbsolute.absolute,
-                ...(scanSignal ? { signal: scanSignal } : {})
-              })
-            : { repos, truncated: false }
-        scanHandle?.setReposFound(worktrees.repos.length)
-        const submodules =
-          settings.detectSubmodules && nestedDetectionAllowed
-            ? await collectSubmoduleRepos({
-                folderPath,
-                repos: worktrees.repos,
-                limit: settings.detectSubmodulesLimit,
-                maxRepos: scan.maxRepos,
-                ignored: ignoredRelativePaths,
-                ignoredAbsolute: ignoredAbsolute.absolute,
-                ...(scanSignal ? { signal: scanSignal } : {})
-              })
-            : { repos: worktrees.repos, truncated: false }
-        const finalRepos = await dropUnlistedSubmoduleCheckouts({
-          folderPath,
-          repos:
-            settings.detectSubmodules && nestedDetectionAllowed
-              ? submodules.repos
-              : await markHasSubmodules(folderPath, submodules.repos, scanSignal),
-          ...(scanSignal ? { signal: scanSignal } : {})
         })
-        scanHandle?.setReposFound(finalRepos.length)
-        return {
+        result.truncated = scan.truncated
+        scanHandle?.setReposFound(repos.length)
+        const detection = {
           folderPath,
-          repos: finalRepos,
-          truncated: scan.truncated || worktrees.truncated || submodules.truncated,
-          timedOut: scan.timedOut,
-          stopped: scan.stopped || Boolean(scanSignal?.aborted),
-          durationMs: scan.durationMs + (Date.now() - nestedStartedAt),
-          maxDepth: scan.maxDepth,
           maxRepos: scan.maxRepos,
-          settingsFingerprint,
-          settingsError: settings.invalid,
-          autorefresh: settings.autorefresh,
-          autofetch: settings.autofetch,
-          autofetchPeriod: settings.autofetchPeriod
+          ignored: ignoredRelativePaths,
+          ignoredAbsolute: ignoredAbsolute.absolute,
+          signal: scanSignal
+        }
+        if (settings.detectWorktrees && !scanSignal.aborted) {
+          const worktrees = await collectWorktreeRepos({
+            ...detection,
+            repos: result.repos,
+            limit: settings.detectWorktreesLimit
+          })
+          result.repos = worktrees.repos
+          result.truncated ||= worktrees.truncated
+          scanHandle?.setReposFound(result.repos.length)
+        }
+        if (settings.detectSubmodules && !scanSignal.aborted) {
+          const submodules = await collectSubmoduleRepos({
+            ...detection,
+            repos: result.repos,
+            limit: settings.detectSubmodulesLimit
+          })
+          result.repos = submodules.repos
+          result.truncated ||= submodules.truncated
+        } else {
+          result.repos = await markHasSubmodules(folderPath, result.repos, scanSignal)
+        }
+        result.repos = await dropUnlistedSubmoduleCheckouts({
+          folderPath,
+          repos: result.repos,
+          signal: scanSignal
+        })
+        scanHandle?.setReposFound(result.repos.length)
+        return {
+          ...result,
+          stopped: Boolean(stopSignal?.aborted),
+          durationMs: Date.now() - startedAt
+        }
+      }
+      try {
+        const { timeoutMs } = normalized
+        if (timeoutMs !== null) {
+          timer = setTimeout(
+            () => deadline.abort(new Error('Folder repository scan timed out')),
+            timeoutMs
+          )
+        }
+        scanSignal.throwIfAborted()
+        return await waitForPromiseWithSignal(scanFolder(), scanSignal)
+      } catch (error) {
+        if (!isAbortSignalReason(scanSignal, error)) {
+          throw error
+        }
+        const timedOut = scanSignal.reason === deadline.signal.reason && deadline.signal.aborted
+        if (!result) {
+          // Don't claim a verified root or settings before reading them.
+          throw timedOut ? error : new Error('request_aborted')
+        }
+        return {
+          ...result,
+          repos: [...result.repos],
+          timedOut,
+          stopped: !timedOut,
+          durationMs: Date.now() - startedAt
         }
       } finally {
+        clearTimeout(timer)
         scanHandle?.finish()
       }
     }

@@ -1,6 +1,8 @@
-import { realpath } from 'node:fs/promises'
-import { basename, isAbsolute, relative, resolve } from 'node:path'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { basename, isAbsolute, relative, resolve, sep } from 'node:path'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { folderWorkspaceToWorktree } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { ParsedFolderNestedGitSelector } from '../../../shared/folder-workspaces/folder-nested-git'
@@ -17,11 +19,14 @@ import {
   isNestedGitCheckout,
   readNestedGitBranch
 } from '../../git/repositories/nested-repo-head-branch'
+import { requireReachableFilesystemRoute } from '../../providers/execution-host-provider-dispatch'
+import { assertWslUncPathRunning } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 
 /** Raw real-path containment: comparison-level NFC/case folding must not admit a distinct Linux directory. */
 export function isRawPathInsideOrEqual(rootPath: string, candidatePath: string): boolean {
   const relativePath = relative(rootPath, candidatePath)
-  return relativePath === '' || (!relativePath.startsWith('..') && !isAbsolute(relativePath))
+  return relativePath !== '..' && !relativePath.startsWith(`..${sep}`) && !isAbsolute(relativePath)
 }
 
 export function resolvedWorktreeFromFolderWorkspace(folder: FolderWorkspace): ResolvedWorktree {
@@ -117,7 +122,8 @@ export async function resolveFolderNestedGitTarget(args: {
   rootHostId?: ExecutionHostId
 }): Promise<ResolvedWorktree> {
   const { selector, parsed, root, rootHostId } = args
-  const segments = parsed.relativePath.split('/')
+  requireReachableFilesystemRoute(rootHostId ?? root.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const segments = parsed.relativePath.split(process.platform === 'win32' ? /[\\/]/ : '/')
   if (
     isAbsolute(parsed.relativePath) ||
     segments.some((segment) => segment === '' || segment === '.' || segment === '..')
@@ -125,12 +131,13 @@ export async function resolveFolderNestedGitTarget(args: {
     throw new Error('selector_not_found')
   }
 
-  const rootPath = await realpath(root.path)
+  await assertWslUncPathRunning(root.path)
+  const rootPath = await realpathAcrossWslDriveMount(root.path)
   const candidatePath = resolve(rootPath, ...segments)
   if (!isRawPathInsideOrEqual(rootPath, candidatePath)) {
     throw new Error('selector_not_found')
   }
-  const repoPath = await realpath(candidatePath)
+  const repoPath = await realpathAcrossWslDriveMount(candidatePath)
   if (!isRawPathInsideOrEqual(rootPath, repoPath) || relative(rootPath, repoPath) === '') {
     throw new Error('selector_not_found')
   }

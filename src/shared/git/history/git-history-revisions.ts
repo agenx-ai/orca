@@ -8,13 +8,39 @@ export function isGitHistoryRefName(name: string): boolean {
   )
 }
 
+/** A full SHA-1 or SHA-256 object id, as `refs` accepts for a commit (a detached HEAD). */
+export function isGitHistoryCommitId(ref: string): boolean {
+  return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(ref)
+}
+
+export function isGitHistoryRef(ref: string): boolean {
+  return isGitHistoryRefName(ref) || isGitHistoryCommitId(ref)
+}
+
 export function validateHistoryRefs(refs: GitHistoryRefs): void {
-  if (
-    Array.isArray(refs) &&
-    (refs.length > 1000 || refs.some((name) => !isGitHistoryRefName(name)))
-  ) {
-    throw new Error('Expected full branch or tag ref names')
+  if (Array.isArray(refs) && (refs.length > 1000 || refs.some((ref) => !isGitHistoryRef(ref)))) {
+    throw new Error('Expected full branch or tag ref names or commit ids')
   }
+}
+
+/** The requested commit ids that name commits here, lowercased; others are dropped like unknown refs. */
+export async function resolveGitHistoryCommitIds(
+  git: GitHistoryExecutor,
+  cwd: string,
+  refs: readonly string[]
+): Promise<string[]> {
+  const ids = [...new Set(refs.filter(isGitHistoryCommitId).map((ref) => ref.toLowerCase()))]
+  if (!ids.length) {
+    return []
+  }
+  const { stdout } = await git(
+    ['cat-file', '--batch-check=%(objectname) %(objecttype)'],
+    cwd,
+    ids.map((id) => `${id}\n`).join('')
+  )
+  const lines = stdout.trimEnd().split('\n')
+  // Exact echo only: a SHA-1-length id in a SHA-256 repository would otherwise resolve as a prefix.
+  return ids.filter((id, index) => lines[index] === `${id} commit`)
 }
 
 export async function loadGitHistoryRefs(

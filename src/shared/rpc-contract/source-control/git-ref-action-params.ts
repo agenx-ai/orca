@@ -31,9 +31,16 @@ export const GitBranchRename = WorktreeSelector.extend({
   newName: GitSingleRefName
 })
 
+// One literal ref: refspec syntax (`*`, `:`, `^`) would push more or other refs.
+const GitLiteralRef = z.object({ kind: z.enum(['branch', 'tag']), name: GitSingleRefName })
+
 export const GitPushRef = WorktreeSelector.extend({
   remote: GitRemoteName,
-  // One literal ref: refspec syntax (`*`, `:`, `^`) would push more or other refs.
-  ref: z.object({ kind: z.enum(['branch', 'tag']), name: GitSingleRefName }),
+  ref: GitLiteralRef,
   setUpstream: z.boolean().optional()
+})
+
+export const GitRemoteRefDelete = WorktreeSelector.extend({
+  remote: GitRemoteName,
+  ref: GitLiteralRef
 })

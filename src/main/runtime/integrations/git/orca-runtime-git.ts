@@ -53,6 +53,7 @@ export class RuntimeGitCommands {
   readonly createRuntimeGitStash: RuntimeGitStashCommands['createRuntimeGitStash']
   readonly applyRuntimeGitStash: RuntimeGitStashCommands['applyRuntimeGitStash']
   readonly dropRuntimeGitStash: RuntimeGitStashCommands['dropRuntimeGitStash']
+  readonly dropRuntimeGitStashes: RuntimeGitStashCommands['dropRuntimeGitStashes']
   readonly listRuntimeGitTags: RuntimeGitTagCommands['listRuntimeGitTags']
   readonly createRuntimeGitTag: RuntimeGitTagCommands['createRuntimeGitTag']
   readonly deleteRuntimeGitTag: RuntimeGitTagCommands['deleteRuntimeGitTag']
@@ -62,6 +63,7 @@ export class RuntimeGitCommands {
   readonly fetchRuntimeGitRemote: RuntimeGitRemoteCommands['fetchRuntimeGitRemote']
   readonly pruneRuntimeGitRemote: RuntimeGitRemoteCommands['pruneRuntimeGitRemote']
   readonly pushRuntimeGitRef: RuntimeGitRemoteCommands['pushRuntimeGitRef']
+  readonly deleteRuntimeGitRemoteRef: RuntimeGitRemoteCommands['deleteRuntimeGitRemoteRef']
   readonly undoRuntimeGitCommit: RuntimeGitRefActionCommands['undoRuntimeGitCommit']
   readonly resetRuntimeGit: RuntimeGitRefActionCommands['resetRuntimeGit']
   readonly mergeRuntimeGitRef: RuntimeGitRefActionCommands['mergeRuntimeGitRef']
@@ -198,6 +200,8 @@ export class RuntimeGitCommands {
       (await getStash()).createRuntimeGitStash(...args)
     this.applyRuntimeGitStash = async (...args) => (await getStash()).applyRuntimeGitStash(...args)
     this.dropRuntimeGitStash = async (...args) => (await getStash()).dropRuntimeGitStash(...args)
+    this.dropRuntimeGitStashes = async (...args) =>
+      (await getStash()).dropRuntimeGitStashes(...args)
     this.listRuntimeGitTags = async (...args) => (await getTags()).listRuntimeGitTags(...args)
     this.createRuntimeGitTag = async (...args) => (await getTags()).createRuntimeGitTag(...args)
     this.deleteRuntimeGitTag = async (...args) => (await getTags()).deleteRuntimeGitTag(...args)
@@ -211,6 +215,8 @@ export class RuntimeGitCommands {
     this.pruneRuntimeGitRemote = async (...args) =>
       (await getRemotes()).pruneRuntimeGitRemote(...args)
     this.pushRuntimeGitRef = async (...args) => (await getRemotes()).pushRuntimeGitRef(...args)
+    this.deleteRuntimeGitRemoteRef = async (...args) =>
+      (await getRemotes()).deleteRuntimeGitRemoteRef(...args)
     this.undoRuntimeGitCommit = async (...args) =>
       (await getRefActions()).undoRuntimeGitCommit(...args)
     this.resetRuntimeGit = async (...args) => (await getRefActions()).resetRuntimeGit(...args)

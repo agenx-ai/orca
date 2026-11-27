@@ -53,7 +53,43 @@ export async function listGitRemotes(
     }
     byName.set(name, entry)
   }
+  const refspecs = await readRemoteFetchRefspecs(worktreePath, options)
+  if (refspecs) {
+    for (const entry of byName.values()) {
+      entry.fetchRefspecs = refspecs.get(entry.name) ?? []
+    }
+  }
   return [...byName.values()]
+}
+
+/** `remote.<name>.fetch` values by remote; null when the config cannot be read. */
+async function readRemoteFetchRefspecs(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<Map<string, string[]> | null> {
+  const stdout = await gitExecFileAsync(
+    ['config', '-z', '--get-regexp', '^remote\\..*\\.fetch$'],
+    gitReadOptionsForWorktree(worktreePath, options)
+  ).then(
+    (result) => result.stdout,
+    // Exit 1 with no output: no remote has a fetch refspec.
+    (error: unknown) => (readGitCommandFailureStderr(error)?.trim() === '' ? '' : null)
+  )
+  if (stdout === null) {
+    return null
+  }
+  const byRemote = new Map<string, string[]>()
+  // -z: "<key>\n<value>\0"; remote names may contain dots, so trim the fixed parts.
+  for (const record of stdout.split('\0')) {
+    const newline = record.indexOf('\n')
+    if (newline === -1) {
+      continue
+    }
+    const key = record.slice(0, newline)
+    const name = key.slice('remote.'.length, -'.fetch'.length)
+    byRemote.set(name, [...(byRemote.get(name) ?? []), record.slice(newline + 1)])
+  }
+  return byRemote
 }
 
 export async function addGitRemote(
@@ -149,4 +185,40 @@ export async function pushGitRef(
     }
     throw gitRemoteFailureError(error, `Git could not push ${ref.name} to ${remote}.`)
   }
+}
+
+/** Delete one branch or tag on a configured remote; Git drops the matching remote-tracking branch. */
+export async function deleteGitRemoteRef(
+  worktreePath: string,
+  remote: string,
+  ref: GitPushRefTarget,
+  options: GitRuntimeOptions = {}
+): Promise<void> {
+  assertRemoteName(remote)
+  if (!isBranchNameValid(ref.name)) {
+    throw new Error('Invalid ref name')
+  }
+  const remotes = await withGitFailureMessage('Git could not read the remotes.', () =>
+    listGitRemotes(worktreePath, options)
+  )
+  if (!remotes.some((entry) => entry.name === remote)) {
+    throw new Error(`There is no remote named ${remote}.`)
+  }
+  // The full name: a short one fails when the remote has a branch and a tag of that name.
+  const fullRef = `refs/${ref.kind === 'tag' ? 'tags' : 'heads'}/${ref.name}`
+  // Dropping the remote-tracking ref may rewrite packed-refs; wait for an idle pack's window.
+  postponeRepoRefMaintenance()
+  await withRepoRefMaintenancePaused('git-remote-ref-delete', () =>
+    withGitFailureMessage(
+      `Git could not delete ${ref.name} on ${remote}.`,
+      () =>
+        runWithGitReadCacheInvalidation(() =>
+          gitExecFileAsync(
+            ['push', '--no-follow-tags', remote, '--delete', fullRef],
+            gitOptionsForWorktree(worktreePath, options)
+          )
+        ),
+      gitRemoteFailureError
+    )
+  )
 }

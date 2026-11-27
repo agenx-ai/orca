@@ -2,6 +2,8 @@ export type GitRemoteEntry = {
   name: string
   fetchUrl: string | null
   pushUrl: string | null
+  /** `remote.<name>.fetch` refspecs, mapping remote refs to remote-tracking refs; absent from older hosts. */
+  fetchRefspecs?: string[]
 }
 
 /** Guards option injection and ambiguous argv; Git rejects other malformed names. */

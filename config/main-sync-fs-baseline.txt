@@ -236,7 +236,7 @@
 2 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-spawn.ts
 5 src/main/git/repositories/discovery/repo-detection.ts
-13 src/main/git/repositories/discovery/repo-git-marker-scan.ts
+3 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 1 src/main/git/source-control/ignores/huge-folder-ignore.ts
 3 src/main/git/worktrees/catalog/worktree-git-path.ts
 1 src/main/github/client/check/check-job-log-cache-retention-child.mjs

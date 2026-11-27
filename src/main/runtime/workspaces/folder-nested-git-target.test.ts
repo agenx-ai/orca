@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as wslAccessGate from '../../wsl/filesystem/wsl-unc-access-gate'
 import { resolveFolderNestedGitTarget } from './folder-nested-git-target'
 import type { ResolvedWorktree } from './catalog/runtime-worktree-path-identity'
 
@@ -39,6 +40,7 @@ async function makeGitRepo(path: string, branch = 'main'): Promise<void> {
 const parsed = (relativePath: string) => ({ folderSelector: 'folder:test', relativePath })
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })))
 })
 
@@ -59,19 +61,78 @@ describe('resolveFolderNestedGitTarget', () => {
     expect(worktree.id).toBe('nested:folder%3Atest:services%2Frepo-beta')
   })
 
-  it.each(['../outside', '/etc', 'services/../outside', ''])(
-    'rejects relative path %j',
-    async (relativePath) => {
+  it.each(['..tools', 'a/..b'])('resolves a repository named %j', async (relativePath) => {
+    const root = await makeTempRoot()
+    const repoPath = join(root, ...relativePath.split('/'))
+    await makeGitRepo(repoPath)
+    const worktree = await resolveFolderNestedGitTarget({
+      selector: 'nested:folder%3Atest:repo',
+      parsed: parsed(relativePath),
+      root: rootWorktree(root)
+    })
+    expect(worktree.path).toBe(repoPath)
+  })
+
+  it('refuses a direct SSH folder before resolving its path', async () => {
+    const root = await makeTempRoot()
+    await expect(
+      resolveFolderNestedGitTarget({
+        selector: 'nested:folder%3Atest:repo',
+        parsed: parsed('repo'),
+        root: rootWorktree(join(root, 'not-on-this-host')),
+        rootHostId: 'ssh:target-1'
+      })
+    ).rejects.toMatchObject({ code: 'ssh_host_not_served' })
+  })
+
+  it('holds a stopped WSL folder before resolving its UNC path', async () => {
+    vi.spyOn(wslAccessGate, 'assertWslUncPathRunning').mockRejectedValue(
+      new wslAccessGate.WslDistroStoppedError('Ubuntu')
+    )
+    await expect(
+      resolveFolderNestedGitTarget({
+        selector: 'nested:folder%3Atest:repo',
+        parsed: parsed('repo'),
+        root: rootWorktree(String.raw`\\wsl.localhost\Ubuntu\mnt\c\unavailable`)
+      })
+    ).rejects.toMatchObject({ code: 'WSL_DISTRO_STOPPED', distro: 'Ubuntu' })
+  })
+
+  it.runIf(process.platform === 'win32')(
+    'opens WSL drive mounts through the host drive',
+    async () => {
       const root = await makeTempRoot()
-      await expect(
-        resolveFolderNestedGitTarget({
-          selector: 'nested:folder%3Atest:bad',
-          parsed: parsed(relativePath),
-          root: rootWorktree(root)
-        })
-      ).rejects.toThrow('selector_not_found')
+      const match = /^([a-z]):\\(.*)$/i.exec(root)
+      if (!match) {
+        throw new Error(`Expected a drive-backed temporary folder: ${root}`)
+      }
+      const share = `\\\\wsl.localhost\\OrcaTestDistro\\mnt\\${match[1].toLowerCase()}\\${match[2]}`
+      const gitDir = await makeGitDir(root, 'wsl-branch')
+      await mkdir(join(root, 'repo'))
+      const guestGitDir = `/mnt/${gitDir[0].toLowerCase()}${gitDir.slice(2).replace(/\\/g, '/')}`
+      await writeFile(join(root, 'repo', '.git'), `gitdir: ${guestGitDir}\n`)
+      vi.spyOn(wslAccessGate, 'assertWslUncPathRunning').mockResolvedValue()
+
+      const worktree = await resolveFolderNestedGitTarget({
+        selector: 'nested:folder%3Atest:repo',
+        parsed: parsed('repo'),
+        root: rootWorktree(share)
+      })
+      expect(worktree.path.toLowerCase()).toBe(join(share, 'repo').toLowerCase())
+      expect(worktree.branch).toBe('wsl-branch')
     }
   )
+
+  it.each(['../x', 'a/../b', '/etc', ''])('rejects relative path %j', async (relativePath) => {
+    const root = await makeTempRoot()
+    await expect(
+      resolveFolderNestedGitTarget({
+        selector: 'nested:folder%3Atest:bad',
+        parsed: parsed(relativePath),
+        root: rootWorktree(root)
+      })
+    ).rejects.toThrow('selector_not_found')
+  })
 
   it('rejects a symlink that escapes the folder root', async () => {
     if (process.platform === 'win32') {

@@ -42,6 +42,7 @@ import type { GitSubmoduleAction } from '../../../shared/git/submodules/git-subm
 import type {
   GitStashApplyResult,
   GitStashCreateOptions,
+  GitStashDropManyResult,
   GitStashEntry
 } from '../../../shared/git/stash/git-stash'
 import type { GitTagEntry } from '../../../shared/git/tags/git-tag'
@@ -74,6 +75,8 @@ export type IGitProvider = {
     options?: { pop?: boolean; commit?: string }
   ): Promise<GitStashApplyResult>
   dropStash(worktreePath: string, index: number, commit?: string): Promise<void>
+  /** Drops these entries by commit; one pushed since they were listed is kept. */
+  dropStashes(worktreePath: string, commits: readonly string[]): Promise<GitStashDropManyResult>
   listTags(worktreePath: string): Promise<GitTagEntry[]>
   createTag(worktreePath: string, name: string, message?: string, target?: string): Promise<void>
   deleteTag(worktreePath: string, name: string): Promise<void>
@@ -88,6 +91,7 @@ export type IGitProvider = {
     ref: GitPushRefTarget,
     options?: { setUpstream?: boolean }
   ): Promise<void>
+  deleteRemoteRef(worktreePath: string, remote: string, ref: GitPushRefTarget): Promise<void>
   undoCommit(worktreePath: string, commitId: string): Promise<void>
   resetToCommit(worktreePath: string, commitId: string, mode: GitResetMode): Promise<void>
   mergeRef(worktreePath: string, ref: string): Promise<GitCommitActionResult>

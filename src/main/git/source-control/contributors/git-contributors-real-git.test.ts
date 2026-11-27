@@ -68,6 +68,50 @@ describe('listGitContributors', () => {
     ])
   })
 
+  it('flags the configured user, matching email case-insensitively and through the mailmap', async () => {
+    await commitAs('Alice', 'a1')
+    await commitAs('Bob', 'b1')
+    await git('config', 'user.name', 'Alice')
+    await git('config', 'user.email', 'ALICE@example.test')
+
+    expect(await listGitContributors(directory)).toEqual([
+      { name: 'Alice', email: 'alice@example.test', commitCount: 1, current: true },
+      { name: 'Bob', email: 'bob@example.test', commitCount: 1 }
+    ])
+
+    await writeFile(
+      join(directory, '.mailmap'),
+      'Alice Canon <alice@canon.test> <alice@example.test>\n'
+    )
+    expect((await listGitContributors(directory))[0]).toEqual({
+      name: 'Alice Canon',
+      email: 'alice@canon.test',
+      commitCount: 1,
+      current: true
+    })
+
+    // A configured name that no author has matches nobody, even with the same email.
+    await rm(join(directory, '.mailmap'))
+    await git('config', 'user.name', 'Someone Else')
+    expect((await listGitContributors(directory)).some((entry) => entry.current)).toBe(false)
+  })
+
+  it('maps a configured name starting with a dash as an ident, not an option', async () => {
+    await commitAs('-Dash', 'd1')
+    await commitAs('Bob', 'b1')
+    await git('config', 'user.name', '-Dash')
+    await git('config', 'user.email', '-dash@example.test')
+    await writeFile(
+      join(directory, '.mailmap'),
+      'Dash Canon <dash@canon.test> <-dash@example.test>\n'
+    )
+
+    expect(await listGitContributors(directory)).toEqual([
+      { name: 'Bob', email: 'bob@example.test', commitCount: 1 },
+      { name: 'Dash Canon', email: 'dash@canon.test', commitCount: 1, current: true }
+    ])
+  })
+
   it('counts across tags for all, as git.history lists all refs', async () => {
     await commitAs('Alice', 'a1')
     await git('checkout', '-q', '--detach')

@@ -50,6 +50,9 @@ export const GIT_COMMIT_AMEND_RUNTIME_CAPABILITY = 'git.commit.amend.v1' as cons
 export const GIT_REF_ACTIONS_RUNTIME_CAPABILITY = 'git.ref-actions.v1' as const
 export const GIT_REF_ACTIONS_UPDATE_REQUIRED_MESSAGE =
   'This Git action requires a newer Orca server. Update the server and try again.'
+// git.remoteRefDelete/stashDropMany exist and git.stashCreate honors `staged`; older hosts lack the
+// methods and strip `staged` (stashing every change).
+export const GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY = 'git.ref-actions.v2' as const
 // git.worktreeList lists every worktree of a repo (nested repos too); older hosts lack the method.
 export const GIT_WORKTREE_LIST_RUNTIME_CAPABILITY = 'git.worktreeList.v1' as const
 // git.contributors counts commits per author; older hosts lack the method.
@@ -58,6 +61,13 @@ export const GIT_CONTRIBUTORS_RUNTIME_CAPABILITY = 'git.contributors.v1' as cons
 export const GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY = 'git.history.filters.v1' as const
 // git.history honors `authorExact` (whole-ident author match); older hosts strip it and match a substring.
 export const GIT_HISTORY_AUTHOR_EXACT_RUNTIME_CAPABILITY = 'git.history.authorExact.v1' as const
+// git.history returns `mergeBases` (every `merge-base --all` result); older hosts send only `mergeBase`.
+export const GIT_HISTORY_MERGE_BASES_RUNTIME_CAPABILITY = 'git.history.mergeBases.v1' as const
+// git.history `refs` accepts full commit OIDs; older hosts reject them.
+export const GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY = 'git.history.commitRefs.v1' as const
+// git.contributors flags the repository's configured user with `current`; older hosts omit it.
+export const GIT_CONTRIBUTORS_CURRENT_USER_RUNTIME_CAPABILITY =
+  'git.contributors.currentUser.v1' as const
 // files.read/files.watch accept a nested folder repo selector; older hosts reject it, so clients
 // fall back to reading or watching through the folder root selector.
 export const FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY = 'files.nestedSelector.v1' as const
@@ -91,10 +101,14 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_REMOTES_RUNTIME_CAPABILITY,
   GIT_COMMIT_AMEND_RUNTIME_CAPABILITY,
   GIT_REF_ACTIONS_RUNTIME_CAPABILITY,
+  GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY,
   GIT_WORKTREE_LIST_RUNTIME_CAPABILITY,
   GIT_CONTRIBUTORS_RUNTIME_CAPABILITY,
   GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
   GIT_HISTORY_AUTHOR_EXACT_RUNTIME_CAPABILITY,
+  GIT_HISTORY_MERGE_BASES_RUNTIME_CAPABILITY,
+  GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY,
+  GIT_CONTRIBUTORS_CURRENT_USER_RUNTIME_CAPABILITY,
   FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY,
   REPO_SEARCH_REFS_WORKTREE_RUNTIME_CAPABILITY
 ] as const

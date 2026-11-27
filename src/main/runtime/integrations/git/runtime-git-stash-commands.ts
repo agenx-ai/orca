@@ -1,6 +1,7 @@
 import type {
   GitStashApplyResult,
   GitStashCreateOptions,
+  GitStashDropManyResult,
   GitStashEntry
 } from '../../../../shared/git/stash/git-stash'
 import { requireRuntimeGitProvider, type RuntimeGitCommandHost } from './runtime-git-command-target'
@@ -45,5 +46,13 @@ export class RuntimeGitStashCommands {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     await requireRuntimeGitProvider(target).dropStash(target.worktree.path, index, commit)
     return { ok: true }
+  }
+
+  async dropRuntimeGitStashes(
+    worktreeSelector: string,
+    commits: readonly string[]
+  ): Promise<GitStashDropManyResult> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    return requireRuntimeGitProvider(target).dropStashes(target.worktree.path, commits)
   }
 }

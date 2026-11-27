@@ -50,4 +50,14 @@ export class RuntimeGitRemoteCommands {
     })
     return { ok: true }
   }
+
+  async deleteRuntimeGitRemoteRef(
+    worktreeSelector: string,
+    remote: string,
+    ref: GitPushRefTarget
+  ): Promise<{ ok: true }> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    await requireRuntimeGitProvider(target).deleteRemoteRef(target.worktree.path, remote, ref)
+    return { ok: true }
+  }
 }

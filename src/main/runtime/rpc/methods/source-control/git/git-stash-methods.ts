@@ -3,7 +3,8 @@ import { WorktreeSelector } from '../../../../../../shared/rpc-contract/source-c
 import {
   GitStashApply,
   GitStashCreate,
-  GitStashDrop
+  GitStashDrop,
+  GitStashDropMany
 } from '../../../../../../shared/rpc-contract/source-control/git-stash-params'
 
 export const GIT_STASH_METHODS = [
@@ -22,7 +23,8 @@ export const GIT_STASH_METHODS = [
         ...(params.message === undefined ? {} : { message: params.message }),
         ...(params.includeUntracked === undefined
           ? {}
-          : { includeUntracked: params.includeUntracked })
+          : { includeUntracked: params.includeUntracked }),
+        ...(params.staged === undefined ? {} : { staged: params.staged })
       })
   }),
   defineMethod({
@@ -43,5 +45,12 @@ export const GIT_STASH_METHODS = [
     params: GitStashDrop,
     handler: async (params, { runtime }) =>
       runtime.dropRuntimeGitStash(params.worktree, params.index, params.commit)
+  }),
+  defineMethod({
+    name: 'git.stashDropMany',
+    permission: 'workspace',
+    params: GitStashDropMany,
+    handler: async (params, { runtime }) =>
+      runtime.dropRuntimeGitStashes(params.worktree, params.commits)
   })
 ]

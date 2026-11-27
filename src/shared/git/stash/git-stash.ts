@@ -12,9 +12,16 @@ export type GitStashEntry = {
 export type GitStashCreateOptions = {
   message?: string
   includeUntracked?: boolean
+  /** Only the staged changes (`--staged`, Git 2.35+); the working tree keeps the rest. */
+  staged?: boolean
 }
 
 /** `stashKept`: a pop applied the entry but could not drop it, so it is still listed. */
 export type GitStashApplyResult = {
   stashKept?: true
+}
+
+/** `dropped`: entries removed; the others were already gone. */
+export type GitStashDropManyResult = {
+  dropped: number
 }
