@@ -122,7 +122,7 @@ export async function listSubmodulePaths(
   } catch {
     paths = []
   }
-  if (cacheGeneration === submodulePathsCacheGeneration) {
+  if (!options.signal?.aborted && cacheGeneration === submodulePathsCacheGeneration) {
     rememberSubmodulePaths(cacheKey, paths, Date.now())
   }
   return paths

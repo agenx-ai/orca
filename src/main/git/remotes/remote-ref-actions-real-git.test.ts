@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { pruneGitRemote, pushGitRef } from './remote-management'
+import { deleteGitRemoteRef, listGitRemotes, pruneGitRemote, pushGitRef } from './remote-management'
 
 let root: string
 let directory: string
@@ -91,5 +91,81 @@ describe('pruneGitRemote', () => {
     expect(await git('for-each-ref', '--format=%(refname)', 'refs/remotes/origin')).toBe(
       'refs/remotes/origin/main'
     )
+  })
+})
+
+describe('deleteGitRemoteRef', () => {
+  it('deletes the branch on the remote and its remote-tracking branch, keeping the local one', async () => {
+    await git('branch', 'topic', base)
+    // A tag of the same name: a short refspec would be ambiguous.
+    await git('tag', 'topic', base)
+    await git('push', '-q', 'origin', 'main', 'refs/heads/topic', 'refs/tags/topic')
+    await git('fetch', '-q', 'origin')
+
+    await deleteGitRemoteRef(directory, 'origin', { kind: 'branch', name: 'topic' })
+
+    expect(await gitIn(remote, 'for-each-ref', '--format=%(refname)')).toBe(
+      'refs/heads/main\nrefs/tags/topic'
+    )
+    expect(await git('for-each-ref', '--format=%(refname)', 'refs/remotes/origin')).toBe(
+      'refs/remotes/origin/main'
+    )
+    expect(await git('rev-parse', 'refs/heads/topic')).toBe(base)
+  })
+
+  it('deletes the tag on the remote and keeps the local tag', async () => {
+    await git('tag', 'v1', base)
+    await git('push', '-q', 'origin', 'refs/tags/v1')
+
+    await deleteGitRemoteRef(directory, 'origin', { kind: 'tag', name: 'v1' })
+
+    expect(await gitIn(remote, 'for-each-ref', '--format=%(refname)')).toBe('')
+    expect(await git('rev-parse', 'refs/tags/v1')).not.toBe('')
+  })
+
+  it('pushes no tags with the deletion, even with push.followTags', async () => {
+    await git('branch', 'topic', base)
+    await git('push', '-q', 'origin', 'main', 'topic')
+    await git('config', 'push.followTags', 'true')
+    await git('tag', '-a', '-m', 'annotated', 'v-ann')
+
+    await deleteGitRemoteRef(directory, 'origin', { kind: 'branch', name: 'topic' })
+
+    expect(await gitIn(remote, 'for-each-ref', '--format=%(refname)')).toBe('refs/heads/main')
+  })
+
+  it('deletes only on a configured remote', async () => {
+    await git('push', '-q', 'origin', 'main')
+
+    await expect(
+      deleteGitRemoteRef(directory, remote, { kind: 'branch', name: 'main' })
+    ).rejects.toThrow(`There is no remote named ${remote}.`)
+    expect(await gitIn(remote, 'for-each-ref', '--format=%(refname)')).toBe('refs/heads/main')
+  })
+})
+
+describe('listGitRemotes', () => {
+  it('returns each remote fetch refspecs, an empty list for a remote without any', async () => {
+    await git(
+      'config',
+      '--add',
+      'remote.origin.fetch',
+      '+refs/heads/feature:refs/remotes/origin/topic'
+    )
+    await git('remote', 'add', 'mirror.v2', remote)
+    await git('config', '--unset-all', 'remote.mirror.v2.fetch')
+
+    const remotes = await listGitRemotes(directory)
+
+    expect(remotes.map(({ name, fetchRefspecs }) => ({ name, fetchRefspecs }))).toEqual([
+      { name: 'mirror.v2', fetchRefspecs: [] },
+      {
+        name: 'origin',
+        fetchRefspecs: [
+          '+refs/heads/*:refs/remotes/origin/*',
+          '+refs/heads/feature:refs/remotes/origin/topic'
+        ]
+      }
+    ])
   })
 })

@@ -27,7 +27,10 @@ function sameCanonicalPath(left: string, right: string): boolean {
 }
 
 /** Linked worktree roots of a main checkout; linked checkouts return nothing. */
-export async function listLinkedWorktreePaths(repoPath: string): Promise<string[]> {
+export async function listLinkedWorktreePaths(
+  repoPath: string,
+  signal?: AbortSignal
+): Promise<string[]> {
   const gitDir = await resolveNestedGitDir(repoPath)
   if (!gitDir) {
     return []
@@ -42,6 +45,9 @@ export async function listLinkedWorktreePaths(repoPath: string): Promise<string[
   const dirents = await readdir(worktreesDir, { withFileTypes: true }).catch(() => [])
   const paths: string[] = []
   for (const dirent of dirents) {
+    if (signal?.aborted) {
+      break
+    }
     if (!dirent.isDirectory()) {
       continue
     }

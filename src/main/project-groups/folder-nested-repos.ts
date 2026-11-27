@@ -79,7 +79,7 @@ export async function collectSubmoduleRepos(args: {
     }
     const uninitialized: string[] = []
     let detected = 0
-    for (const submodulePath of await listSubmodulePaths(parentPath)) {
+    for (const submodulePath of await listSubmodulePaths(parentPath, { signal: args.signal })) {
       if (args.signal?.aborted) {
         break
       }
@@ -215,14 +215,17 @@ export async function dropUnlistedSubmoduleCheckouts(args: {
       continue
     }
     // Only paths that hold a scanned repository are worth asking the index about.
-    const candidates = (await listSubmodulePaths(parentPath)).filter((submodulePath) =>
-      scanned.has(nestedRepoPathKey(declaredSubmodulePath(parent.relativePath, submodulePath)))
+    const candidates = (await listSubmodulePaths(parentPath, { signal: args.signal })).filter(
+      (submodulePath) =>
+        scanned.has(nestedRepoPathKey(declaredSubmodulePath(parent.relativePath, submodulePath)))
     )
-    if (candidates.length === 0) {
+    if (args.signal?.aborted || candidates.length === 0) {
       continue
     }
-    const gitlinks = await listIndexedGitlinks(parentPath, candidates).catch(() => candidates)
-    for (const submodulePath of gitlinks) {
+    const gitlinks = await listIndexedGitlinks(parentPath, candidates, {
+      signal: args.signal
+    }).catch(() => candidates)
+    for (const submodulePath of args.signal?.aborted ? [] : gitlinks) {
       declared.add(nestedRepoPathKey(declaredSubmodulePath(parent.relativePath, submodulePath)))
     }
   }
@@ -263,7 +266,7 @@ export async function collectWorktreeRepos(args: {
       continue
     }
     let detected = 0
-    for (const worktreePath of await listLinkedWorktreePaths(parentPath)) {
+    for (const worktreePath of await listLinkedWorktreePaths(parentPath, args.signal)) {
       if (args.signal?.aborted) {
         break
       }

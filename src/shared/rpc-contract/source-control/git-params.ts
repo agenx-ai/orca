@@ -1,4 +1,4 @@
-import { isGitHistoryRefName } from '../../git/history/git-history-revisions'
+import { isGitHistoryRef, isGitHistoryRefName } from '../../git/history/git-history-revisions'
 import { normalizeSourceControlAiActionDefaults } from '../../source-control/ai/recipes/source-control-ai-actions'
 import { z } from 'zod'
 import { OptionalGitAdmissionTier } from './git-admission-tier-params'
@@ -117,15 +117,17 @@ export const GitCommitAction = WorktreeSelector.extend({ commitId: FullGitObject
 export const GitHistoryRefName = z
   .string()
   .refine(isGitHistoryRefName, 'Expected full branch or tag ref names')
+// Older hosts reject commit ids; clients gate on GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY.
+const GitHistoryRef = z
+  .string()
+  .refine(isGitHistoryRef, 'Expected full branch or tag ref names or commit ids')
 export const GitRefs = WorktreeSelector.extend({ query: z.string().max(1000).optional() })
 
 export const GitHistory = WorktreeSelector.extend({
   limit: z.number().int().min(1).max(200).optional(),
   baseRef: z.string().nullable().optional(),
   branchOnly: z.boolean().optional(),
-  refs: z
-    .union([z.literal('head'), z.literal('all'), z.array(GitHistoryRefName).max(1000)])
-    .optional(),
+  refs: z.union([z.literal('head'), z.literal('all'), z.array(GitHistoryRef).max(1000)]).optional(),
   historyToken: z.string().max(100).optional(),
   skip: z.number().int().min(0).optional(),
   // Older hosts strip these and return unfiltered history; clients gate on GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY.

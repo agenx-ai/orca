@@ -46,6 +46,7 @@ export async function scanNestedRepos(args: {
   filesystem?: NestedRepoScanFilesystem
   signal?: AbortSignal
   onProgress?: (scan: NestedRepoScanResult) => void
+  onCandidate?: (repo: NestedRepoCandidate) => Promise<void>
   /** Extra roots from git.scanRepositories, relative to `path` (segments joined with `/` by the caller). */
   extraRoots?: readonly { path: string; segments: readonly string[] }[]
   ignoredFolders?: readonly string[]
@@ -106,13 +107,15 @@ export async function scanNestedRepos(args: {
     return buildResult('non_git_folder')
   }
 
-  const addRepo = (path: string, displayName: string, depth: number): void => {
+  const addRepo = (path: string, displayName: string, depth: number): Promise<void> | undefined => {
     if (discoveredRepoPaths.has(path)) {
       return
     }
     discoveredRepoPaths.add(path)
-    repos.push({ path, displayName, depth })
+    const repo = { path, displayName, depth }
+    repos.push(repo)
     emitProgress()
+    return args.onCandidate?.(repo)
   }
 
   const foldersToTraverse: (TraversalFolder | undefined)[] = [
@@ -140,7 +143,7 @@ export async function scanNestedRepos(args: {
       continue
     }
     if (await filesystem.hasGitMarker(root.path)) {
-      addRepo(root.path, filesystem.basename(root.path), Math.max(1, root.segments.length))
+      await addRepo(root.path, filesystem.basename(root.path), Math.max(1, root.segments.length))
     }
   }
   let nextFolderIndex = 0
@@ -240,7 +243,7 @@ export async function scanNestedRepos(args: {
         childHasGitMarker &&
         !ignoredRepositories.has(nestedRepoPathKey(childSegments.join('/')))
       ) {
-        addRepo(childPath, filesystem.basename(childPath), childDepth)
+        await addRepo(childPath, filesystem.basename(childPath), childDepth)
       }
       // Imports hide a repository's contents; folder scans look inside work trees, as VS Code does,
       // but not inside bare repositories.

@@ -1,4 +1,4 @@
-import { realpath } from 'node:fs/promises'
+import { realpathAcrossWslDriveMount } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { PATH_ACCESS_DENIED_MESSAGE } from '../../ipc/filesystem/access/filesystem-auth'
 import { isRawPathInsideOrEqual } from '../workspaces/folder-nested-git-target'
 import type { ResolvedRuntimeFileTarget } from './file-target'
@@ -14,7 +14,7 @@ export async function requireRealPathInsideNestedRepo(
   path: string,
   target: NestedRepoFileTarget
 ): Promise<void> {
-  if (!isRawPathInsideOrEqual(target.repoRealPath, await realpath(path))) {
+  if (!isRawPathInsideOrEqual(target.repoRealPath, await realpathAcrossWslDriveMount(path))) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
 }

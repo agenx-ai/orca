@@ -38,6 +38,7 @@ export class RuntimeGitCommands {
   readonly createRuntimeGitStash: RuntimeGitStashCommands['createRuntimeGitStash']
   readonly applyRuntimeGitStash: RuntimeGitStashCommands['applyRuntimeGitStash']
   readonly dropRuntimeGitStash: RuntimeGitStashCommands['dropRuntimeGitStash']
+  readonly dropRuntimeGitStashes: RuntimeGitStashCommands['dropRuntimeGitStashes']
   readonly listRuntimeGitTags: RuntimeGitTagCommands['listRuntimeGitTags']
   readonly createRuntimeGitTag: RuntimeGitTagCommands['createRuntimeGitTag']
   readonly deleteRuntimeGitTag: RuntimeGitTagCommands['deleteRuntimeGitTag']
@@ -47,6 +48,7 @@ export class RuntimeGitCommands {
   readonly fetchRuntimeGitRemote: RuntimeGitRemoteCommands['fetchRuntimeGitRemote']
   readonly pruneRuntimeGitRemote: RuntimeGitRemoteCommands['pruneRuntimeGitRemote']
   readonly pushRuntimeGitRef: RuntimeGitRemoteCommands['pushRuntimeGitRef']
+  readonly deleteRuntimeGitRemoteRef: RuntimeGitRemoteCommands['deleteRuntimeGitRemoteRef']
   readonly undoRuntimeGitCommit: RuntimeGitRefActionCommands['undoRuntimeGitCommit']
   readonly resetRuntimeGit: RuntimeGitRefActionCommands['resetRuntimeGit']
   readonly mergeRuntimeGitRef: RuntimeGitRefActionCommands['mergeRuntimeGitRef']
@@ -122,6 +124,7 @@ export class RuntimeGitCommands {
     this.createRuntimeGitStash = stash.createRuntimeGitStash.bind(stash)
     this.applyRuntimeGitStash = stash.applyRuntimeGitStash.bind(stash)
     this.dropRuntimeGitStash = stash.dropRuntimeGitStash.bind(stash)
+    this.dropRuntimeGitStashes = stash.dropRuntimeGitStashes.bind(stash)
     this.listRuntimeGitTags = tags.listRuntimeGitTags.bind(tags)
     this.createRuntimeGitTag = tags.createRuntimeGitTag.bind(tags)
     this.deleteRuntimeGitTag = tags.deleteRuntimeGitTag.bind(tags)
@@ -131,6 +134,7 @@ export class RuntimeGitCommands {
     this.fetchRuntimeGitRemote = remotes.fetchRuntimeGitRemote.bind(remotes)
     this.pruneRuntimeGitRemote = remotes.pruneRuntimeGitRemote.bind(remotes)
     this.pushRuntimeGitRef = remotes.pushRuntimeGitRef.bind(remotes)
+    this.deleteRuntimeGitRemoteRef = remotes.deleteRuntimeGitRemoteRef.bind(remotes)
     this.undoRuntimeGitCommit = refActions.undoRuntimeGitCommit.bind(refActions)
     this.resetRuntimeGit = refActions.resetRuntimeGit.bind(refActions)
     this.mergeRuntimeGitRef = refActions.mergeRuntimeGitRef.bind(refActions)

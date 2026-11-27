@@ -1,5 +1,10 @@
 import { filterGitHistoryByAuthor, gitHistoryAuthorArgs } from './git-history-author-filter'
-import { loadGitHistoryRefs, validateHistoryRefs } from './git-history-revisions'
+import {
+  isGitHistoryRefName,
+  loadGitHistoryRefs,
+  resolveGitHistoryCommitIds,
+  validateHistoryRefs
+} from './git-history-revisions'
 import { gitHistoryTokens } from './git-history-token-store'
 import {
   GIT_HISTORY_COMMIT_FORMAT,
@@ -18,7 +23,7 @@ import {
   type GitHistoryResult
 } from './git-history-types'
 import { getGitCurrentBranchName } from '../refs/git-current-branch'
-import { isBaseOfItself, resolveBranchRange } from './git-history-branch-range'
+import { isBaseOfItself, resolveBranchRange, resolveMergeBases } from './git-history-branch-range'
 
 function clampHistoryLimit(limit: number | undefined): number {
   if (!Number.isFinite(limit)) {
@@ -205,14 +210,19 @@ export async function loadGitHistoryFromExecutor(
     historyRevisions = pinned.revisions
     resolvedRefs = pinned.resolvedRefs
   } else if (refs !== 'head') {
-    const catalog = await loadGitHistoryRefs(git, cwd)
+    // A detached HEAD's commit alone needs no ref catalog.
+    const [catalog, commits] = await Promise.all([
+      refs === 'all' || refs.some(isGitHistoryRefName) ? loadGitHistoryRefs(git, cwd) : [],
+      refs === 'all' ? [] : resolveGitHistoryCommitIds(git, cwd, refs)
+    ])
     const selected = Array.isArray(refs) ? new Set(refs) : undefined
     const chosen = selected ? catalog.filter((ref) => selected.has(ref.id)) : catalog
-    resolvedRefs = selected ? chosen.map((ref) => ref.id).sort() : undefined
+    resolvedRefs = selected ? [...chosen.map((ref) => ref.id), ...commits].sort() : undefined
     historyRevisions = [
       ...new Set([
         ...(refs === 'all' && headOid ? [headOid] : []),
-        ...chosen.flatMap((ref) => (ref.revision ? [ref.revision] : []))
+        ...chosen.flatMap((ref) => (ref.revision ? [ref.revision] : [])),
+        ...commits
       ])
     ]
   }
@@ -228,15 +238,11 @@ export async function loadGitHistoryFromExecutor(
   const skip = clampHistorySkip(options.skip)
   const follow = Boolean(options.path && options.follow)
 
-  let mergeBase: string | undefined
-  if (remoteRef?.revision && currentRef?.revision && remoteRef.revision !== currentRef?.revision) {
-    try {
-      const { stdout } = await git(['merge-base', currentRef?.revision, remoteRef.revision], cwd)
-      mergeBase = stdout.trim() || undefined
-    } catch {
-      mergeBase = undefined
-    }
-  }
+  const mergeBases =
+    remoteRef?.revision && currentRef?.revision && remoteRef.revision !== currentRef.revision
+      ? await resolveMergeBases(git, cwd, currentRef.revision, remoteRef.revision)
+      : []
+  const mergeBase = mergeBases[0]
 
   let stdout: string
   try {
@@ -293,6 +299,7 @@ export async function loadGitHistoryFromExecutor(
     remoteRef,
     baseRef,
     mergeBase,
+    ...(mergeBases.length ? { mergeBases } : {}),
     hasIncomingChanges,
     hasOutgoingChanges,
     hasMore: parsed.length > limit,

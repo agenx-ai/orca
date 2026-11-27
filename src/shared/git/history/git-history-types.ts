@@ -120,6 +120,8 @@ export type GitHistoryResult = {
   remoteRef?: GitHistoryItemRef
   baseRef?: GitHistoryItemRef
   mergeBase?: string
+  /** Every best common ancestor with the upstream (criss-cross merges have several); older hosts omit it. */
+  mergeBases?: string[]
   hasIncomingChanges: boolean
   hasOutgoingChanges: boolean
   hasMore: boolean

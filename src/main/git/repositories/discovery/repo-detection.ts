@@ -1,8 +1,13 @@
 import { existsSync, statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
-import { scanGitMarkerSync } from './repo-git-marker-scan'
+import {
+  scanGitMarkerAsync,
+  scanGitMarkerSync,
+  type GitMarkerScanResult
+} from './repo-git-marker-scan'
 import { resolveRealPathSync } from '../../../../shared/file-access/real-path-sync'
 import {
   gitRepoOutput,
@@ -48,7 +53,10 @@ function isGitRepoFromProbe(path: string, result: GitRepoProbeResult): boolean {
     return false
   }
 
-  const markerScan = scanGitMarkerSync(path)
+  return isGitRepoFromMarker(path, scanGitMarkerSync(path))
+}
+
+function isGitRepoFromMarker(path: string, markerScan: GitMarkerScanResult): boolean {
   if (markerScan.status === 'valid' && !warnedMarkerFallbackThisSession) {
     warnedMarkerFallbackThisSession = true
     console.warn('[isGitRepo] git rev-parse could not confirm repo; accepted via .git marker', {
@@ -240,8 +248,14 @@ export function isGitRepo(path: string): boolean {
   return runGitRepoCommandsSync(isGitRepoCommands(path))
 }
 
-export function isGitRepoAsync(path: string): Promise<boolean> {
-  return runGitRepoCommands(isGitRepoCommands(path))
+export async function isGitRepoAsync(path: string): Promise<boolean> {
+  if (!(await stat(path).catch(() => null))?.isDirectory()) {
+    return false
+  }
+  const { result } = await runGitRepoCommands(probeGitRepo(path))
+  return result === 'indeterminate'
+    ? isGitRepoFromMarker(path, await scanGitMarkerAsync(path))
+    : result === 'repo'
 }
 
 export function inspectGitRepoForRegistration(path: string): GitRepoRegistrationInfo {

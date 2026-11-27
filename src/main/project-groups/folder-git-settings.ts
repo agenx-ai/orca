@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { readFile, realpath } from 'node:fs/promises'
+import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parse, type ParseError } from 'jsonc-parser'
 import { isAbsoluteRuntimePath } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import { nestedRepoPathKey } from './nested-repo-scan-rules'
@@ -199,12 +199,14 @@ export function folderGitSettingsFingerprint(settings: FolderGitScanSettings): s
 }
 
 export async function readFolderGitScanSettings(
-  folderPath: string
+  folderPath: string,
+  signal?: AbortSignal
 ): Promise<FolderGitScanSettings> {
   let content: string
   try {
-    content = await readFile(join(folderPath, SETTINGS_FILE), 'utf8')
+    content = await readFile(join(folderPath, SETTINGS_FILE), { encoding: 'utf8', signal })
   } catch (error) {
+    signal?.throwIfAborted()
     const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
     return { ...DEFAULT_FOLDER_GIT_SCAN_SETTINGS, invalid: code !== 'ENOENT' }
   }
@@ -217,4 +219,59 @@ export async function readFolderGitScanSettings(
     return { ...DEFAULT_FOLDER_GIT_SCAN_SETTINGS, invalid: true }
   }
   return parseFolderGitScanSettings(parsed)
+}
+
+/** git.scanRepositories paths, canonicalized and constrained to the folder root. */
+export async function resolveFolderGitScanRoots(
+  folderPath: string,
+  scanRepositories: readonly string[],
+  signal?: AbortSignal
+): Promise<{ path: string; segments: string[] }[]> {
+  const roots: { path: string; segments: string[] }[] = []
+  for (const relativePath of scanRepositories) {
+    if (signal?.aborted) {
+      break
+    }
+    const canonical = await realpath(resolve(folderPath, ...relativePath.split('/'))).catch(
+      () => null
+    )
+    if (!canonical) {
+      continue
+    }
+    const inside = relative(folderPath, canonical)
+    // A junction can resolve to another drive, where relative() returns an absolute path.
+    if (!inside || isAbsolute(inside) || inside.startsWith(`..${sep}`) || inside === '..') {
+      continue
+    }
+    roots.push({ path: canonical, segments: inside.split(sep).filter(Boolean) })
+  }
+  return roots
+}
+
+/**
+ * Absolute git.ignoredRepositories entries compare by realpath, as VS Code does. Entries inside
+ * the folder also become relative keys so they are filtered before consuming the repo cap.
+ */
+export async function resolveFolderGitIgnoredRepositories(
+  folderPath: string,
+  ignoredRepositories: readonly string[],
+  signal?: AbortSignal
+): Promise<{ absolute: Set<string>; relative: string[] }> {
+  const absolute = new Set<string>()
+  const relativePaths: string[] = []
+  for (const repositoryPath of ignoredRepositories) {
+    if (signal?.aborted) {
+      break
+    }
+    const canonical = await realpath(repositoryPath).catch(() => null)
+    if (!canonical) {
+      continue
+    }
+    absolute.add(canonical)
+    const inside = relative(folderPath, canonical)
+    if (inside && !isAbsolute(inside) && inside !== '..' && !inside.startsWith(`..${sep}`)) {
+      relativePaths.push(nestedRepoPathKey(inside.split(sep).filter(Boolean).join('/')))
+    }
+  }
+  return { absolute, relative: relativePaths }
 }

@@ -1,8 +1,10 @@
 import type {
   GitStashApplyResult,
   GitStashCreateOptions,
+  GitStashDropManyResult,
   GitStashEntry
 } from '../../../../shared/git/stash/git-stash'
+import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import {
   gitOptionsForWorktree,
@@ -66,13 +68,30 @@ export async function createGitStash(
   options: GitRuntimeOptions = {}
 ): Promise<void> {
   const args = ['stash', 'push']
+  if (stash.staged) {
+    args.push('--staged')
+  }
   if (stash.includeUntracked) {
     args.push('--include-untracked')
   }
   if (stash.message) {
     args.push('-m', stash.message)
   }
-  await gitExecFileAsync(args, gitOptionsForWorktree(worktreePath, options))
+  const execution = gitOptionsForWorktree(worktreePath, options)
+  try {
+    await gitExecFileAsync(args, execution)
+  } catch (error) {
+    if (stash.staged && /unknown option .?staged/.test(readGitCommandFailureStderr(error) ?? '')) {
+      const { stdout } = await gitExecFileAsync(['--version'], execution).catch(() => ({
+        stdout: ''
+      }))
+      const version = /\d+(?:\.\d+)+/.exec(stdout)?.[0]
+      throw new Error(
+        `Stash Staged needs Git 2.35 or later${version ? `; this host has Git ${version}` : ''}.`
+      )
+    }
+    throw error
+  }
 }
 
 async function findStashIndex(
@@ -211,4 +230,45 @@ export async function dropGitStash(
     commit,
     options
   )
+}
+
+/**
+ * Drops each listed entry by commit rather than `git stash clear`, so a stash another writer pushed
+ * after the user confirmed is kept, even one storing a listed commit again: a commit goes at most
+ * as many times as it was listed, oldest entries first. Drops run from the bottom, leaving the
+ * indices still to come; a list that moved anyway is read again. Entries already gone are skipped.
+ */
+export async function dropGitStashes(
+  worktreePath: string,
+  commits: readonly string[],
+  options: GitRuntimeOptions = {}
+): Promise<GitStashDropManyResult> {
+  const pending = new Map<string, number>()
+  for (const commit of commits) {
+    pending.set(commit, (pending.get(commit) ?? 0) + 1)
+  }
+  let dropped = 0
+  for (let pass = 0; pass < 3; pass++) {
+    const taken = new Map<string, number>()
+    const entries = (await listGitStashes(worktreePath, options))
+      .sort((a, b) => b.index - a.index)
+      .filter((entry) => {
+        const count = (taken.get(entry.commit) ?? 0) + 1
+        taken.set(entry.commit, count)
+        return count <= (pending.get(entry.commit) ?? 0)
+      })
+    let moved = false
+    for (const entry of entries) {
+      if (!(await dropStashAt(worktreePath, entry.index, entry.commit, options))) {
+        moved = true
+        break
+      }
+      pending.set(entry.commit, (pending.get(entry.commit) ?? 0) - 1)
+      dropped++
+    }
+    if (!moved) {
+      return { dropped }
+    }
+  }
+  throw new Error('The stash list changed; refresh stashes and try again.')
 }

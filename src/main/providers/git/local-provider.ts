@@ -52,11 +52,13 @@ import {
   applyGitStash,
   createGitStash,
   dropGitStash,
+  dropGitStashes,
   listGitStashes
 } from '../../git/source-control/stash/git-stash'
 import { createGitTag, deleteGitTag, listGitTags } from '../../git/source-control/tags/git-tag'
 import {
   addGitRemote,
+  deleteGitRemoteRef,
   fetchGitRemote,
   listGitRemotes,
   pruneGitRemote,
@@ -128,6 +130,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       ),
     dropStash: (worktreePath, index, commit) =>
       dropGitStash(worktreePath, index, interactive, commit),
+    dropStashes: (worktreePath, commits) => dropGitStashes(worktreePath, commits, interactive),
     listTags: (worktreePath) => listGitTags(worktreePath, base),
     createTag: (worktreePath, name, message, target) =>
       createGitTag(worktreePath, name, message, target, interactive),
@@ -139,6 +142,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     pruneRemote: (worktreePath, name) => pruneGitRemote(worktreePath, name, interactive),
     pushRef: (worktreePath, remote, ref, pushOptions) =>
       pushGitRef(worktreePath, remote, ref, pushOptions?.setUpstream === true, interactive),
+    deleteRemoteRef: (worktreePath, remote, ref) =>
+      deleteGitRemoteRef(worktreePath, remote, ref, interactive),
     undoCommit: (worktreePath, commitId) => undoLastCommit(worktreePath, commitId, interactive),
     resetToCommit: (worktreePath, commitId, mode) =>
       resetToCommit(worktreePath, commitId, mode, interactive),

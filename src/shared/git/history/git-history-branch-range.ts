@@ -90,3 +90,21 @@ async function resolveEffectiveUpstreamOid(
     return null
   }
 }
+
+/**
+ * Every best common ancestor of HEAD and its upstream, `merge-base`'s own pick first; criss-cross
+ * merges have several. Empty when they share no history.
+ */
+export async function resolveMergeBases(
+  git: GitHistoryExecutor,
+  cwd: string,
+  headOid: string,
+  upstreamOid: string
+): Promise<string[]> {
+  try {
+    const { stdout } = await git(['merge-base', '--all', headOid, upstreamOid], cwd)
+    return stdout.split(/\r?\n/).filter(Boolean)
+  } catch {
+    return []
+  }
+}

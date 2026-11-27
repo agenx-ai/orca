@@ -828,11 +828,17 @@ import {
   GitBranchRename,
   GitIntegrateRef,
   GitPushRef,
+  GitRemoteRefDelete,
   GitReset,
   GitUndoCommit
 } from './source-control/git-ref-action-params'
 import { GitRemoteAdd, GitRemoteNameParams } from './source-control/git-remote-params'
-import { GitStashApply, GitStashCreate, GitStashDrop } from './source-control/git-stash-params'
+import {
+  GitStashApply,
+  GitStashCreate,
+  GitStashDrop,
+  GitStashDropMany
+} from './source-control/git-stash-params'
 import { GitTagCreate, GitTagDelete } from './source-control/git-tag-params'
 import {
   AddIssueComment,
@@ -1609,6 +1615,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.remoteFileUrl': GitRemoteFileUrl,
   'git.remoteList': WorktreeSelectorOfGitParams,
   'git.remotePrune': GitRemoteNameParams,
+  'git.remoteRefDelete': GitRemoteRefDelete,
   'git.remoteRemove': GitRemoteNameParams,
   'git.reset': GitReset,
   'git.resolveConflict': GitResolveConflict,
@@ -1619,6 +1626,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.stashApply': GitStashApply,
   'git.stashCreate': GitStashCreate,
   'git.stashDrop': GitStashDrop,
+  'git.stashDropMany': GitStashDropMany,
   'git.stashList': WorktreeSelectorOfGitParams,
   'git.status': GitStatusParams,
   'git.submoduleAction': GitSubmoduleActionParams,
