@@ -1,3 +1,4 @@
+import type { DirEntry } from '../../../../../../shared/file-listing/directory-entry'
 import type {
   FsChangeEvent,
   FsChangedPayload
@@ -32,46 +33,68 @@ function isGitDirMarker(relativePath: string): boolean {
   return relativePath === '.git' || relativePath.endsWith('/.git')
 }
 
-/** The shared watch prunes `.git` contents, so checkout layout changes surface as folder create/delete/move events. */
-function isRepoLayoutChange(
-  event: FsChangeEvent,
-  folderPath: string,
-  knownRepoPaths: readonly string[]
-): boolean {
-  if (event.kind === 'overflow') {
-    return true
-  }
-  const relativePaths = eventRelativePaths(event, folderPath)
-  if (relativePaths.length === 0) {
-    return false
-  }
-  if (relativePaths.some((path) => path === '.gitmodules' || path.endsWith('/.gitmodules'))) {
-    return true
-  }
-  if (event.kind !== 'create' && event.kind !== 'rename' && event.kind !== 'delete') {
-    return false
-  }
-  return (
-    relativePaths.some(isGitDirMarker) ||
-    event.isDirectory === true ||
-    relativePaths.some((path) => affectsKnownRepo(path, knownRepoPaths))
-  )
-}
-
-export function payloadChangesRepoLayout(
+/** A directory arrival can hide a moved checkout: native watches may emit only its outer path. */
+export function classifyFolderRepoLayoutChanges(
   payload: FsChangedPayload,
   folderPath: string,
   knownRepoPaths: readonly string[]
-): boolean {
-  return payload.events.some((event) => isRepoLayoutChange(event, folderPath, knownRepoPaths))
+): { rescan: boolean; followUp: boolean; directories: string[] } {
+  let rescan = false
+  let followUp = false
+  const directories: string[] = []
+  const caseInsensitive = isCaseInsensitiveRuntimeRoot(folderPath)
+  for (const event of payload.events) {
+    if (event.kind === 'overflow') {
+      rescan = true
+      continue
+    }
+    const paths = eventRelativePaths(event, folderPath)
+    if (paths.length === 0) {
+      continue
+    }
+    const marker = paths.find(isGitDirMarker)
+    const markerArrived =
+      marker !== undefined &&
+      (event.kind === 'create' ||
+        event.kind === 'rename' ||
+        // Desktop batches can collapse a new .git file's create + update into just update.
+        (event.kind === 'update' &&
+          event.isDirectory !== true &&
+          marker.includes('/') &&
+          !knownRepoPaths.some(
+            (repo) =>
+              repoPathKey(repo, caseInsensitive) ===
+              repoPathKey(marker.slice(0, marker.lastIndexOf('/')), caseInsensitive)
+          )))
+    if (markerArrived) {
+      rescan = true
+      followUp = true
+      continue
+    }
+    if (paths.some((path) => path === '.gitmodules' || path.endsWith('/.gitmodules'))) {
+      rescan = true
+      continue
+    }
+    if (event.kind !== 'create' && event.kind !== 'rename' && event.kind !== 'delete') {
+      continue
+    }
+    if (marker !== undefined || paths.some((path) => affectsKnownRepo(path, knownRepoPaths))) {
+      rescan = true
+    } else if (event.isDirectory === true) {
+      if (event.kind === 'delete' || !relativePathInsideRoot(folderPath, event.absolutePath)) {
+        rescan = true
+      } else {
+        directories.push(event.absolutePath)
+      }
+    }
+  }
+  return { rescan, followUp, directories }
 }
 
-/** A slow `git init` can finish after the first rescan; schedule one more look at a new marker. */
-export function payloadCreatesGitMarker(payload: FsChangedPayload, folderPath: string): boolean {
-  return payload.events.some(
-    (event) =>
-      (event.kind === 'create' || event.kind === 'rename') &&
-      eventRelativePaths(event, folderPath).some(isGitDirMarker)
+/** A leaf with no marker cannot contain a checkout; deeper or linked paths stay ambiguous. */
+export function directoryMayContainRepo(entries: readonly DirEntry[]): boolean {
+  return entries.some(
+    (entry) => entry.isDirectory || entry.isSymlink || isGitDirMarker(entry.name.toLowerCase())
   )
 }
 
