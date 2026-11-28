@@ -49,6 +49,30 @@ pnpm dev:fresh [--keep] [--seed-from[=<profile dir>]]   # temporary profile, rem
 - Before a cross-architecture build (including `pnpm build:mac`, which builds x64 and arm64), run `pnpm install:release`.
 - On Linux, `pnpm build`, `pnpm build:native`, and packaging need a running Docker daemon for the clipboard helper. For native Wayland development, run `pnpm build:native` before `pnpm dev`. See the [clipboard build guide](../native/wayland-clipboard/README.md#building-and-testing).
 
+### Windows installer for Linux x64 servers
+
+1. In a dependency-installed Linux x64 glibc checkout, build the deployment template:
+
+   ```bash
+   pnpm build:orcad-template --targets linux-x64-glibc
+   ```
+
+2. Copy the entire `out/orcad-template` directory into the Windows checkout at the same path, with `orcad-template.json` directly inside it
+3. With the Windows build prerequisites installed, package from PowerShell at the checkout root:
+
+   ```powershell
+   # Select the template's base targets and leave release validation off
+   $env:ORCA_ORCAD_TEMPLATE_TARGETS = 'linux-x64-glibc'
+   Remove-Item Env:ORCA_REQUIRE_ORCAD_TEMPLATE -ErrorAction SilentlyContinue
+
+   # Build the installer without publishing
+   pnpm run build:win -- --publish never
+   ```
+
+`ORCA_ORCAD_TEMPLATE_TARGETS` is a comma-separated list of the template's base targets
+Without it, packaging checks a present template against all eight base targets
+`ORCA_REQUIRE_ORCAD_TEMPLATE=1` ignores the subset and requires a complete template
+
 ## Troubleshooting
 
 - Slow main-process rebuilds: set `ORCA_DEV_MAIN_SOURCEMAPS=0` before `pnpm dev` when you don't need main-process source maps.
