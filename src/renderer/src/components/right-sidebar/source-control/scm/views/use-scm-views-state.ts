@@ -26,16 +26,13 @@ function readDefaultView(): ScmViewId {
 export type ScmViewsState = {
   viewId: ScmViewId
   defaultViewId: ScmViewId
-  /** Repository keys shown; null shows all. */
-  repoFilter: readonly string[] | null
   selectView: (id: ScmViewId) => void
   setAsDefault: (id: ScmViewId) => void
-  setRepoFilter: (filter: readonly string[] | null) => void
 }
 
 /**
- * The views pane's current view and repository filter, saved per workspace. Until the workspace's
- * host is known (`persistKey` null) they last only while that workspace (`scopeKey`) stays open.
+ * The views pane's current view, saved per workspace. Until the workspace's host is known
+ * (`persistKey` null) it lasts only while that workspace (`scopeKey`) stays open.
  * A workspace that never picked a view shows the device-wide default.
  */
 export function useScmViewsState(
@@ -60,12 +57,10 @@ export function useScmViewsState(
   return {
     viewId: isScmViewId(layout.current) ? layout.current : defaultViewId,
     defaultViewId,
-    repoFilter: layout.repoFilter ?? null,
     selectView: (id) => update({ current: id }),
     setAsDefault: (id) => {
       setDefaultViewId(id)
       saveScmDefaultView(id)
-    },
-    setRepoFilter: (filter) => update({ repoFilter: filter ? [...filter] : null })
+    }
   }
 }

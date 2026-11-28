@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
-import { SourceControlBranchPicker } from '../../branches/SourceControlBranchPicker'
 import { SourceControlBranchContextRow } from '../../panel/branch-context-row'
 import { shouldShowSourceControlBranchContextRow } from '../../panel/branch-context-stats'
 import { renderSourceControlReviewControl } from '../../panel/header-toolbar'
@@ -19,7 +18,6 @@ import {
 } from './scm-changes-context'
 import { ScmChangesRepoRow } from './scm-changes-repo-row'
 import { useScmChangesModel, type ScmChangesModel } from './use-scm-changes-model'
-import { useScmRepoCopyStatus } from './use-scm-repo-copy-status'
 import {
   focusScmCommitInput,
   registerScmChangesNode,
@@ -41,7 +39,6 @@ function ScmChangesBodyHeader({
 }): React.JSX.Element | null {
   const pane = useScmChangesPaneState()
   const { writable } = useScmWriteGate()
-  const copyStatus = useScmRepoCopyStatus(repo)
   const latest = useRef(model)
   useLayoutEffect(() => {
     latest.current = model
@@ -83,15 +80,10 @@ function ScmChangesBodyHeader({
       })
     : null
   return createPortal(
-    <>
-      {single && model.gitIdentityDisplay?.kind === 'branch' ? (
-        <SourceControlBranchPicker model={model} status={copyStatus} />
-      ) : null}
-      {/* Creating or relinking a review writes; opening an existing one only reads. */}
-      <fieldset disabled={!writable && !model.hostedReview} className="contents">
-        {review}
-      </fieldset>
-    </>,
+    // Creating or relinking a review writes; opening an existing one only reads.
+    <fieldset disabled={!writable && !model.hostedReview} className="contents">
+      {review}
+    </fieldset>,
     slot
   )
 }

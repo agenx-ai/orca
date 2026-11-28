@@ -24406,9 +24406,6 @@
         "title": "File History",
         "unpin": "Unpin"
       },
-      "filterRepositoriesEmpty": "No repositories match your search",
-      "filterRepositoriesMenu": "Filter Repositories...",
-      "filterRepositoriesSearch": "Search repositories",
       "headMove": {
         "agentWorking": "An agent is working in this workspace. Run this after it finishes, or close its tab if it has stopped.",
         "conflict": "Finish or abort the {{operation}} first.",
@@ -24452,8 +24449,6 @@
         "upgrade": "Update Orca on the host to manage remotes."
       },
       "setAsDefault": "Set as Default",
-      "showAllRepositories": "Show All Repositories",
-      "showingRepositories": "Showing {{count}} repositories — click to filter",
       "stashes": {
         "actionFailed": "Stash action failed.",
         "applied": "Stash applied.",

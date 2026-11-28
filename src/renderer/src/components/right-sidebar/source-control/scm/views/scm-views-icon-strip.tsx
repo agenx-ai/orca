@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { ListFilter, Star } from 'lucide-react'
+import { Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -13,24 +13,20 @@ import { SCM_VIEWS, type ScmViewId } from './scm-view-registry'
 
 /**
  * One icon per view. Other views are plain buttons that switch to them; the current one opens its
- * menu (Filter Repositories when there is more than one repository, Set as Default).
+ * menu (Set as Default).
  * `unsupported` maps views the host cannot show to the tooltip explaining why; they are disabled.
  */
 export function ScmViewsIconStrip({
   current,
   defaultViewId,
-  canFilter,
   unsupported,
   onSelect,
-  onFilterRepositories,
   onSetAsDefault
 }: {
   current: ScmViewId
   defaultViewId: ScmViewId
-  canFilter: boolean
   unsupported: ReadonlyMap<ScmViewId, string>
   onSelect: (id: ScmViewId) => void
-  onFilterRepositories: () => void
   onSetAsDefault: (id: ScmViewId) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -38,8 +34,6 @@ export function ScmViewsIconStrip({
   const toolbarRef = useRef<HTMLDivElement>(null)
   // The selected icon remounts inside its menu, so focus is moved to it after a switch.
   const focusNext = useRef<ScmViewId | null>(null)
-  // The filter popover anchors here; focus returning to the icon would dismiss it at once.
-  const openingFilter = useRef(false)
   useEffect(() => {
     if (focusNext.current !== current) {
       return
@@ -107,27 +101,7 @@ export function ScmViewsIconStrip({
               <TooltipTrigger asChild>
                 <DropdownMenuTrigger asChild>{button}</DropdownMenuTrigger>
               </TooltipTrigger>
-              <DropdownMenuContent
-                align="end"
-                className="min-w-[180px]"
-                onCloseAutoFocus={(event) => {
-                  if (openingFilter.current) {
-                    openingFilter.current = false
-                    event.preventDefault()
-                  }
-                }}
-              >
-                {canFilter ? (
-                  <DropdownMenuItem
-                    onSelect={() => {
-                      openingFilter.current = true
-                      onFilterRepositories()
-                    }}
-                  >
-                    <ListFilter className="size-3.5" />
-                    {t('sourceControl.views.filterRepositoriesMenu', 'Filter Repositories...')}
-                  </DropdownMenuItem>
-                ) : null}
+              <DropdownMenuContent align="end" className="min-w-[180px]">
                 <DropdownMenuItem
                   disabled={view.id === defaultViewId}
                   onSelect={() => onSetAsDefault(view.id)}
