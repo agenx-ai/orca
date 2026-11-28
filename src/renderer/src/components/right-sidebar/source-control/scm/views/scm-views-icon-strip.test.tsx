@@ -17,10 +17,8 @@ function Strip({ unsupported }: { unsupported?: ReadonlyMap<ScmViewId, string> }
       <ScmViewsIconStrip
         current={current}
         defaultViewId="commits"
-        canFilter
         unsupported={unsupported ?? new Map()}
         onSelect={setCurrent}
-        onFilterRepositories={() => {}}
         onSetAsDefault={() => {}}
       />
     </TooltipProvider>

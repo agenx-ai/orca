@@ -118,8 +118,6 @@ export function CommitNode({
         <div style={{ paddingLeft: depth * SCM_VIEW_INDENT_PX }}>
           <GitHistoryCommitFiles
             state={files ?? { status: 'loading' }}
-            author={item.author}
-            timestamp={item.timestamp}
             onOpenFile={(entry, event) => actions.openCommitFile(item, entry, event)}
           />
         </div>

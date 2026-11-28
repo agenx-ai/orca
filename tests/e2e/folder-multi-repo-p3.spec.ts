@@ -299,40 +299,49 @@ test('folder nested repo adds, fetches, and removes a remote', async ({
   expect(git(repoPath, 'remote')).toBe('')
 })
 
-test('folder views pane filters repositories', async ({
+test('folder views pane follows the focused repository', async ({
   orcaPage,
   registerPostElectronShutdownCleanup
 }) => {
   // Why: real Git operations against local repositories plus UI round-trips need CI headroom.
   test.setTimeout(180_000)
-  const root = mkdtempSync(path.join(os.tmpdir(), 'orca-nested-git-filter-'))
+  const root = mkdtempSync(path.join(os.tmpdir(), 'orca-nested-git-focus-'))
   registerPostElectronShutdownCleanup(async () => rmSync(root, { recursive: true, force: true }))
-  createRepo(root, 'filter-repo-a')
-  createRepo(root, 'filter-repo-b')
+  for (const name of ['a', 'b']) {
+    const repoPath = createRepo(root, `focus-repo-${name}`)
+    writeFileSync(path.join(repoPath, `${name}.txt`), `${name}\n`)
+    git(repoPath, 'add', '.')
+    git(repoPath, 'commit', '-m', `only in ${name}`)
+  }
 
   await waitForSessionReady(orcaPage)
-  await openFolderWorkspace(orcaPage, root, 'Nested Git Filter')
-  await expect(repoRow(orcaPage, 'filter-repo-a')).toBeVisible({ timeout: 60_000 })
-  await expect(repoRow(orcaPage, 'filter-repo-b')).toBeVisible()
+  await openFolderWorkspace(orcaPage, root, 'Nested Git Focus')
+  await expect(repoRow(orcaPage, 'focus-repo-a')).toBeVisible({ timeout: 60_000 })
+  await expect(repoRow(orcaPage, 'focus-repo-b')).toBeVisible()
+  await showView(orcaPage, 'commits')
 
-  // The views pane groups repositories under a summary row that opens the repository filter.
-  const viewRepo = (name: string) =>
-    orcaPage.locator('[data-scm-view-repo]').filter({ hasText: name })
-  await expect(viewRepo('filter-repo-a')).toBeVisible({ timeout: 60_000 })
-  await expect(viewRepo('filter-repo-b')).toBeVisible()
+  const commitsView = orcaPage.getByTestId('scm-commits-view')
+  const commitRows = commitsView.getByTestId('scm-commit-row')
+  await repoRow(orcaPage, 'focus-repo-b').getByText('focus-repo-b', { exact: true }).click()
+  await expect(repoRow(orcaPage, 'focus-repo-b')).toHaveAttribute('aria-current', 'true')
+  await expect(commitRows.filter({ hasText: 'only in b' })).toBeVisible({ timeout: 30_000 })
+  await expect(commitsView).toHaveCount(1)
 
-  const filterSummary = orcaPage.getByTestId('scm-views-repo-filter-summary')
-  await expect(filterSummary).toContainText('Showing 2 repositories')
-  await filterSummary.click()
-  const filter = orcaPage.getByTestId('scm-views-repo-filter')
-  await filter.getByRole('option', { name: /filter-repo-b/ }).click()
-  await expect(viewRepo('filter-repo-b')).toHaveCount(0)
-  await expect(viewRepo('filter-repo-a')).toHaveCount(1)
+  await repoRow(orcaPage, 'focus-repo-a').getByText('focus-repo-a', { exact: true }).click()
+  await expect(repoRow(orcaPage, 'focus-repo-a')).toHaveAttribute('aria-current', 'true')
+  await expect(commitRows.filter({ hasText: 'only in b' })).toHaveCount(0, { timeout: 30_000 })
+  await expect(commitRows.filter({ hasText: 'only in a' })).toBeVisible({ timeout: 30_000 })
+  await expect(commitsView).toHaveCount(1)
 
-  await filter.getByRole('option', { name: 'Show All Repositories' }).click()
-  await orcaPage.keyboard.press('Escape')
-  await expect(viewRepo('filter-repo-b')).toHaveCount(1)
-  await expect(viewRepo('filter-repo-a')).toHaveCount(1)
+  // With several repositories selected, the views follow the last clicked one.
+  await repoRow(orcaPage, 'focus-repo-b')
+    .getByText('focus-repo-b', { exact: true })
+    .click({ modifiers: ['ControlOrMeta'] })
+  await expect(repoRow(orcaPage, 'focus-repo-b')).toHaveAttribute('aria-current', 'true')
+  await expect(repoRow(orcaPage, 'focus-repo-a')).toHaveAttribute('aria-selected', 'true')
+  await expect(commitRows.filter({ hasText: 'only in a' })).toHaveCount(0, { timeout: 30_000 })
+  await expect(commitRows.filter({ hasText: 'only in b' })).toBeVisible({ timeout: 30_000 })
+  await expect(commitsView).toHaveCount(1)
 })
 
 test('folder commits view compares HEAD with another ref', async ({

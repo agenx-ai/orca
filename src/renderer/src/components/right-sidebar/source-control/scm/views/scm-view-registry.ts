@@ -46,7 +46,7 @@ export type ScmViewContentProps = {
   repo: ScmRepo
   /** Bumped by the pane's Refresh; views reload their data when it changes. */
   refreshRevision: number
-  /** Tree depth of the view's top rows: 1 under a repository group, 0 when shown flat. */
+  /** Tree depth of the view's top rows; the pane renders them flat at 0. */
   depth: number
 }
 
@@ -77,12 +77,12 @@ type ScmViewDefBase = {
 export type ScmViewDef = ScmViewDefBase &
   (
     | {
-        /** Per repository: flat for a single-repository workspace, else one group per repository. */
+        /** Shows the focused repository (Repositories pane), flat. */
         scope: 'repo'
         RepoContent?: React.ComponentType<ScmViewContentProps>
       }
     | {
-        /** Follows the editor's file: rendered once, without repository groups. */
+        /** Follows the editor's file: rendered once with every repository. */
         scope: 'file'
         FileContent?: React.ComponentType<ScmViewFileContentProps>
       }

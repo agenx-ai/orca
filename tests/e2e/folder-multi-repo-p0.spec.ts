@@ -47,6 +47,9 @@ test('folder project discovers nested repos and drives source control', async ({
   )
   const remotePath = path.join(remoteRoot, 'repo-beta.git')
   git(remoteRoot, 'init', '--bare', remotePath)
+  writeFileSync(path.join(betaPath, 'beta-main.txt'), 'beta main\n')
+  git(betaPath, 'add', 'beta-main.txt')
+  git(betaPath, 'commit', '-m', 'beta main commit')
   git(betaPath, 'remote', 'add', 'origin', remotePath)
   git(betaPath, 'push', 'origin', 'main')
   git(betaPath, 'branch', 'feature/older')
@@ -107,16 +110,13 @@ test('folder project discovers nested repos and drives source control', async ({
   })
   await expect(orcaPage.getByText('new.txt', { exact: true }).first()).toBeVisible()
 
-  // The views pane expands the active repository's group; Commits shows its branch history.
-  const commitsView = orcaPage
-    .locator('[data-scm-view-repo]')
-    .filter({ hasText: 'repo-beta' })
-    .getByTestId('scm-commits-view')
+  // The views pane follows the focused repository; Commits shows its branch history.
+  const commitsView = orcaPage.getByTestId('scm-commits-view')
   const commitRows = commitsView.getByTestId('scm-commit-row')
   await expect(commitsView.getByTestId('scm-commits-branch')).toContainText('main', {
     timeout: 20_000
   })
-  await expect(commitRows.filter({ hasText: 'initial' }).first()).toBeVisible({ timeout: 20_000 })
+  await expect(commitRows.filter({ hasText: 'beta main commit' })).toBeVisible({ timeout: 20_000 })
   await expect(commitRows.filter({ hasText: 'history commit' })).toHaveCount(0)
   await orcaPage.screenshot({ path: path.join(root, 'p0-branches.png') })
 

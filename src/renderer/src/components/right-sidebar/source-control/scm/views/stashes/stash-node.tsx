@@ -102,7 +102,6 @@ export function StashNode({
         <div style={{ paddingLeft: depth * SCM_VIEW_INDENT_PX }}>
           <GitHistoryCommitFiles
             state={files ?? { status: 'loading' }}
-            timestamp={item.timestamp}
             onOpenFile={onOpenFile}
             onOpenAll={() => void openAllStashChanges(entry, item, commitActions)}
           />

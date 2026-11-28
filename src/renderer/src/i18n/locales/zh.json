@@ -24787,9 +24787,6 @@
         "title": "文件历史",
         "unpin": "取消固定"
       },
-      "filterRepositoriesEmpty": "没有匹配的仓库",
-      "filterRepositoriesMenu": "筛选仓库...",
-      "filterRepositoriesSearch": "搜索仓库",
       "headMove": {
         "agentWorking": "有代理正在此工作区中工作。请在它完成后再执行，如果它已停止，请关闭其页签。",
         "conflict": "请先完成或中止 {{operation}}。",
@@ -24833,8 +24830,6 @@
         "upgrade": "请升级主机上的 Orca 以管理远程。"
       },
       "setAsDefault": "设为默认",
-      "showAllRepositories": "显示所有仓库",
-      "showingRepositories": "正在显示 {{count}} 个仓库 — 点击筛选",
       "stashes": {
         "actionFailed": "储藏操作失败。",
         "applied": "已应用储藏。",

@@ -43,8 +43,6 @@ export type ScmFileHistoryLayout = {
 /** The views pane's choices; ids are validated by the view registry, not here. */
 export type ScmViewsLayout = {
   current?: string
-  /** Repository keys the views pane shows; null or absent shows every repository. */
-  repoFilter?: string[] | null
 }
 
 type LayoutMap = Record<string, ScmWorkspaceLayout>
@@ -135,13 +133,8 @@ function readFileHistoryLayout(fileHistory: Record<string, unknown>): ScmFileHis
 }
 
 function readViewsLayout(views: Record<string, unknown>): ScmViewsLayout {
-  const { current, repoFilter } = views
-  return {
-    ...(typeof current === 'string' ? { current } : {}),
-    ...(Array.isArray(repoFilter)
-      ? { repoFilter: repoFilter.filter((key) => typeof key === 'string') }
-      : {})
-  }
+  const { current } = views
+  return typeof current === 'string' ? { current } : {}
 }
 
 const DEFAULT_VIEW_STORAGE_KEY = 'orca.scm.views.default'
