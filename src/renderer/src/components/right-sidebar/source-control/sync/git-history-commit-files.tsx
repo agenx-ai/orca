@@ -9,7 +9,9 @@ import {
 } from '../listing/split-open'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { basename, dirname } from '@/lib/path'
+import { cn } from '@/lib/class-names'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useScmViewRowSelection } from '../scm/views/scm-view-row-selection'
 import { formatGitHistoryTimestamp } from './git-history-format'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
@@ -21,11 +23,16 @@ export type GitHistoryCommitFilesState =
 
 function CommitFileRow({
   entry,
+  selectionPrefix,
   onOpen
 }: {
   entry: GitBranchChangeEntry
+  selectionPrefix?: string
   onOpen: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
+  const { selected, select } = useScmViewRowSelection(
+    selectionPrefix === undefined ? undefined : `${selectionPrefix}:file:${entry.path}`
+  )
   const status = entry.status as GitFileStatus
   const fileName = basename(entry.path)
   const parentDir = dirname(entry.path)
@@ -34,10 +41,18 @@ function CommitFileRow({
   return (
     <button
       type="button"
-      className="group flex w-full min-w-0 cursor-pointer items-center gap-1 py-1 pl-9 pr-3 text-left text-xs transition-colors hover:bg-accent/40"
+      className={cn(
+        'group flex w-full min-w-0 cursor-pointer items-center gap-1 py-1 pl-9 pr-3 text-left text-xs transition-colors',
+        selectionPrefix === undefined ? 'hover:bg-accent/40' : 'hover:bg-accent',
+        selected && 'bg-accent'
+      )}
+      data-current={selected || undefined}
       title={entry.path}
       data-testid="git-history-commit-file"
-      onClick={(event) => onOpen(entry, toSourceControlRowOpenEvent(event))}
+      onClick={(event) => {
+        select()
+        onOpen(entry, toSourceControlRowOpenEvent(event))
+      }}
       onDoubleClick={(event) => onOpen(entry, toPermanentSourceControlRowOpenEvent(event))}
     >
       {createElement(FileTypeIcon, {
@@ -76,9 +91,11 @@ function CommitFileRow({
 
 function CommitFilesBody({
   state,
+  selectionPrefix,
   onOpenFile
 }: {
   state: GitHistoryCommitFilesState
+  selectionPrefix?: string
   onOpenFile: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -108,7 +125,12 @@ function CommitFilesBody({
   return (
     <>
       {state.entries.map((entry) => (
-        <CommitFileRow key={entry.path} entry={entry} onOpen={onOpenFile} />
+        <CommitFileRow
+          key={entry.path}
+          entry={entry}
+          selectionPrefix={selectionPrefix}
+          onOpen={onOpenFile}
+        />
       ))}
     </>
   )
@@ -116,11 +138,13 @@ function CommitFilesBody({
 
 export function GitHistoryCommitFiles({
   state,
+  selectionPrefix,
   author,
   timestamp,
   onOpenFile
 }: {
   state: GitHistoryCommitFilesState
+  selectionPrefix?: string
   author?: string
   timestamp?: number
   onOpenFile: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
@@ -132,7 +156,7 @@ export function GitHistoryCommitFiles({
   return (
     <div className="border-l border-border/60 bg-muted/20">
       {meta && <div className="py-1 pl-9 pr-3 text-[11px] text-muted-foreground">{meta}</div>}
-      <CommitFilesBody state={state} onOpenFile={onOpenFile} />
+      <CommitFilesBody state={state} selectionPrefix={selectionPrefix} onOpenFile={onOpenFile} />
     </div>
   )
 }

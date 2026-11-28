@@ -63,6 +63,7 @@ export function StashNode({
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <ScmViewTreeRow
+            nodeId={`stash:${entry.commit}`}
             data-testid="scm-stash-row"
             data-stash={entry.commit}
             depth={depth}
@@ -101,6 +102,7 @@ export function StashNode({
       {expanded ? (
         <div style={{ paddingLeft: depth * SCM_VIEW_INDENT_PX }}>
           <GitHistoryCommitFiles
+            selectionPrefix={`stash:${entry.commit}`}
             state={files ?? { status: 'loading' }}
             onOpenFile={onOpenFile}
             onOpenAll={() => void openAllStashChanges(entry, item, commitActions)}

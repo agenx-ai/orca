@@ -54,6 +54,7 @@ export type ScmViewFileContentProps = {
   /** Every repository of the workspace; the view finds the one owning its file. */
   repos: readonly ScmRepo[]
   refreshRevision: number
+  selectionScopeKey?: string
 }
 
 export type ScmViewTitleActionsProps = {

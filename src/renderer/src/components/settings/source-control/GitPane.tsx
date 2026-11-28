@@ -29,7 +29,13 @@ import {
   KeepLocalMainUpToDateSetting
 } from './KeepLocalMainUpToDateSetting'
 import { useTranslate } from '@/i18n/use-translate'
-import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
+
+import { gitAvatarSearchEntry } from './git-search'
 
 const SOURCE_CONTROL_GROUP_ORDER_KEYWORDS = [
   'group order',
@@ -132,6 +138,8 @@ export function GitPane({
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const keepLocalMainUpToDateTitle = getKeepLocalMainUpToDateTitle(t)
 
+  const avatarSetting = gitAvatarSearchEntry(t)
+
   const visibleSections = [
     matchesSettingsSearch(searchQuery, {
       title: t('auto.components.settings.GitPane.7826f35f63', 'Branch prefix'),
@@ -190,6 +198,18 @@ export function GitPane({
         settings={settings}
         updateSettings={updateSettings}
       />
+    ) : null,
+    matchesSettingsSearch(searchQuery, avatarSetting) ? (
+      <SearchableSetting key="show-avatars" {...avatarSetting}>
+        <SettingsSwitchRow
+          label={avatarSetting.title}
+          description={avatarSetting.description}
+          checked={settings.sourceControlShowAvatars}
+          onChange={() =>
+            void updateSettings({ sourceControlShowAvatars: !settings.sourceControlShowAvatars })
+          }
+        />
+      </SearchableSetting>
     ) : null,
     compareAgainstUpstreamMatchesSearch(searchQuery, t) ? (
       <CompareAgainstUpstreamSetting

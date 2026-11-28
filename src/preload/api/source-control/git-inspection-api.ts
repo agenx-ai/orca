@@ -24,6 +24,8 @@ import type {
 } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 
 export type GitInspectionApi = {
+  /** Desktop-only: initial circuit status and future offline notification. */
+  onAvatarNetworkUnavailable?: (callback: (notify: boolean) => void) => () => void
   status: (args: {
     worktreePath: string
     connectionId?: string

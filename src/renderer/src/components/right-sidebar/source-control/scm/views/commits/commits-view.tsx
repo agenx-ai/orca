@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useState } from 'react'
 import { GitBranch } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiCoarseRelativeTime } from '@/i18n/relative-time-format'
@@ -7,9 +7,9 @@ import { useGitHistoryCommitFiles } from '../../../sync/use-git-history-commit-f
 import type { ScmViewContentProps } from '../scm-view-registry'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
 import { useScmViewRowOpening } from '../use-scm-view-row-opening'
-import { CommitNode } from './commit-node'
+import { ScmCommitList } from './scm-commit-list'
 import { CommitsCompareNode } from './commits-compare-node'
-import { unpushedCommitIds } from './commits-history-pages'
+import { useScmUnpushedCommits } from './use-scm-unpushed-commits'
 import { useCommitsHistory } from './use-commits-history'
 
 /**
@@ -35,7 +35,7 @@ export function CommitsView({
   })
   const { result } = history
   const commitFiles = useGitHistoryCommitFiles(result, actions.loadCommitFiles)
-  const unpushed = useMemo(() => (result ? unpushedCommitIds(result) : new Set()), [result])
+  const unpushed = useScmUnpushedCommits({ repo, result, headHistory: true })
   const note = (text: string, tone = 'text-muted-foreground'): React.JSX.Element => (
     <div
       className={`py-1 pr-3 text-xs ${tone}`}
@@ -63,6 +63,7 @@ export function CommitsView({
   return (
     <div data-testid="scm-commits-view" aria-busy={history.loading || undefined}>
       <ScmViewTreeRow
+        nodeId={`branch:${branch}`}
         data-testid="scm-commits-branch"
         depth={depth}
         expanded={branchExpanded}
@@ -83,23 +84,21 @@ export function CommitsView({
           {result.items.length === 0
             ? note(t('sourceControl.views.noCommits', 'No commits yet'))
             : null}
-          {result.items.map((item) => (
-            <CommitNode
-              key={item.id}
-              item={item}
-              depth={depth + 1}
-              unpushed={unpushed.has(item.id)}
-              expanded={commitFiles.expanded.has(item.id)}
-              files={commitFiles.filesByCommit[item.id]}
-              loadedAt={history.loadedAt}
-              repo={repo}
-              actions={actions}
-              inHeadHistory
-              onToggle={() => commitFiles.handleToggleExpand(item)}
-            />
-          ))}
+          <ScmCommitList
+            result={result}
+            files={commitFiles}
+            listId={branch}
+            depth={depth + 1}
+            repo={repo}
+            actions={actions}
+            loadedAt={history.loadedAt}
+            unpushed={unpushed}
+            menuUnpushed={result.remoteRef ? (unpushed ?? undefined) : undefined}
+            inHeadHistory
+          />
           {result.hasMore ? (
             <ScmViewTreeRow
+              nodeId={`more:${branch}`}
               data-testid="scm-commits-load-more"
               depth={depth + 1}
               label={

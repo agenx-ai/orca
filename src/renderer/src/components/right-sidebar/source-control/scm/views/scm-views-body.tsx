@@ -3,6 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { ScmRepo } from '../repos/scm-repo-types'
 import type { ScmViewDef } from './scm-view-registry'
 import { ScmViewRepoScope } from './scm-view-repo-scope'
+import { ScmViewRowSelection } from './scm-view-row-selection'
 
 const NOTE_CLASS = 'px-4 py-2 text-xs text-muted-foreground'
 
@@ -31,7 +32,11 @@ export function ScmViewsBody({
   if (view.scope === 'file') {
     const FileContent = view.FileContent
     return FileContent ? (
-      <FileContent repos={repos} refreshRevision={refreshRevision} />
+      <FileContent
+        repos={repos}
+        refreshRevision={refreshRevision}
+        selectionScopeKey={activeRepo?.key}
+      />
     ) : (
       <ComingSoon />
     )
@@ -49,10 +54,11 @@ export function ScmViewsBody({
     return null
   }
   return (
-    // Keyed so another repository starts with fresh view state.
-    <ScmViewRepoScope key={activeRepo.key} repo={activeRepo}>
-      <Content repo={activeRepo} refreshRevision={refreshRevision} depth={0} />
-    </ScmViewRepoScope>
+    <ScmViewRowSelection>
+      <ScmViewRepoScope repo={activeRepo}>
+        <Content repo={activeRepo} refreshRevision={refreshRevision} depth={0} />
+      </ScmViewRepoScope>
+    </ScmViewRowSelection>
   )
 }
 

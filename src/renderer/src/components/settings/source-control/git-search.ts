@@ -1,7 +1,21 @@
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
+
+export function gitAvatarSearchEntry(t: Translate = translate): {
+  title: string
+  description: string
+} {
+  return {
+    title: t('sourceControl.avatars.setting', 'Show avatars'),
+    description: t(
+      'sourceControl.avatars.description',
+      'Show Git author avatars. Sends email hashes to Gravatar or looks up GitHub noreply accounts on GitHub.'
+    )
+  }
+}
 
 export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
   {
@@ -132,5 +146,6 @@ export const getGitPaneSearchEntries = createLocalizedCatalog(() => [
       )
     ]
   },
+  gitAvatarSearchEntry(),
   ...getAutoRenameBranchSearchEntries()
 ])

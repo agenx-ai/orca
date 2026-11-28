@@ -70,6 +70,8 @@ export type GitHistoryItem = {
   authorEmail?: string
   /** Epoch milliseconds (git %at seconds × 1000). */
   timestamp?: number
+  /** Epoch milliseconds (git %ct seconds × 1000). */
+  committerTimestamp?: number
   statistics?: GitHistoryItemStatistics
   references?: GitHistoryItemRef[]
   /** Set only for branch-only pages: whether the upstream already has this commit. */
@@ -83,7 +85,8 @@ export type GitHistoryOptions = {
   historyToken?: string
   limit?: number
   baseRef?: string | null
-  /** List only commits on HEAD that baseRef lacks, with statistics and pushed state. */
+  /** With a single commit OID in refs and baseRef also an OID, read that fixed range.
+   * Otherwise list commits on HEAD that baseRef lacks, with statistics and pushed state. */
   branchOnly?: boolean
   /** With branchOnly: list the commits only; `branch` names the base without range counts. */
   branchListOnly?: boolean

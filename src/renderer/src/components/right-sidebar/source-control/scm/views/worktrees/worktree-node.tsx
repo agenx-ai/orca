@@ -30,6 +30,8 @@ function DetachedCommits({
   return (
     <ScmViewRefCommits
       state={commits.state}
+      showRelativeDates={false}
+      listId={row.path}
       repo={repo}
       actions={commitActions}
       inHeadHistory={row.current}
@@ -104,6 +106,7 @@ export function WorktreeNode({
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <ScmViewTreeRow
+            nodeId={`worktree:${row.path}`}
             data-testid="scm-worktree-row"
             data-worktree-path={row.path}
             data-dirty={dirty === null ? 'unknown' : dirty ? 'true' : undefined}
@@ -138,6 +141,7 @@ export function WorktreeNode({
       {expanded && branch ? (
         <>
           <ScmViewTreeRow
+            nodeId={JSON.stringify([row.path, branch.id])}
             data-testid="scm-worktree-branch"
             data-branch={branch.name}
             depth={depth + 1}
@@ -159,6 +163,9 @@ export function WorktreeNode({
           {branchExpanded ? (
             <ScmViewRefCommits
               state={commits}
+              localBranch={branch}
+              showRelativeDates={false}
+              listId={JSON.stringify([row.path, branch.id])}
               repo={repo}
               actions={commitActions}
               inHeadHistory={row.current}

@@ -31,6 +31,7 @@ function TagCommits({
   return (
     <ScmViewRefCommits
       state={commits.state}
+      listId={tag.name}
       repo={repo}
       actions={commitActions}
       depth={depth}
@@ -74,6 +75,7 @@ export function TagNode({
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <ScmViewTreeRow
+            nodeId={`tag:${tag.name}`}
             data-testid="scm-tag-row"
             data-tag={tag.name}
             depth={depth}

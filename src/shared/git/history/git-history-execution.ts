@@ -1,9 +1,12 @@
 import { resolveFileHistoryArgs } from './git-history-pathspec'
 import { filterGitHistoryByAuthor, gitHistoryAuthorArgs } from './git-history-author-filter'
 import {
+  getFixedGitHistoryRange,
   isGitHistoryRefName,
   loadGitHistoryRefs,
+  resolveCommit,
   resolveGitHistoryCommitIds,
+  resolveNamedRef,
   validateHistoryRefs
 } from './git-history-revisions'
 import { gitHistoryTokens } from './git-history-token-store'
@@ -34,51 +37,6 @@ function clampHistoryLimit(limit: number | undefined): number {
     GIT_HISTORY_MAX_LIMIT,
     Math.max(1, Math.trunc(limit ?? GIT_HISTORY_DEFAULT_LIMIT))
   )
-}
-
-async function resolveCommit(
-  git: GitHistoryExecutor,
-  cwd: string,
-  ref: string
-): Promise<string | null> {
-  if (!ref || ref.startsWith('-')) {
-    return null
-  }
-  try {
-    const { stdout } = await git(
-      ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`],
-      cwd
-    )
-    const oid = stdout.trim()
-    return oid || null
-  } catch {
-    return null
-  }
-}
-
-async function resolveSymbolicFullName(
-  git: GitHistoryExecutor,
-  cwd: string,
-  ref: string
-): Promise<string | null> {
-  if (!ref || ref.startsWith('-')) {
-    return null
-  }
-  try {
-    const { stdout } = await git(
-      ['rev-parse', '--symbolic-full-name', '--end-of-options', ref],
-      cwd
-    )
-    // --symbolic-full-name echoes --end-of-options; skip it or branches/tags fall through ref-prefix checks as commits.
-    return (
-      stdout
-        .trim()
-        .split(/\r?\n/)
-        .find((line) => line && line !== '--end-of-options') ?? null
-    )
-  } catch {
-    return null
-  }
 }
 
 async function resolveCurrentRef(
@@ -137,29 +95,14 @@ async function resolveUpstreamRef(
   }
 }
 
-async function resolveNamedRef(
-  git: GitHistoryExecutor,
-  cwd: string,
-  ref: string | null | undefined
-): Promise<GitHistoryItemRef | undefined> {
-  const normalized = ref?.trim()
-  if (!normalized || normalized.startsWith('-')) {
-    return undefined
-  }
-  const [revision, fullName] = await Promise.all([
-    resolveCommit(git, cwd, normalized),
-    resolveSymbolicFullName(git, cwd, normalized)
-  ])
-  return revision ? gitHistoryRefFromFullName(fullName, normalized, revision) : undefined
-}
-
 export async function loadGitHistoryFromExecutor(
   git: GitHistoryExecutor,
   cwd: string,
   options: GitHistoryOptions = {}
 ): Promise<GitHistoryResult> {
   const limit = clampHistoryLimit(options.limit)
-  const refs = options.branchOnly ? 'head' : (options.refs ?? 'head')
+  const fixedRange = getFixedGitHistoryRange(options)
+  const refs = options.branchOnly && !fixedRange ? 'head' : (options.refs ?? 'head')
   validateHistoryRefs(refs)
   const empty = {
     items: [],
@@ -176,13 +119,15 @@ export async function loadGitHistoryFromExecutor(
   if (requestedToken !== undefined && !pinned) {
     return { ...empty, historyChanged: true }
   }
-  const headOid = await resolveCommit(git, cwd, 'HEAD')
+  const headOid = fixedRange ? null : await resolveCommit(git, cwd, 'HEAD')
   const current = headOid ? await resolveCurrentRef(git, cwd, headOid) : undefined
   const currentRef = current?.currentRef
   const branchName = current?.branchName ?? null
   const [remoteRef, rawBaseRef] = await Promise.all([
     resolveUpstreamRef(git, cwd, branchName),
-    resolveNamedRef(git, cwd, options.baseRef)
+    fixedRange
+      ? gitHistoryRefFromFullName(null, fixedRange.base, fixedRange.base)
+      : resolveNamedRef(git, cwd, options.baseRef)
   ])
 
   const baseRef =
@@ -210,7 +155,14 @@ export async function loadGitHistoryFromExecutor(
       ? [headOid]
       : []
   let resolvedRefs: string[] | undefined
-  if (pinned) {
+  if (fixedRange) {
+    const resolved = await resolveGitHistoryCommitIds(git, cwd, [fixedRange.tip, fixedRange.base])
+    if (!resolved.includes(fixedRange.tip) || !resolved.includes(fixedRange.base)) {
+      return empty
+    }
+    historyRevisions = [fixedRange.tip, `^${fixedRange.base}`]
+    resolvedRefs = [fixedRange.tip]
+  } else if (pinned) {
     historyRevisions = pinned.revisions
     resolvedRefs = pinned.resolvedRefs
   } else if (refs !== 'head') {

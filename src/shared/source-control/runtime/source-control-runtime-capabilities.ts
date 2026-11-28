@@ -67,6 +67,8 @@ export const GIT_HISTORY_AUTHOR_EXACT_RUNTIME_CAPABILITY = 'git.history.authorEx
 export const GIT_HISTORY_MERGE_BASES_RUNTIME_CAPABILITY = 'git.history.mergeBases.v1' as const
 // git.history `refs` accepts full commit OIDs; older hosts reject them.
 export const GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY = 'git.history.commitRefs.v1' as const
+// git.history honors a fixed base..tip range when branchOnly is combined with explicit OIDs.
+export const GIT_HISTORY_REF_RANGE_RUNTIME_CAPABILITY = 'git.history.refRange.v1' as const
 // git.contributors flags the repository's configured user with `current`; older hosts omit it.
 export const GIT_CONTRIBUTORS_CURRENT_USER_RUNTIME_CAPABILITY =
   'git.contributors.currentUser.v1' as const
@@ -121,6 +123,7 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_HISTORY_AUTHOR_EXACT_RUNTIME_CAPABILITY,
   GIT_HISTORY_MERGE_BASES_RUNTIME_CAPABILITY,
   GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY,
+  GIT_HISTORY_REF_RANGE_RUNTIME_CAPABILITY,
   GIT_CONTRIBUTORS_CURRENT_USER_RUNTIME_CAPABILITY,
   FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY,
   REPO_SEARCH_REFS_WORKTREE_RUNTIME_CAPABILITY,

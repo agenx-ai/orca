@@ -120,6 +120,29 @@ describe('criss-cross upstream and commit refs', () => {
     }
   })
 
+  it('uses the pinned base and non-current tip for a bounded branch range', async () => {
+    const { repo, git } = await createRepository()
+    const tip = (await git(['rev-parse', 'refs/heads/first'])).stdout.trim()
+    const base = (await git(['rev-parse', 'refs/heads/first^'])).stdout.trim()
+    const pinned = await loadGitHistoryFromExecutor(git, repo, {
+      refs: [tip],
+      baseRef: base,
+      branchOnly: true,
+      limit: 1
+    })
+    expect(pinned.items.map(({ subject }) => subject)).toEqual(['A'])
+    expect(pinned.hasMore).toBe(false)
+    const unrelated = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+    const truncated = await loadGitHistoryFromExecutor(git, repo, {
+      refs: [tip],
+      baseRef: unrelated,
+      branchOnly: true,
+      limit: 1
+    })
+    expect(truncated.items.map(({ subject }) => subject)).toEqual(['A'])
+    expect(truncated.hasMore).toBe(true)
+  })
+
   it('lists a SHA-256 commit id but not its SHA-1-length prefix', async (context) => {
     const { repo, git } = await createRepository()
     const sha256 = join(repo, 'sha256')

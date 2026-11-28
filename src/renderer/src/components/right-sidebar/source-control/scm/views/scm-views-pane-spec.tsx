@@ -74,6 +74,7 @@ export function useScmViewsPaneSpec({ repos }: { repos: readonly ScmRepo[] }): S
     ),
     children: (
       <ScmViewsBody
+        key={view.scope === 'file' ? view.id : JSON.stringify([view.id, activeRepo?.key])}
         view={view}
         repos={repos}
         activeRepo={activeRepo}

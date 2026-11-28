@@ -67,6 +67,7 @@ function BranchTreeRows({
         return (
           <React.Fragment key={`folder:${node.path}`}>
             <ScmViewTreeRow
+              nodeId={`folder:${node.path}`}
               data-testid="scm-branch-folder"
               data-folder={node.path}
               depth={depth}

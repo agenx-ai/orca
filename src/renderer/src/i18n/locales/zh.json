@@ -24657,6 +24657,12 @@
     "refWorkingTree": {
       "tooLarge": "变更文件过多（{{count}} 个），无法通过此连接列出。"
     },
+    "avatars": {
+      "setting": "显示头像",
+      "description": "显示 Git 作者头像。会将邮箱哈希发送给 Gravatar，或向 GitHub 查询其 noreply 邮箱对应的账号。",
+      "networkUnavailable": "头像加载多次失败。内网环境可关闭头像。",
+      "disable": "关闭头像"
+    },
     "panel": {
       "directSshUnsupported": "源代码管理不支持直连 SSH 主机上的文件夹。请将该主机作为 Orca 服务器连接后再管理其中的仓库。",
       "theHost": "该主机"
@@ -24737,6 +24743,11 @@
         "worktreeBadge": "工作树"
       },
       "comingSoon": "即将推出",
+      "commitDescription": "{{author}}, {{time}}",
+      "overAWeekAgo": "超过一周前",
+      "overAMonthAgo": "超过一个月前",
+      "overThreeMonthsAgo": "超过 3 个月前",
+      "fileHistoryUncommitted": "未提交的更改",
       "commitNotPushed": "尚未推送",
       "commits": {
         "actionFailed": "提交操作失败。",
