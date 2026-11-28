@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createFolderNestedGitSelector } from '../../../shared/folder-workspaces/folder-nested-git'
 import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../shared/file-access/local-file-access'
+import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import { OrcaRuntimeService } from '../orca-runtime'
 import { withDurableRuntimeStore } from '../construction/test-context/runtime-durable-store-fixture'
 import { RpcDispatcher } from '../rpc/dispatcher'
@@ -57,7 +58,7 @@ function folderProjectRuntime() {
     getProjectGroups: () => [],
     getAllWorktreeMeta: () => ({}),
     getWorktreeMeta: () => undefined,
-    setWorktreeMeta: (_target: unknown, meta: object) => meta,
+    setWorktreeMeta: (_target: unknown, meta: Partial<WorktreeMeta>) => meta,
     getSettings: () => ({}),
     flushOrThrow: () => {}
   })

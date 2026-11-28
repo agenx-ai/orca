@@ -444,12 +444,9 @@
         "model": "모델",
         "agentDefault": "에이전트 기본값",
         "effortDefault": "기본값",
-        "savedModel": "설정의 모델: {{value0}}",
         "chatsOnly": "채팅에만 적용",
         "terminalsOnly": "터미널에만 적용",
-        "extraArgs": "추가 CLI 인수",
-        "launchOptions": "모델 및 권한",
-        "savedLaunchOptions": "저장된 옵션: {{value0}}. 이전 서버는 서버의 권한 설정을 사용합니다."
+        "launchOptions": "모델 및 권한"
       }
     },
     "ssh": {

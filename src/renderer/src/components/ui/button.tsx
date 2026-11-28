@@ -24,6 +24,9 @@ const buttonVariants = cva(
         'outline-strong': `${outlineButtonClasses} border-muted-foreground/75 hover:border-muted-foreground dark:border-muted-foreground/60 dark:hover:border-muted-foreground`,
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
+        // A toolbar icon that stays muted until hovered, such as the Source Control view strip.
+        'ghost-muted':
+          'text-muted-foreground hover:bg-accent hover:text-foreground dark:hover:bg-accent/50',
         // A row action over its hovered row's accent fill, where ghost's accent hover would not show.
         'ghost-on-accent': `text-accent-foreground hover:bg-foreground/10 ${disabledOnAccentButtonClasses}`,
         // `ghost-on-accent`'s outlined partner: outline's accent hover would not show on the accent fill.
@@ -81,6 +84,19 @@ const buttonVariants = cva(
         'icon-round-compact': 'size-6 rounded-full pointer-coarse:size-8',
         'icon-lg': 'size-10',
         chip: "h-4 gap-0.5 rounded px-0.5 text-[10px] leading-none has-[>svg]:px-0.5 [&_svg:not([class*='size-'])]:size-2.5"
+      },
+      // A toggle's on state, filled like a selected row; set it alongside `aria-pressed`.
+      pressed: {
+        true: 'bg-accent text-foreground',
+        false: ''
+      },
+      // An action shown only while its row or pane is hovered or focused, named by the `group/<name>` it sits in.
+      reveal: {
+        'scm-row': 'opacity-0 group-hover/scm-row:opacity-100 focus-visible:opacity-100',
+        'scm-pane':
+          'opacity-0 group-focus-within/scm-pane:opacity-100 group-hover/scm-pane:opacity-100',
+        // Kept shown, e.g. while the pane's menu is open.
+        pinned: 'opacity-100'
       }
     },
     defaultVariants: {
@@ -97,7 +113,7 @@ const Button = React.forwardRef<
       asChild?: boolean
     }
 >(function Button(
-  { className, variant = 'default', size = 'default', asChild = false, ...props },
+  { className, variant = 'default', size = 'default', pressed, reveal, asChild = false, ...props },
   ref
 ) {
   const Comp = asChild ? Slot.Root : 'button'
@@ -108,7 +124,7 @@ const Button = React.forwardRef<
       data-slot="button"
       data-variant={variant}
       data-size={size}
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(buttonVariants({ variant, size, pressed, reveal, className }))}
       {...props}
     />
   )

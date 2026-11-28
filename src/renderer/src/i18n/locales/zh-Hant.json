@@ -920,12 +920,9 @@
         "model": "模型",
         "agentDefault": "代理程式預設值",
         "effortDefault": "預設",
-        "savedModel": "「設定」中的模型：{{value0}}",
         "chatsOnly": "僅適用於聊天",
         "terminalsOnly": "僅適用於終端機",
-        "extraArgs": "額外的 CLI 參數",
-        "launchOptions": "模型與權限",
-        "savedLaunchOptions": "已儲存的選項：{{value0}}。舊版伺服器使用自身的權限設定。"
+        "launchOptions": "模型與權限"
       }
     },
     "mcp": {

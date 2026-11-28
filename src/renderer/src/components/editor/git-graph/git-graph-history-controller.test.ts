@@ -5,7 +5,7 @@ import { gitGraphTabId } from '@/lib/source-control/graph/git-graph-tab'
 import { GitGraphHistoryController } from './git-graph-history-controller'
 import { local, repo } from './git-graph-workspace.test-fixtures'
 
-const hostCapabilities = vi.hoisted(() => ({ current: [] as string[] }))
+const hostCapabilities = vi.hoisted((): { current: string[] } => ({ current: [] }))
 const getRuntimeGitHistory = vi.hoisted(() => vi.fn())
 
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-cache', () => ({

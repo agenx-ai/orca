@@ -1,16 +1,34 @@
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { basename, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { basename, isAbsolute, join, relative } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
 import { ProjectGroupPersistenceOperations } from '../../persistence/tracking-repos/project-group-operations'
+import type * as RepoDetectionModule from '../../git/repositories/discovery/repo-detection'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
 import { RuntimeNestedRepoImport } from './runtime-nested-repo-import'
 
 const tempDirs: string[] = []
+
+// Why: TMPDIR may sit inside another work tree, which would make each parent folder read as one repo.
+vi.mock('../../git/repositories/discovery/repo-detection', async (importOriginal) => {
+  const actual = await importOriginal<typeof RepoDetectionModule>()
+  return {
+    ...actual,
+    isGitRepoAsync: async (path: string) =>
+      (await actual.isGitRepoAsync(path)) && !containsTmpdir(await actual.getGitRepoRootAsync(path))
+  }
+})
+
+function containsTmpdir(rootPath: string): boolean {
+  return [tmpdir(), realpathSync.native(tmpdir())].some((dir) => {
+    const relativePath = relative(rootPath, dir)
+    return !relativePath.startsWith('..') && !isAbsolute(relativePath)
+  })
+}
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {

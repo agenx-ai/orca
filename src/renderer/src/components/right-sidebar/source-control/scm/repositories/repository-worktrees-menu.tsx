@@ -3,6 +3,7 @@ import { Check, FolderGit2 } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { basename } from '@/lib/path'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { useScmViewStore } from '@/lib/source-control/scm-view/scm-view-store'
@@ -37,7 +38,7 @@ export function RepositoryWorktreesMenu({ repo }: { repo: ScmRepo }): React.JSX.
         null)
   )
   const catalogWorktrees = useAppStore((state) =>
-    catalogRepoId ? state.worktreesByRepo[catalogRepoId] : undefined
+    catalogRepoId ? selectWorktreesByRepo(state)[catalogRepoId] : undefined
   )
   // Only this host's copies: the same project on another host can reuse paths.
   const hostWorktrees = catalogWorktrees

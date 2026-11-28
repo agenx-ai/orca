@@ -17,7 +17,8 @@ import type {
 import type {
   RuntimeGitSwitchResult,
   RuntimeGitCheckoutResult,
-  RuntimeGitLocalBranches
+  RuntimeGitLocalBranches,
+  RuntimeRepoSearchRefs
 } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { GitProviderStatusOptions } from '../../../providers/git/status-options'
 import {
@@ -32,7 +33,6 @@ import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
 import { isFolderNestedGitSelector } from '../../../../shared/folder-workspaces/folder-nested-git'
-import type { RuntimeRepoSearchRefs } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import {
   clampRepoSearchRefsLimit,
   isRepoSearchRefsRequestLimit

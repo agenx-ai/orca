@@ -73,7 +73,7 @@ function StashChangesButton({ repo }: { repo: ScmRepo }): React.JSX.Element {
           {blocked ?? label}
         </TooltipContent>
       </Tooltip>
-      <PopoverContent align="end" className="w-72 p-0">
+      <PopoverContent align="end" density="flush" className="w-72">
         <div className="truncate px-2 pt-1.5 text-2xs text-muted-foreground">
           {t('sourceControl.views.stashes.stashIn', 'Stash changes in {{repo}}', {
             repo: repo.name

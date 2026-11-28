@@ -1949,12 +1949,9 @@
         "model": "Modelo",
         "agentDefault": "Padrão do agente",
         "effortDefault": "Padrão",
-        "savedModel": "Modelo das Configurações: {{value0}}",
         "chatsOnly": "Aplica-se somente a chats",
         "terminalsOnly": "Aplica-se somente a terminais",
-        "extraArgs": "Argumentos de CLI extras",
         "launchOptions": "Modelo e permissões",
-        "savedLaunchOptions": "Opções salvas: {{value0}}. Servidores mais antigos usam as próprias configurações de permissão.",
         "effort": "Esforço"
       }
     },

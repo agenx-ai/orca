@@ -562,12 +562,9 @@
         "effort": "推論レベル",
         "agentDefault": "Agent の既定",
         "effortDefault": "既定",
-        "savedModel": "設定のモデル: {{value0}}",
         "chatsOnly": "チャットにのみ適用",
         "terminalsOnly": "ターミナルにのみ適用",
-        "extraArgs": "追加の CLI 引数",
-        "launchOptions": "モデルと権限",
-        "savedLaunchOptions": "保存されたオプション: {{value0}}。古いサーバーでは、サーバー側の権限設定が使用されます。"
+        "launchOptions": "モデルと権限"
       }
     },
     "ssh": {

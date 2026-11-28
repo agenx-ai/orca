@@ -153,6 +153,17 @@ const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1', {
   defaultVariants: { variant: 'default' }
 })
 
+const commandInputFieldVariants = cva(
+  'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
+  {
+    variants: {
+      // `compact` matches CommandItem's `compact` rows in a small picker.
+      density: { default: '', compact: 'text-xs' }
+    },
+    defaultVariants: { density: 'default' }
+  }
+)
+
 function withoutTrailingEllipsis(value: string | undefined): string | undefined {
   return value
     ?.trim()
@@ -163,6 +174,7 @@ function withoutTrailingEllipsis(value: string | undefined): string | undefined 
 function CommandInput({
   className,
   variant,
+  density,
   wrapperClassName,
   iconClassName,
   leading,
@@ -171,7 +183,8 @@ function CommandInput({
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input> &
-  VariantProps<typeof commandInputVariants> & {
+  VariantProps<typeof commandInputVariants> &
+  VariantProps<typeof commandInputFieldVariants> & {
     wrapperClassName?: string
     iconClassName?: string
     /** Rendered between the search icon and the field (e.g. a scope chip). */
@@ -189,10 +202,7 @@ function CommandInput({
     <CommandPrimitive.Input
       ref={ref}
       data-slot="command-input"
-      className={cn(
-        'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
-        className
-      )}
+      className={cn(commandInputFieldVariants({ density }), className)}
       {...props}
       {...imeProps}
       placeholder={truncatePlaceholder ? undefined : props.placeholder}
@@ -316,7 +326,13 @@ const COMMAND_ITEM_BASE_CLASS =
 const commandItemVariants = cva('', {
   variants: {
     selection: { default: '', palette: 'jump-palette-item' },
-    density: { default: '', workspace: 'px-3 py-2 text-xs', flush: 'p-0' },
+    // `compact` is a small picker's row, beside CommandInput's `compact` field.
+    density: {
+      default: '',
+      workspace: 'px-3 py-2 text-xs',
+      flush: 'p-0',
+      compact: 'items-center gap-2 px-3 py-1.5 text-xs'
+    },
     // Cmd+J's workspace row box: titles share one column across row kinds.
     shape: {
       default: '',

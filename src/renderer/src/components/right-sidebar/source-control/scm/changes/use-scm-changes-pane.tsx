@@ -93,9 +93,9 @@ export function useScmChangesPane({
         />
         <Button
           type="button"
-          variant="ghost"
+          variant="ghost-muted"
           size="icon-xs"
-          className="size-5 text-muted-foreground hover:text-foreground"
+          className="size-5"
           title={t('sourceControl.changes.refresh', 'Refresh')}
           aria-label={t('sourceControl.changes.refresh', 'Refresh')}
           onClick={refreshVisible}

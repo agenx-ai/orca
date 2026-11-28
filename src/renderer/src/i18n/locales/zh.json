@@ -588,12 +588,9 @@
         "model": "模型",
         "agentDefault": "智能体默认",
         "effortDefault": "默认",
-        "savedModel": "设置中的模型：{{value0}}",
         "chatsOnly": "仅适用于聊天",
         "terminalsOnly": "仅适用于终端",
-        "extraArgs": "额外 CLI 参数",
         "launchOptions": "模型和权限",
-        "savedLaunchOptions": "已保存的选项：{{value0}}。旧版服务器使用其自身的权限设置",
         "effort": "推理强度"
       }
     },

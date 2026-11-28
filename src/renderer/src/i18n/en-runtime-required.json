@@ -3296,6 +3296,18 @@
         "timedOut": "Generation timed out after {{seconds}}s.",
         "windowsBatchUnsafeArguments": "{{label}} runs through a Windows batch script that cannot take the multi-line prompt as an argument. Point Settings at the agent's executable, or use a custom command without {prompt} so Orca sends the prompt on stdin."
       }
+    },
+    "views": {
+      "contributors": {
+        "commitCount_one": "{{count}} commit",
+        "commitCount_other": "{{count}} commits"
+      },
+      "stashes": {
+        "dropAllDescription_one": "{{count}} stash will be deleted. This cannot be undone.",
+        "dropAllDescription_other": "All {{count}} stashes will be deleted. This cannot be undone.",
+        "droppedAll_one": "Dropped {{count}} stash.",
+        "droppedAll_other": "Dropped {{count}} stashes."
+      }
     }
   },
   "stats": {

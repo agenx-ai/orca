@@ -1,9 +1,29 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as MarkerScanModule from './repo-git-marker-scan'
 import { getGitRepoRoot, isGitRepo } from './repo-detection'
+
+// Why: TMPDIR may sit inside another work tree, whose marker would answer for paths outside the temp repos.
+vi.mock('./repo-git-marker-scan', async (importOriginal) => {
+  const actual = await importOriginal<typeof MarkerScanModule>()
+  return {
+    ...actual,
+    scanGitMarkerSync: (target: string) => {
+      const scan = actual.scanGitMarkerSync(target)
+      return scan.status === 'valid' && containsTmpdir(scan.rootPath) ? { status: 'absent' } : scan
+    }
+  }
+})
+
+function containsTmpdir(rootPath: string): boolean {
+  return [tmpdir(), realpathSync.native(tmpdir())].some((dir) => {
+    const relativePath = path.relative(rootPath, dir)
+    return !relativePath.startsWith('..') && !path.isAbsolute(relativePath)
+  })
+}
 
 function git(cwd: string, args: string[]): string {
   return execFileSync('git', args, { cwd, encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] })

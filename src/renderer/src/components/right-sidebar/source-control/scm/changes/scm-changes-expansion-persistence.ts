@@ -21,6 +21,7 @@ function readMap(): ExpansionMap {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     const parsed: unknown = raw ? JSON.parse(raw) : null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readers re-check each scope and entry as unknown.
     return isPlainObject(parsed) ? (parsed as ExpansionMap) : {}
   } catch {
     return {}

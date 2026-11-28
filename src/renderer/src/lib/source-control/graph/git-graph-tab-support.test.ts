@@ -4,7 +4,7 @@ import { useAppStore } from '@/store/index'
 import { gitGraphSupport, probeGitGraphSupport } from './git-graph-tab'
 import { local, repo } from '@/components/editor/git-graph/git-graph-workspace.test-fixtures'
 
-const hostCapabilities = vi.hoisted(() => ({ current: [] as string[] }))
+const hostCapabilities = vi.hoisted((): { current: string[] } => ({ current: [] }))
 
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-cache', () => ({
   readCachedRuntimeEnvironmentCapability: (_environmentId: string, capability: string) =>

@@ -75,7 +75,8 @@ export function ScmPaneHeader({
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                className={cn('size-5', reveal)}
+                reveal={menuOpen ? 'pinned' : 'scm-pane'}
+                className="size-5"
                 aria-label={moreLabel}
               >
                 <MoreHorizontal className="size-3.5" />

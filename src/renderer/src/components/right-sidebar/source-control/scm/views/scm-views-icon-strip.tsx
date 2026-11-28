@@ -8,11 +8,8 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { SCM_VIEWS, type ScmViewId } from './scm-view-registry'
-
-const ICON_BUTTON_CLASS = 'size-5 text-muted-foreground hover:text-foreground'
 
 /**
  * One icon per view. Other views are plain buttons that switch to them; the current one opens its
@@ -68,13 +65,14 @@ export function ScmViewsIconStrip({
         const button = (
           <Button
             type="button"
-            variant="ghost"
+            variant="ghost-muted"
             size="icon-xs"
+            pressed={selected}
             aria-label={title}
             aria-pressed={selected}
             data-scm-view-icon={view.id}
             disabled={blocked !== undefined && !selected}
-            className={cn(ICON_BUTTON_CLASS, selected && 'bg-accent text-foreground')}
+            className="size-5"
             onClick={
               selected
                 ? undefined

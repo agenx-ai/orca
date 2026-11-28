@@ -14,9 +14,11 @@ function readMap(): HistoryMap {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     const parsed: unknown = raw ? JSON.parse(raw) : null
-    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-      ? (parsed as HistoryMap)
-      : {}
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      return {}
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: entriesOf re-checks every value read from it.
+    return parsed as HistoryMap
   } catch {
     return {}
   }

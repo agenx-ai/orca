@@ -119,12 +119,15 @@ function PopoverContent({
   onWheelCapture,
   ref: forwardedRef,
   tone = 'default',
+  density = 'default',
   ...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content> & {
   portalContainer?: HTMLElement | null
   wheelScroll?: boolean
   /** `inverted` is the foreground-colored callout used for one-shot pointers, like the sidebar tips. */
   tone?: PopoverTone
+  /** `flush` is for content that brings its own padding, such as a `Command` picker. */
+  density?: 'default' | 'flush'
 }) {
   const container = usePortalContainer(portalContainer)
   const handleConsumerWheel = React.useCallback(
@@ -178,6 +181,7 @@ function PopoverContent({
                 ? // Why visible overflow: the arrow sits outside the box and is the point of this tone.
                   'overflow-visible rounded-lg bg-foreground p-2.5 text-xs text-background shadow-floating'
                 : 'overflow-hidden rounded-md border border-black/14 bg-floating-surface text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-2xl dark:border-white/14 dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]',
+              density === 'flush' && 'p-0',
               wheelScroll && 'popover-wheel-scroll',
               className
             )}

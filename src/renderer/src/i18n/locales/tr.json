@@ -949,12 +949,9 @@
         "model": "Model",
         "agentDefault": "Ajan varsayılanı",
         "effortDefault": "Varsayılan",
-        "savedModel": "Ayarlar bölümündeki model: {{value0}}",
         "chatsOnly": "Yalnızca sohbetler için geçerlidir",
         "terminalsOnly": "Yalnızca terminaller için geçerlidir",
-        "extraArgs": "Ek CLI argümanları",
-        "launchOptions": "Model ve izinler",
-        "savedLaunchOptions": "Kaydedilen seçenekler: {{value0}}. Eski sunucular kendi izin ayarlarını kullanır."
+        "launchOptions": "Model ve izinler"
       }
     },
     "mcp": {

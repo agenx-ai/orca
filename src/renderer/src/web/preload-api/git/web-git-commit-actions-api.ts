@@ -1,6 +1,8 @@
-import type { GitCommitActionResult } from '../../../../../shared/git/commands/git-commit-action'
+import type {
+  GitCommitActionResult,
+  GitSequencerOperation
+} from '../../../../../shared/git/commands/git-commit-action'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { GitSequencerOperation } from '../../../../../shared/git/commands/git-commit-action'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import {
   GIT_COMMIT_AMEND_RUNTIME_CAPABILITY,
