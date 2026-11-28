@@ -11,6 +11,7 @@ import {
 const require = createRequire(import.meta.url)
 
 export const MANIFEST_SCHEMA_VERSION = 2
+export const LINUX_PROVIDER_EXEC_MODE = 'exec-without-inherited-fds'
 
 // Pin N-API 8 so a Node header bump cannot silently raise the shipped addon ABI.
 export const SLOT_NAPI_VERSION = 8
@@ -207,6 +208,10 @@ export function findSlotProblems(manifest, prebuildsDir, requiredSlots) {
     if (!entry) {
       problems.push(`${slot}: not built`)
       continue
+    }
+    // A matching hash alone does not tell us whether an older helper recognizes the daemon argv.
+    if (slot.startsWith('linux-') && entry.providerExecMode !== LINUX_PROVIDER_EXEC_MODE) {
+      problems.push(`${slot}: provider exec helper lacks the daemon exec mode; rebuild the slot`)
     }
     const required = [
       ...(isCompatSlot(slot) ? Object.keys(COMPAT_SLOT_ADDONS) : []),
