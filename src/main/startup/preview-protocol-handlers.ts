@@ -4,9 +4,9 @@ import { installJiraImageProtocolHandler } from '../jira/attachments/image-proto
 import { installConnectorAvatarProtocolHandler } from '../connector-avatars/connector-avatar-protocol'
 
 /** The protocol-scoped preview handlers, which must exist before any webview attaches. */
-export function installPreviewProtocolHandlers(): void {
+export function installPreviewProtocolHandlers(isGitAvatarEnabled: () => boolean): void {
   installMediaPreviewProtocolHandler()
   installJiraImageProtocolHandler()
-  installConnectorAvatarProtocolHandler()
+  installConnectorAvatarProtocolHandler(isGitAvatarEnabled)
   installDocPreviewProtocolHandler()
 }

@@ -120,6 +120,7 @@ export function CommitsCompareNode({
   if (!compareWith) {
     return withPicker(
       <ScmViewTreeRow
+        nodeId="compare"
         data-testid="scm-commits-compare"
         depth={depth}
         icon={<GitCompare className="size-3.5 text-muted-foreground" />}
@@ -162,6 +163,11 @@ export function CommitsCompareNode({
     ) : (
       <div style={{ paddingLeft: depth * SCM_VIEW_INDENT_PX }}>
         <GitHistoryCommitFiles
+          selectionPrefix={JSON.stringify([
+            'compare',
+            summary?.headOid ?? branch,
+            summary?.baseOid ?? compareWith.id
+          ])}
           state={
             summary?.status === 'ready' && shown?.result
               ? { status: 'ready', entries: shown.result.entries }
@@ -176,6 +182,7 @@ export function CommitsCompareNode({
     <>
       {withPicker(
         <ScmViewTreeRow
+          nodeId="compare"
           data-testid="scm-commits-compare"
           depth={depth}
           expanded={expanded}

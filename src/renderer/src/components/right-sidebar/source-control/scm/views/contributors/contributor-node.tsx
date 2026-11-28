@@ -1,5 +1,4 @@
 import React from 'react'
-import { User } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitContributor,
@@ -8,6 +7,7 @@ import type {
 import type { ScmRepo } from '../../repos/scm-repo-types'
 import type { CommitNodeActions } from '../commits/commit-node-menu'
 import { ScmViewRefCommits } from '../scm-view-ref-commits'
+import { GitAuthorAvatar } from '../git-author-avatar'
 import { ScmViewTreeRow } from '../scm-view-tree-row'
 import { contributorIdent } from './contributor-rows'
 import { useContributorCommits } from './use-contributor-commits'
@@ -31,6 +31,7 @@ function ContributorCommits({
   return (
     <ScmViewRefCommits
       state={commits.state}
+      listId={contributorIdent(contributor)}
       repo={repo}
       actions={commitActions}
       depth={depth}
@@ -74,13 +75,14 @@ export function ContributorNode({
   return (
     <>
       <ScmViewTreeRow
+        nodeId={`contributor:${contributorIdent(contributor)}`}
         data-testid="scm-contributor-row"
         data-contributor={contributor.email}
-        data-current={contributor.current || undefined}
+        aria-current={contributor.current ? 'true' : undefined}
         depth={depth}
         expanded={commitsBlocked === null ? open : undefined}
         aria-disabled={commitsBlocked !== null || undefined}
-        icon={<User className="size-3.5 text-muted-foreground" />}
+        icon={<GitAuthorAvatar name={contributor.name} email={contributor.email} />}
         label={
           contributor.current
             ? t('sourceControl.views.contributors.you', '{{name}} (you)', {

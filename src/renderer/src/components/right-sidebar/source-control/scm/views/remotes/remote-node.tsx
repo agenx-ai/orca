@@ -57,6 +57,7 @@ export function RemoteNode({
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <ScmViewTreeRow
+            nodeId={`remote:${remote.name}`}
             data-testid="folder-remote-row"
             data-remote={remote.name}
             depth={depth}
@@ -115,6 +116,7 @@ export function RemoteNode({
                 <ContextMenu>
                   <ContextMenuTrigger asChild>
                     <ScmViewTreeRow
+                      nodeId={ref.id}
                       data-testid="scm-remote-branch-row"
                       data-branch={ref.name}
                       depth={depth + 1}
@@ -140,6 +142,7 @@ export function RemoteNode({
                 {open ? (
                   <ScmViewRefCommits
                     state={page}
+                    listId={ref.id}
                     repo={repo}
                     actions={commitActions}
                     depth={depth + 2}

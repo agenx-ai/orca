@@ -233,6 +233,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   showGitIgnoredFiles?: boolean
   /** Preferred Source Control changes layout. Per-user, not per-workspace. */
   sourceControlViewMode: SourceControlViewMode
+  /** Show author avatars in Source Control Views. Per-user, not per-workspace. */
+  sourceControlShowAvatars: boolean
   /** Preferred Source Control group order. Per-user, not per-workspace. */
   sourceControlGroupOrder: SourceControlGroupOrder
   /** Compare base defaults to the branch upstream instead of the repo default; affects only the compare/diff view, not the PR/rebase target. Per-user. */

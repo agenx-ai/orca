@@ -3,6 +3,7 @@ import type {
   GitHistoryOptions,
   GitHistoryResult
 } from '../../../../../shared/git/history/git-history-types'
+import { getFixedGitHistoryRange } from '../../../../../shared/git/history/git-history-revisions'
 import type { GitMutationInFlight } from '../../../../../shared/git/commands/git-mutation-in-flight'
 import type {
   GitConflictOperation,
@@ -22,6 +23,7 @@ import { gateRuntimeGitHistoryAuthorExact } from './runtime-git-history-author'
 import { GIT_READ_TIMEOUT_MS } from '../../../../../shared/git/commands/git-command-timeout'
 import {
   GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
+  GIT_HISTORY_REF_RANGE_RUNTIME_CAPABILITY,
   GIT_VIEW_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 
@@ -251,12 +253,11 @@ export async function getRuntimeGitRefs(
 // A filter can walk the whole history before a page fills; outlast the host's Git read timeout.
 const FILTERED_HISTORY_TIMEOUT_MS = GIT_READ_TIMEOUT_MS + 10_000
 
+// `wakeWslDistro` is only for a local, user-initiated Refresh.
 export async function getRuntimeGitHistory(
   context: RuntimeGitContext,
-  /** `wakeWslDistro`: Refresh, a user act that may start a stopped WSL distro. Local only. */
   { wakeWslDistro, ...options }: GitHistoryOptions & { wakeWslDistro?: boolean } = {}
 ): Promise<GitHistoryResult> {
-  const target = context.target
   if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return window.api.git.history({
       worktreePath: resolveLocalWorktreePath(context),
@@ -267,17 +268,16 @@ export async function getRuntimeGitHistory(
   }
   const filtered =
     options.path !== undefined || options.follow !== undefined || options.author !== undefined
-  // Older hosts strip the filters and would answer with unfiltered history.
-  const pinned = filtered
-    ? await assertRuntimeGitCapability(
-        context,
-        GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
-        GIT_VIEW_UPDATE_REQUIRED_MESSAGE
-      )
-    : {}
-  const params = await gateRuntimeGitHistoryAuthorExact(target, options)
+  const capability = getFixedGitHistoryRange(options)
+    ? GIT_HISTORY_REF_RANGE_RUNTIME_CAPABILITY
+    : GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY
+  const pinned =
+    filtered || capability === GIT_HISTORY_REF_RANGE_RUNTIME_CAPABILITY
+      ? await assertRuntimeGitCapability(context, capability, GIT_VIEW_UPDATE_REQUIRED_MESSAGE)
+      : {}
+  const params = await gateRuntimeGitHistoryAuthorExact(context.target, options)
   return callRuntimeRpc<GitHistoryResult>(
-    target,
+    context.target,
     'git.history',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...params },
     { timeoutMs: filtered ? FILTERED_HISTORY_TIMEOUT_MS : 15_000, ...pinned }

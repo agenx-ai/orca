@@ -24275,6 +24275,12 @@
     "refWorkingTree": {
       "tooLarge": "Too many changed files ({{count}}) to list over this connection."
     },
+    "avatars": {
+      "setting": "Show avatars",
+      "description": "Show Git author avatars. Sends email hashes to Gravatar or looks up GitHub noreply accounts on GitHub.",
+      "networkUnavailable": "Avatars failed to load repeatedly. You can turn off avatars on a private network.",
+      "disable": "Turn off avatars"
+    },
     "panel": {
       "directSshUnsupported": "Source Control does not support folders on direct SSH hosts. Connect the host as an Orca server to manage its repositories.",
       "theHost": "the host"
@@ -24355,6 +24361,11 @@
         "worktreeBadge": "worktree"
       },
       "comingSoon": "Coming soon",
+      "commitDescription": "{{author}}, {{time}}",
+      "overAWeekAgo": "Over a week ago",
+      "overAMonthAgo": "Over a month ago",
+      "overThreeMonthsAgo": "Over 3 months ago",
+      "fileHistoryUncommitted": "Uncommitted Changes",
       "commitNotPushed": "Not yet pushed",
       "commits": {
         "actionFailed": "Commit action failed.",

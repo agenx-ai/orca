@@ -99,6 +99,29 @@ describe('real Windows file history', () => {
 })
 
 describe('real branch-only history', () => {
+  it('uses the pinned base and non-current tip for a bounded branch range', async () => {
+    const { repo, git } = await createRepository()
+    const tip = (await git(['rev-parse', 'refs/heads/first'])).stdout.trim()
+    const base = (await git(['rev-parse', 'refs/heads/first^'])).stdout.trim()
+    const pinned = await loadGitHistoryFromExecutor(git, repo, {
+      refs: [tip],
+      baseRef: base,
+      branchOnly: true,
+      limit: 1
+    })
+    expect(pinned.items.map(({ subject }) => subject)).toEqual(['A'])
+    expect(pinned.hasMore).toBe(false)
+    const unrelated = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+    const truncated = await loadGitHistoryFromExecutor(git, repo, {
+      refs: [tip],
+      baseRef: unrelated,
+      branchOnly: true,
+      limit: 1
+    })
+    expect(truncated.items.map(({ subject }) => subject)).toEqual(['A'])
+    expect(truncated.hasMore).toBe(true)
+  })
+
   it('stops at the base, marks commits the upstream has, and pages with skip', async () => {
     const { repo, git } = await createRepository()
     await git(['checkout', '--quiet', 'first'])

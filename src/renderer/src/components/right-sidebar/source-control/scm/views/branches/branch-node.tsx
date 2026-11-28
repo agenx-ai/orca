@@ -99,6 +99,7 @@ export function BranchNode({
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <ScmViewTreeRow
+            nodeId={branch.id}
             data-testid="folder-branch-row"
             data-branch={branch.name}
             aria-current={current ? 'true' : undefined}
@@ -152,6 +153,8 @@ export function BranchNode({
         <div data-testid="folder-branch-history" data-branch={branch.name}>
           <ScmViewRefCommits
             state={commits}
+            localBranch={branch}
+            listId={branch.id}
             repo={repo}
             actions={commitActions}
             inHeadHistory={current}

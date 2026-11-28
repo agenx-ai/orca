@@ -326,6 +326,9 @@ test('folder views pane follows the focused repository', async ({
   await expect(repoRow(orcaPage, 'focus-repo-b')).toHaveAttribute('aria-current', 'true')
   await expect(commitRows.filter({ hasText: 'only in b' })).toBeVisible({ timeout: 30_000 })
   await expect(commitsView).toHaveCount(1)
+  const selected = commitRows.filter({ hasText: 'only in b' })
+  await selected.getByRole('button').click()
+  await expect(selected).toHaveAttribute('data-current', 'true')
 
   await repoRow(orcaPage, 'focus-repo-a').getByText('focus-repo-a', { exact: true }).click()
   await expect(repoRow(orcaPage, 'focus-repo-a')).toHaveAttribute('aria-current', 'true')
@@ -340,8 +343,121 @@ test('folder views pane follows the focused repository', async ({
   await expect(repoRow(orcaPage, 'focus-repo-b')).toHaveAttribute('aria-current', 'true')
   await expect(repoRow(orcaPage, 'focus-repo-a')).toHaveAttribute('aria-selected', 'true')
   await expect(commitRows.filter({ hasText: 'only in a' })).toHaveCount(0, { timeout: 30_000 })
-  await expect(commitRows.filter({ hasText: 'only in b' })).toBeVisible({ timeout: 30_000 })
+  await expect(selected).toBeVisible({ timeout: 30_000 })
+  await expect(selected).not.toHaveAttribute('data-current', 'true')
   await expect(commitsView).toHaveCount(1)
+})
+
+test('folder Views select commit and file rows and show unpublished icons and date markers', async ({
+  orcaPage,
+  electronApp,
+  registerPostElectronShutdownCleanup
+}) => {
+  // Why: configuring a local upstream and loading the isolated Electron workspace takes multiple Git and UI round-trips.
+  test.setTimeout(180_000)
+  const root = mkdtempSync(path.join(os.tmpdir(), 'orca-nested-git-commit-rows-'))
+  registerPostElectronShutdownCleanup(async () => rmSync(root, { recursive: true, force: true }))
+  const repoPath = createRepo(root, 'history-repo')
+  const now = new Date().setUTCHours(12, 0, 0, 0)
+  const date = (days: number): string => new Date(now - days * 86_400_000).toISOString()
+  // The author dates are all recent; only the committer dates cross marker boundaries.
+  const datedCommit = (committerDaysAgo: number, ...args: string[]): string => {
+    execFileSync('git', ['-C', repoPath, 'commit', '--quiet', '--date', date(1), ...args], {
+      env: { ...process.env, GIT_COMMITTER_DATE: date(committerDaysAgo) }
+    })
+    return git(repoPath, 'rev-parse', 'HEAD')
+  }
+  datedCommit(125, '--amend', '--no-edit')
+  const quarter = datedCommit(77, '--allow-empty', '-m', 'quarter change')
+  datedCommit(76, '--allow-empty', '-m', 'before quarter boundary')
+  const month = datedCommit(25, '--allow-empty', '-m', 'month change')
+  datedCommit(24, '--allow-empty', '-m', 'before month boundary')
+  // Keep the 77-day boundary just after the first page of 50 commits.
+  for (let i = 0; i < 44; i++) {
+    datedCommit(11, '--allow-empty', '-m', `padding ${i}`)
+  }
+  const week = datedCommit(7, '--allow-empty', '-m', 'week change')
+  const remote = path.join(root, '.origin.git')
+  mkdirSync(remote)
+  git(remote, 'init', '--bare')
+  git(repoPath, 'remote', 'add', 'origin', remote)
+  git(repoPath, 'push', '-u', 'origin', 'main')
+  datedCommit(6, '--allow-empty', '-m', 'before week boundary')
+  writeFileSync(path.join(repoPath, 'local.txt'), 'local only\n')
+  git(repoPath, 'add', 'local.txt')
+  datedCommit(0, '-m', 'local change')
+
+  await waitForSessionReady(orcaPage)
+  await orcaPage.clock.setFixedTime(now)
+  await electronApp.evaluate(({ session }) => {
+    session.defaultSession.webRequest.onBeforeRequest(
+      { urls: ['https://www.gravatar.com/*', 'https://avatars.githubusercontent.com/*'] },
+      (_request, respond) => respond({ cancel: true })
+    )
+  })
+  await orcaPage.evaluate(() =>
+    window.__store?.getState().updateSettings({ sourceControlShowAvatars: true })
+  )
+  await openFolderWorkspace(orcaPage, root, 'Nested Git Commit Rows')
+  await showRepositoriesPane(orcaPage)
+  // Why: the isolated workspace must finish its scan before a nested repository appears.
+  await expect(repoRow(orcaPage, 'history-repo')).toBeVisible({ timeout: 60_000 })
+  await showView(orcaPage, 'commits')
+  const view = orcaPage.getByTestId('scm-commits-view')
+  const rows = view.getByTestId('scm-commit-row')
+  const unpublished = rows.filter({ hasText: 'local change' })
+  const arrow = unpublished.getByTestId('scm-commit-unpushed')
+  // Why: the row gets its unpublished icon after reading the repository history snapshot.
+  await expect(arrow).toBeVisible({ timeout: 30_000 })
+  await expect(unpublished.locator('img')).toHaveCount(0)
+  const upstream = rows.filter({ hasText: 'week change' })
+  await expect(upstream.getByTestId('scm-commit-unpushed')).toHaveCount(0)
+  // The hidden Electron window does not trigger Chromium's viewport-based lazy image loading.
+  await upstream.evaluate((row) => {
+    const image = row.querySelector('img')
+    if (image) {
+      image.loading = 'eager'
+    }
+  })
+  await expect(upstream.locator('img')).toHaveCount(0)
+  await expect(upstream.getByText('OT', { exact: true })).toBeVisible()
+  const markerRows = '[data-testid="scm-commit-date-marker"] + [data-testid="scm-commit-row"]'
+  const markers = view.getByTestId('scm-commit-date-marker')
+  await expect(markers).toHaveCount(2)
+  await expect(view.locator(markerRows).nth(0)).toHaveAttribute('data-commit', week)
+  await expect(view.locator(markerRows).nth(1)).toHaveAttribute('data-commit', month)
+  await view.getByTestId('scm-commits-load-more').getByRole('button').click()
+  await expect(markers).toHaveCount(3)
+  await expect(view.locator(markerRows).nth(0)).toHaveAttribute('data-commit', week)
+  await expect(view.locator(markerRows).nth(1)).toHaveAttribute('data-commit', month)
+  await expect(view.locator(markerRows).nth(2)).toHaveAttribute('data-commit', quarter)
+
+  await unpublished.getByRole('button').click()
+  await expect(unpublished).toHaveAttribute('data-current', 'true')
+  const file = view.getByTestId('git-history-commit-file').filter({ hasText: 'local.txt' })
+  await file.click()
+  await expect(orcaPage.locator('.editor-header-path').first()).toContainText('local.txt')
+  await expect(file).toHaveAttribute('data-current', 'true')
+  await expect(unpublished).not.toHaveAttribute('data-current', 'true')
+  await upstream.getByRole('button').click()
+  await expect(upstream).toHaveAttribute('data-current', 'true')
+  await expect(file).not.toHaveAttribute('data-current', 'true')
+
+  await showView(orcaPage, 'remotes')
+  await orcaPage.getByTestId('folder-remote-row').getByRole('button').first().click()
+  await orcaPage.getByTestId('scm-remote-branch-row').getByRole('button').first().click()
+  const remoteHistory = orcaPage.getByTestId('folder-branch-commits')
+  await expect(remoteHistory.getByTestId('scm-commit-row').first()).toHaveAttribute(
+    'data-commit',
+    week
+  )
+  await expect(remoteHistory.getByTestId('scm-commit-date-marker')).toHaveCount(2)
+  await expect(remoteHistory.locator(markerRows).nth(0)).toHaveAttribute('data-commit', month)
+  await expect(remoteHistory.locator(markerRows).nth(1)).toHaveAttribute('data-commit', quarter)
+  await expect(remoteHistory.getByTestId('scm-commit-unpushed')).toHaveCount(0)
+  await showView(orcaPage, 'commits')
+  await expect(upstream).toBeVisible()
+  await expect(view.locator('[data-current="true"]')).toHaveCount(0)
 })
 
 test('folder commits view compares HEAD with another ref', async ({
@@ -367,6 +483,12 @@ test('folder commits view compares HEAD with another ref', async ({
   const commitsView = orcaPage.getByTestId('scm-commits-view')
   const compareRow = commitsView.getByTestId('scm-commits-compare')
   await expect(compareRow).toContainText('Compare feature/two with', { timeout: 60_000 })
+  await expect(
+    commitsView
+      .getByTestId('scm-commit-row')
+      .filter({ hasText: 'two change' })
+      .getByTestId('scm-commit-unpushed')
+  ).toBeVisible()
   await compareRow.click()
   await orcaPage
     .getByTestId('scm-commits-compare-picker')

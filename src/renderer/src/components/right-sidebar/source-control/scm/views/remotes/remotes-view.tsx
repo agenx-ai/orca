@@ -196,6 +196,7 @@ function RemotesTree({ repo, refreshRevision, depth }: ScmViewContentProps): Rea
         </div>
       ) : (
         <ScmViewTreeRow
+          nodeId="add-remote"
           data-testid="scm-remote-add"
           depth={depth}
           icon={<Plus className="size-3.5 text-muted-foreground" />}

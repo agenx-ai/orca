@@ -14,7 +14,8 @@ function logRecord({
   legacyDecorations = '',
   message,
   author = 'Ada Lovelace',
-  timestamp = 1_700_000_000
+  timestamp = 1_700_000_000,
+  committerTimestamp = timestamp
 }: {
   hash: string
   parents?: string[]
@@ -23,13 +24,14 @@ function logRecord({
   message: string
   author?: string
   timestamp?: number
+  committerTimestamp?: number
 }): string {
   return `${[
     hash,
     author,
     'ada@example.com',
     String(timestamp),
-    String(timestamp),
+    String(committerTimestamp),
     parents.join(' '),
     decorations,
     legacyDecorations,
@@ -38,6 +40,21 @@ function logRecord({
 }
 
 describe('git history parsing', () => {
+  it('preserves distinct author and committer dates in milliseconds', () => {
+    const [item] = parseGitHistoryLog(
+      logRecord({
+        hash: HEAD_OID,
+        message: 'Rebased change',
+        timestamp: 1_600_000_000,
+        committerTimestamp: 1_700_000_000
+      })
+    )
+    expect(item).toMatchObject({
+      timestamp: 1_600_000_000_000,
+      committerTimestamp: 1_700_000_000_000
+    })
+  })
+
   it('falls back to %D decorations when Git predates the %(decorate:…) placeholder', () => {
     // Why: Git < 2.43 echoes the placeholder and exits zero (#15507).
     const stdout = logRecord({

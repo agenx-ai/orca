@@ -8,7 +8,12 @@ import { useRuntimeTargetCapability } from '../../../folder/use-runtime-target-c
 import { useGitHistoryCommitActions } from '../../../sync/use-git-history-commit-actions'
 import { useGitHistoryCommitFiles } from '../../../sync/use-git-history-commit-files'
 import type { ScmRepo } from '../../repos/scm-repo-types'
-import { CommitNode } from '../commits/commit-node'
+import { ScmCommitList } from '../commits/scm-commit-list'
+import { useScmUnpushedCommits } from '../commits/use-scm-unpushed-commits'
+import { ScmViewRowSelection } from '../scm-view-row-selection'
+import { toSourceControlRowOpenEvent } from '../../../listing/split-open'
+import { STATUS_COLORS } from '@/lib/source-control/paths/git-path-decoration'
+import { STATUS_LABELS } from '../../../../../../../../shared/git/status/git-status-labels'
 import { useCommitsHistory } from '../commits/use-commits-history'
 import type { ScmViewFileContentProps } from '../scm-view-registry'
 import { ScmViewRepoScope } from '../scm-view-repo-scope'
@@ -45,6 +50,7 @@ type TreeProps = {
   follow: boolean
   pinned: boolean
   refreshRevision: number
+  selectionScopeKey?: string
 }
 
 /** The file, then the commits touching it (expanding to their files) and Load more. */
@@ -60,7 +66,7 @@ function FileHistoryTree({
   const filter = useMemo(() => ({ path: relativePath, follow }), [relativePath, follow])
   const history = useCommitsHistory(repo, refreshRevision, filter)
   const [expanded, setExpanded] = useState(true)
-  const { resolveSplitTargetGroupId } = useScmViewRowOpening(repo)
+  const { resolveSplitTargetGroupId, handleOpenDiff } = useScmViewRowOpening(repo)
   const commitActions = useGitHistoryCommitActions({
     activeWorktreeId: repo.worktreeId,
     worktreePath: repo.worktreePath,
@@ -82,6 +88,13 @@ function FileHistoryTree({
   }
   const { result } = history
   const commitFiles = useGitHistoryCommitFiles(result, actions.loadCommitFiles)
+  const unpushed = useScmUnpushedCommits({ repo, result, headHistory: true })
+  const workingChange = useAppStore(
+    (state) =>
+      state.gitStatusByWorktree[repo.worktreeId]?.find(
+        (entry) => entry.path === relativePath && entry.area !== 'staged'
+      ) ?? state.gitStatusByWorktree[repo.worktreeId]?.find((entry) => entry.path === relativePath)
+  )
 
   const body = (): React.ReactNode => {
     if (!result) {
@@ -100,25 +113,20 @@ function FileHistoryTree({
             depth={1}
           />
         ) : null}
-        {result.items.map((item) => (
-          <CommitNode
-            key={item.id}
-            item={item}
-            depth={1}
-            // Path-limited history cannot tell which commits the upstream lacks.
-            unpushed={false}
-            expanded={commitFiles.expanded.has(item.id)}
-            files={commitFiles.filesByCommit[item.id]}
-            loadedAt={history.loadedAt}
-            repo={repo}
-            actions={actions}
-            // File history is read from HEAD.
-            inHeadHistory
-            onToggle={() => commitFiles.handleToggleExpand(item)}
-          />
-        ))}
+        <ScmCommitList
+          result={result}
+          files={commitFiles}
+          listId={relativePath}
+          depth={1}
+          repo={repo}
+          actions={actions}
+          loadedAt={history.loadedAt}
+          unpushed={unpushed}
+          inHeadHistory
+        />
         {result.hasMore ? (
           <ScmViewTreeRow
+            nodeId={`more:${relativePath}`}
             data-testid="scm-file-history-load-more"
             depth={1}
             label={
@@ -138,6 +146,7 @@ function FileHistoryTree({
   return (
     <div data-testid="scm-file-history-view" aria-busy={history.loading || undefined}>
       <ScmViewTreeRow
+        nodeId={`file:${relativePath}`}
         data-testid="scm-file-history-file"
         data-pinned={pinned ? 'true' : undefined}
         depth={0}
@@ -154,6 +163,30 @@ function FileHistoryTree({
         tooltip={file.filePath}
         onActivate={() => setExpanded(!expanded)}
       />
+      {expanded && workingChange ? (
+        <ScmViewTreeRow
+          nodeId={`uncommitted:${relativePath}`}
+          depth={1}
+          icon={
+            <span
+              className="text-3xs font-bold"
+              style={{ color: STATUS_COLORS[workingChange.status] }}
+              aria-hidden
+            >
+              {STATUS_LABELS[workingChange.status]}
+            </span>
+          }
+          label={t('sourceControl.views.fileHistoryUncommitted', 'Uncommitted Changes')}
+          onActivate={(event) => {
+            const before = useAppStore.getState().activeFileId
+            handleOpenDiff(workingChange, toSourceControlRowOpenEvent(event))
+            const opened = useAppStore.getState().activeFileId
+            if (!pinned && opened && opened !== before) {
+              markFileHistoryOpenedDiff(opened, file)
+            }
+          }}
+        />
+      ) : null}
       {expanded ? body() : null}
     </div>
   )
@@ -182,7 +215,11 @@ function FileHistoryRepoContent(props: TreeProps): React.JSX.Element {
     )
   }
   // Keyed so another file or rename mode starts with fresh history and expansion.
-  return <FileHistoryTree key={`${relativePath}\0${follow}`} {...props} />
+  return (
+    <ScmViewRowSelection key={`${relativePath}\0${follow}`} scopeKey={props.selectionScopeKey}>
+      <FileHistoryTree {...props} />
+    </ScmViewRowSelection>
+  )
 }
 
 /**
@@ -191,7 +228,8 @@ function FileHistoryRepoContent(props: TreeProps): React.JSX.Element {
  */
 export function FileHistoryView({
   repos,
-  refreshRevision
+  refreshRevision,
+  selectionScopeKey
 }: ScmViewFileContentProps): React.JSX.Element {
   const t = useTranslate()
   const options = useFileHistoryOptions()
@@ -237,6 +275,7 @@ export function FileHistoryView({
         follow={options.follow}
         pinned={options.pinned !== null}
         refreshRevision={refreshRevision}
+        selectionScopeKey={selectionScopeKey}
       />
     </ScmViewRepoScope>
   )

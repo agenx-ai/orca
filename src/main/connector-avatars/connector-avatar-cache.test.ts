@@ -48,6 +48,7 @@ describe('ConnectorAvatarCache', () => {
     // Gravatar's miss goes through an image proxy that would fetch any URL.
     for (const location of [
       'https://i1.wp.com/a.slack-edge.com/d.png',
+      'https://www.gravatar.com/avatar/55502f40dc8b7c769880b10874abc9d0',
       'http://169.254.169.254/x'
     ]) {
       const away = cache(async () => new Response(null, { status: 302, headers: { location } }))

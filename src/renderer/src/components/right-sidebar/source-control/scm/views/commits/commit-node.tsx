@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowUp, GitCommitHorizontal } from 'lucide-react'
+import { ArrowUp } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -11,6 +11,7 @@ import {
   type GitHistoryCommitFilesState
 } from '../../../sync/git-history-commit-files'
 import { GitHistoryRefBadge } from '../../../sync/git-history-row'
+import { GitAuthorAvatar } from '../git-author-avatar'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
 import type { ScmRepo } from '../../repos/scm-repo-types'
 import { CommitNodeMenu, type CommitNodeActions } from './commit-node-menu'
@@ -24,7 +25,7 @@ function UnpushedIcon(): React.JSX.Element {
     <Tooltip>
       <TooltipTrigger asChild>
         <ArrowUp
-          className="size-3.5 text-status-warning"
+          className="size-3.5 text-[color:var(--git-decoration-added)]"
           aria-label={label}
           data-testid="scm-commit-unpushed"
         />
@@ -36,11 +37,13 @@ function UnpushedIcon(): React.JSX.Element {
   )
 }
 
-/** One commit: ref badges, subject, author and age; unpushed commits show a yellow ↑. Expands to its files. */
+/** One commit: ref badges, subject, author and age; expands to its files. */
 export function CommitNode({
   item,
+  listId,
   depth,
   unpushed,
+  menuUnpushed,
   expanded,
   files,
   loadedAt,
@@ -50,8 +53,10 @@ export function CommitNode({
   onToggle
 }: {
   item: GitHistoryItem
+  listId: string
   depth: number
-  unpushed: boolean
+  unpushed: boolean | undefined
+  menuUnpushed: boolean
   expanded: boolean
   files: GitHistoryCommitFilesState | undefined
   /** When the page arrived; the age counts from it so renders stay pure. */
@@ -63,17 +68,26 @@ export function CommitNode({
   onToggle: () => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
+  const t = useTranslate()
+  const nodeId = `commit:${JSON.stringify([listId, item.id])}`
   const refs = dedupeRemoteTrackingRefs(item.references ?? [])
   const age =
     item.timestamp !== undefined && loadedAt > 0
       ? formatUiCoarseRelativeTime(item.timestamp - loadedAt, intlLocale)
       : ''
-  const description = [item.author, age].filter(Boolean).join(', ')
+  const description =
+    item.author && age
+      ? t('sourceControl.views.commitDescription', '{{author}}, {{time}}', {
+          author: item.author,
+          time: age
+        })
+      : item.author || age
   return (
     <>
       <ContextMenu>
         <ContextMenuTrigger asChild>
           <ScmViewTreeRow
+            nodeId={nodeId}
             data-testid="scm-commit-row"
             data-commit={item.id}
             data-unpushed={unpushed ? 'true' : undefined}
@@ -82,8 +96,10 @@ export function CommitNode({
             icon={
               unpushed ? (
                 <UnpushedIcon />
+              ) : unpushed === undefined ? (
+                <span />
               ) : (
-                <GitCommitHorizontal className="size-3.5 text-muted-foreground" />
+                <GitAuthorAvatar name={item.author} email={item.authorEmail} />
               )
             }
             leading={
@@ -110,13 +126,14 @@ export function CommitNode({
           item={item}
           repo={repo}
           actions={actions}
-          unpushed={unpushed}
+          unpushed={menuUnpushed}
           inHeadHistory={inHeadHistory}
         />
       </ContextMenu>
       {expanded ? (
         <div style={{ paddingLeft: depth * SCM_VIEW_INDENT_PX }}>
           <GitHistoryCommitFiles
+            selectionPrefix={nodeId}
             state={files ?? { status: 'loading' }}
             onOpenFile={(entry, event) => actions.openCommitFile(item, entry, event)}
             onOpenAll={() => void actions.openHistoryCommitDiff(item)}
