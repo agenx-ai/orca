@@ -31,6 +31,7 @@ export class RuntimeGitCommands {
   readonly getRuntimeGitCommitDiff: RuntimeGitDiffCommands['getRuntimeGitCommitDiff']
   readonly getRuntimeGitRemoteFileUrl: RuntimeGitDiffCommands['getRuntimeGitRemoteFileUrl']
   readonly getRuntimeGitRemoteCommitUrl: RuntimeGitDiffCommands['getRuntimeGitRemoteCommitUrl']
+  readonly getRuntimeGitCommitLineDiff: RuntimeGitDiffCommands['getRuntimeGitCommitLineDiff']
   readonly getRuntimeGitBlame: RuntimeGitDiffCommands['getRuntimeGitBlame']
   readonly abortRuntimeGitMerge: RuntimeGitSyncCommands['abortRuntimeGitMerge']
   readonly abortRuntimeGitRebase: RuntimeGitSyncCommands['abortRuntimeGitRebase']
@@ -122,6 +123,7 @@ export class RuntimeGitCommands {
     this.getRuntimeGitCommitDiff = diff.getRuntimeGitCommitDiff.bind(diff)
     this.getRuntimeGitRemoteFileUrl = diff.getRuntimeGitRemoteFileUrl.bind(diff)
     this.getRuntimeGitRemoteCommitUrl = diff.getRuntimeGitRemoteCommitUrl.bind(diff)
+    this.getRuntimeGitCommitLineDiff = diff.getRuntimeGitCommitLineDiff.bind(diff)
     this.getRuntimeGitBlame = diff.getRuntimeGitBlame.bind(diff)
     this.abortRuntimeGitMerge = sync.abortRuntimeGitMerge.bind(sync)
     this.abortRuntimeGitRebase = sync.abortRuntimeGitRebase.bind(sync)

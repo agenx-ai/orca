@@ -274,6 +274,9 @@ importers:
       stream-json:
         specifier: 3.7.0
         version: 3.7.0
+      string-width:
+        specifier: 8.2.1
+        version: 8.2.1
       tldts:
         specifier: 7.4.19
         version: 7.4.19

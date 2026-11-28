@@ -1,15 +1,38 @@
-import type { GitBlameCommit } from './git-blame-types'
+import type { GitBlameCommit, GitBlameRangeOrigin } from './git-blame-types'
 
-const RECORD_HEADER = /^([0-9a-f]{40}|[0-9a-f]{64}) \d+ (\d+) (\d+)$/
+const RECORD_HEADER = /^([0-9a-f]{40}|[0-9a-f]{64}) (\d+) (\d+) (\d+)$/
 
-type ParsedBlame = { commits: GitBlameCommit[]; ranges: number[] }
+type ParsedBlame = { commits: GitBlameCommit[]; ranges: number[]; origins: GitBlameRangeOrigin[] }
+
+// core.quotePath=false leaves UTF-8 intact; Git still C-quotes control characters and quotes.
+function decodePath(path: string): string {
+  if (!path.startsWith('"')) {
+    return path
+  }
+  return path.slice(1, -1).replace(/\\([abfnrtv"\\]|[0-7]{3})/g, (_match, escape: string) => {
+    const controls: Record<string, string> = {
+      a: '\x07',
+      b: '\b',
+      f: '\f',
+      n: '\n',
+      r: '\r',
+      t: '\t',
+      v: '\v',
+      '"': '"',
+      '\\': '\\'
+    }
+    return controls[escape] ?? String.fromCharCode(Number.parseInt(escape, 8))
+  })
+}
 
 /** Parse `git blame --incremental`; commit headers appear only on a commit's first record. */
 export function parseGitBlameIncremental(output: string): ParsedBlame {
   const commits: GitBlameCommit[] = []
   const commitIndexByOid = new Map<string, number>()
-  const records: [start: number, count: number, commitIndex: number][] = []
+  const records: { range: [number, number, number]; origin: GitBlameRangeOrigin }[] = []
   let current: GitBlameCommit | undefined
+  let originalStartLine = 0
+  let previous: GitBlameRangeOrigin['previous']
   let currentStart = 0
   let currentCount = 0
 
@@ -29,8 +52,10 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
         commitIndexByOid.set(oid, commits.length)
         commits.push(current)
       }
-      currentStart = Number(header[2])
-      currentCount = Number(header[3])
+      originalStartLine = Number(header[2])
+      currentStart = Number(header[3])
+      currentCount = Number(header[4])
+      previous = undefined
       continue
     }
     const space = line.indexOf(' ')
@@ -44,12 +69,26 @@ export function parseGitBlameIncremental(output: string): ParsedBlame {
       current.authorTime = Number(value) * 1000
     } else if (key === 'summary') {
       current.summary = value
+    } else if (key === 'previous') {
+      const separator = value.indexOf(' ')
+      previous = { oid: value.slice(0, separator), path: decodePath(value.slice(separator + 1)) }
     } else if (key === 'filename') {
-      records.push([currentStart, currentCount, commitIndexByOid.get(current.oid)!])
+      records.push({
+        range: [currentStart, currentCount, commitIndexByOid.get(current.oid)!],
+        origin: {
+          originalStartLine,
+          originalPath: decodePath(value),
+          ...(previous ? { previous } : {})
+        }
+      })
       current = undefined
     }
   }
 
-  records.sort((a, b) => a[0] - b[0])
-  return { commits, ranges: records.flat() }
+  records.sort((a, b) => a.range[0] - b.range[0])
+  return {
+    commits,
+    ranges: records.flatMap((record) => record.range),
+    origins: records.map((record) => record.origin)
+  }
 }

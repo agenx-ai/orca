@@ -10,6 +10,7 @@ type FakeState = {
   activeFileId: string | null
   activeTabType: string
   gitStatusHeadByWorktree: Record<string, string>
+  gitStatusByWorktree: Record<string, never[]>
   statusBarVisible: boolean
   statusBarItems: string[]
 }
@@ -27,6 +28,10 @@ vi.mock('@/runtime/source-control/git/runtime-git-blame-client', () => ({
 }))
 vi.mock('../view-mode/editor-panel-file-mode', () => ({ canUseChangesModeForFile: () => true }))
 vi.mock('./git-blame-target', () => ({
+  loadUnpublishedFolderBlameTarget: () => null,
+  didGitBlameIndexStatusChange: () => false,
+  sameBlameTarget: (a: { relativePath: string } | null, b: { relativePath: string } | null) =>
+    a?.relativePath === b?.relativePath,
   openFileById: (files: { id: string }[], id: string) => files.find((file) => file.id === id),
   resolveGitBlameTarget: (_state: unknown, file: { id: string }) => ({
     git: { target: { kind: 'local' }, worktreeId: 'wt', worktreePath: '/repo', connectionId: null },
@@ -49,7 +54,7 @@ function fakeEditor(id: string): editor.IStandaloneCodeEditor {
     getPosition: () => null,
     createDecorationsCollection: () => ({ set: () => {}, clear: () => {} }),
     onDidChangeModelContent: () => disposable,
-    onDidChangeCursorPosition: () => disposable,
+    onDidChangeCursorSelection: () => disposable,
     onDidFocusEditorText: () => disposable
   } as unknown as editor.IStandaloneCodeEditor
 }
@@ -64,6 +69,7 @@ it('runs git blame only for the front editor among many mounted ones', async () 
     activeFileId: 'file-0.ts',
     activeTabType: 'editor',
     gitStatusHeadByWorktree: { wt: 'head-a' },
+    gitStatusByWorktree: {},
     statusBarVisible: true,
     statusBarItems: ['git-blame']
   }))

@@ -1,3 +1,5 @@
+import { isGitUser } from '../../../../shared/git/git-user-identity'
+import { readGitUserIdent } from '../git-current-user'
 import type {
   GitContributor,
   GitContributorScope
@@ -41,50 +43,6 @@ export async function listGitContributors(
     }
     return contributors
   })
-}
-
-type GitUserIdent = { name?: string; email?: string }
-
-/** Every configured part matches, as GitLens marks the current user; emails ignore case. */
-function isGitUser(user: GitUserIdent, contributor: Pick<GitContributor, 'name' | 'email'>) {
-  return (
-    (user.name === undefined || user.name === contributor.name) &&
-    (user.email === undefined || user.email.toLowerCase() === contributor.email.toLowerCase())
-  )
-}
-
-/** `user.name`/`user.email` mailmapped like shortlog's idents; null when neither is set. */
-async function readGitUserIdent(
-  execution: ReturnType<typeof gitReadOptionsForWorktree>
-): Promise<GitUserIdent | null> {
-  const read = async (key: string): Promise<string | undefined> => {
-    try {
-      return (
-        (await gitExecFileAsync(['config', '--get', key], execution)).stdout.trim() || undefined
-      )
-    } catch {
-      // Unset (exit 1) or unreadable: nobody is marked, the list still loads.
-      return undefined
-    }
-  }
-  const [name, email] = await Promise.all([read('user.name'), read('user.email')])
-  if (!email) {
-    return name ? { name } : null
-  }
-  try {
-    const { stdout } = await gitExecFileAsync(
-      // `--`: a name starting with `-` is an ident, not an option.
-      ['check-mailmap', '--', name ? `${name} <${email}>` : `<${email}>`],
-      execution
-    )
-    const mapped = /^(.*?) ?<([^<>]*)>$/.exec(stdout.trim())
-    if (mapped) {
-      return { ...(name ? { name: mapped[1] || name } : {}), email: mapped[2] }
-    }
-  } catch {
-    // Unmapped below.
-  }
-  return { name, email }
 }
 
 /** False only when HEAD names no commit; Git failures (not a repo, timeouts) reject. */

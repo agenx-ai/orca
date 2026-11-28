@@ -1,3 +1,4 @@
+import type { GitUserIdentity } from '../git-user-identity'
 export type GitHistoryGraphColorId =
   | 'git-graph-ref'
   | 'git-graph-remote-ref'
@@ -111,6 +112,7 @@ export type GitHistoryBranchRange = {
 }
 
 export type GitHistoryResult = {
+  currentUser?: GitUserIdentity
   refs?: GitHistoryRefs
   resolvedRefs?: string[]
   historyToken?: string

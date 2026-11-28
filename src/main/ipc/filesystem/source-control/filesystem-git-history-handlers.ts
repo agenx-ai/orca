@@ -68,6 +68,7 @@ export function registerFilesystemGitHistoryHandlers({ store }: FilesystemHandle
         worktreePath: string
         filePath: string
         knownHeadOid?: string
+        includeWorkingTree?: boolean
         connectionId?: string
       }
     ): Promise<GitBlameResult> => {
@@ -82,7 +83,8 @@ export function registerFilesystemGitHistoryHandlers({ store }: FilesystemHandle
             worktreePath,
             validateGitRelativeFilePath(worktreePath, args.filePath),
             gitOptions,
-            args.knownHeadOid
+            args.knownHeadOid,
+            args.includeWorkingTree
           )
       )
     }

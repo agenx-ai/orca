@@ -252,6 +252,7 @@
     "ssh2": "^1.17.0",
     "stream-chain": "4.2.6",
     "stream-json": "3.7.0",
+    "string-width": "8.2.1",
     "tldts": "7.4.19",
     "tweetnacl": "^1.0.3",
     "ws": "^8.22.0",
