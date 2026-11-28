@@ -3609,10 +3609,14 @@ html.native-shell .app-layout {
 
 /* Inline git blame after the cursor line; injected text, so selection and copy ignore it. */
 .monaco-editor .orca-git-blame-inline {
-  color: var(--muted-foreground);
+  color: #99999959;
   font-style: normal;
-  opacity: 0.75;
-  margin-left: 3em;
+  font-variant-numeric: tabular-nums;
+  margin-inline-start: 3em;
+}
+
+.monaco-editor:is(.hc-black, .hc-light) .orca-git-blame-inline {
+  color: #99999999;
 }
 
 .monaco-editor .orca-conflict-marker-label {

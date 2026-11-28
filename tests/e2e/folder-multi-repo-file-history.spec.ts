@@ -9,8 +9,8 @@ import { waitForSessionReady } from './desktop/renderer-probes/store'
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
     'git',
-    ['-c', 'user.name=Orca Test', '-c', 'user.email=orca@test.local', ...args],
-    { cwd, encoding: 'utf8' }
+    ['-C', cwd, '-c', 'user.name=Orca Test', '-c', 'user.email=orca@test.local', ...args],
+    { encoding: 'utf8', env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(cwd) } }
   ).trim()
 }
 
@@ -36,10 +36,11 @@ function commitFile(repoPath: string, file: string, content: string, message: st
 async function openFolderWorkspace(
   orcaPage: Page,
   parentPath: string,
-  name: string
+  name: string,
+  sourceControl = true
 ): Promise<string> {
   return orcaPage.evaluate(
-    async ({ parentPath: folderPath, name: folderName }) => {
+    async ({ parentPath: folderPath, name: folderName, sourceControl }) => {
       const store = window.__store
       if (!store) {
         throw new Error('window.__store is not available')
@@ -64,11 +65,11 @@ async function openFolderWorkspace(
       const key = `folder:${folder.folderWorkspace.id}`
       const state = store.getState()
       state.setActiveWorktree(key)
-      state.setRightSidebarTab('source-control')
-      state.setRightSidebarOpen(true)
+      state.setRightSidebarTab(sourceControl ? 'source-control' : 'explorer')
+      state.setRightSidebarOpen(sourceControl)
       return key
     },
-    { parentPath, name }
+    { parentPath, name, sourceControl }
   )
 }
 
@@ -194,4 +195,41 @@ test('folder file history follows the editor file, pins it, and follows renames'
   // Another editor file is still followed.
   await openEditorFile(orcaPage, workspaceKey, root, path.join('notes-repo', 'notes.txt'))
   await expect(fileRow).toContainText('notes.txt', { timeout: 30_000 })
+})
+
+test('inline blame finds folder repositories with Source Control closed and hides the edited row', async ({
+  orcaPage,
+  registerPostElectronShutdownCleanup
+}) => {
+  // Why: folder discovery, loading Monaco, and Git subprocesses all need CI headroom.
+  test.setTimeout(180_000)
+  const root = mkdtempSync(path.join(os.tmpdir(), 'orca-folder-inline-blame-'))
+  registerPostElectronShutdownCleanup(async () => rmSync(root, { recursive: true, force: true }))
+  const rootRepo = createRepo(root, '.')
+  commitFile(rootRepo, 'root.txt', 'root line\n', 'root commit')
+  const inner = createRepo(root, 'inline-repo')
+  commitFile(inner, 'nested.txt', 'first line\nsecond line\n', 'nested commit')
+
+  await orcaPage.setViewportSize({ width: 1280, height: 800 })
+  await waitForSessionReady(orcaPage)
+  await orcaPage.evaluate(() => window.__store?.getState().updateSettings({ uiLanguage: 'zh' }))
+  const workspaceKey = await openFolderWorkspace(orcaPage, root, 'Inline Blame Folder', false)
+  const annotation = orcaPage.locator('.monaco-editor .orca-git-blame-inline')
+  await openEditorFile(orcaPage, workspaceKey, root, 'root.txt')
+  await expect(annotation).toContainText('root commit', { timeout: 30_000 })
+  await expect(annotation).not.toContainText('Orca Test')
+
+  await openEditorFile(orcaPage, workspaceKey, root, path.join('inline-repo', 'nested.txt'))
+  const firstLine = orcaPage.locator('.monaco-editor .view-line').filter({ hasText: 'first line' })
+  await firstLine.click()
+  await expect(annotation).toContainText('nested commit', { timeout: 30_000 })
+  await orcaPage.keyboard.press('Home')
+  await orcaPage.keyboard.insertText('X')
+  await expect(firstLine).toContainText('Xfirst line')
+  await expect(annotation).toHaveCount(0)
+  await orcaPage.keyboard.press('ArrowDown')
+  await expect(annotation).toContainText('nested commit')
+  await orcaPage.keyboard.press('ArrowUp')
+  await expect(annotation).toBeVisible()
+  await expect(annotation).not.toContainText('nested commit')
 })

@@ -249,6 +249,9 @@ importers:
       ssh2:
         specifier: ^1.17.0
         version: 1.17.0(patch_hash=def1408158978a9387f38303972030c1962519b7ce563dbf4ca376deb3a308bf)
+      string-width:
+        specifier: 8.2.1
+        version: 8.2.1
       tweetnacl:
         specifier: ^1.0.3
         version: 1.0.3

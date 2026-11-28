@@ -6,6 +6,7 @@ import {
 import {
   GitBranchDiff,
   GitCommitDiff,
+  GitCommitLineDiff,
   GitBlame,
   GitDiff
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
@@ -63,6 +64,19 @@ export const GIT_DIFF_METHODS = [
       )
   }),
   defineMethod({
+    name: 'git.commitLineDiff',
+    permission: 'workspace',
+    params: GitCommitLineDiff,
+    handler: async ({ worktree, ...params }, { runtime, clientKind, requestId }) => {
+      const result = await runtime.getRuntimeGitCommitLineDiff(worktree, params)
+      const budget = remoteDiffContentBudget(clientKind, requestId)
+      return budget !== undefined &&
+        remoteRpcResultExceedsContentBudget(result, budget, ['oldLine', 'newLine'])
+        ? null
+        : result
+    }
+  }),
+  defineMethod({
     name: 'git.blame',
     permission: 'workspace',
     params: GitBlame,
@@ -70,15 +84,30 @@ export const GIT_DIFF_METHODS = [
       const result = await runtime.getRuntimeGitBlame(
         params.worktree,
         params.filePath,
-        params.knownHeadOid
+        params.knownHeadOid,
+        params.includeWorkingTree
       )
       const budget = remoteDiffContentBudget(clientKind, requestId)
       // The reply carries the HEAD text; past the remote reply budget it would be refused anyway.
-      return result.kind === 'ready' &&
-        budget !== undefined &&
-        remoteRpcResultExceedsContentBudget(result, budget, ['headText'])
-        ? { kind: 'too-large' as const }
-        : result
+      if (
+        budget === undefined ||
+        !remoteRpcResultExceedsContentBudget(result, budget, ['headText', 'indexText'])
+      ) {
+        return result
+      }
+      let baseline = result
+      if (result.kind === 'ready' && result.origins) {
+        const { origins: _origins, ...withoutOrigins } = result
+        baseline = withoutOrigins
+        if (!remoteRpcResultExceedsContentBudget(baseline, budget, ['headText', 'indexText'])) {
+          return baseline
+        }
+      }
+      const { indexText, ...withoutIndex } = baseline
+      return indexText !== undefined &&
+        !remoteRpcResultExceedsContentBudget(withoutIndex, budget, ['headText'])
+        ? withoutIndex
+        : { kind: 'too-large' as const }
     }
   })
 ]

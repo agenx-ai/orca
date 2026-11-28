@@ -298,10 +298,6 @@ export const gitApi = {
     sha: string
     connectionId?: string
   }): Promise<string | null> => ipcRenderer.invoke('git:remoteCommitUrl', args),
-  blame: (args: {
-    worktreePath: string
-    filePath: string
-    knownHeadOid?: string
-    connectionId?: string
-  }): Promise<GitBlameResult> => ipcRenderer.invoke('git:blame', args)
+  blame: (args: Parameters<PreloadApi['git']['blame']>[0]): Promise<GitBlameResult> =>
+    ipcRenderer.invoke('git:blame', args)
 } satisfies PreloadApi['git']

@@ -7,7 +7,7 @@ import type { LineBlame } from './git-blame-line-store'
 
 const DATE_FORMAT: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
 
-/** `Ada Lovelace, 3 months ago`, shared by the inline annotation and the status bar. */
+/** `Ada Lovelace, 3 months ago` for the status bar. */
 export function formatLineBlameSummary(line: LineBlame, now = Date.now()): string {
   if (line.kind === 'uncommitted') {
     return translate('editor.gitBlame.uncommitted', 'Uncommitted changes')

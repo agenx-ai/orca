@@ -49,6 +49,24 @@ export function publishFocusedLineBlame(next: FocusedLineBlame | null): void {
   }
 }
 
+export function publishEditorLineBlame(
+  ownerId: string,
+  fileId: string,
+  line: LineBlame | null,
+  git: RuntimeGitContext | null,
+  pending: boolean
+): void {
+  const current = getFocusedLineBlame()
+  if (line) {
+    publishFocusedLineBlame({ ownerId, fileId, line, stale: false, released: false, git })
+  } else if (current && pending) {
+    // Dim while typing or loading so the status bar doesn't shift.
+    publishFocusedLineBlame({ ...current, ownerId, fileId, stale: true, released: false })
+  } else {
+    publishFocusedLineBlame(null)
+  }
+}
+
 /**
  * Keep the owner's blame (hidden) when its editor goes away, so the next active editor can take it
  * over as its loading placeholder instead of the status bar shifting.

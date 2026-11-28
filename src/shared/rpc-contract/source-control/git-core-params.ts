@@ -88,7 +88,8 @@ export const GitDiff = lazyZodSchema(() =>
 // Hosts that predate knownHeadOid ignore it and resend the full blame.
 export const GitBlame = lazyZodSchema(() =>
   GitFilePath.extend({
-    knownHeadOid: z.string().optional()
+    knownHeadOid: z.string().optional(),
+    includeWorkingTree: z.boolean().optional()
   })
 )
 
@@ -199,6 +200,14 @@ export const GitCommitDiff = lazyZodSchema(() =>
     commitOid: FullGitObjectId,
     parentOid: FullGitObjectId.nullable().optional(),
     oldPath: z.string().optional()
+  })
+)
+
+export const GitCommitLineDiff = lazyZodSchema(() =>
+  WorktreeSelector.extend({
+    oid: FullGitObjectId,
+    path: z.string().min(1),
+    originalLine: z.number().int().positive()
   })
 )
 

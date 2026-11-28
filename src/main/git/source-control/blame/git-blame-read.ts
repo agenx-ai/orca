@@ -1,5 +1,10 @@
+import { stat } from 'node:fs/promises'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { basename, dirname, join } from 'node:path'
-import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
+import type {
+  GitBlameResult,
+  GitBlameWorkingTree
+} from '../../../../shared/git/blame/git-blame-types'
 import { parseGitBlameIncremental } from '../../../../shared/git/blame/git-blame-incremental-parser'
 import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import {
@@ -8,9 +13,15 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
-import { readGitBlobAtOidPath, type BlobConversion } from '../diffs/git-blob-read'
+import {
+  readGitBlobAtIndexPath,
+  readGitBlobAtOidPath,
+  type BlobConversion
+} from '../diffs/git-blob-read'
+import { literalPathspec } from '../git-pathspec'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
 import { GitBlameResultCache } from './git-blame-result-cache'
+import { getCachedGitCurrentUser } from '../git-current-user'
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
@@ -29,35 +40,90 @@ export async function getBlame(
   worktreePath: string,
   filePath: string,
   options: GitRuntimeOptions = {},
-  knownHeadOid?: string
+  knownHeadOid?: string,
+  includeWorkingTree?: boolean
 ): Promise<GitBlameResult> {
   const fileDir = join(worktreePath, dirname(filePath))
-  const head = await resolveHead(fileDir, options)
+  const fileName = basename(filePath)
+  const [head, workingTree, worktreeMtime] = await Promise.all([
+    resolveHead(fileDir, options),
+    includeWorkingTree ? readBlameWorkingTree(fileDir, fileName, options) : undefined,
+    includeWorkingTree ? readWorktreeMtime(join(fileDir, fileName), options) : undefined
+  ])
+  const worktree = { ...workingTree, ...(worktreeMtime === undefined ? {} : { worktreeMtime }) }
   if (!head) {
-    return UNAVAILABLE
+    return workingTree ? { kind: 'untracked', ...worktree } : UNAVAILABLE
   }
+  const repoRoot = head.prefix
+    .split('/')
+    .filter(Boolean)
+    .reduce((dir) => dirname(dir), fileDir)
+  const user = getCachedGitCurrentUser(repoRoot, { ...options, admissionTier: 'background' })
   // Unshallowing keeps HEAD but changes blame, so shallowness is part of the baseline identity.
   const baseline = head.shallow ? `${head.oid}+shallow` : head.oid
   if (baseline === knownHeadOid) {
-    return { kind: 'unchanged' }
+    return { kind: 'unchanged', ...worktree, currentUser: (await user) ?? null }
   }
-  const fileName = basename(filePath)
   const repoPath = `${head.prefix}${fileName}`
   const key = `${head.commonDir}\0${baseline}\0${repoPath}`
   const cached = blameCache.get(key)
-  if (cached) {
-    return cached
+  const result =
+    cached ??
+    (await blameReadDedupe.run(key, async () => {
+      const result = await readBlame(fileDir, fileName, repoPath, head.oid, options)
+      if (result.kind === 'ready') {
+        result.headOid = baseline
+      }
+      if (result.kind !== 'unavailable') {
+        blameCache.set(key, result)
+      }
+      return result
+    }))
+  return { ...result, ...worktree, currentUser: (await user) ?? null }
+}
+
+async function readWorktreeMtime(
+  filePath: string,
+  options: GitRuntimeOptions
+): Promise<number | undefined> {
+  const hostPath = resolveWorktreeHostPath(filePath, options)
+  return hostPath ? (await stat(hostPath).catch(() => undefined))?.mtimeMs : undefined
+}
+
+async function readBlameWorkingTree(
+  fileDir: string,
+  fileName: string,
+  options: GitRuntimeOptions
+): Promise<GitBlameWorkingTree | undefined> {
+  const readOptions = { ...options, admissionTier: options.admissionTier ?? 'background' }
+  try {
+    const { stdout } = await gitExecFileAsync(
+      [
+        'diff',
+        '--cached',
+        '--raw',
+        '-z',
+        '--no-relative',
+        '--no-renames',
+        '--',
+        literalPathspec(fileName, fileDir, options)
+      ],
+      gitReadOptionsForWorktree(fileDir, readOptions)
+    )
+    const [header, repoPath] = stdout.split('\0', 2)
+    if (header.endsWith(' U')) {
+      return { workingTreeState: 'conflict' }
+    }
+    if (repoPath && / [AMT]$/.test(header)) {
+      const blob = await readGitBlobAtIndexPath(fileDir, repoPath, readOptions, RAW_BLOB)
+      if (blob.exists && !blob.isBinary && !blob.tooLarge && !blob.failed) {
+        return { workingTreeState: 'working', indexText: blob.content }
+      }
+    }
+    return { workingTreeState: 'working' }
+  } catch {
+    return undefined
   }
-  return blameReadDedupe.run(key, async () => {
-    const result = await readBlame(fileDir, fileName, repoPath, head.oid, options)
-    if (result.kind === 'ready') {
-      result.headOid = baseline
-    }
-    if (result.kind !== 'unavailable') {
-      blameCache.set(key, result)
-    }
-    return result
-  })
 }
 
 async function resolveHead(
@@ -105,17 +171,29 @@ function withoutGlobalGitConfig(): NodeJS.ProcessEnv {
   return env
 }
 
-async function runBlame(
+export async function runBlame(
   fileDir: string,
   fileName: string,
   oid: string,
   options: GitRuntimeOptions,
+  line?: number,
   withoutGlobalConfig = false
 ): Promise<{ stdout: string } | 'too-large' | null> {
   try {
     const { stdout } = await gitExecFileAsync(
       // Source-line coordinates: a textconv driver would renumber lines away from headText.
-      ['blame', '--root', '--incremental', '--no-textconv', oid, '--', fileName],
+      [
+        '-c',
+        'core.quotePath=false',
+        'blame',
+        '--root',
+        '--incremental',
+        '--no-textconv',
+        ...(line === undefined ? [] : ['-L', `${line},${line}`]),
+        oid,
+        '--',
+        fileName
+      ],
       {
         ...gitReadOptionsForWorktree(fileDir, options),
         ...(withoutGlobalConfig ? { env: withoutGlobalGitConfig() } : {})
@@ -130,7 +208,7 @@ async function runBlame(
     // clear that multi-valued key from the command line, so retry once without global config.
     const stderr = readGitCommandFailureStderr(error) ?? ''
     if (!withoutGlobalConfig && stderr.includes('could not open object name list')) {
-      return runBlame(fileDir, fileName, oid, options, true)
+      return runBlame(fileDir, fileName, oid, options, line, true)
     }
     return null
   }

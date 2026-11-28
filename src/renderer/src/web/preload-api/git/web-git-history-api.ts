@@ -67,14 +67,15 @@ export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs
         filtered ? GIT_READ_TIMEOUT_MS + 10_000 : undefined
       )
     },
-    blame: async ({ worktreePath, filePath, knownHeadOid }) => {
+    blame: async ({ worktreePath, filePath, knownHeadOid, includeWorkingTree }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
       return callRuntimeResult(
         'git.blame',
         {
           worktree: toRuntimeWorktreeSelector(worktree.id),
           filePath,
-          knownHeadOid
+          knownHeadOid,
+          includeWorkingTree
         },
         // Large files with long history take seconds to blame, past the 30s default.
         120_000

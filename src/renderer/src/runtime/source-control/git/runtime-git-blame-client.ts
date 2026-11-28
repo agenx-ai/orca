@@ -1,4 +1,9 @@
-import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
+import type {
+  GitBlameResult,
+  GitCommitLineDiffInput,
+  GitCommitLineDiffResult
+} from '../../../../../shared/git/blame/git-blame-types'
+import { GIT_COMMIT_LINE_DIFF_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { GIT_BLAME_CAPABILITY } from '../../../../../shared/source-control/runtime/git-graph-capabilities'
 import {
   resolveLocalWorktreePath,
@@ -15,7 +20,8 @@ const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 export async function getRuntimeGitBlame(
   context: RuntimeGitContext,
   filePath: string,
-  knownHeadOid?: string
+  knownHeadOid?: string,
+  includeWorkingTree?: boolean
 ): Promise<GitBlameResult> {
   const target = context.target
   try {
@@ -24,6 +30,7 @@ export async function getRuntimeGitBlame(
         worktreePath: resolveLocalWorktreePath(context),
         filePath,
         knownHeadOid,
+        includeWorkingTree,
         connectionId: context.connectionId
       })
     }
@@ -36,11 +43,68 @@ export async function getRuntimeGitBlame(
     return await callRuntimeRpc<GitBlameResult>(
       target,
       'git.blame',
-      { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePath, knownHeadOid },
+      {
+        worktree: toRuntimeWorktreeSelector(context.worktreeId),
+        filePath,
+        knownHeadOid,
+        includeWorkingTree
+      },
       // Large files with long history take seconds to blame.
       { timeoutMs: 120_000 }
     )
   } catch {
     return UNAVAILABLE
+  }
+}
+
+const commitLineDiffs = new Map<string, Promise<GitCommitLineDiffResult>>()
+
+/** Load only on demand; old hosts leave the line diff out of the hover. */
+export async function getRuntimeGitCommitLineDiff(
+  context: RuntimeGitContext,
+  args: GitCommitLineDiffInput
+): Promise<GitCommitLineDiffResult> {
+  const { target, worktreeId } = context
+  if (!worktreeId) {
+    return null
+  }
+  try {
+    if (
+      target.kind === 'environment' &&
+      !(await runtimeEnvironmentSupportsCapability(
+        target.environmentId,
+        GIT_COMMIT_LINE_DIFF_RUNTIME_CAPABILITY
+      ))
+    ) {
+      return null
+    }
+    const key = JSON.stringify([target, worktreeId, args.oid, args.path, args.originalLine])
+    const cached = commitLineDiffs.get(key)
+    if (cached) {
+      return await cached
+    }
+    const pending = callRuntimeRpc<GitCommitLineDiffResult>(target, 'git.commitLineDiff', {
+      worktree: toRuntimeWorktreeSelector(worktreeId),
+      ...args
+    })
+    commitLineDiffs.set(key, pending)
+    if (commitLineDiffs.size > 256) {
+      const [oldest] = commitLineDiffs.keys()
+      commitLineDiffs.delete(oldest)
+    }
+    try {
+      const result = await pending
+      if (result === null && commitLineDiffs.get(key) === pending) {
+        commitLineDiffs.delete(key)
+      }
+      return result
+    } catch (error) {
+      if (commitLineDiffs.get(key) === pending) {
+        commitLineDiffs.delete(key)
+      }
+      throw error
+    }
+  } catch {
+    return null
   }
 }

@@ -24410,6 +24410,10 @@
       }
     },
     "gitBlame": {
+      "you": "你",
+      "now": "现在",
+      "stagedChanges": "已暂存的更改",
+      "mergeChanges": "合并更改",
       "uncommitted": "未提交的更改",
       "openCommitFailed": "无法加载提交差异",
       "statusAriaLabel": "Git blame：{{summary}}",

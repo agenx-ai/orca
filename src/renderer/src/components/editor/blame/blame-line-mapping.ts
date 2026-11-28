@@ -1,4 +1,7 @@
+import type { editor } from 'monaco-editor'
 import { diffArrays } from 'diff'
+import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
+import type { LineBlame } from './git-blame-line-store'
 
 /** Pathological diffs give up rather than stall typing; blame then hides until the next edit. */
 const DIFF_TIMEOUT_MS = 50
@@ -37,6 +40,64 @@ export function mapBufferLinesToHead(
         mapping[bufferLine++] = headLine++
       }
     }
+  }
+  return mapping
+}
+
+function commitIndexForHeadLine(ranges: number[], headLine: number): number {
+  const line = headLine + 1
+  let low = 0
+  let high = ranges.length / 3 - 1
+  while (low <= high) {
+    const mid = (low + high) >> 1
+    const start = ranges[mid * 3]
+    if (line < start) {
+      high = mid - 1
+    } else if (line >= start + ranges[mid * 3 + 1]) {
+      low = mid + 1
+    } else {
+      return ranges[mid * 3 + 2]
+    }
+  }
+  return -1
+}
+
+export function blameForMappedHeadLine(
+  blame: Extract<GitBlameResult, { kind: 'ready' }> | undefined,
+  headLine: number | undefined
+): LineBlame | null {
+  if (!blame || headLine === undefined) {
+    return null
+  }
+  if (headLine === UNCOMMITTED_LINE) {
+    return { kind: 'uncommitted' }
+  }
+  const commit = blame.commits[commitIndexForHeadLine(blame.ranges, headLine)]
+  return commit ? { kind: 'commit', commit } : null
+}
+
+export type BlameBufferMapping = {
+  versionId: number
+  lines: Int32Array | null
+  index?: Int32Array | null
+}
+
+export function updateBlameBufferMapping(
+  previous: BlameBufferMapping | null,
+  model: editor.ITextModel,
+  headLines?: string[],
+  indexLines?: string[]
+): BlameBufferMapping {
+  const versionId = model.getAlternativeVersionId()
+  const mapping =
+    previous?.versionId === versionId
+      ? previous
+      : {
+          versionId,
+          lines: headLines ? mapBufferLinesToHead(headLines, model.getLinesContent()) : null
+        }
+  if (indexLines && mapping.index === undefined) {
+    mapping.index = mapBufferLinesToHead(indexLines, model.getLinesContent())
   }
   return mapping
 }

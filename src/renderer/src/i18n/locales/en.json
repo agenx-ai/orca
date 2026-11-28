@@ -743,6 +743,10 @@
       }
     },
     "gitBlame": {
+      "you": "You",
+      "now": "now",
+      "stagedChanges": "Staged changes",
+      "mergeChanges": "Merge changes",
       "uncommitted": "Uncommitted changes",
       "openCommitFailed": "Failed to load commit diff",
       "statusAriaLabel": "Git blame: {{summary}}",
