@@ -44,7 +44,11 @@ function laneTree(slot, { version = '1.1.0', nodeHeaders = '24.21.0', bytes = sl
     version,
     napi: 8,
     nodeHeaders,
-    entry: { napi: 8, files }
+    entry: {
+      napi: 8,
+      ...(slot.startsWith('linux-') ? { providerExecMode: 'exec-without-inherited-fds' } : {}),
+      files
+    }
   })
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify(manifest))
   return dir

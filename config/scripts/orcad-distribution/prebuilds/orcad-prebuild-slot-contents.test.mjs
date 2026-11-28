@@ -33,6 +33,30 @@ const next = (slot, overrides = {}) => ({
 })
 
 describe('findSlotProblems', () => {
+  it('rejects a hash-valid Linux helper from before the daemon exec mode was added', () => {
+    const dir = temp()
+    const slot = 'linux-x64-glibc'
+    const helper = join(dir, slot, 'provider-exec', 'orca-provider-exec')
+    mkdirSync(join(dir, slot, 'provider-exec'), { recursive: true })
+    writeFileSync(helper, 'helper')
+    const manifest = mergeManifest(
+      null,
+      next(slot, {
+        entry: {
+          ...entry({ 'provider-exec/orca-provider-exec': sha256Of(helper) }),
+          platform: 'linux',
+          arch: 'x64',
+          libc: 'glibc'
+        }
+      })
+    )
+    expect(findSlotProblems(manifest, dir, [slot])).toEqual([
+      'linux-x64-glibc: provider exec helper lacks the daemon exec mode; rebuild the slot'
+    ])
+    manifest.slots[slot].providerExecMode = 'exec-without-inherited-fds'
+    expect(findSlotProblems(manifest, dir, [slot])).toEqual([])
+  })
+
   it('passes only when every named slot is present and every file matches its hash', () => {
     const dir = temp()
     mkdirSync(join(dir, 'darwin-arm64', 'provider-exec'), { recursive: true })
