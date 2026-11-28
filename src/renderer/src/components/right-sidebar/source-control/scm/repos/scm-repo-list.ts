@@ -3,6 +3,7 @@ import type { Worktree } from '../../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { normalizeRuntimePathForComparison } from '../../../../../../../shared/file-access/cross-platform-path'
+import { FOLDER_ROOT_REPO_PATH } from '../../../../../../../shared/folder-workspaces/folder-nested-git'
 import { attachedWorktreeOwnerKey } from '../../../folder-workspaces/folder-workspace-attached-worktrees'
 import type { FolderNestedRepoScopeEntry } from '../../folder/folder-nested-repo-scope'
 import type { SourceControlScope } from '../../panel/worktree-scope'
@@ -113,10 +114,17 @@ export function buildScmRepoList(input: ScmRepoListInput): ScmRepo[] {
     const { scope, repo: nested } = entry
     const kind = nestedKind(entry)
     const parentRelativePath = nested.parentRelativePath ?? null
+    const isRoot = nested.relativePath === FOLDER_ROOT_REPO_PATH
     const owner = ownersByPath.get(pathIdentity(scope.executionHostId, scope.worktree.path))
     if (owner && !placedOwners.has(owner)) {
       placedOwners.add(owner)
-      drafts.push({ ...owner, kind, nested, parentRelativePath })
+      drafts.push({
+        ...owner,
+        kind,
+        nested,
+        parentRelativePath,
+        ...(isRoot ? { name: nested.displayName } : {})
+      })
       continue
     }
     drafts.push({
@@ -130,7 +138,7 @@ export function buildScmRepoList(input: ScmRepoListInput): ScmRepo[] {
       connectionId: sourceControlSshConnectionId(scope.worktree, scope.repo, scope.executionHostId),
       target: scope.gitCopy?.transport ?? null,
       name: nested.displayName,
-      pathLabel: nested.relativePath,
+      pathLabel: isRoot ? scope.worktree.path : nested.relativePath,
       hostLabel: labelFor(scope.executionHostId),
       supportsHostedReview: false,
       nested,

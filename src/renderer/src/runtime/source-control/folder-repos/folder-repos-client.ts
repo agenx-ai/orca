@@ -35,7 +35,8 @@ export function scanFolderNestedRepos(
   const scanOptions = {
     timeoutMs,
     ...(options.maxDepth === undefined ? {} : { maxDepth: options.maxDepth }),
-    ...(options.maxRepos === undefined ? {} : { maxRepos: options.maxRepos })
+    ...(options.maxRepos === undefined ? {} : { maxRepos: options.maxRepos }),
+    ...(options.includeRootRepo === true ? { includeRootRepo: true } : {})
   }
   return callRuntimeRpc<FolderNestedRepoScanResult>(
     target,

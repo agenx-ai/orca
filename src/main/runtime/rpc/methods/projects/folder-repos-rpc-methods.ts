@@ -11,11 +11,12 @@ import {
   FolderReposScanQuery,
   FolderReposSettings
 } from '../../../../../shared/rpc-contract/folder-repos/folder-repos-params'
-import type {
-  FolderNestedRepo,
-  FolderNestedRepoScanResult,
-  FolderReposScanProgressResult,
-  FolderReposSettingsResult
+import {
+  FOLDER_ROOT_REPO_PATH,
+  type FolderNestedRepo,
+  type FolderNestedRepoScanResult,
+  type FolderReposScanProgressResult,
+  type FolderReposSettingsResult
 } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import {
   beginFolderRepoScan,
@@ -174,17 +175,17 @@ export const FOLDER_REPO_METHODS = [
           ignoredFolders: settings.ignoredFolders,
           ignoredRepositories,
           vsCodeDepth: true,
+          includeRootRepo: params.options?.includeRootRepo === true,
           onCandidate: async (repo) => {
-            const relativeRepoPath = relative(folderPath, repo.path)
             if (
               scanSignal.aborted ||
-              !relativeRepoPath ||
               !(await isNestedGitCheckout(repo.path)) ||
               scanSignal.aborted
             ) {
               return
             }
-            const normalizedRelativePath = relativeRepoPath.split(sep).join('/')
+            const normalizedRelativePath =
+              relative(folderPath, repo.path).split(sep).join('/') || FOLDER_ROOT_REPO_PATH
             if (ignoredRelativePaths.has(nestedRepoPathKey(normalizedRelativePath))) {
               return
             }

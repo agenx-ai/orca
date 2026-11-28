@@ -24556,6 +24556,7 @@
       "dropStash": "Drop Stash…",
       "dropStashDescription": "The stash will be deleted. This cannot be undone.",
       "empty": "No Git repositories found in this folder.",
+      "rootUpdateHost": "Update Orca on {{host}} to show the repository at the folder root.",
       "exclude": "Exclude Repository",
       "excluded": "{{repo}} excluded.",
       "expand": "Expand",

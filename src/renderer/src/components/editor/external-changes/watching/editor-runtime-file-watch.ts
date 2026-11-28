@@ -1,6 +1,10 @@
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY } from '../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import {
+  FOLDER_ROOT_REPO_PATH,
+  parseFolderNestedGitSelector
+} from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { subscribeRuntimeFileChanges } from '@/runtime/files/watching/runtime-file-watch-client'
 import { recordRuntimeNestedFileSelectorSupport } from '@/runtime/files/addressing/runtime-nested-file-address'
@@ -35,6 +39,10 @@ async function resolveNestedFallback(
   const fallback = target.nestedFallback
   if (!fallback) {
     return null
+  }
+  // A root repo and its owning folder watch the same path, even on hosts that predate `.`.
+  if (parseFolderNestedGitSelector(target.worktreeId)?.relativePath === FOLDER_ROOT_REPO_PATH) {
+    return fallback
   }
   const supported = await runtimeEnvironmentSupportsCapability(
     target.runtimeEnvironmentId,

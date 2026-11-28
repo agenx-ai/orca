@@ -23453,6 +23453,7 @@
       "dropStash": "删除储藏…",
       "dropStashDescription": "将删除该储藏，且无法撤销。",
       "empty": "此文件夹中未找到 Git 仓库",
+      "rootUpdateHost": "请更新 {{host}} 上的 Orca 以显示文件夹根目录中的 Git 仓库。",
       "exclude": "排除仓库",
       "excluded": "已排除 {{repo}}",
       "expand": "展开",

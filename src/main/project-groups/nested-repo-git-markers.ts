@@ -3,7 +3,10 @@ import { dirname, join, resolve } from 'node:path'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 
-async function probeGitMarkers(dirPath: string): Promise<{
+async function probeGitMarkers(
+  dirPath: string,
+  checkoutOnly = false
+): Promise<{
   hasGitMarker: boolean
   possibleGitMarker: boolean
 }> {
@@ -31,6 +34,9 @@ async function probeGitMarkers(dirPath: string): Promise<{
   if (marker?.isDirectory() === true || marker?.isFile() === true) {
     return { hasGitMarker: true, possibleGitMarker: true }
   }
+  if (checkoutOnly) {
+    return { hasGitMarker: false, possibleGitMarker }
+  }
   const [head, objects, refs] = await Promise.all(['HEAD', 'objects', 'refs'].map(readMarker))
   return {
     hasGitMarker:
@@ -39,8 +45,8 @@ async function probeGitMarkers(dirPath: string): Promise<{
   }
 }
 
-export async function hasGitMarker(dirPath: string): Promise<boolean> {
-  return (await probeGitMarkers(dirPath)).hasGitMarker
+export async function hasGitMarker(dirPath: string, checkoutOnly?: boolean): Promise<boolean> {
+  return (await probeGitMarkers(dirPath, checkoutOnly)).hasGitMarker
 }
 
 export async function mayNeedGitDiscovery(path: string, signal?: AbortSignal): Promise<boolean> {

@@ -2,6 +2,7 @@ import { readFile, realpath } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parse, type ParseError } from 'jsonc-parser'
 import { isAbsoluteRuntimePath } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import { FOLDER_ROOT_REPO_PATH } from '../../shared/folder-workspaces/folder-nested-git'
 import { nestedRepoPathKey } from './nested-repo-scan-rules'
 
 const SETTINGS_FILE = join('.vscode', 'settings.json')
@@ -92,17 +93,17 @@ function normalizeRelativePath(value: string): string[] | null {
     }
     segments.push(segment)
   }
-  return segments.length > 0 ? segments : null
+  return segments
 }
 
 function relativePathKey(segments: readonly string[]): string {
-  return nestedRepoPathKey(segments.join('/'))
+  return nestedRepoPathKey(segments.join('/') || FOLDER_ROOT_REPO_PATH)
 }
 
 function readScanRepositories(value: unknown): string[] {
   return readStringArray(value).flatMap((entry) => {
     const segments = normalizeRelativePath(entry)
-    return segments ? [relativePathKey(segments)] : []
+    return segments?.length ? [relativePathKey(segments)] : []
   })
 }
 
@@ -269,8 +270,8 @@ export async function resolveFolderGitIgnoredRepositories(
     }
     absolute.add(canonical)
     const inside = relative(folderPath, canonical)
-    if (inside && !isAbsolute(inside) && inside !== '..' && !inside.startsWith(`..${sep}`)) {
-      relativePaths.push(nestedRepoPathKey(inside.split(sep).filter(Boolean).join('/')))
+    if (!isAbsolute(inside) && inside !== '..' && !inside.startsWith(`..${sep}`)) {
+      relativePaths.push(relativePathKey(inside.split(sep).filter(Boolean)))
     }
   }
   return { absolute, relative: relativePaths }

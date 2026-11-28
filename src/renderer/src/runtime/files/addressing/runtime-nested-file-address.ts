@@ -1,5 +1,8 @@
 import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
-import { parseFolderNestedGitSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
+import {
+  FOLDER_ROOT_REPO_PATH,
+  parseFolderNestedGitSelector
+} from '../../../../../shared/folder-workspaces/folder-nested-git'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -26,11 +29,15 @@ export function runtimeWorkspaceFileAddress(
   worktreeId: string,
   relativePath: string
 ): { worktreeSelector: string; relativePath: string } {
-  const nested =
-    target.kind === 'environment' && foldersOnlyEnvironments.has(target.environmentId)
-      ? parseFolderNestedGitSelector(worktreeId)
-      : null
-  if (!nested) {
+  const nested = target.kind === 'environment' ? parseFolderNestedGitSelector(worktreeId) : null
+  if (nested?.relativePath === FOLDER_ROOT_REPO_PATH) {
+    return { worktreeSelector: toRuntimeWorktreeSelector(nested.folderSelector), relativePath }
+  }
+  if (
+    !nested ||
+    target.kind !== 'environment' ||
+    !foldersOnlyEnvironments.has(target.environmentId)
+  ) {
     return { worktreeSelector: toRuntimeWorktreeSelector(worktreeId), relativePath }
   }
   return {

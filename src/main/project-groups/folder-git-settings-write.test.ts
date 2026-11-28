@@ -47,6 +47,14 @@ describe('normalizeRepositoryRelativePath', () => {
 })
 
 describe('addFolderIgnoredRepository', () => {
+  it('stores the root checkout exclusion as a dot entry', async () => {
+    const folder = await tempFolder()
+    await expect(addFolderIgnoredRepository(folder, '.')).resolves.toBe('.')
+    expect(JSON.parse(await readFile(settingsPath(folder), 'utf8'))).toEqual({
+      'git.ignoredRepositories': ['.']
+    })
+  })
+
   it('creates .vscode/settings.json when the folder has none', async () => {
     const folder = await tempFolder()
     await expect(addFolderIgnoredRepository(folder, 'ccc/git1')).resolves.toBe('ccc/git1')

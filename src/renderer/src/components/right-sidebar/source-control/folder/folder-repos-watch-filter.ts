@@ -9,6 +9,7 @@ import {
   normalizeRuntimePathSeparators,
   relativePathInsideRoot
 } from '../../../../../../shared/file-access/cross-platform-path'
+import { FOLDER_ROOT_REPO_PATH } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 
 function eventRelativePaths(event: FsChangeEvent, folderPath: string): string[] {
   const absolutePaths = event.oldAbsolutePath
@@ -53,18 +54,18 @@ export function classifyFolderRepoLayoutChanges(
       continue
     }
     const marker = paths.find(isGitDirMarker)
+    const markerRepo =
+      marker === '.git' ? FOLDER_ROOT_REPO_PATH : marker?.slice(0, marker.lastIndexOf('/'))
     const markerArrived =
-      marker !== undefined &&
+      markerRepo !== undefined &&
       (event.kind === 'create' ||
         event.kind === 'rename' ||
         // Desktop batches can collapse a new .git file's create + update into just update.
         (event.kind === 'update' &&
           event.isDirectory !== true &&
-          marker.includes('/') &&
           !knownRepoPaths.some(
             (repo) =>
-              repoPathKey(repo, caseInsensitive) ===
-              repoPathKey(marker.slice(0, marker.lastIndexOf('/')), caseInsensitive)
+              repoPathKey(repo, caseInsensitive) === repoPathKey(markerRepo, caseInsensitive)
           )))
     if (markerArrived) {
       rescan = true
@@ -129,7 +130,10 @@ export function payloadAffectedRepoPaths(
   repoPaths: readonly string[]
 ): Set<string> {
   const caseInsensitive = isCaseInsensitiveRuntimeRoot(folderPath)
-  const repoKeys = repoPaths.map((path) => ({ path, key: repoPathKey(path, caseInsensitive) }))
+  const repoKeys = repoPaths.map((path) => ({
+    path,
+    key: path === FOLDER_ROOT_REPO_PATH ? '' : repoPathKey(path, caseInsensitive)
+  }))
   const affected = new Set<string>()
   for (const event of payload.events) {
     if (event.kind === 'overflow') {

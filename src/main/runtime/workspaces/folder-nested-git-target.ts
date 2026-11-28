@@ -7,6 +7,7 @@ import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-w
 import { folderWorkspaceToWorktree } from '../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { ParsedFolderNestedGitSelector } from '../../../shared/folder-workspaces/folder-nested-git'
 import {
+  FOLDER_ROOT_REPO_PATH,
   isFolderNestedGitSelector,
   parseFolderNestedGitSelector
 } from '../../../shared/folder-workspaces/folder-nested-git'
@@ -122,7 +123,10 @@ export async function resolveFolderNestedGitTarget(args: {
 }): Promise<ResolvedWorktree> {
   const { selector, parsed, root, rootHostId } = args
   requireReachableFilesystemRoute(rootHostId ?? root.hostId ?? LOCAL_EXECUTION_HOST_ID)
-  const segments = parsed.relativePath.split(process.platform === 'win32' ? /[\\/]/ : '/')
+  const isRoot = parsed.relativePath === FOLDER_ROOT_REPO_PATH
+  const segments = isRoot
+    ? []
+    : parsed.relativePath.split(process.platform === 'win32' ? /[\\/]/ : '/')
   if (
     isAbsolute(parsed.relativePath) ||
     segments.some((segment) => segment === '' || segment === '.' || segment === '..')
@@ -136,8 +140,8 @@ export async function resolveFolderNestedGitTarget(args: {
   if (!isRawPathInsideOrEqual(rootPath, candidatePath)) {
     throw new Error('selector_not_found')
   }
-  const repoPath = await realpathAcrossWslDriveMount(candidatePath)
-  if (!rawRelativePathInsideRoot(rootPath, repoPath)) {
+  const repoPath = isRoot ? rootPath : await realpathAcrossWslDriveMount(candidatePath)
+  if (!isRoot && !rawRelativePathInsideRoot(rootPath, repoPath)) {
     throw new Error('selector_not_found')
   }
   if (!(await isNestedGitCheckout(repoPath))) {

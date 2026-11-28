@@ -46,6 +46,17 @@ describe('Git Graph support for repos nested in an "Open as Folder" project', ()
     })
   })
 
+  it('blocks the root selector unless the host supports folder root repositories', async () => {
+    const root = createFolderNestedGitSelector(FOLDER_ID, '.')
+    hostCapabilities.current = ['layout.git-graph-tab.v1', 'files.nestedSelector.v1']
+    expect(gitGraphSupport(root)).toBe(false)
+    expect(await probeGitGraphSupport(root)).toBe(false)
+
+    hostCapabilities.current.push('folder.repos.root.v1')
+    expect(gitGraphSupport(root)).toBe(true)
+    expect(await probeGitGraphSupport(root)).toBe(true)
+  })
+
   it('blocks a host that declares the graph tab but predates nested selectors on project roots', async () => {
     hostCapabilities.current = ['layout.git-graph-tab.v1']
 

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArrowUpDown, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -15,6 +15,8 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { selectScmPersistKey } from '@/lib/source-control/scm-view/scm-view-store'
 import type { ScmRepoSort } from '@/lib/source-control/scm-view/scm-layout-persistence'
+import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import { folderNestedRepoPath } from '../../../../../../../shared/folder-workspaces/folder-nested-git'
 import { scmLockedBodyPx } from '../panes/scm-pane-layout'
 import type { ScmPaneSpec } from '../panes/scm-pane-stack'
 import type { ScmRepositoriesModel } from '../repos/use-scm-repositories'
@@ -32,12 +34,58 @@ export type RepositoriesPaneInput = {
   refreshRepo: (key: string) => Promise<void>
 }
 
+function useRootRepoUpgradeNotice(model: ScmRepositoriesModel, t: Translate): string | null {
+  const { folder, rootRepoSupported, disconnected } = model
+  const target = folder?.target
+  const canProbe = target?.kind === 'environment' && rootRepoSupported === false && !disconnected
+  const scanning = model.scan?.scanning ?? false
+  const hostName = useAppStore((state) =>
+    target?.kind === 'environment'
+      ? state.runtimeEnvironments.find((host) => host.id === target.environmentId)?.name
+      : undefined
+  )
+  const [markerFolder, setMarkerFolder] = useState<typeof folder>(null)
+  useEffect(() => {
+    if (!canProbe || !folder || !target || scanning) {
+      return
+    }
+    let active = true
+    void runtimePathExists(
+      { target, worktreeId: folder.folderWorktree.id, worktreePath: folder.folderPath },
+      folderNestedRepoPath(folder.folderPath, '.git')
+    ).then(
+      (exists) => {
+        if (active) {
+          setMarkerFolder(exists ? folder : null)
+        }
+      },
+      () => undefined
+    )
+    return () => {
+      active = false
+    }
+  }, [canProbe, folder, scanning, target])
+  return canProbe && markerFolder === folder
+    ? t(
+        'sourceControl.repositories.rootUpdateHost',
+        'Update Orca on {{host}} to show the repository at the folder root.',
+        {
+          host: hostName ?? t('sourceControl.panel.theHost', 'the host')
+        }
+      )
+    : null
+}
+
 function scanNotices(
   model: ScmRepositoriesModel,
-  t: Translate
+  t: Translate,
+  rootUpgradeNotice: string | null
 ): { leading: RepositoryNotice[]; trailing: RepositoryNotice[] } {
   const leading: RepositoryNotice[] = []
   const trailing: RepositoryNotice[] = []
+  if (rootUpgradeNotice) {
+    trailing.push({ id: 'root-upgrade', tone: 'warning', text: rootUpgradeNotice })
+  }
   // Direct-SSH and older-host notices are the panel's banner (ScmPanel).
   const scan = model.scan
   if (!scan) {
@@ -81,7 +129,7 @@ function scanNotices(
     }
     return { leading, trailing }
   }
-  if (model.repos.length === 0 && !stopped && !result.timedOut) {
+  if (model.repos.length === 0 && !stopped && !result.timedOut && !rootUpgradeNotice) {
     trailing.push({
       id: 'empty',
       tone: 'muted',
@@ -137,7 +185,8 @@ export function useRepositoriesPaneSpec({
     () => buildRepositoryRows(model.repos, view.sort, collapsed),
     [collapsed, model.repos, view.sort]
   )
-  const notices = scanNotices(model, t)
+  const rootUpgradeNotice = useRootRepoUpgradeNotice(model, t)
+  const notices = scanNotices(model, t, rootUpgradeNotice)
   const noticeCount = notices.leading.length + notices.trailing.length
   const scan = model.scan
   const rescan = (): void => scan?.rescan()
@@ -170,7 +219,9 @@ export function useRepositoriesPaneSpec({
   return {
     id: 'repositories',
     title,
-    visibleByDefault: model.folder ? model.repos.length !== 1 : model.repos.length > 1,
+    visibleByDefault:
+      rootUpgradeNotice !== null ||
+      (model.folder ? model.repos.length !== 1 : model.repos.length > 1),
     lockedBodyPx: scmLockedBodyPx(rows.length + noticeCount, view.visibleRows),
     actions: scan ? (
       <Tooltip>

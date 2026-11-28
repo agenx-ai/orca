@@ -8,13 +8,19 @@ import {
   useScmViewStore
 } from '@/lib/source-control/scm-view/scm-view-store'
 import type { AppState } from '@/store/types'
-import { FOLDER_REPOS_RUNTIME_CAPABILITY } from '../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import {
+  FOLDER_REPOS_RUNTIME_CAPABILITY,
+  FOLDER_ROOT_REPO_RUNTIME_CAPABILITY
+} from '../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import {
   getExecutionHostLabel,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../../shared/execution-host/execution-host'
-import type { FolderNestedRepo } from '../../../../../../../shared/folder-workspaces/folder-nested-git'
+import {
+  FOLDER_ROOT_REPO_PATH,
+  type FolderNestedRepo
+} from '../../../../../../../shared/folder-workspaces/folder-nested-git'
 import { folderNestedRepoScope } from '../../folder/folder-nested-repo-scope'
 import { folderReposRootKey } from '../../folder/folder-repos-cache'
 import { useFolderReposScan } from '../../folder/use-folder-repos'
@@ -49,6 +55,7 @@ export type ScmRepositoriesModel = {
   scopeKey: string | null
   folder: ScmFolderRoot | null
   nestedSupport: ScmNestedReposSupport
+  rootRepoSupported: boolean | null
   /** Folder scan state; null outside folder workspaces or when the scan cannot run. */
   scan: ScmFolderScanState | null
   /** The workspace's own host is unreachable. Per-repo reachability: useScmRepoReachable. */
@@ -97,18 +104,26 @@ export function useScmRepositories(): ScmRepositoriesModel {
 
   const folderTarget = folder?.target ?? null
   const capability = useRuntimeTargetCapability(folderTarget, FOLDER_REPOS_RUNTIME_CAPABILITY)
+  const rootRepoSupported = useRuntimeTargetCapability(
+    folderTarget,
+    FOLDER_ROOT_REPO_RUNTIME_CAPABILITY
+  )
   const nestedSupport: ScmNestedReposSupport = !folder
     ? 'none'
     : folder.directSsh
       ? 'direct-ssh'
-      : capability === null
+      : capability === null || (capability && rootRepoSupported === null)
         ? 'checking'
         : capability
           ? 'ready'
           : 'host-upgrade'
-  const rootKey = folder ? folderReposRootKey(folder.executionHostId, folder.folderPath) : null
+  const includeRootRepo = rootRepoSupported === true
+  const rootKey = folder
+    ? folderReposRootKey(folder.executionHostId, folder.folderPath, includeRootRepo)
+    : null
   const scan = useFolderReposScan({
     enabled: nestedSupport === 'ready',
+    includeRootRepo,
     rootKey,
     folderWorktree: folder?.folderWorktree.id ?? null,
     folderPath: folder?.folderPath ?? null,
@@ -134,6 +149,10 @@ export function useScmRepositories(): ScmRepositoriesModel {
     }
     const nested = folder
       ? scannedRepos.flatMap((repo) => {
+          // A cached scan may have come from a newer build of this host.
+          if (repo.relativePath === FOLDER_ROOT_REPO_PATH && rootRepoSupported !== true) {
+            return []
+          }
           const scope = folderNestedRepoScope({
             folderRepo: folder.folderRepo,
             folderWorktree: folder.folderWorktree,
@@ -175,6 +194,7 @@ export function useScmRepositories(): ScmRepositoriesModel {
     folder,
     ownerTargetKeys,
     owners,
+    rootRepoSupported,
     runtimeEnvironments,
     scannedRepos,
     single,
@@ -213,6 +233,7 @@ export function useScmRepositories(): ScmRepositoriesModel {
     scopeKey,
     folder,
     nestedSupport,
+    rootRepoSupported,
     scan: nestedSupport === 'ready' ? scan : null,
     disconnected: !reachable,
     refreshSettings

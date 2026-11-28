@@ -74,6 +74,20 @@ function summarize(rows: readonly RepositoryRow[]): string[] {
 }
 
 describe('buildRepositoryRows', () => {
+  it('keeps the root checkout first when sorting by name', () => {
+    const root = repo({ key: 'root', name: 'z-root', relativePath: '.', discoveryIndex: 0 })
+    const child = repo({
+      key: 'child',
+      name: 'a-child',
+      relativePath: 'a-child',
+      discoveryIndex: 1
+    })
+    expect(summarize(buildRepositoryRows([root, child], 'name', new Set()))).toEqual([
+      'root',
+      'child'
+    ])
+  })
+
   it('keeps discovery order with submodules and uninitialized submodules under their parent', () => {
     expect(summarize(buildRepositoryRows(repos, 'discovery', new Set()))).toEqual([
       'zeta',
