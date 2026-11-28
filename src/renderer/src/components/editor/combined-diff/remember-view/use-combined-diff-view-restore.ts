@@ -11,6 +11,7 @@ import { isCombinedDiffSectionViewed } from '../browse-files/combined-diff-file-
 import {
   collectCountedCombinedDiffPasses,
   getCombinedDiffCountingPassKey,
+  getCombinedDiffEntryLoadArea,
   shouldLoadCombinedDiffOnDemand
 } from '../load-sections/combined-diff-on-demand-load'
 import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
@@ -65,9 +66,16 @@ export function useCombinedDiffViewRestore({
         file.diffSource,
         file.combinedAreaFilter,
         file.branchCompare,
-        file.commitCompare
+        file.commitCompare,
+        file.refWorktreeCompare
       ]),
-    [file.diffSource, file.combinedAreaFilter, file.branchCompare, file.commitCompare]
+    [
+      file.diffSource,
+      file.combinedAreaFilter,
+      file.branchCompare,
+      file.commitCompare,
+      file.refWorktreeCompare
+    ]
   )
   const {
     entries,
@@ -233,7 +241,7 @@ export function useCombinedDiffViewRestore({
           added: 'added' in entry ? entry.added : undefined,
           removed: 'removed' in entry ? entry.removed : undefined,
           path: entry.path,
-          area: 'area' in entry ? entry.area : undefined,
+          area: getCombinedDiffEntryLoadArea(entry),
           submodule: 'submodule' in entry ? entry.submodule : undefined,
           hasCountedSiblings: countedPasses.has(getCombinedDiffCountingPassKey(entry))
         })

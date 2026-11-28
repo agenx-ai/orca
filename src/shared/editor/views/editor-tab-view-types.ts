@@ -3,7 +3,8 @@
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
-  GitCommitCompareSummary
+  GitCommitCompareSummary,
+  GitRefWorkingTreeChangeEntry
 } from '../../git/diff/git-diff-compare-types'
 import type {
   GitConflictKind,
@@ -24,6 +25,8 @@ export type DiffSource =
   | 'combined-uncommitted'
   | 'combined-branch'
   | 'combined-commit'
+  | 'ref-worktree'
+  | 'combined-ref-worktree'
 
 export type BranchCompareSnapshot = Pick<
   GitBranchCompareSummary,
@@ -39,6 +42,13 @@ export type CommitCompareSnapshot = Pick<
   compareVersion: string
   subject?: string
   message?: string
+}
+
+/** A ref compared with the working tree; `commitOid` is what `ref` named when the tab opened. */
+export type RefWorktreeCompareSnapshot = {
+  ref: string
+  label: string
+  commitOid: string
 }
 
 export type CombinedDiffAlternate = {
@@ -97,6 +107,8 @@ export type EditorTabView =
       combinedAreaFilter?: string
       branchEntriesSnapshot?: GitBranchChangeEntry[]
       commitEntriesSnapshot?: GitBranchChangeEntry[]
+      refWorktreeCompare?: RefWorktreeCompareSnapshot
+      refWorktreeEntriesSnapshot?: GitRefWorkingTreeChangeEntry[]
       uncommittedEntriesSnapshot?: GitStatusEntry[]
       skippedConflicts?: CombinedDiffSkippedConflict[]
     }

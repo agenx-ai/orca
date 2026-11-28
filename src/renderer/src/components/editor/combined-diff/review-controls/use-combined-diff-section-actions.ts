@@ -56,6 +56,7 @@ export function useCombinedDiffSectionActions({
   const openFile = useAppStore((s) => s.openFile)
   const openBranchDiff = useAppStore((s) => s.openBranchDiff)
   const openCommitDiff = useAppStore((s) => s.openCommitDiff)
+  const openRefWorkingTreeFileDiff = useAppStore((s) => s.openRefWorkingTreeFileDiff)
   const { handleSectionSaveRef, modifiedEditorsRef } = useCombinedDiffSectionSave({
     file,
     sectionsRef,
@@ -78,6 +79,24 @@ export function useCombinedDiffSectionActions({
         oldPath: section.oldPath,
         added: section.added,
         removed: section.removed
+      }
+
+      if (file.diffSource === 'combined-ref-worktree' && file.refWorktreeCompare) {
+        openRefWorkingTreeFileDiff(
+          file.worktreeId,
+          file.filePath,
+          { path: section.path, oldPath: section.oldPath },
+          file.refWorktreeCompare,
+          language,
+          {
+            ...placement,
+            // Read the file on the host that listed it, not whichever host the store resolves now.
+            executionHostId:
+              file.operationProvenance?.generation.route.executionHostId ?? undefined,
+            runtimeEnvironmentId: file.runtimeEnvironmentId
+          }
+        )
+        return
       }
 
       const isBranchEntry = section.area === undefined
@@ -121,6 +140,7 @@ export function useCombinedDiffSectionActions({
       openBranchDiff,
       openCommitDiff,
       openFile,
+      openRefWorkingTreeFileDiff,
       sectionsRef
     ]
   )

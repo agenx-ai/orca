@@ -10,6 +10,7 @@ import { GIT_REMOTE_METHODS } from './git-remote-methods'
 import { GIT_REF_ACTION_METHODS } from './git-ref-action-methods'
 import { GIT_REPOSITORY_VIEW_METHODS } from './git-repository-view-methods'
 import { GIT_DIFF_METHODS } from './git-diff-methods'
+import { GIT_REF_WORKING_TREE_METHODS } from './git-ref-working-tree-methods'
 import {
   cancelSubmoduleActionTask,
   readSubmoduleActionTaskProgress,
@@ -130,6 +131,7 @@ export const GIT_METHODS = [
   }),
   ...GIT_BRANCH_METHODS,
   ...GIT_DIFF_METHODS,
+  ...GIT_REF_WORKING_TREE_METHODS,
   defineMethod({
     name: 'git.branchCompare',
     permission: 'workspace',

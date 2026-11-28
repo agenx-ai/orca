@@ -68,13 +68,15 @@ export function getEditorPanelRenderModel({
     activeFile.diffSource !== 'combined-all' &&
     activeFile.diffSource !== 'combined-uncommitted' &&
     activeFile.diffSource !== 'combined-branch' &&
-    activeFile.diffSource !== 'combined-commit'
+    activeFile.diffSource !== 'combined-commit' &&
+    activeFile.diffSource !== 'combined-ref-worktree'
   const isCombinedDiff =
     activeFile.mode === 'diff' &&
     (activeFile.diffSource === 'combined-all' ||
       activeFile.diffSource === 'combined-uncommitted' ||
       activeFile.diffSource === 'combined-branch' ||
-      activeFile.diffSource === 'combined-commit')
+      activeFile.diffSource === 'combined-commit' ||
+      activeFile.diffSource === 'combined-ref-worktree')
   // Why: diff drafts vanish on save, so shebang detection there would flicker; diffs stay name-based.
   const resolvedLanguage =
     activeFile.mode === 'diff'

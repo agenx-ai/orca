@@ -125,7 +125,10 @@ export function CombinedDiffSectionList({
                   toggleSection={toggleSection}
                   openSection={openSection}
                   openSectionTitle={
-                    isAllMode || isBranchMode || isCommitMode
+                    isAllMode ||
+                    isBranchMode ||
+                    isCommitMode ||
+                    file.diffSource === 'combined-ref-worktree'
                       ? t('auto.components.editor.CombinedDiffViewer.openDiff', 'Open diff')
                       : t(
                           'auto.components.editor.CombinedDiffViewer.openInEditor',

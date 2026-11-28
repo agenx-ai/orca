@@ -70,7 +70,7 @@ export function DiffSectionItem({
     [allDiffComments, section.path]
   )
   const language = detectLanguage(section.path)
-  const isEditable = section.area === 'unstaged'
+  const isEditable = section.area === 'unstaged' || section.editsWorkingTree === true
   const modelPathBase = useMemo(
     () =>
       `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,

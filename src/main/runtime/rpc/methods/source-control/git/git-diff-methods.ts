@@ -11,7 +11,7 @@ import {
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
 
 // Only WebSocket callers set clientKind; local/in-process diffs retain uncapped fidelity.
-function remoteDiffContentBudget(
+export function remoteDiffContentBudget(
   clientKind: 'mobile' | 'runtime' | undefined,
   requestId: string | undefined
 ): number | undefined {

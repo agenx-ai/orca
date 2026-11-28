@@ -10,6 +10,7 @@ import {
   buildOwnedEditorFileId,
   resolveEditorFileIdForOwner
 } from '@/store/slices/editor/file-ids/editor-file-ids'
+import { refWorkingTreeFileDiffId } from '@/store/slices/editor/git/open-ref-working-tree-diff'
 import type {
   OpenFilePathRekey,
   RekeyOpenFilesResult
@@ -307,6 +308,27 @@ export function remapOpenEditorTabsForPathChange({
       oldFilePath: file.filePath,
       newFilePath: updatedPathOf(file),
       newRelativePath
+    })
+  }
+  // A ref ↔ working tree diff moves its disk side; the commit's side stays at the path it had.
+  for (const file of filesToMove) {
+    if (file.mode !== 'diff' || file.diffSource !== 'ref-worktree' || !file.refWorktreeCompare) {
+      continue
+    }
+    const newRelativePath = relativeOf(file)
+    rekeys.push({
+      oldFileId: file.id,
+      newFileId: refWorkingTreeFileDiffId(
+        file.worktreeId,
+        file.refWorktreeCompare.commitOid,
+        newRelativePath,
+        file.runtimeEnvironmentId,
+        file.operationProvenance?.generation.route.executionHostId ?? undefined
+      ),
+      oldFilePath: file.filePath,
+      newFilePath: updatedPathOf(file),
+      newRelativePath,
+      newBranchOldPath: file.branchOldPath ?? file.relativePath
     })
   }
   if (rekeys.length === 0) {

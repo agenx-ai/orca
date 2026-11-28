@@ -136,7 +136,8 @@ export function EditorContent({
     (activeFile.diffSource === 'combined-all' ||
       activeFile.diffSource === 'combined-uncommitted' ||
       activeFile.diffSource === 'combined-branch' ||
-      activeFile.diffSource === 'combined-commit')
+      activeFile.diffSource === 'combined-commit' ||
+      activeFile.diffSource === 'combined-ref-worktree')
 
   if (activeFile.mode === 'git-graph') {
     return (

@@ -8,11 +8,9 @@ import { basename, dirname, joinPath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { WORKSPACE_FILE_PATH_MIME } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type {
   GitFileStatus,
-  GitStagingArea,
-  GitStatusEntry
+  GitStagingArea
 } from '../../../../../../shared/git/status/git-status-types'
 import {
   getCombinedDiffFileTreeSectionKey,
@@ -22,7 +20,7 @@ import {
 } from '../resolve-changes/combined-diff-section-identity'
 
 export type CombinedDiffTreeNode = SourceControlTreeNode<
-  GitStatusEntry | GitBranchChangeEntry,
+  CombinedDiffFileTreeEntry,
   GitStagingArea | CombinedDiffBranchTreeArea
 >
 

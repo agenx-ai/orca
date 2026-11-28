@@ -1,14 +1,15 @@
 import React, { useCallback, useRef, useState } from 'react'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
-import type { CombinedDiffFileTreeMode } from '../resolve-changes/combined-diff-section-identity'
+import type {
+  CombinedDiffFileTreeEntry,
+  CombinedDiffFileTreeMode
+} from '../resolve-changes/combined-diff-section-identity'
 import { handleCombinedDiffFileTreeNavigation } from './combined-diff-file-tree-navigation'
 import { isCombinedDiffSectionViewed } from './combined-diff-file-tree-filter'
 
 export type CombinedDiffTreeNavigation = {
   activeTreeSectionKey: string | null
-  handleTreeNavigate: (entry: GitStatusEntry | GitBranchChangeEntry) => void
+  handleTreeNavigate: (entry: CombinedDiffFileTreeEntry) => void
   sectionIndexByKey: ReadonlyMap<string, number>
   sectionIndexByKeyRef: React.RefObject<ReadonlyMap<string, number>>
   viewedSectionKeys: Set<string>
@@ -108,7 +109,7 @@ export function useCombinedDiffTreeNavigation({
     return keys
   }, [entrySignature, sections])
   const handleTreeNavigate = useCallback(
-    (entry: GitStatusEntry | GitBranchChangeEntry) => {
+    (entry: CombinedDiffFileTreeEntry) => {
       markDirectScrollInput()
       const navigatedIndex = handleCombinedDiffFileTreeNavigation({
         mode: treeMode,

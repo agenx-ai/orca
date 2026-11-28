@@ -113,7 +113,10 @@ function markdownPreviewRow(
   }
 }
 
-/** A diff tab's row from its view; a combined diff (display labels as paths) is not listed. */
+/**
+ * A diff tab's row from its view. A combined diff (display labels as paths) is not listed, nor a ref ↔
+ * working tree diff, which an old client would show as a plain working-tree diff.
+ */
 export function diffTabRow(
   tab: LayoutContentTab,
   scope: EditorRowScope
@@ -123,7 +126,7 @@ export function diffTabRow(
     return null
   }
   const { diffSource } = editorView.view
-  if (diffSource?.startsWith('combined-')) {
+  if (diffSource?.startsWith('combined-') || diffSource === 'ref-worktree') {
     return null
   }
   const { file } = editorView

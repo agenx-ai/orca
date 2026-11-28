@@ -66,7 +66,8 @@ export function getEditorHeaderCopyState(
     (file.diffSource === 'combined-all' ||
       file.diffSource === 'combined-uncommitted' ||
       file.diffSource === 'combined-branch' ||
-      file.diffSource === 'combined-commit')
+      file.diffSource === 'combined-commit' ||
+      file.diffSource === 'combined-ref-worktree')
 
   if (isCombinedDiff) {
     return {
@@ -101,7 +102,8 @@ export function getEditorHeaderOpenFileState(
     file.diffSource !== 'combined-all' &&
     file.diffSource !== 'combined-uncommitted' &&
     file.diffSource !== 'combined-branch' &&
-    file.diffSource !== 'combined-commit'
+    file.diffSource !== 'combined-commit' &&
+    file.diffSource !== 'combined-ref-worktree'
 
   if (!isSingleDiff) {
     return { canOpen: false }

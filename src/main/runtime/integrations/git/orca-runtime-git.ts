@@ -8,6 +8,7 @@ import { RuntimeGitTagCommands } from './runtime-git-tag-commands'
 import { RuntimeGitRemoteCommands } from './runtime-git-remote-commands'
 import { RuntimeGitRefActionCommands } from './runtime-git-ref-action-commands'
 import { RuntimeGitRepositoryViewCommands } from './runtime-git-repository-view-commands'
+import { RuntimeGitRefWorkingTreeCommands } from './runtime-git-ref-working-tree-commands'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
 
 export class RuntimeGitCommands {
@@ -49,6 +50,10 @@ export class RuntimeGitCommands {
   readonly pruneRuntimeGitRemote: RuntimeGitRemoteCommands['pruneRuntimeGitRemote']
   readonly pushRuntimeGitRef: RuntimeGitRemoteCommands['pushRuntimeGitRef']
   readonly deleteRuntimeGitRemoteRef: RuntimeGitRemoteCommands['deleteRuntimeGitRemoteRef']
+  readonly fastForwardRuntimeGitBranch: RuntimeGitRemoteCommands['fastForwardRuntimeGitBranch']
+  readonly pushRuntimeGitCommit: RuntimeGitRemoteCommands['pushRuntimeGitCommit']
+  readonly getRuntimeGitRefWorkingTreeChanges: RuntimeGitRefWorkingTreeCommands['getRuntimeGitRefWorkingTreeChanges']
+  readonly getRuntimeGitRefWorkingTreeDiff: RuntimeGitRefWorkingTreeCommands['getRuntimeGitRefWorkingTreeDiff']
   readonly undoRuntimeGitCommit: RuntimeGitRefActionCommands['undoRuntimeGitCommit']
   readonly resetRuntimeGit: RuntimeGitRefActionCommands['resetRuntimeGit']
   readonly mergeRuntimeGitRef: RuntimeGitRefActionCommands['mergeRuntimeGitRef']
@@ -95,6 +100,7 @@ export class RuntimeGitCommands {
     const remotes = new RuntimeGitRemoteCommands(host)
     const refActions = new RuntimeGitRefActionCommands(host)
     const repositoryViews = new RuntimeGitRepositoryViewCommands(host)
+    const refWorkingTree = new RuntimeGitRefWorkingTreeCommands(host)
 
     this.getRuntimeGitStatus = status.getRuntimeGitStatus.bind(status)
     this.getRuntimeGitSubmoduleStatus = status.getRuntimeGitSubmoduleStatus.bind(status)
@@ -135,6 +141,12 @@ export class RuntimeGitCommands {
     this.pruneRuntimeGitRemote = remotes.pruneRuntimeGitRemote.bind(remotes)
     this.pushRuntimeGitRef = remotes.pushRuntimeGitRef.bind(remotes)
     this.deleteRuntimeGitRemoteRef = remotes.deleteRuntimeGitRemoteRef.bind(remotes)
+    this.fastForwardRuntimeGitBranch = remotes.fastForwardRuntimeGitBranch.bind(remotes)
+    this.pushRuntimeGitCommit = remotes.pushRuntimeGitCommit.bind(remotes)
+    this.getRuntimeGitRefWorkingTreeChanges =
+      refWorkingTree.getRuntimeGitRefWorkingTreeChanges.bind(refWorkingTree)
+    this.getRuntimeGitRefWorkingTreeDiff =
+      refWorkingTree.getRuntimeGitRefWorkingTreeDiff.bind(refWorkingTree)
     this.undoRuntimeGitCommit = refActions.undoRuntimeGitCommit.bind(refActions)
     this.resetRuntimeGit = refActions.resetRuntimeGit.bind(refActions)
     this.mergeRuntimeGitRef = refActions.mergeRuntimeGitRef.bind(refActions)

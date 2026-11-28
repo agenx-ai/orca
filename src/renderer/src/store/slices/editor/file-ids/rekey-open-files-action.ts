@@ -57,7 +57,8 @@ export function rekeyOpenFilesPatch(
       f.isDirty &&
       // A 'changed' tab already shows the banner, which verification would only repeat.
       f.externalMutation !== 'changed' &&
-      (f.mode === 'edit' || (f.mode === 'diff' && f.diffSource === 'unstaged'))
+      (f.mode === 'edit' ||
+        (f.mode === 'diff' && (f.diffSource === 'unstaged' || f.diffSource === 'ref-worktree')))
     return {
       ...f,
       id: rekey.newFileId,
@@ -69,6 +70,7 @@ export function rekeyOpenFilesPatch(
       ...(rekey.newMarkdownPreviewSourceFileId !== undefined
         ? { markdownPreviewSourceFileId: rekey.newMarkdownPreviewSourceFileId }
         : {}),
+      ...(rekey.newBranchOldPath !== undefined ? { branchOldPath: rekey.newBranchOldPath } : {}),
       ...(rekey.consumeUntitled
         ? { isUntitled: undefined, deleteUntouchedOnClose: undefined }
         : {}),

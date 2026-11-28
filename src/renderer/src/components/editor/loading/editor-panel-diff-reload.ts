@@ -8,7 +8,8 @@ export function isReloadableSingleFileDiffTab(file: OpenFile): boolean {
     file.diffSource !== 'combined-all' &&
     file.diffSource !== 'combined-uncommitted' &&
     file.diffSource !== 'combined-branch' &&
-    file.diffSource !== 'combined-commit'
+    file.diffSource !== 'combined-commit' &&
+    file.diffSource !== 'combined-ref-worktree'
   )
 }
 

@@ -14,6 +14,8 @@ const DIFF_VIEW_FIELDS = [
   'combinedAreaFilter',
   'branchEntriesSnapshot',
   'commitEntriesSnapshot',
+  'refWorktreeCompare',
+  'refWorktreeEntriesSnapshot',
   'uncommittedEntriesSnapshot',
   'skippedConflicts'
 ] as const satisfies readonly (keyof OpenFile)[]

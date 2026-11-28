@@ -1,6 +1,10 @@
 import type { GitPushRefTarget } from '../../../../../shared/git/commands/git-ref-actions'
 import type { GitRemoteEntry } from '../../../../../shared/git/remotes/git-remote-entry'
-import { GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import {
+  GIT_BRANCH_FAST_FORWARD_RUNTIME_CAPABILITY,
+  GIT_PUSH_TO_COMMIT_RUNTIME_CAPABILITY,
+  GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import type { RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -97,5 +101,40 @@ export async function deleteRuntimeGitRemoteRef(
     { remote, ref },
     FETCH_TIMEOUT_MS,
     GIT_REF_ACTIONS_V2_RUNTIME_CAPABILITY
+  )
+}
+
+/**
+ * Fetches `<remote>`'s branch `remoteBranch` (short name on the remote, no remote prefix); with
+ * `branch`, also fast-forwards that existing local branch to it. Git's text explains a refusal.
+ */
+export async function fastForwardRuntimeGitBranch(
+  context: Pick<RuntimeGitContext, 'target' | 'worktreeId'>,
+  target: { remote: string; remoteBranch: string; branch?: string }
+): Promise<void> {
+  await callRuntimeGitRefAction(
+    context,
+    'git.branchFastForward',
+    {
+      remote: target.remote,
+      remoteBranch: target.remoteBranch,
+      ...(target.branch === undefined ? {} : { branch: target.branch })
+    },
+    FETCH_TIMEOUT_MS,
+    GIT_BRANCH_FAST_FORWARD_RUNTIME_CAPABILITY
+  )
+}
+
+/** Pushes `<remote>`'s existing branch `remoteBranch` (short name, no remote prefix) up to `commitId`. */
+export async function pushRuntimeGitCommit(
+  context: Pick<RuntimeGitContext, 'target' | 'worktreeId'>,
+  target: { remote: string; commitId: string; remoteBranch: string }
+): Promise<void> {
+  await callRuntimeGitRefAction(
+    context,
+    'git.pushToCommit',
+    { remote: target.remote, commitId: target.commitId, remoteBranch: target.remoteBranch },
+    FETCH_TIMEOUT_MS,
+    GIT_PUSH_TO_COMMIT_RUNTIME_CAPABILITY
   )
 }

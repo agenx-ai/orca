@@ -110,7 +110,7 @@
 1 src/renderer/src/components/editor/csv/grid/CsvGrid.tsx
 1 src/renderer/src/components/editor/csv/preview/useCsvPagedPreview.ts
 1 src/renderer/src/components/editor/diff/large-files/useDiffViewerLargeDiffLifecycle.ts
-3 src/renderer/src/components/editor/diff/monaco-view/DiffViewer.tsx
+2 src/renderer/src/components/editor/diff/monaco-view/DiffViewer.tsx
 1 src/renderer/src/components/editor/diff/review/DiffNotesSendMenu.tsx
 1 src/renderer/src/components/editor/external-changes/ExternalFileChangeCompareDialog.tsx
 2 src/renderer/src/components/editor/file-drop/use-editor-group-file-drop-owner.ts

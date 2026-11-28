@@ -5,7 +5,9 @@ import {
   GitRemoteNameParams
 } from '../../../../../../shared/rpc-contract/source-control/git-remote-params'
 import {
+  GitBranchFastForward,
   GitPushRef,
+  GitPushToCommit,
   GitRemoteRefDelete
 } from '../../../../../../shared/rpc-contract/source-control/git-ref-action-params'
 
@@ -57,5 +59,23 @@ export const GIT_REMOTE_METHODS = [
     params: GitRemoteRefDelete,
     handler: async (params, { runtime }) =>
       runtime.deleteRuntimeGitRemoteRef(params.worktree, params.remote, params.ref)
+  }),
+  defineMethod({
+    name: 'git.branchFastForward',
+    permission: 'workspace',
+    params: GitBranchFastForward,
+    handler: async ({ worktree, remote, remoteBranch, branch }, { runtime }) =>
+      runtime.fastForwardRuntimeGitBranch(worktree, {
+        remote,
+        remoteBranch,
+        ...(branch === undefined ? {} : { branch })
+      })
+  }),
+  defineMethod({
+    name: 'git.pushToCommit',
+    permission: 'workspace',
+    params: GitPushToCommit,
+    handler: async ({ worktree, remote, commitId, remoteBranch }, { runtime }) =>
+      runtime.pushRuntimeGitCommit(worktree, { remote, commitId, remoteBranch })
   })
 ]

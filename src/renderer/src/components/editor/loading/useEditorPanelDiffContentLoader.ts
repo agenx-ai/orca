@@ -5,7 +5,8 @@ import { useAppStore } from '@/store/index'
 import {
   getRuntimeGitBranchDiff,
   getRuntimeGitCommitDiff,
-  getRuntimeGitDiff
+  getRuntimeGitDiff,
+  getRuntimeGitRefWorkingTreeDiff
 } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-client-context'
 import type { DiffContent, InFlightContentRead } from './editor-panel-content-types'
@@ -13,6 +14,7 @@ import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
 import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import { translate } from '@/i18n/i18n'
+import { isRefWorkingTreeDiffEditable } from '@/lib/source-control/ref-working-tree/ref-working-tree-editability'
 import { isWslDistroNotRunningRefusal } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 const inFlightDiffReads = new Map<string, InFlightContentRead<DiffContent>>()
@@ -42,7 +44,9 @@ function inFlightDiffKey(
     file.diffSource === 'commit' && file.commitCompare
       ? `${file.commitCompare.parentOid ?? 'empty-tree'}..${file.commitCompare.commitOid}::${file.branchOldPath ?? ''}`
       : ''
-  return `${connectionId ?? ''}::${file.diffSource ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}`
+  const refWorktree =
+    file.diffSource === 'ref-worktree' ? (file.refWorktreeCompare?.commitOid ?? '') : ''
+  return `${connectionId ?? ''}::${file.diffSource ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}::${refWorktree}`
 }
 
 export function useEditorPanelDiffContentLoader({
@@ -97,62 +101,76 @@ export function useEditorPanelDiffContentLoader({
         }
         let pending = inFlightDiffReads.get(key)
         if (!pending) {
+          const gitContext = {
+            target: fileTarget,
+            worktreeId: file.worktreeId,
+            worktreePath,
+            connectionId
+          }
           const promise: Promise<DiffContent> =
-            effectiveDiffSource === 'commit'
-              ? commitCompare
-                ? getRuntimeGitCommitDiff(
-                    {
-                      target: fileTarget,
-                      worktreeId: file.worktreeId,
-                      worktreePath,
-                      connectionId
-                    },
-                    {
-                      commitOid: commitCompare.commitOid,
-                      parentOid: commitCompare.parentOid,
-                      filePath: file.relativePath,
-                      oldPath: file.branchOldPath
-                    },
-                    wake
-                  )
-                : Promise.reject(new Error('Missing commit comparison for diff tab.'))
-              : effectiveDiffSource === 'branch' && branchCompare
-                ? getRuntimeGitBranchDiff(
-                    {
-                      target: fileTarget,
-                      worktreeId: file.worktreeId,
-                      worktreePath,
-                      connectionId
-                    },
-                    {
-                      compare: {
-                        baseRef: branchCompare.baseRef,
-                        baseOid: branchCompare.baseOid!,
-                        headOid: branchCompare.headOid!,
-                        mergeBase: branchCompare.mergeBase!
+            effectiveDiffSource === 'ref-worktree'
+              ? file.refWorktreeCompare
+                ? getRuntimeGitRefWorkingTreeDiff(gitContext, {
+                    commitOid: file.refWorktreeCompare.commitOid,
+                    filePath: file.relativePath,
+                    oldPath: file.branchOldPath
+                  })
+                : Promise.reject(new Error('Missing ref comparison for diff tab.'))
+              : effectiveDiffSource === 'commit'
+                ? commitCompare
+                  ? getRuntimeGitCommitDiff(
+                      {
+                        target: fileTarget,
+                        worktreeId: file.worktreeId,
+                        worktreePath,
+                        connectionId
                       },
-                      filePath: file.relativePath,
-                      oldPath: file.branchOldPath
-                    },
-                    wake
-                  )
-                : getRuntimeGitDiff(
-                    {
-                      target: fileTarget,
-                      worktreeId: file.worktreeId,
-                      worktreePath,
-                      connectionId
-                    },
-                    {
-                      filePath: file.relativePath,
-                      staged: effectiveDiffSource === 'staged',
-                      compareAgainstHead,
-                      ...(effectiveDiffSource === 'staged' && file.branchOldPath
-                        ? { oldPath: file.branchOldPath }
-                        : {})
-                    },
-                    wake
-                  )
+                      {
+                        commitOid: commitCompare.commitOid,
+                        parentOid: commitCompare.parentOid,
+                        filePath: file.relativePath,
+                        oldPath: file.branchOldPath
+                      },
+                      wake
+                    )
+                  : Promise.reject(new Error('Missing commit comparison for diff tab.'))
+                : effectiveDiffSource === 'branch' && branchCompare
+                  ? getRuntimeGitBranchDiff(
+                      {
+                        target: fileTarget,
+                        worktreeId: file.worktreeId,
+                        worktreePath,
+                        connectionId
+                      },
+                      {
+                        compare: {
+                          baseRef: branchCompare.baseRef,
+                          baseOid: branchCompare.baseOid!,
+                          headOid: branchCompare.headOid!,
+                          mergeBase: branchCompare.mergeBase!
+                        },
+                        filePath: file.relativePath,
+                        oldPath: file.branchOldPath
+                      },
+                      wake
+                    )
+                  : getRuntimeGitDiff(
+                      {
+                        target: fileTarget,
+                        worktreeId: file.worktreeId,
+                        worktreePath,
+                        connectionId
+                      },
+                      {
+                        filePath: file.relativePath,
+                        staged: effectiveDiffSource === 'staged',
+                        compareAgainstHead,
+                        ...(effectiveDiffSource === 'staged' && file.branchOldPath
+                          ? { oldPath: file.branchOldPath }
+                          : {})
+                      },
+                      wake
+                    )
           pending = { externalEventGeneration: options?.externalEventGeneration, promise }
           inFlightDiffReads.set(key, pending)
           queueMicrotask(() => {
@@ -168,7 +186,8 @@ export function useEditorPanelDiffContentLoader({
         setDiffContents((prev) => ({ ...prev, [file.id]: result }))
         // Why: an unstaged diff saves its modified side to the working-tree file, so that side is its baseline.
         if (
-          file.diffSource === 'unstaged' &&
+          (file.diffSource === 'unstaged' ||
+            (file.diffSource === 'ref-worktree' && isRefWorkingTreeDiffEditable(result))) &&
           result.kind === 'text' &&
           result.largeDiffRenderLimit === undefined
         ) {

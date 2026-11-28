@@ -195,6 +195,51 @@ describe('remapOpenEditorTabsForPathChange', () => {
     expect(useAppStore.getState().editorDrafts[idB]).toBe('draft B')
   })
 
+  it("moves a ref ↔ working tree diff's disk side and keeps reading the commit at its old path", async () => {
+    const compare = { ref: 'main', label: 'main', commitOid: 'c'.repeat(40) }
+    const open = (path: string, oldPath?: string): void =>
+      useAppStore
+        .getState()
+        .openRefWorkingTreeFileDiff(
+          'wt-1',
+          '/repo',
+          { path, ...(oldPath ? { oldPath } : {}) },
+          compare,
+          'plaintext',
+          { runtimeEnvironmentId: null }
+        )
+    open('src/a.ts')
+    open('src/b.ts', 'old/b.ts')
+    await main.settle()
+
+    const result = await remap({
+      fromPath: '/repo/src',
+      toPath: '/repo/lib',
+      worktreePath: '/repo',
+      worktreeId: 'wt-1',
+      owner: localMoveOwner('wt-1')
+    })
+
+    expect(result.ok).toBe(true)
+    const files = useAppStore.getState().openFiles
+    expect(
+      files.map(({ relativePath, filePath, branchOldPath }) => ({
+        relativePath,
+        filePath,
+        branchOldPath
+      }))
+    ).toEqual([
+      { relativePath: 'lib/a.ts', filePath: '/repo/lib/a.ts', branchOldPath: 'src/a.ts' },
+      { relativePath: 'lib/b.ts', filePath: '/repo/lib/b.ts', branchOldPath: 'old/b.ts' }
+    ])
+    // Reopening the moved file from the same listing lands on the rekeyed tab.
+    open('lib/a.ts', 'src/a.ts')
+    expect(useAppStore.getState().openFiles).toHaveLength(2)
+    expect(files.every((file) => file.refWorktreeCompare?.commitOid === compare.commitOid)).toBe(
+      true
+    )
+  })
+
   it('rebuilds the moved path across WSL UNC aliases without fabricating segments', async () => {
     // WSL UNC aliases match despite different lengths; reconstruct by segments, never raw fromPath.length slices.
     const state = useAppStore.getState()

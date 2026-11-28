@@ -17365,6 +17365,8 @@
           "stagedDiff": "{{name}}（已暂存的差异）",
           "branchDiff": "{{name}}（分支差异）",
           "commitDiff": "{{name}}（提交差异）",
+          "refWorkingTreeDiff": "{{name}}（工作树差异）",
+          "refWorkingTree": "{{label}} ↔ 工作树",
           "diff": "{{name}}（差异）",
           "preview": "{{name}}（预览）",
           "allChanges": "所有更改",
@@ -23166,6 +23168,9 @@
     }
   },
   "sourceControl": {
+    "refWorkingTree": {
+      "tooLarge": "变更文件过多（{{count}} 个），无法通过此连接列出。"
+    },
     "panel": {
       "directSshUnsupported": "源代码管理不支持直连 SSH 主机上的文件夹。请将该主机作为 Orca 服务器连接后再管理其中的仓库。",
       "theHost": "该主机"

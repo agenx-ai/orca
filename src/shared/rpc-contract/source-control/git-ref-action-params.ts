@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { isBranchNameValid } from '../../git/branch-switch-target'
 import { GIT_RESET_MODES } from '../../git/commands/git-ref-actions'
-import { FullGitObjectId, WorktreeSelector } from './git-params'
+import { FullGitObjectId, GitFilePath, WorktreeSelector } from './git-params'
 import { GitRemoteName } from './git-remote-params'
 
 const GitRevision = z
@@ -43,4 +43,32 @@ export const GitPushRef = WorktreeSelector.extend({
 export const GitRemoteRefDelete = WorktreeSelector.extend({
   remote: GitRemoteName,
   ref: GitLiteralRef
+})
+
+/**
+ * Fetches `<remote>`'s branch `remoteBranch`; with `branch`, also fast-forwards that existing local
+ * branch to it. `remoteBranch` is the short name on the remote, without the remote prefix.
+ */
+export const GitBranchFastForward = WorktreeSelector.extend({
+  remote: GitRemoteName,
+  remoteBranch: GitSingleRefName,
+  branch: GitSingleRefName.optional()
+})
+
+/**
+ * Pushes one commit to `<remote>`'s existing branch `remoteBranch` (the short name on the remote,
+ * without the remote prefix); a branch with no remote-tracking ref is refused, not created.
+ */
+export const GitPushToCommit = WorktreeSelector.extend({
+  remote: GitRemoteName,
+  commitId: FullGitObjectId,
+  remoteBranch: GitSingleRefName
+})
+
+export const GitRefWorkingTreeChanges = WorktreeSelector.extend({ ref: GitRevision })
+
+/** Left side: `oldPath ?? filePath` at `commitOid`; right side: the working-tree file. */
+export const GitRefWorkingTreeDiff = GitFilePath.extend({
+  commitOid: FullGitObjectId,
+  oldPath: z.string().min(1).optional()
 })

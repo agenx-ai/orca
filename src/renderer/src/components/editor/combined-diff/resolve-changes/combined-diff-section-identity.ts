@@ -1,8 +1,14 @@
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type {
+  GitBranchChangeEntry,
+  GitRefWorkingTreeChangeEntry
+} from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 
-export type CombinedDiffFileTreeMode = 'all' | 'uncommitted' | 'branch' | 'commit'
-export type CombinedDiffFileTreeEntry = GitStatusEntry | GitBranchChangeEntry
+export type CombinedDiffFileTreeMode = 'all' | 'uncommitted' | 'branch' | 'commit' | 'ref-worktree'
+export type CombinedDiffFileTreeEntry =
+  | GitStatusEntry
+  | GitBranchChangeEntry
+  | GitRefWorkingTreeChangeEntry
 export type CombinedDiffBranchTreeArea = 'combined-branch' | 'combined-commit'
 
 export function getCombinedDiffFileTreeSectionKey(
@@ -11,6 +17,9 @@ export function getCombinedDiffFileTreeSectionKey(
 ): string {
   if ((mode === 'all' || mode === 'uncommitted') && 'area' in entry) {
     return `${entry.area}:${entry.path}`
+  }
+  if (mode === 'ref-worktree') {
+    return `ref-worktree:${entry.path}`
   }
   return `${mode === 'commit' ? 'combined-commit' : 'combined-branch'}:${entry.path}`
 }
