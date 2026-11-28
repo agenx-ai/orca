@@ -411,12 +411,30 @@ test('folder nested repo opens the Git Graph and commit diffs on the folder work
   })
 
   // Commit diffs from a nested repo open on the folder workspace, not the synthetic worktree.
+  const diffLine = orcaPage
+    .locator('.modified-in-monaco-diff-editor .view-line:visible')
+    .filter({ hasText: 'graph' })
+  await graphTab.getByRole('button', { name: 'graph change' }).click()
+  const commitFile = graphTab
+    .getByTestId('git-history-commit-file')
+    .filter({ hasText: 'graph-file.txt' })
+  await expect(commitFile).toBeVisible({ timeout: 30_000 })
+  await commitFile.click()
+  await expect(orcaPage.locator('.editor-header-path').first()).toContainText('graph-file.txt', {
+    timeout: 30_000
+  })
+  // The diff tab must reach the commit content, not stop at host verification.
+  await expect(diffLine.first()).toBeVisible({ timeout: 30_000 })
+  await expect(orcaPage.getByText(/Couldn't verify which host owns this file/)).toHaveCount(0)
+  await expect(orcaPage.getByText(/Error loading diff/)).toHaveCount(0)
+
+  await orcaPage.locator('[data-tab-id]').filter({ hasText: 'Git Graph' }).first().click()
+  await expect(graphTab).toBeVisible({ timeout: 30_000 })
   await graphTab.getByRole('button', { name: 'graph change' }).dblclick()
   await expect(orcaPage.getByRole('button', { name: /Commit .*graph change/ })).toBeVisible({
     timeout: 30_000
   })
-  await expect(orcaPage.getByText('graph-file.txt', { exact: true }).first()).toBeVisible({
-    timeout: 30_000
-  })
+  await expect(diffLine.first()).toBeVisible({ timeout: 30_000 })
+  await expect(orcaPage.getByText(/Couldn't verify which host owns this file/)).toHaveCount(0)
   await expect(orcaPage.getByText(/Error loading diff/)).toHaveCount(0)
 })

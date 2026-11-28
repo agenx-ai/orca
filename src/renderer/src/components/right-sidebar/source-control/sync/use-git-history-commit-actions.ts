@@ -8,6 +8,7 @@ import {
   type CommitCompareReads
 } from './git-history-commit-compare'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
@@ -51,7 +52,8 @@ export function useGitHistoryCommitActions({
   resolveSplitTargetGroupId,
   isSurfaceOpen,
   placementWorkspaceId: placementOverride,
-  runtimeEnvironmentId: runtimeEnvironmentIdOverride
+  runtimeEnvironmentId: runtimeEnvironmentIdOverride,
+  executionHostId: executionHostIdOverride
 }: {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
@@ -64,9 +66,10 @@ export function useGitHistoryCommitActions({
   placementWorkspaceId?: string
   /** The repo owner's runtime environment when no source control scope provides it. */
   runtimeEnvironmentId?: string | null
+  executionHostId?: ExecutionHostId | null
 }): GitHistoryCommitActions {
   const scope = useSourceControlScope()
-  const executionHostId = scope?.executionHostId
+  const executionHostId = executionHostIdOverride ?? scope?.executionHostId
   const placementWorkspaceId = placementOverride ?? scope?.placementWorkspaceId
   const runtimeEnvironmentId = runtimeEnvironmentIdOverride ?? scope?.runtimeOwnerEnvironmentId
 
