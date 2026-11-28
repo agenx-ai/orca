@@ -209,7 +209,7 @@ export function buildDefaultSettings(args: {
     floatingTerminalCwdMigratedToAppWorkspace: true,
     floatingTerminalTriggerLocation: 'floating-button',
     notifications: args.notifications,
-    diffDefaultView: 'inline',
+    diffDefaultView: 'side-by-side',
     diffWordWrap: false,
     diffShowWhitespace: false,
     diffCollapseUnchangedRegions: false,

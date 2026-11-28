@@ -103,7 +103,12 @@ export function GitGraphTab({ worktreeId, tabId }: { worktreeId: string; tabId: 
     resolveSplitTargetGroupId: sameGroup,
     // Nested folder repos open their diffs on the folder workspace, like the graph tab itself.
     ...(nestedFolderPlacementId ? { placementWorkspaceId: nestedFolderPlacementId } : {}),
-    ...(scope ? { runtimeEnvironmentId: scope.route.runtimeEnvironmentId } : {})
+    ...(scope
+      ? {
+          runtimeEnvironmentId: scope.route.runtimeEnvironmentId,
+          executionHostId: scope.route.executionHostId
+        }
+      : {})
   })
   return (
     <div

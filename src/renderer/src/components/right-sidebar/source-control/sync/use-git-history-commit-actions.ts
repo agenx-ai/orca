@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { requireGitOwnerTarget } from './worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
@@ -41,7 +42,8 @@ export function useGitHistoryCommitActions({
   ownerConnectionId,
   resolveSplitTargetGroupId,
   placementWorkspaceId: placementWorkspaceIdOverride,
-  runtimeEnvironmentId: runtimeEnvironmentIdOverride
+  runtimeEnvironmentId: runtimeEnvironmentIdOverride,
+  executionHostId: executionHostIdOverride
 }: {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
@@ -51,9 +53,10 @@ export function useGitHistoryCommitActions({
   /** Hosts outside a source-control scope (the Git graph tab) carry placement themselves. */
   placementWorkspaceId?: string | null
   runtimeEnvironmentId?: string | null
+  executionHostId?: ExecutionHostId | null
 }): GitHistoryCommitActions {
   const scope = useSourceControlScope()
-  const executionHostId = scope?.executionHostId
+  const executionHostId = executionHostIdOverride ?? scope?.executionHostId
   const placementWorkspaceId = placementWorkspaceIdOverride ?? scope?.placementWorkspaceId
   const runtimeEnvironmentId = runtimeEnvironmentIdOverride ?? scope?.runtimeOwnerEnvironmentId
 
