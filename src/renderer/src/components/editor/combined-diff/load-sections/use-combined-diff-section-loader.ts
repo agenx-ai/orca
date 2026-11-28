@@ -1,11 +1,8 @@
 import { useCallback, useEffect } from 'react'
 import type React from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type {
-  GitBranchChangeEntry,
-  GitDiffResult
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { isRefWorkingTreeDiffEditable } from '@/lib/source-control/ref-working-tree/ref-working-tree-editability'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import {
@@ -43,16 +40,14 @@ export function useCombinedDiffSectionLoader({
   loadDeferredSection: (index: number) => void
 } {
   const {
-    allEntries,
     branchCompare,
     commitCompare,
-    commitEntries,
+    entries,
     entrySignature,
     isAllMode,
     isBranchMode,
     isCommitMode,
-    renderableBranchEntries,
-    uncommittedEntries
+    refWorktreeCompare
   } = entrySet
   const {
     deferredLoadRequestsRef,
@@ -80,13 +75,6 @@ export function useCombinedDiffSectionLoader({
 
       const gen = generationRef.current
       const loadToken = sectionLoadTokensRef.current.get(index) ?? 0
-      const entries: (GitStatusEntry | GitBranchChangeEntry)[] = isAllMode
-        ? allEntries
-        : isBranchMode
-          ? renderableBranchEntries
-          : isCommitMode
-            ? commitEntries
-            : uncommittedEntries
       const entry = entries[index]
       if (!entry) {
         loadingIndicesRef.current.delete(index)
@@ -106,6 +94,7 @@ export function useCombinedDiffSectionLoader({
           isAllMode,
           isBranchMode,
           isCommitMode,
+          refWorktreeCompare,
           operation
         })
         result = loaded.result
@@ -209,6 +198,11 @@ export function useCombinedDiffSectionLoader({
                 loading: false,
                 error,
                 largeDiffRenderLimit,
+                // The ref side is read-only; the disk side saves only where the host found a text file.
+                editsWorkingTree:
+                  refWorktreeCompare && !error && isRefWorkingTreeDiffEditable(result)
+                    ? true
+                    : undefined,
                 // Changed content needs a fresh generation because model paths otherwise retain the old snapshot.
                 contentGeneration: wasShowingContent
                   ? (s.contentGeneration ?? 0) + 1
@@ -223,18 +217,16 @@ export function useCombinedDiffSectionLoader({
       branchCompare?.baseOid,
       branchCompare?.headOid,
       branchCompare?.mergeBase,
-      allEntries,
       commitCompare?.commitOid,
       commitCompare?.parentOid,
-      commitEntries,
+      entries,
       file.filePath,
       file.runtimeEnvironmentId,
       file.worktreeId,
       isAllMode,
       isBranchMode,
       isCommitMode,
-      renderableBranchEntries,
-      uncommittedEntries
+      refWorktreeCompare?.commitOid
     ]
   )
   loadSectionRef.current = loadSectionNow

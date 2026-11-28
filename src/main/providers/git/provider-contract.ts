@@ -6,7 +6,9 @@ import type { GitPushRefTarget, GitResetMode } from '../../../shared/git/command
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
-  GitDiffResult
+  GitDiffResult,
+  GitRefWorkingTreeChanges,
+  GitRefWorkingTreeDiffResult
 } from '../../../shared/git/diff/git-diff-compare-types'
 import type {
   GitForkSyncExpectedUpstream,
@@ -92,6 +94,19 @@ export type IGitProvider = {
     options?: { setUpstream?: boolean }
   ): Promise<void>
   deleteRemoteRef(worktreePath: string, remote: string, ref: GitPushRefTarget): Promise<void>
+  fetchBranch(
+    worktreePath: string,
+    target: { remote: string; remoteBranch: string; branch?: string }
+  ): Promise<void>
+  pushCommit(
+    worktreePath: string,
+    target: { remote: string; commitId: string; remoteBranch: string }
+  ): Promise<void>
+  getRefWorkingTreeChanges(worktreePath: string, ref: string): Promise<GitRefWorkingTreeChanges>
+  getRefWorkingTreeDiff(
+    worktreePath: string,
+    args: { commitOid: string; filePath: string; oldPath?: string }
+  ): Promise<GitRefWorkingTreeDiffResult>
   undoCommit(worktreePath: string, commitId: string): Promise<void>
   resetToCommit(worktreePath: string, commitId: string, mode: GitResetMode): Promise<void>
   mergeRef(worktreePath: string, ref: string): Promise<GitCommitActionResult>

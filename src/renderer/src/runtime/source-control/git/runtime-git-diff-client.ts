@@ -1,8 +1,15 @@
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
-  GitDiffResult
+  GitDiffResult,
+  GitRefWorkingTreeChanges,
+  GitRefWorkingTreeDiffResult
 } from '../../../../../shared/git/diff/git-diff-compare-types'
+import {
+  GIT_REF_WORKING_TREE_COMPARE_RUNTIME_CAPABILITY,
+  GIT_VIEW_UPDATE_REQUIRED_MESSAGE
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { assertRuntimeGitCapability } from './runtime-git-commit-actions-client'
 import {
   resolveLocalWorktreePath,
   usesRuntimeGitRpc,
@@ -187,4 +194,60 @@ export async function getRuntimeGitCommitDiff(
       { timeoutMs: 15_000 }
     )
   )
+}
+
+/** Older hosts lack the ref ↔ working tree RPCs, so refuse before sending instead. */
+async function callRuntimeGitRefWorkingTree<TResult>(
+  context: RuntimeGitContext,
+  method: string,
+  params: Record<string, unknown>
+): Promise<TResult> {
+  if (!context.worktreeId) {
+    throw new Error('Missing worktree selector')
+  }
+  const pinned = await assertRuntimeGitCapability(
+    context,
+    GIT_REF_WORKING_TREE_COMPARE_RUNTIME_CAPABILITY,
+    GIT_VIEW_UPDATE_REQUIRED_MESSAGE
+  )
+  return callRuntimeRpc<TResult>(
+    context.target,
+    method,
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...params },
+    { timeoutMs: 30_000, ...pinned }
+  )
+}
+
+/**
+ * Files that differ between `ref` and the working tree, with the commit `ref` named when listed. A remote
+ * host answers a list past its reply budget with `tooLarge` and no entries.
+ */
+export function getRuntimeGitRefWorkingTreeChanges(
+  context: RuntimeGitContext,
+  ref: string
+): Promise<GitRefWorkingTreeChanges> {
+  return callRuntimeGitRefWorkingTree(context, 'git.refWorkingTreeChanges', { ref })
+}
+
+/** Left: `oldPath ?? filePath` at `commitOid`; right: the working-tree file. */
+export async function getRuntimeGitRefWorkingTreeDiff(
+  context: RuntimeGitContext,
+  args: { commitOid: string; filePath: string; oldPath?: string }
+): Promise<GitRefWorkingTreeDiffResult> {
+  try {
+    return await callRuntimeGitRefWorkingTree<GitRefWorkingTreeDiffResult>(
+      context,
+      'git.refWorkingTreeDiff',
+      {
+        commitOid: args.commitOid,
+        filePath: args.filePath,
+        ...(args.oldPath ? { oldPath: args.oldPath } : {})
+      }
+    )
+  } catch (error) {
+    if (error instanceof RuntimeRpcCallError && error.code === GIT_DIFF_TOO_LARGE_CODE) {
+      return { ...TOO_LARGE_FOR_CONNECTION, workingTreeEditable: false }
+    }
+    throw error
+  }
 }

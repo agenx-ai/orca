@@ -36,6 +36,13 @@ function getDiffTabLabel(
       name
     })
   }
+  if (source === 'ref-worktree') {
+    return t(
+      'auto.components.editor.editorLabels.refWorkingTreeDiff',
+      '{{name}} (working tree diff)',
+      { name }
+    )
+  }
   return t('auto.components.editor.editorLabels.diff', '{{name}} (diff)', { name })
 }
 
@@ -94,6 +101,11 @@ export function getEditorDisplayLabel(
           ref: file.commitCompare.compareRef
         })
       : t('auto.components.editor.editorLabels.commitDiffFallback', 'Commit diff')
+  }
+  if (source === 'combined-ref-worktree') {
+    return t('auto.components.editor.editorLabels.refWorkingTree', '{{label}} ↔ Working Tree', {
+      label: file.refWorktreeCompare?.label ?? ''
+    })
   }
 
   return getDiffTabLabel(getBaseLabel(file, variant), source, t)

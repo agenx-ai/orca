@@ -1,19 +1,24 @@
 import { hasBinaryFileExtension } from '../../../../../../shared/file-preview/binary-file-extensions'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { CombinedDiffFileTreeEntry } from '../resolve-changes/combined-diff-section-identity'
 
 export const MAX_AUTOMATIC_DIFF_CHANGED_LINES = 10_000
 
 // Staging-area numstats, untracked scans and compare diffs count independently and can fail independently.
-export function getCombinedDiffCountingPassKey(
-  entry: GitStatusEntry | GitBranchChangeEntry
-): string {
+export function getCombinedDiffCountingPassKey(entry: CombinedDiffFileTreeEntry): string {
   return 'area' in entry ? entry.area : 'compare'
+}
+
+/** A compare row Git reports untracked loads like a Changes untracked row. */
+export function getCombinedDiffEntryLoadArea(
+  entry: CombinedDiffFileTreeEntry
+): GitStatusEntry['area'] | undefined {
+  return 'area' in entry ? entry.area : entry.status === 'untracked' ? 'untracked' : undefined
 }
 
 /** Passes that counted at least one row, so counting demonstrably ran for them. */
 export function collectCountedCombinedDiffPasses(
-  entries: readonly (GitStatusEntry | GitBranchChangeEntry)[]
+  entries: readonly CombinedDiffFileTreeEntry[]
 ): ReadonlySet<string> {
   const countedPasses = new Set<string>()
   for (const entry of entries) {

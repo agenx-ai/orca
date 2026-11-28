@@ -1,12 +1,13 @@
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { CombinedDiffFileTreeMode } from './combined-diff-section-identity'
+import type {
+  CombinedDiffFileTreeEntry,
+  CombinedDiffFileTreeMode
+} from './combined-diff-section-identity'
 import { getCombinedDiffFileTreeSectionKey } from './combined-diff-section-identity'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 
 export function combinedDiffSectionMatchesEntryMetadata(
   section: DiffSection,
-  entry: GitStatusEntry | GitBranchChangeEntry,
+  entry: CombinedDiffFileTreeEntry,
   treeMode: CombinedDiffFileTreeMode
 ): boolean {
   return (
@@ -24,7 +25,7 @@ export function combinedDiffSectionsMatchEntryMetadata({
   sections,
   treeMode
 }: {
-  entries: readonly (GitStatusEntry | GitBranchChangeEntry)[]
+  entries: readonly CombinedDiffFileTreeEntry[]
   sections: readonly DiffSection[]
   treeMode: CombinedDiffFileTreeMode
 }): boolean {

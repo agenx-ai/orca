@@ -1,14 +1,12 @@
 import {
   getRuntimeGitBranchDiff,
   getRuntimeGitCommitDiff,
-  getRuntimeGitDiff
+  getRuntimeGitDiff,
+  getRuntimeGitRefWorkingTreeDiff
 } from '@/runtime/source-control/git/runtime-git-diff-client'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type {
-  GitBranchChangeEntry,
-  GitDiffResult
-} from '../../../../../../shared/git/diff/git-diff-compare-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { CombinedDiffFileTreeEntry } from '../resolve-changes/combined-diff-section-identity'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import { withDiffSectionLoadTimeout } from './combined-diff-section-load-timeout'
 
@@ -20,15 +18,17 @@ export function fetchCombinedDiffSection({
   isAllMode,
   isBranchMode,
   isCommitMode,
+  refWorktreeCompare,
   operation = acquireCombinedDiffSectionOperation(file, entry.path)
 }: {
   branchCompare: NonNullable<OpenFile['branchCompare']> | null
   commitCompare: NonNullable<OpenFile['commitCompare']> | null
-  entry: GitStatusEntry | GitBranchChangeEntry
+  entry: CombinedDiffFileTreeEntry
   file: OpenFile
   isAllMode: boolean
   isBranchMode: boolean
   isCommitMode: boolean
+  refWorktreeCompare: NonNullable<OpenFile['refWorktreeCompare']> | null
   operation?: ReturnType<typeof acquireCombinedDiffSectionOperation>
 }): Promise<{
   result: GitDiffResult
@@ -38,6 +38,17 @@ export function fetchCombinedDiffSection({
     const value = await result
     operation.assertCurrent()
     return { result: value, operation }
+  }
+  if (refWorktreeCompare) {
+    return retainResult(
+      withDiffSectionLoadTimeout(
+        getRuntimeGitRefWorkingTreeDiff(operation.context, {
+          commitOid: refWorktreeCompare.commitOid,
+          filePath: entry.path,
+          ...(entry.oldPath ? { oldPath: entry.oldPath } : {})
+        })
+      )
+    )
   }
   if ((isBranchMode || (isAllMode && !('area' in entry))) && branchCompare) {
     return retainResult(

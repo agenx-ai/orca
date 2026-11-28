@@ -8,6 +8,7 @@ import type { RuntimeGitTagCommands } from './runtime-git-tag-commands'
 import type { RuntimeGitRemoteCommands } from './runtime-git-remote-commands'
 import type { RuntimeGitRefActionCommands } from './runtime-git-ref-action-commands'
 import type { RuntimeGitRepositoryViewCommands } from './runtime-git-repository-view-commands'
+import type { RuntimeGitRefWorkingTreeCommands } from './runtime-git-ref-working-tree-commands'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
 
 function lazyInstance<T>(factory: () => Promise<T>): () => Promise<T> {
@@ -64,6 +65,10 @@ export class RuntimeGitCommands {
   readonly pruneRuntimeGitRemote: RuntimeGitRemoteCommands['pruneRuntimeGitRemote']
   readonly pushRuntimeGitRef: RuntimeGitRemoteCommands['pushRuntimeGitRef']
   readonly deleteRuntimeGitRemoteRef: RuntimeGitRemoteCommands['deleteRuntimeGitRemoteRef']
+  readonly fastForwardRuntimeGitBranch: RuntimeGitRemoteCommands['fastForwardRuntimeGitBranch']
+  readonly pushRuntimeGitCommit: RuntimeGitRemoteCommands['pushRuntimeGitCommit']
+  readonly getRuntimeGitRefWorkingTreeChanges: RuntimeGitRefWorkingTreeCommands['getRuntimeGitRefWorkingTreeChanges']
+  readonly getRuntimeGitRefWorkingTreeDiff: RuntimeGitRefWorkingTreeCommands['getRuntimeGitRefWorkingTreeDiff']
   readonly undoRuntimeGitCommit: RuntimeGitRefActionCommands['undoRuntimeGitCommit']
   readonly resetRuntimeGit: RuntimeGitRefActionCommands['resetRuntimeGit']
   readonly mergeRuntimeGitRef: RuntimeGitRefActionCommands['mergeRuntimeGitRef']
@@ -148,6 +153,11 @@ export class RuntimeGitCommands {
         ({ RuntimeGitRepositoryViewCommands: Ctor }) => new Ctor(host)
       )
     )
+    const getRefWorkingTree = lazyInstance(() =>
+      import('./runtime-git-ref-working-tree-commands').then(
+        ({ RuntimeGitRefWorkingTreeCommands: Ctor }) => new Ctor(host)
+      )
+    )
 
     this.getRuntimeGitStatus = async (...args) => (await getStatus()).getRuntimeGitStatus(...args)
     this.getRuntimeGitSubmoduleStatus = async (...args) =>
@@ -217,6 +227,14 @@ export class RuntimeGitCommands {
     this.pushRuntimeGitRef = async (...args) => (await getRemotes()).pushRuntimeGitRef(...args)
     this.deleteRuntimeGitRemoteRef = async (...args) =>
       (await getRemotes()).deleteRuntimeGitRemoteRef(...args)
+    this.fastForwardRuntimeGitBranch = async (...args) =>
+      (await getRemotes()).fastForwardRuntimeGitBranch(...args)
+    this.pushRuntimeGitCommit = async (...args) =>
+      (await getRemotes()).pushRuntimeGitCommit(...args)
+    this.getRuntimeGitRefWorkingTreeChanges = async (...args) =>
+      (await getRefWorkingTree()).getRuntimeGitRefWorkingTreeChanges(...args)
+    this.getRuntimeGitRefWorkingTreeDiff = async (...args) =>
+      (await getRefWorkingTree()).getRuntimeGitRefWorkingTreeDiff(...args)
     this.undoRuntimeGitCommit = async (...args) =>
       (await getRefActions()).undoRuntimeGitCommit(...args)
     this.resetRuntimeGit = async (...args) => (await getRefActions()).resetRuntimeGit(...args)

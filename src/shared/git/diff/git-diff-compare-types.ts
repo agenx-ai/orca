@@ -1,4 +1,4 @@
-import type { GitBranchChangeStatus } from '../status/git-status-types'
+import type { GitBranchChangeStatus, GitFileStatus } from '../status/git-status-types'
 import type { LargeDiffRenderLimit } from '../../source-control/diff/large-diff-render-limit'
 
 // Mobile consumes git-status-types.ts directly to avoid this desktop aggregate.
@@ -44,6 +44,24 @@ export type GitCommitCompareResult = {
   entries: GitBranchChangeEntry[]
 }
 
+/** One file that differs between a commit and the working tree; `untracked` as in Changes. */
+export type GitRefWorkingTreeChangeEntry = {
+  path: string
+  status: GitFileStatus
+  oldPath?: string
+  /** Numstat lines; absent for untracked and binary files. */
+  added?: number
+  removed?: number
+}
+
+/** `commitOid` is the ref resolved when listed; read each file's left side at it. */
+export type GitRefWorkingTreeChanges = {
+  commitOid: string
+  entries: GitRefWorkingTreeChangeEntry[]
+  /** Set by a remote host, with no entries, when the list would pass its reply budget. */
+  tooLarge?: { entryCount: number }
+}
+
 export type GitDiffTextResult = {
   kind: 'text'
   originalContent: string
@@ -73,3 +91,6 @@ export type GitDiffBinaryResult = {
 )
 
 export type GitDiffResult = GitDiffTextResult | GitDiffBinaryResult
+
+/** `workingTreeEditable`: the right side is an existing regular text file the editor may save. */
+export type GitRefWorkingTreeDiffResult = GitDiffResult & { workingTreeEditable: boolean }

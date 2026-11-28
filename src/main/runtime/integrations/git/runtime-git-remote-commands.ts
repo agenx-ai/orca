@@ -60,4 +60,22 @@ export class RuntimeGitRemoteCommands {
     await requireRuntimeGitProvider(target).deleteRemoteRef(target.worktree.path, remote, ref)
     return { ok: true }
   }
+
+  async fastForwardRuntimeGitBranch(
+    worktreeSelector: string,
+    fetchTarget: { remote: string; remoteBranch: string; branch?: string }
+  ): Promise<{ ok: true }> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    await requireRuntimeGitProvider(target).fetchBranch(target.worktree.path, fetchTarget)
+    return { ok: true }
+  }
+
+  async pushRuntimeGitCommit(
+    worktreeSelector: string,
+    pushTarget: { remote: string; commitId: string; remoteBranch: string }
+  ): Promise<{ ok: true }> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    await requireRuntimeGitProvider(target).pushCommit(target.worktree.path, pushTarget)
+    return { ok: true }
+  }
 }

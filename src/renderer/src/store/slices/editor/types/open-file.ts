@@ -4,7 +4,8 @@ import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
-  GitCommitCompareSummary
+  GitCommitCompareSummary,
+  GitRefWorkingTreeChangeEntry
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type {
@@ -15,7 +16,8 @@ import type {
   ConflictReviewState,
   DiffSource,
   OpenCheckRunDetailsState,
-  OpenConflictMetadata
+  OpenConflictMetadata,
+  RefWorktreeCompareSnapshot
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
 
 export type BranchCompareLike = Pick<
@@ -61,6 +63,8 @@ export type OpenFile = {
   combinedAreaFilter?: string
   branchEntriesSnapshot?: GitBranchChangeEntry[]
   commitEntriesSnapshot?: GitBranchChangeEntry[]
+  refWorktreeCompare?: RefWorktreeCompareSnapshot
+  refWorktreeEntriesSnapshot?: GitRefWorkingTreeChangeEntry[]
   // Snapshot uncommitted entries at open or later commits rebuild the diff and lose loaded content/scroll.
   uncommittedEntriesSnapshot?: GitStatusEntry[]
   conflict?: OpenConflictMetadata

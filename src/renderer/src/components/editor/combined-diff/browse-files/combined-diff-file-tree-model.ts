@@ -1,4 +1,3 @@
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type {
   GitStatusEntry,
   GitStagingArea
@@ -69,11 +68,11 @@ export function buildCombinedDiffUncommittedTreeGroups(
 }
 
 export function buildCombinedDiffBranchTreeRoots(
-  mode: Extract<CombinedDiffFileTreeMode, 'all' | 'branch' | 'commit'>,
+  mode: Extract<CombinedDiffFileTreeMode, 'all' | 'branch' | 'commit' | 'ref-worktree'>,
   entries: readonly CombinedDiffFileTreeEntry[]
 ): CombinedDiffTreeNode[] {
   const branchEntries = entries.filter(
-    (entry): entry is GitBranchChangeEntry => !isGitStatusEntry(entry)
+    (entry): entry is Exclude<CombinedDiffFileTreeEntry, GitStatusEntry> => !isGitStatusEntry(entry)
   )
   const area: CombinedDiffBranchTreeArea = mode === 'commit' ? 'combined-commit' : 'combined-branch'
   const roots = compactSourceControlTree(buildSourceControlTree(area, [...branchEntries]))

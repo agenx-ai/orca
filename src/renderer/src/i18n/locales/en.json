@@ -18835,6 +18835,8 @@
           "stagedDiff": "{{name}} (staged diff)",
           "branchDiff": "{{name}} (branch diff)",
           "commitDiff": "{{name}} (commit diff)",
+          "refWorkingTreeDiff": "{{name}} (working tree diff)",
+          "refWorkingTree": "{{label}} ↔ Working Tree",
           "diff": "{{name}} (diff)",
           "preview": "{{name}} (preview)",
           "allChanges": "All Changes",
@@ -25046,6 +25048,9 @@
     }
   },
   "sourceControl": {
+    "refWorkingTree": {
+      "tooLarge": "Too many changed files ({{count}}) to list over this connection."
+    },
     "panel": {
       "directSshUnsupported": "Source Control does not support folders on direct SSH hosts. Connect the host as an Orca server to manage its repositories.",
       "theHost": "the host"

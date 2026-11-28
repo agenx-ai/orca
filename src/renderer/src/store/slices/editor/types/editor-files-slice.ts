@@ -5,12 +5,14 @@ import type {
   CombinedDiffAlternate,
   ConflictReviewEntry,
   ConflictReviewState,
-  OpenCheckRunDetailsState
+  OpenCheckRunDetailsState,
+  RefWorktreeCompareSnapshot
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
-  GitCommitCompareSummary
+  GitCommitCompareSummary,
+  GitRefWorkingTreeChangeEntry
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { WorkspaceVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -260,6 +262,21 @@ export type EditorFilesSlice = {
     entries: GitBranchChangeEntry[],
     subject?: string,
     message?: string,
+    options?: EditorOpenTargetOptions
+  ) => void
+  openRefWorkingTreeAllDiffs: (
+    worktreeId: string,
+    worktreePath: string,
+    compare: RefWorktreeCompareSnapshot,
+    entries: GitRefWorkingTreeChangeEntry[],
+    options?: EditorOpenTargetOptions
+  ) => void
+  openRefWorkingTreeFileDiff: (
+    worktreeId: string,
+    worktreePath: string,
+    entry: Pick<GitRefWorkingTreeChangeEntry, 'path' | 'oldPath'>,
+    compare: RefWorktreeCompareSnapshot,
+    language: string,
     options?: EditorOpenTargetOptions
   ) => void
 }

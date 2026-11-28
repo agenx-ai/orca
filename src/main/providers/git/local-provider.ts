@@ -44,6 +44,9 @@ import {
 import { getBranchCompare } from '../../git/source-control/comparisons/branch-compare'
 import { getCommitCompare } from '../../git/source-control/comparisons/commit-compare'
 import { getCommitDiff } from '../../git/source-control/comparisons/commit-diff'
+import { getRefWorkingTreeChanges } from '../../git/source-control/comparisons/ref-working-tree-compare'
+import { getRefWorkingTreeDiff } from '../../git/source-control/comparisons/ref-working-tree-diff'
+import { fetchGitBranch, pushGitCommit } from '../../git/remotes/remote-branch-updates'
 import { getDiff } from '../../git/source-control/diffs/file-diff'
 import { getBlame } from '../../git/source-control/blame/git-blame-read'
 import { getStagedCommitContext } from '../../git/source-control/mutations/staged-commit-context'
@@ -146,6 +149,12 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
       pushGitRef(worktreePath, remote, ref, pushOptions?.setUpstream === true, interactive),
     deleteRemoteRef: (worktreePath, remote, ref) =>
       deleteGitRemoteRef(worktreePath, remote, ref, interactive),
+    fetchBranch: (worktreePath, target) => fetchGitBranch(worktreePath, target, interactive),
+    pushCommit: (worktreePath, target) => pushGitCommit(worktreePath, target, interactive),
+    getRefWorkingTreeChanges: (worktreePath, ref) =>
+      getRefWorkingTreeChanges(worktreePath, ref, interactive),
+    getRefWorkingTreeDiff: (worktreePath, args) =>
+      getRefWorkingTreeDiff(worktreePath, args, interactive),
     undoCommit: (worktreePath, commitId) => undoLastCommit(worktreePath, commitId, interactive),
     resetToCommit: (worktreePath, commitId, mode) =>
       resetToCommit(worktreePath, commitId, mode, interactive),

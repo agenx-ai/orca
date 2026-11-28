@@ -30,6 +30,10 @@ type RuntimeGitCommandName =
   | 'pruneRuntimeGitRemote'
   | 'pushRuntimeGitRef'
   | 'deleteRuntimeGitRemoteRef'
+  | 'fastForwardRuntimeGitBranch'
+  | 'pushRuntimeGitCommit'
+  | 'getRuntimeGitRefWorkingTreeChanges'
+  | 'getRuntimeGitRefWorkingTreeDiff'
   | 'undoRuntimeGitCommit'
   | 'resetRuntimeGit'
   | 'mergeRuntimeGitRef'
@@ -113,6 +117,10 @@ export function installRuntimeGitCommandSurface(
     pruneRuntimeGitRemote: commands.pruneRuntimeGitRemote.bind(commands),
     pushRuntimeGitRef: commands.pushRuntimeGitRef.bind(commands),
     deleteRuntimeGitRemoteRef: commands.deleteRuntimeGitRemoteRef.bind(commands),
+    fastForwardRuntimeGitBranch: commands.fastForwardRuntimeGitBranch.bind(commands),
+    pushRuntimeGitCommit: commands.pushRuntimeGitCommit.bind(commands),
+    getRuntimeGitRefWorkingTreeChanges: commands.getRuntimeGitRefWorkingTreeChanges.bind(commands),
+    getRuntimeGitRefWorkingTreeDiff: commands.getRuntimeGitRefWorkingTreeDiff.bind(commands),
     undoRuntimeGitCommit: commands.undoRuntimeGitCommit.bind(commands),
     resetRuntimeGit: commands.resetRuntimeGit.bind(commands),
     mergeRuntimeGitRef: commands.mergeRuntimeGitRef.bind(commands),

@@ -59,6 +59,8 @@ export type FileContent = {
 export type DiffContent = GitDiffResult & {
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean
+  /** Set on ref ↔ working tree diffs: the host found an editable regular text file on disk. */
+  workingTreeEditable?: boolean
 }
 
 export type InFlightContentRead<T> = {

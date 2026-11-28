@@ -62,6 +62,7 @@
 1 src/renderer/src/store/slices/editor/git/open-conflict-file.ts
 6 src/renderer/src/store/slices/editor/git/open-conflict-review.ts
 2 src/renderer/src/store/slices/editor/git/open-history-diff.ts
+2 src/renderer/src/store/slices/editor/git/open-ref-working-tree-diff.ts
 1 src/renderer/src/store/slices/editor/git/open-unstaged-diff.ts
 4 src/renderer/src/store/slices/editor/hydration/hydrated-editor-session-state.ts
 5 src/renderer/src/store/slices/editor/hydration/restored-editor-owner-in-place.ts

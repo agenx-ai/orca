@@ -75,6 +75,13 @@ export const GIT_CONTRIBUTORS_CURRENT_USER_RUNTIME_CAPABILITY =
 export const FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY = 'files.nestedSelector.v1' as const
 // repo.searchRefs honors `worktree` for remote refs; older hosts strip it and search the catalog repo.
 export const REPO_SEARCH_REFS_WORKTREE_RUNTIME_CAPABILITY = 'repo.searchRefs.worktree.v1' as const
+// git.branchFastForward fetches a remote branch and may fast-forward a non-current local branch.
+export const GIT_BRANCH_FAST_FORWARD_RUNTIME_CAPABILITY = 'git.branchFastForward.v1' as const
+// git.pushToCommit pushes one commit to a remote branch.
+export const GIT_PUSH_TO_COMMIT_RUNTIME_CAPABILITY = 'git.pushToCommit.v1' as const
+// git.refWorkingTreeChanges/refWorkingTreeDiff compare a ref with the working tree.
+export const GIT_REF_WORKING_TREE_COMPARE_RUNTIME_CAPABILITY =
+  'git.refWorkingTreeCompare.v1' as const
 export const GIT_VIEW_UPDATE_REQUIRED_MESSAGE =
   'This Git view requires a newer Orca server. Update the server and try again.'
 export const GIT_COMMIT_AMEND_UPDATE_REQUIRED_MESSAGE =
@@ -113,5 +120,8 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY,
   GIT_CONTRIBUTORS_CURRENT_USER_RUNTIME_CAPABILITY,
   FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY,
-  REPO_SEARCH_REFS_WORKTREE_RUNTIME_CAPABILITY
+  REPO_SEARCH_REFS_WORKTREE_RUNTIME_CAPABILITY,
+  GIT_BRANCH_FAST_FORWARD_RUNTIME_CAPABILITY,
+  GIT_PUSH_TO_COMMIT_RUNTIME_CAPABILITY,
+  GIT_REF_WORKING_TREE_COMPARE_RUNTIME_CAPABILITY
 ] as const

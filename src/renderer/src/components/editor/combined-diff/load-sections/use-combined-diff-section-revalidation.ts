@@ -71,7 +71,7 @@ export function useCombinedDiffSectionRevalidation({
   }, [loadedIndicesRef, loadingIndicesRef, requestSectionReload, sectionEntries, statusSnapshot])
 
   useEffect(() => {
-    if (treeMode !== 'all' && treeMode !== 'uncommitted') {
+    if (treeMode !== 'all' && treeMode !== 'uncommitted' && treeMode !== 'ref-worktree') {
       return
     }
     const handler = (event: Event): void => {
@@ -85,12 +85,22 @@ export function useCombinedDiffSectionRevalidation({
       if (hasRuntimeOwnerFilter && targetRuntimeOwner !== fileRuntimeOwner) {
         return
       }
-      for (const area of ['unstaged', 'staged', 'untracked'] as const) {
-        const key = getCombinedDiffFileTreeSectionKey('uncommitted', {
-          path: detail.relativePath,
-          status: 'modified',
-          area
-        })
+      const keys =
+        treeMode === 'ref-worktree'
+          ? [
+              getCombinedDiffFileTreeSectionKey(treeMode, {
+                path: detail.relativePath,
+                status: 'modified'
+              })
+            ]
+          : (['unstaged', 'staged', 'untracked'] as const).map((area) =>
+              getCombinedDiffFileTreeSectionKey('uncommitted', {
+                path: detail.relativePath,
+                status: 'modified',
+                area
+              })
+            )
+      for (const key of keys) {
         const index = sectionIndexByKeyRef.current.get(key)
         if (index !== undefined) {
           requestSectionReload(index)
@@ -109,7 +119,7 @@ export function useCombinedDiffSectionRevalidation({
   ])
 
   useEffect(() => {
-    if (treeMode !== 'all' && treeMode !== 'uncommitted') {
+    if (treeMode !== 'all' && treeMode !== 'uncommitted' && treeMode !== 'ref-worktree') {
       return
     }
     // Watch-gap resync has no paths and must refresh loaded snapshot-backed sections too; storm overflow only refreshes status.
