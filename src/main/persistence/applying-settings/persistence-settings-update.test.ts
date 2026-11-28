@@ -71,6 +71,29 @@ describe('Store', () => {
     expect(createStore().getSettings().linuxTilingWindowMode).toBe(expected)
   })
 
+  it('migrates inline blame once and keeps a later opt-out across reloads', async () => {
+    writeDataFile({ settings: { editorInlineBlame: false } })
+    const profile = createStore()
+    expect(profile.getSettings().editorInlineBlame).toBe(true)
+    profile.updateSettings({ editorInlineBlame: false, editorInlineBlameDefaultedOn: false })
+    profile.flushOrThrow()
+    await closeTestStores()
+    expect(createStore().getSettings().editorInlineBlame).toBe(false)
+  })
+
+  it('migrates the default diff view once and keeps a later inline choice across reloads', async () => {
+    writeDataFile({ settings: { diffDefaultView: 'inline' } })
+    const profile = createStore()
+    expect(profile.getSettings().diffDefaultView).toBe('side-by-side')
+    profile.updateSettings({
+      diffDefaultView: 'inline',
+      diffDefaultViewDefaultedToSideBySide: false
+    })
+    profile.flushOrThrow()
+    await closeTestStores()
+    expect(createStore().getSettings().diffDefaultView).toBe('inline')
+  })
+
   it('persists tiling window mode as a strict boolean and preserves it on unrelated updates', () => {
     const store = createStore()
     store.updateSettings({ linuxTilingWindowMode: true })

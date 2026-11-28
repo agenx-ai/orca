@@ -79,4 +79,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   ManagedAccountNameSettings &
   NewTabMenuSettings &
   UiLanguageSettings &
-  ChatDeleteSettings
+  ChatDeleteSettings & {
+    editorInlineBlameDefaultedOn?: boolean
+    diffDefaultViewDefaultedToSideBySide?: boolean
+  }

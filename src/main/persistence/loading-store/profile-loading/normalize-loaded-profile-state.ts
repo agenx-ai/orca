@@ -150,7 +150,7 @@ export function normalizeLoadedProfileState(
     crossStoreLineageByChildKey: normalizeCrossStoreLineageByChildKey(
       parsed.crossStoreLineageByChildKey
     ),
-    settings: normalizeLoadedGlobalSettings(parsed, terminal, profile),
+    settings: normalizeLoadedGlobalSettings(parsed, terminal, profile, markNeedsSave),
     ui: normalizeLoadedUiState(
       parsed,
       defaults,

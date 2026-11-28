@@ -36,7 +36,8 @@ import type { PreparedLoadedProfileSettings } from './prepare-loaded-profile-set
 export function normalizeLoadedGlobalSettings(
   parsed: PersistedState,
   terminal: PreparedLoadedTerminalSettings,
-  profile: PreparedLoadedProfileSettings
+  profile: PreparedLoadedProfileSettings,
+  markNeedsSave: () => void
 ): PersistedState['settings'] {
   const {
     defaults,
@@ -89,6 +90,15 @@ export function normalizeLoadedGlobalSettings(
     leftSidebarAppearanceMode: parsed.settings?.leftSidebarAppearanceMode
   }
 
+  const migrateEditorInlineBlameDefault = parsed.settings?.editorInlineBlameDefaultedOn !== true
+  if (migrateEditorInlineBlameDefault) {
+    markNeedsSave()
+  }
+  const migrateDiffDefaultView = parsed.settings?.diffDefaultViewDefaultedToSideBySide !== true
+  if (migrateDiffDefaultView) {
+    markNeedsSave()
+  }
+
   return {
     ...defaults.settings,
     // Legacy stored booleans cannot distinguish opt-in from the old default; retain explicit true.
@@ -117,6 +127,14 @@ export function normalizeLoadedGlobalSettings(
       (process.platform === 'linux' && migratePrimarySelectionPlatformDefault),
     primarySelectionMiddleClickPasteDefaultedForTerminalDefaults:
       primarySelectionDefaultedForTerminalDefaults || stampPrimarySelectionTerminalDefaults,
+    editorInlineBlame: migrateEditorInlineBlameDefault
+      ? true
+      : (parsed.settings?.editorInlineBlame ?? defaults.settings.editorInlineBlame),
+    editorInlineBlameDefaultedOn: true,
+    diffDefaultView: migrateDiffDefaultView
+      ? 'side-by-side'
+      : (parsed.settings?.diffDefaultView ?? defaults.settings.diffDefaultView),
+    diffDefaultViewDefaultedToSideBySide: true,
     ...migratedAutoRenameBranchFromWork,
     ...migratedPluginSystemEnabled,
     ...normalizeUsageLimitAutoContinueDefaultOn(parsed.settings),
