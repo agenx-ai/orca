@@ -89,4 +89,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   NewTabMenuSettings &
   UiLanguageSettings &
   ChatDeleteSettings &
-  FloatingWorkspaceRolloutSettings
+  FloatingWorkspaceRolloutSettings & {
+    editorInlineBlameDefaultedOn?: boolean
+    diffDefaultViewDefaultedToSideBySide?: boolean
+  }

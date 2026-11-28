@@ -98,7 +98,11 @@ export function getDefaultPersistedState(homedir: string): PersistedState {
     worktreeMeta: {},
     worktreeLineageById: {},
     workspaceLineageByChildKey: {},
-    settings: getDefaultSettings(homedir),
+    settings: {
+      ...getDefaultSettings(homedir),
+      editorInlineBlameDefaultedOn: true,
+      diffDefaultViewDefaultedToSideBySide: true
+    },
     ui: getDefaultUIState(),
     githubCache: { pr: {}, issue: {} },
     workspaceSession: getDefaultWorkspaceSession(),
