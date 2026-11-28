@@ -1,6 +1,9 @@
 import { lstat, realpath } from 'node:fs/promises'
-import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
-import type { FolderNestedRepo } from '../../shared/folder-workspaces/folder-nested-git'
+import { basename, dirname, isAbsolute, join, posix, relative, sep } from 'node:path'
+import {
+  FOLDER_ROOT_REPO_PATH,
+  type FolderNestedRepo
+} from '../../shared/folder-workspaces/folder-nested-git'
 import {
   isNestedGitCheckout,
   readNestedGitBranch
@@ -23,10 +26,8 @@ function isInside(parent: string, path: string): boolean {
 
 /** Folder-relative path of a submodule path declared in a parent's .gitmodules. */
 function declaredSubmodulePath(parentRelativePath: string, submodulePath: string): string {
-  return `${parentRelativePath}/${submodulePath
-    .split(/[\\/]+/)
-    .filter(Boolean)
-    .join('/')}`
+  const path = submodulePath.replace(/^[\\/]+|[\\/]+$/g, '').replace(/[\\/]+/g, '/')
+  return parentRelativePath === FOLDER_ROOT_REPO_PATH ? path : `${parentRelativePath}/${path}`
 }
 
 /** Realpath of `path`, or of its nearest existing ancestor when it does not exist yet. */
@@ -117,8 +118,7 @@ export async function collectSubmoduleRepos(args: {
       if (!inside || !isInside(parentCanonical, canonical)) {
         continue
       }
-      const suffix = inside.split(sep).filter(Boolean).join('/')
-      const relativePath = `${parent.relativePath}/${suffix}`
+      const relativePath = posix.join(parent.relativePath, inside.split(sep).join('/'))
       const key = nestedRepoPathKey(relativePath)
       if (args.ignored.has(key)) {
         continue
@@ -210,8 +210,8 @@ export async function dropUnlistedSubmoduleCheckouts(args: {
       break
     }
     // Only a repository with another scanned repository inside can declare one of them.
-    const prefix = `${keys[index]}/`
-    if (!keys.some((key) => key.startsWith(prefix))) {
+    const prefix = keys[index] === FOLDER_ROOT_REPO_PATH ? '' : `${keys[index]}/`
+    if (!keys.some((key, childIndex) => childIndex !== index && key.startsWith(prefix))) {
       continue
     }
     const parentPath = join(args.folderPath, ...parent.relativePath.split('/'))

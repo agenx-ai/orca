@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser'
 import { isAbsoluteRuntimePath } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import { FOLDER_ROOT_REPO_PATH } from '../../shared/folder-workspaces/folder-nested-git'
 import { nestedRepoPathKey } from './nested-repo-scan-rules'
 
 const SETTINGS_FILE = join('.vscode', 'settings.json')
@@ -27,7 +28,7 @@ export function normalizeRepositoryRelativePath(value: string): string | null {
     }
     segments.push(segment)
   }
-  return segments.length > 0 ? segments.join('/') : null
+  return segments.join('/') || FOLDER_ROOT_REPO_PATH
 }
 
 function readIgnoredEntries(value: unknown): string[] | null {

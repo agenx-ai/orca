@@ -4,6 +4,7 @@ import type {
   NestedRepoCandidate,
   NestedRepoScanResult
 } from '../../shared/project/groups/project-group-types'
+import { FOLDER_ROOT_REPO_PATH } from '../../shared/folder-workspaces/folder-nested-git'
 import { inspectGitRepoAccessAsync } from '../git/repositories/discovery/repo-detection'
 import {
   isHardSkippedNestedRepoPath,
@@ -54,6 +55,7 @@ export async function scanNestedRepos(args: {
   ignoredRepositories?: readonly string[]
   /** Folder scans use VS Code depth semantics; other callers keep the historical boundary. */
   vsCodeDepth?: boolean
+  includeRootRepo?: boolean
 }): Promise<NestedRepoScanResult> {
   const startedAt = Date.now()
   const options = normalizeNestedRepoScanOptions(args.options)
@@ -116,6 +118,15 @@ export async function scanNestedRepos(args: {
     repos.push(repo)
     emitProgress()
     return args.onCandidate?.(repo)
+  }
+
+  if (
+    args.includeRootRepo === true &&
+    !ignoredRepositories.has(FOLDER_ROOT_REPO_PATH) &&
+    (await filesystem.hasGitMarker(args.path, true)) &&
+    !noteAbort()
+  ) {
+    await addRepo(args.path, filesystem.basename(args.path), 0)
   }
 
   const foldersToTraverse: (TraversalFolder | undefined)[] = [

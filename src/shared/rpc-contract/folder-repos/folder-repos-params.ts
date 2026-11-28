@@ -8,6 +8,7 @@ export const FolderReposScan = z.object({
     .object({
       maxDepth: z.number().int().min(1).max(8).optional(),
       maxRepos: z.number().int().min(1).max(500).optional(),
+      includeRootRepo: z.boolean().optional(),
       timeoutMs: z.number().int().min(500).max(30_000).nullable().optional()
     })
     .optional()

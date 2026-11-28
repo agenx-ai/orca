@@ -32,6 +32,8 @@ export const ANTIGRAVITY_CONFIGURED_MODEL_RUNTIME_CAPABILITY =
 export const BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY = 'bitbucket.credentials.v1' as const
 // Multi-repository folder projects: scan panel and nested branch operations.
 export const FOLDER_REPOS_RUNTIME_CAPABILITY = 'folder.repos.v1' as const
+// The scan can return the folder itself and Git RPCs accept its nested `.` selector.
+export const FOLDER_ROOT_REPO_RUNTIME_CAPABILITY = 'folder.repos.root.v1' as const
 // Repository exclusion writes git.ignoredRepositories into the folder's .vscode/settings.json.
 export const FOLDER_REPO_EXCLUDE_RUNTIME_CAPABILITY = 'folder.repos.exclude.v1' as const
 export const FOLDER_BRANCH_COMPARE_RUNTIME_CAPABILITY = 'git.folder-compare.v1' as const
@@ -93,6 +95,7 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY,
   FOLDER_REPOS_RUNTIME_CAPABILITY,
+  FOLDER_ROOT_REPO_RUNTIME_CAPABILITY,
   FOLDER_REPO_EXCLUDE_RUNTIME_CAPABILITY,
   FOLDER_BRANCH_COMPARE_RUNTIME_CAPABILITY,
   GIT_SUBMODULE_TASK_RUNTIME_CAPABILITY,

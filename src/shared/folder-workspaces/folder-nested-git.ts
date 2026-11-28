@@ -11,6 +11,8 @@ import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
 const NESTED_PREFIX = 'nested:'
 const NESTED_REPO_ID_PREFIX = 'folder-nested:'
 
+export const FOLDER_ROOT_REPO_PATH = '.'
+
 /** Synthetic repo id for source-control scope; it never exists in the repo catalog. */
 export function folderNestedRepoId(folderSelector: string, relativePath: string): string {
   return `${NESTED_REPO_ID_PREFIX}${folderSelector}:${relativePath}`
@@ -22,7 +24,7 @@ export function isFolderNestedRepoId(repoId: string | null | undefined): boolean
 }
 
 export type FolderNestedRepo = {
-  /** Repository path relative to the folder root, using `/` on every platform. */
+  /** Repository path relative to the folder root (`.` for the root itself), using `/` on every platform. */
   relativePath: string
   displayName: string
   depth: number
@@ -43,6 +45,7 @@ export type FolderNestedRepo = {
 export type FolderNestedRepoScanOptions = {
   maxDepth?: number
   maxRepos?: number
+  includeRootRepo?: boolean
   timeoutMs?: number | null
 }
 
@@ -106,6 +109,9 @@ export function folderWorkspaceIdFromNestedGitSelector(selector: string): string
 
 /** Absolute path of a nested repo under its folder root, using the folder's separator convention. */
 export function folderNestedRepoPath(folderPath: string, relativePath: string): string {
+  if (relativePath === FOLDER_ROOT_REPO_PATH) {
+    return folderPath
+  }
   const separator = folderPath.includes('\\') && !folderPath.includes('/') ? '\\' : '/'
   return `${folderPath.replace(/[\\/]+$/, '')}${separator}${relativePath
     .split('/')

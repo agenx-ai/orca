@@ -58,6 +58,21 @@ describe('isRawPathInsideOrEqual', () => {
 })
 
 describe('resolveFolderNestedGitTarget', () => {
+  it('resolves a dot selector only when the folder itself is a Git checkout', async () => {
+    const root = await makeTempRoot()
+    await makeGitRepo(root, 'topic')
+    const opts = { selector: 'nested:folder%3Atest:.', parsed: parsed('.') }
+    await expect(
+      resolveFolderNestedGitTarget({ ...opts, root: rootWorktree(root) })
+    ).resolves.toMatchObject({ id: 'nested:folder%3Atest:.', path: root, branch: 'topic' })
+
+    const plain = join(root, 'plain')
+    await mkdir(plain)
+    await expect(
+      resolveFolderNestedGitTarget({ ...opts, root: rootWorktree(plain) })
+    ).rejects.toThrow('selector_not_found')
+  })
+
   it('resolves a repo inside the folder root with its branch', async () => {
     const root = await makeTempRoot()
     await makeGitRepo(join(root, 'services', 'repo-beta'), 'feature/beta')

@@ -11,7 +11,7 @@ export type NestedRepoScanFilesystem = {
   readTextFile?: (filePath: string) => Promise<string>
   joinPath: (parentPath: string, childName: string) => string
   basename: (path: string) => string
-  hasGitMarker: (path: string) => Promise<boolean> | boolean
+  hasGitMarker: (path: string, checkoutOnly?: boolean) => Promise<boolean> | boolean
   isSelectedPathGitRepo: (path: string) => Promise<boolean> | boolean
 }
 

@@ -35,8 +35,8 @@ describe('payloadAffectedRepoPaths', () => {
     const affected = payloadAffectedRepoPaths(
       updates(root, '/work/root/BBB/file.txt', '/work/root/README.md'),
       root,
-      ['', 'bbb']
+      ['.', 'bbb']
     )
-    expect([...affected]).toEqual([''])
+    expect([...affected]).toEqual(['.'])
   })
 })

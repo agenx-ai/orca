@@ -43,14 +43,19 @@ let requestSequence = 0
  * Only Windows drive/UNC roots fold case; Unicode spellings stay distinct, as Linux and NTFS keep them.
  * A WSL share folds its alias and distro name but keeps the Linux tail exact.
  */
-export function folderReposRootKey(hostId: string, folderPath: string): string {
+export function folderReposRootKey(
+  hostId: string,
+  folderPath: string,
+  includeRootRepo = false
+): string {
   const wsl = parseWslUncPath(folderPath)
   const pathKey = wsl
     ? `//wsl/${wsl.distro.toLowerCase()}${wsl.linuxPath}`
     : isCaseInsensitiveRuntimeRoot(folderPath)
       ? normalizeRuntimePathSeparators(folderPath).toLowerCase()
       : folderPath
-  return `${hostId}\0${pathKey}`
+  // A legacy scan is not proof of an empty root checkout after the capability is enabled.
+  return `${hostId}\0${pathKey}${includeRootRepo ? '\0root' : ''}`
 }
 
 function sameSettings(a: SettingsIdentity | null, b: SettingsIdentity | null): boolean {

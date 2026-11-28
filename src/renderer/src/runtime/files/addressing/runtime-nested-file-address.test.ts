@@ -9,6 +9,14 @@ const nested = createFolderNestedGitSelector('folder-1', 'libs/core')
 const target = { kind: 'environment', environmentId: 'env-old' } as const
 
 describe('runtimeWorkspaceFileAddress', () => {
+  it('reads a root repo tab through its owning folder without a dot path', () => {
+    const selector = createFolderNestedGitSelector('folder-1', '.')
+    expect(runtimeWorkspaceFileAddress(target, selector, 'src/a.ts')).toEqual({
+      worktreeSelector: 'id:folder-1',
+      relativePath: 'src/a.ts'
+    })
+  })
+
   it('reads a nested tab through its folder root on a host without nested selectors', () => {
     expect(runtimeWorkspaceFileAddress(target, nested, 'src/a.ts').worktreeSelector).toBe(
       `id:${nested}`

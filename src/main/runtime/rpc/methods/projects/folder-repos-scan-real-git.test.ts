@@ -7,6 +7,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { FolderNestedRepoScanResult } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import { eraseRpcMethods, isStreamingMethod } from '../../core'
 import { FOLDER_REPO_METHODS } from './folder-repos-rpc-methods'
+import { FolderReposScan } from '../../../../../shared/rpc-contract/folder-repos/folder-repos-params'
 
 const roots: string[] = []
 
@@ -39,7 +40,8 @@ async function repoWithCommit(path: string): Promise<void> {
 
 async function scan(
   folder: string,
-  settings: Record<string, unknown> = {}
+  settings: Record<string, unknown> = {},
+  includeRootRepo = true
 ): Promise<FolderNestedRepoScanResult> {
   await mkdir(join(folder, '.vscode'), { recursive: true })
   await writeFile(join(folder, '.vscode', 'settings.json'), JSON.stringify(settings))
@@ -58,7 +60,10 @@ async function scan(
   } as unknown as OrcaRuntimeService
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: folderRepos.scan returns this result shape.
   return (await method.handler(
-    { folderWorktree: 'folder:f1' },
+    FolderReposScan.parse({
+      folderWorktree: 'folder:f1',
+      ...(includeRootRepo ? { options: { includeRootRepo: true } } : {})
+    }),
     { runtime }
   )) as FolderNestedRepoScanResult
 }
@@ -72,6 +77,78 @@ function rows(result: FolderNestedRepoScanResult) {
 }
 
 describe('folderRepos.scan with real Git', () => {
+  it.each(['directory', 'file'])(
+    'finds the root checkout with a .git %s at depth zero',
+    async (marker) => {
+      const container = await tempFolder()
+      const folder = join(container, 'project')
+      if (marker === 'file') {
+        await mkdir(folder)
+        git(folder, 'init', '-q', '-b', 'main', '--separate-git-dir', join(container, 'metadata'))
+      } else {
+        await repoWithCommit(folder)
+      }
+
+      expect((await scan(folder, { 'git.repositoryScanMaxDepth': 0 })).repos).toEqual([
+        { relativePath: '.', displayName: 'project', depth: 0, branch: 'main' }
+      ])
+    }
+  )
+
+  it('lists the root first alongside nested repositories and respects root exclusions', async () => {
+    const folder = await tempFolder()
+    await repoWithCommit(folder)
+    await repoWithCommit(join(folder, 'services', 'api'))
+
+    const api = { path: 'services/api', parent: null, kind: 'repository' }
+    expect(rows(await scan(folder))).toEqual([{ path: '.', parent: null, kind: 'repository' }, api])
+    for (const ignored of ['.', folder]) {
+      expect(rows(await scan(folder, { 'git.ignoredRepositories': [ignored] }))).toEqual([api])
+    }
+  })
+
+  it('does not promote a plain subfolder of an enclosing Git repository', async () => {
+    const outer = await tempFolder()
+    await repoWithCommit(outer)
+    const folder = join(outer, 'plain')
+    await mkdir(folder)
+
+    expect((await scan(folder)).repos).toEqual([])
+  })
+
+  it('identifies root submodules by gitlink and keeps their paths relative to the folder', async () => {
+    const folder = await tempFolder()
+    await repoWithCommit(folder)
+    await repoWithCommit(join(folder, 'libs', 'child'))
+    await repoWithCommit(join(folder, 'libs', 'independent'))
+    await writeFile(
+      join(folder, '.gitmodules'),
+      ['child', 'independent', 'pending']
+        .map(
+          (name) =>
+            `[submodule "${name}"]\n\tpath = libs/${name}\n\turl = https://example.test/${name}.git\n`
+        )
+        .join('')
+    )
+    git(folder, 'add', 'libs/child')
+    git(folder, 'update-index', '--add', '--cacheinfo', `160000,${'1'.repeat(40)},libs/pending`)
+
+    const root = { path: '.', parent: null, kind: 'repository' }
+    const independent = { path: 'libs/independent', parent: null, kind: 'repository' }
+    const detected = await scan(folder)
+    expect(rows(detected)).toEqual([
+      root,
+      { path: 'libs/child', parent: '.', kind: 'submodule' },
+      independent
+    ])
+    expect(detected.repos[0]?.uninitializedSubmodules).toEqual(['libs/pending'])
+    expect(rows(await scan(folder, { 'git.detectSubmodules': false }))).toEqual([root, independent])
+    // An older client never opts in: the root cannot claim descendants or hide them.
+    expect(rows(await scan(folder, { 'git.detectSubmodules': false }, false))).toEqual([
+      { path: 'libs/child', parent: null, kind: 'repository' },
+      independent
+    ])
+  })
   it('finds a --separate-git-dir repository inside another repository', async () => {
     const folder = await tempFolder()
     await repoWithCommit(join(folder, 'app'))

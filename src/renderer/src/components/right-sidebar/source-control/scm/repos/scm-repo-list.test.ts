@@ -87,6 +87,39 @@ function shape(input: ScmRepoListInput) {
 }
 
 describe('buildScmRepoList', () => {
+  it('addresses a root checkout without a dot suffix in its path and deduplicates its attached owner', () => {
+    const nested = [
+      nestedEntry({ relativePath: '.', displayName: 'root', depth: 0, branch: 'main' }),
+      nestedEntry({
+        relativePath: 'lib',
+        displayName: 'lib',
+        depth: 1,
+        branch: 'main',
+        isSubmodule: true,
+        parentRelativePath: '.'
+      })
+    ]
+    const input = { ...baseInput, single: null, nested }
+    const [scanned] = buildScmRepoList({ ...input, owners: [] })
+    expect(scanned).toMatchObject({ worktreeId: 'nested:fw1:.', worktreePath: '/work/root' })
+
+    const attached = owner({
+      worktreeId: 'owner',
+      path: '/work/root',
+      hostId: 'local',
+      name: 'custom',
+      attachedAt: 1
+    })
+    const repos = buildScmRepoList({
+      ...input,
+      owners: [{ scope: attached, target: { kind: 'local' } }]
+    })
+    expect(repos.map((repo) => [repo.name, repo.worktreeId, repo.parentKey])).toEqual([
+      ['root', 'owner', null],
+      ['lib', 'nested:fw1:lib', 'local::owner::custom-instance']
+    ])
+  })
+
   it('lists the single-repo workspace as one scopeless repository', () => {
     const worktree = makeWorktree({
       id: 'repo1::/work/app',

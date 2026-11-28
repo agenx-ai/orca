@@ -22,28 +22,15 @@ const staleFolderReposRoots = new Set<string>()
 
 export function useFolderReposScan(args: {
   enabled: boolean
+  includeRootRepo: boolean
   rootKey: string | null
   folderWorktree: string | null
   folderPath: string | null
   connectionId?: string | null
   target: RuntimeClientTarget | null
-}): {
-  result: FolderNestedRepoScanResult | null
-  /** True once the shown result's settings fingerprint came back from the runtime. */
-  settingsVerified: boolean
-  /** True once the host confirmed the shown list belongs to this real root; repo actions wait for it. */
-  rootVerified: boolean
-  loading: boolean
-  /** True while a scan request is in flight, including background rescans with a cached result. */
-  scanning: boolean
-  scanProgress: number | null
-  stopped: boolean
-  error: string | null
-  rescan: () => void
-  cancelScan: () => void
-  updateRepoBranch: (relativePath: string, branch: string | null) => void
-} {
-  const { enabled, rootKey, folderWorktree, folderPath, connectionId, target } = args
+}) {
+  const { enabled, includeRootRepo, rootKey, folderWorktree, folderPath, connectionId, target } =
+    args
   const runtimeEnvironmentId = target?.kind === 'environment' ? target.environmentId : null
   const scanControl = useFolderReposScanProgress({ target, folderWorktree })
   const { startPreflight, begin: beginScan, end: endScan } = scanControl
@@ -120,6 +107,7 @@ export function useFolderReposScan(args: {
           rootKey,
           target,
           folderWorktree,
+          options: { includeRootRepo },
           force,
           signal: preflight,
           scanId: createNonSecureContextUuid(),
@@ -186,7 +174,17 @@ export function useFolderReposScan(args: {
         }
       }
     },
-    [applyResult, beginScan, enabled, endScan, folderWorktree, rootKey, startPreflight, target]
+    [
+      applyResult,
+      beginScan,
+      enabled,
+      endScan,
+      folderWorktree,
+      includeRootRepo,
+      rootKey,
+      startPreflight,
+      target
+    ]
   )
   runRef.current = run
 
@@ -313,9 +311,12 @@ export function useFolderReposScan(args: {
 
   return {
     result: resultRootKey === rootKey ? result : null,
+    /** The shown result's settings fingerprint came back from the runtime. */
     settingsVerified,
+    /** The host confirmed the shown list belongs to this real root. */
     rootVerified,
     loading,
+    /** Includes background rescans with a cached result. */
     scanning,
     scanProgress: scanControl.progress,
     stopped,

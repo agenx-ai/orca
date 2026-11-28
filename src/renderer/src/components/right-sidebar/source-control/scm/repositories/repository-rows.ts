@@ -1,5 +1,6 @@
 import type { ScmRepoSort } from '@/lib/source-control/scm-view/scm-layout-persistence'
 import type { ScmSelectMode } from '@/lib/source-control/scm-view/scm-view-store'
+import { FOLDER_ROOT_REPO_PATH } from '../../../../../../../shared/folder-workspaces/folder-nested-git'
 import type { ScmRepo } from '../repos/scm-repo-types'
 
 export type RepositoryRepoRow = {
@@ -42,6 +43,12 @@ function compareText(left: string, right: string): number {
 }
 
 function compareNodes(sort: ScmRepoSort, left: Node, right: Node): number {
+  const rootFirst =
+    Number(right.repo?.nested?.relativePath === FOLDER_ROOT_REPO_PATH) -
+    Number(left.repo?.nested?.relativePath === FOLDER_ROOT_REPO_PATH)
+  if (rootFirst !== 0) {
+    return rootFirst
+  }
   const primary =
     sort === 'name'
       ? compareText(left.name, right.name) || compareText(left.path, right.path)
@@ -72,9 +79,10 @@ function uninitializedNodes(parent: ScmRepo): Node[] {
   if (parentRelative === undefined) {
     return []
   }
+  const prefixLength = parentRelative === FOLDER_ROOT_REPO_PATH ? 0 : parentRelative.length + 1
   return declared.map((relativePath, index) => ({
     name: baseName(relativePath),
-    path: `${comparablePath(parent.worktreePath)}/${relativePath.slice(parentRelative.length + 1)}`,
+    path: `${comparablePath(parent.worktreePath)}/${relativePath.slice(prefixLength)}`,
     discovery: Number.MAX_SAFE_INTEGER - declared.length + index,
     repo: null,
     relativePath
