@@ -222,6 +222,7 @@ export function useScmChangesModel(
       return
     }
     if (smartCommit && SCM_COMMIT_KINDS.has(kind)) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SCM_COMMIT_KINDS holds only CommitKind values.
       stageAllThenCommit(kind as CommitKind)
       return
     }

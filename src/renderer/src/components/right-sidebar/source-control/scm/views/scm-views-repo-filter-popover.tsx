@@ -16,7 +16,6 @@ import type { ScmRepo } from '../repos/scm-repo-types'
 import { filterScmViewRepos, toggleScmViewRepoFilter } from './scm-views-repo-filter'
 
 const ALL_VALUE = '\0all'
-const ITEM_CLASS = 'items-center gap-2 px-3 py-1.5 text-xs'
 
 /**
  * Multi-select picker for the repositories the views pane shows, anchored to `children`; each pick
@@ -48,14 +47,15 @@ export function ScmViewsRepoFilterPopover({
       </PopoverAnchor>
       <PopoverContent
         align="end"
-        className="w-[min(320px,calc(100vw-1rem))] p-0"
+        density="flush"
+        className="w-[min(320px,calc(100vw-1rem))]"
         data-testid="scm-views-repo-filter"
       >
         <Command loop>
           <CommandInput
             autoFocus
             placeholder={t('sourceControl.views.filterRepositoriesSearch', 'Search repositories')}
-            className="text-xs"
+            density="compact"
           />
           <CommandList>
             <CommandEmpty>
@@ -68,7 +68,7 @@ export function ScmViewsRepoFilterPopover({
               <CommandItem
                 value={ALL_VALUE}
                 keywords={[showAll]}
-                className={ITEM_CLASS}
+                density="compact"
                 onSelect={() => onChange(null)}
               >
                 <Check
@@ -92,7 +92,7 @@ export function ScmViewsRepoFilterPopover({
                     // The last shown repository stays; an empty pane would hide the filter row too.
                     disabled={selected && shown.size === 1}
                     data-testid="scm-views-repo-filter-item"
-                    className={ITEM_CLASS}
+                    density="compact"
                     onSelect={() => onChange(toggleScmViewRepoFilter(keys, repoFilter, repo.key))}
                   >
                     <Check

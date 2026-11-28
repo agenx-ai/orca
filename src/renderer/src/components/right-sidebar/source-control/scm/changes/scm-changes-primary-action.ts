@@ -103,7 +103,10 @@ function mapPrimaryAction(
         title: copy.syncTitle,
         disabled: false
       }
-    default:
-      return base
+    case 'commit':
+    case 'create_pr':
+    case 'create_pr_intent':
+      break
   }
+  return base
 }

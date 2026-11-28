@@ -3,7 +3,6 @@ import { Pin, PinOff, Route } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import type { ScmViewTitleActionsProps } from '../scm-view-registry'
 import { useFileHistoryOptions } from './file-history-options'
 import { findFileHistoryRepo, pinnedFileHistoryFile } from './file-history-repo'
@@ -33,7 +32,8 @@ function HeaderToggle({
             type="button"
             variant="ghost"
             size="icon-xs"
-            className={cn('size-5', pressed && 'bg-accent text-foreground')}
+            pressed={pressed}
+            className="size-5"
             data-testid={testId}
             aria-label={label}
             aria-pressed={pressed}

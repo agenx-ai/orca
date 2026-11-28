@@ -90,14 +90,15 @@ export function CommitsRefPicker({
       </PopoverAnchor>
       <PopoverContent
         align="start"
-        className="w-[min(320px,calc(100vw-1rem))] p-0"
+        density="flush"
+        className="w-[min(320px,calc(100vw-1rem))]"
         data-testid="scm-commits-compare-picker"
       >
         <Command loop>
           <CommandInput
             autoFocus
             placeholder={t('sourceControl.views.compareWithSearch', 'Search branches and tags')}
-            className="text-xs"
+            density="compact"
           />
           <CommandList className="max-h-[min(420px,calc(100vh-14rem))]">
             <CommandEmpty>
@@ -115,7 +116,7 @@ export function CommitsRefPicker({
                       key={ref.id}
                       value={ref.id}
                       keywords={[ref.name]}
-                      className="items-center gap-2 px-3 py-1.5 text-xs"
+                      density="compact"
                       onSelect={() => onPick({ id: ref.id, name: ref.name })}
                     >
                       <Icon className="size-3.5 text-muted-foreground" />

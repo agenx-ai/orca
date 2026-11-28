@@ -31,7 +31,8 @@ function RowIconButton({
           type="button"
           variant="ghost"
           size="icon-xs"
-          className="size-5 opacity-0 group-hover/scm-row:opacity-100 focus-visible:opacity-100"
+          reveal="scm-row"
+          className="size-5"
           aria-label={label}
           onClick={onClick}
         >

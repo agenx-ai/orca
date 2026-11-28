@@ -162,6 +162,17 @@ const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1', {
   defaultVariants: { variant: 'default' }
 })
 
+const commandInputFieldVariants = cva(
+  'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
+  {
+    variants: {
+      // `compact` matches CommandItem's `compact` rows in a small picker.
+      density: { default: '', compact: 'text-xs' }
+    },
+    defaultVariants: { density: 'default' }
+  }
+)
+
 function withoutTrailingEllipsis(value: string | undefined): string | undefined {
   return value
     ?.trim()
@@ -172,6 +183,7 @@ function withoutTrailingEllipsis(value: string | undefined): string | undefined 
 function CommandInput({
   className,
   variant,
+  density,
   wrapperClassName,
   iconClassName,
   leading,
@@ -180,7 +192,8 @@ function CommandInput({
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input> &
-  VariantProps<typeof commandInputVariants> & {
+  VariantProps<typeof commandInputVariants> &
+  VariantProps<typeof commandInputFieldVariants> & {
     wrapperClassName?: string
     iconClassName?: string
     /** Rendered between the search icon and the field (e.g. a scope chip). */
@@ -199,7 +212,7 @@ function CommandInput({
       ref={ref}
       data-slot="command-input"
       className={cn(
-        'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
+        commandInputFieldVariants({ density }),
         variant === 'menu' && 'h-8 py-0 text-[13px]',
         className
       )}

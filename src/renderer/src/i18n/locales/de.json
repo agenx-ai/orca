@@ -1359,12 +1359,9 @@
         "effort": "Denkaufwand",
         "agentDefault": "Standard des Agenten",
         "effortDefault": "Standard",
-        "savedModel": "Modell aus den Einstellungen: {{value0}}",
         "chatsOnly": "Gilt nur für Chats",
         "terminalsOnly": "Gilt nur für Terminals",
-        "extraArgs": "Zusätzliche CLI-Argumente",
-        "launchOptions": "Modell und Berechtigungen",
-        "savedLaunchOptions": "Gespeicherte Optionen: {{value0}}. Ältere Server verwenden ihre eigenen Berechtigungseinstellungen."
+        "launchOptions": "Modell und Berechtigungen"
       }
     },
     "general": {

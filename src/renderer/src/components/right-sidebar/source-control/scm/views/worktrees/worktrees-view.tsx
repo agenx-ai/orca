@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
 import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
@@ -175,7 +176,7 @@ function CatalogWorktrees({
   ...props
 }: ScmViewContentProps & { repoId: string }): React.JSX.Element {
   const { repo } = props
-  const worktrees = useAppStore((state) => state.worktreesByRepo[repoId] ?? NO_WORKTREES)
+  const worktrees = useAppStore((state) => selectWorktreesByRepo(state)[repoId] ?? NO_WORKTREES)
   const hostId = repo.executionHostId
   const rows = useMemo(
     () => catalogWorktreeRows(worktreesOnHost(worktrees, hostId), repo.worktreeId),
@@ -281,8 +282,8 @@ export function WorktreesView(props: ScmViewContentProps): React.JSX.Element {
       null
     // Only this host's copies: the same project on another host lists its own worktrees.
     return repoId &&
-      worktreesOnHost(state.worktreesByRepo[repoId] ?? NO_WORKTREES, repo.executionHostId).length >
-        0
+      worktreesOnHost(selectWorktreesByRepo(state)[repoId] ?? NO_WORKTREES, repo.executionHostId)
+        .length > 0
       ? repoId
       : null
   })

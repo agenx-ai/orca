@@ -65,12 +65,14 @@ export function scmChangesOperationState(
         title: t(COMPLETE_MERGE_KEY, 'Complete merge'),
         disabled: busy || unresolvedConflicts > 0
       }
-    default:
-      return {
-        label: t('sourceControl.changes.continue', 'Continue'),
-        title: t(OPERATION_IN_PROGRESS_KEY, 'Operation in progress…'),
-        disabled: true
-      }
+    case 'cherry-pick':
+    case 'revert':
+      break
+  }
+  return {
+    label: t('sourceControl.changes.continue', 'Continue'),
+    title: t(OPERATION_IN_PROGRESS_KEY, 'Operation in progress…'),
+    disabled: true
   }
 }
 

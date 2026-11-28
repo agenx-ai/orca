@@ -998,12 +998,9 @@
         "effort": "Effort",
         "agentDefault": "Par défaut de l'agent",
         "effortDefault": "Par défaut",
-        "savedModel": "Modèle des Réglages : {{value0}}",
         "chatsOnly": "S'applique uniquement aux chats",
         "terminalsOnly": "S'applique uniquement aux terminaux",
-        "extraArgs": "Arguments CLI supplémentaires",
-        "launchOptions": "Modèle et autorisations",
-        "savedLaunchOptions": "Options enregistrées : {{value0}}. Les anciens serveurs utilisent leurs propres réglages d’autorisations."
+        "launchOptions": "Modèle et autorisations"
       }
     },
     "ssh": {

@@ -87,14 +87,16 @@ export async function scmLandedWithWarning(
   try {
     return await work()
   } catch (error) {
-    const data = error instanceof RuntimeRpcCallError ? error.response.error.data : undefined
-    if (
-      data !== null &&
-      typeof data === 'object' &&
-      'outcome' in data &&
-      data.outcome === 'landed-with-warning'
-    ) {
-      return { outcome: 'landed-with-warning', message: (error as Error).message }
+    if (error instanceof RuntimeRpcCallError) {
+      const data = error.response.error.data
+      if (
+        data !== null &&
+        typeof data === 'object' &&
+        'outcome' in data &&
+        data.outcome === 'landed-with-warning'
+      ) {
+        return { outcome: 'landed-with-warning', message: error.message }
+      }
     }
     throw error
   }

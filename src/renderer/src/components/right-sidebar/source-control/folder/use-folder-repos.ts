@@ -168,20 +168,20 @@ export function useFolderReposScan(args: {
         if (!transportReadyRef.current) {
           reconnectRescanPending.current = true
         }
-      } finally {
-        if (token === requestToken.current) {
-          endScan()
-          runningToken.current = null
-          setLoading(false)
-          setScanning(false)
-          if (watchRescanPending.current) {
-            watchRescanPending.current = false
-            if (document.visibilityState !== 'visible') {
-              watchMissedWhileHidden.current = true
-            } else {
-              // The marker change invalidates the cached scan, so bypass its freshness window.
-              queueMicrotask(() => void runRef.current?.(true))
-            }
+      }
+      // Why not `finally`: React Compiler skips functions with one; the catch above never throws.
+      if (token === requestToken.current) {
+        endScan()
+        runningToken.current = null
+        setLoading(false)
+        setScanning(false)
+        if (watchRescanPending.current) {
+          watchRescanPending.current = false
+          if (document.visibilityState !== 'visible') {
+            watchMissedWhileHidden.current = true
+          } else {
+            // The marker change invalidates the cached scan, so bypass its freshness window.
+            queueMicrotask(() => void runRef.current?.(true))
           }
         }
       }
@@ -190,7 +190,7 @@ export function useFolderReposScan(args: {
   )
   runRef.current = run
 
-  // oxlint-disable-next-line react-doctor/no-derived-state-effect -- Why: resets presentation state when the folder root changes and seeds it from the shared cache.
+  // Resets presentation state when the folder root changes and seeds it from the shared cache.
   useEffect(() => {
     setSettingsVerified(false)
     setRootVerified(false)

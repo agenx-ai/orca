@@ -62,6 +62,7 @@ function readMap(): LayoutMap {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY)
     const parsed: unknown = raw ? JSON.parse(raw) : null
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: loadScmWorkspaceLayout re-checks each scope as unknown.
     return isPlainObject(parsed) ? (parsed as LayoutMap) : {}
   } catch {
     return {}
@@ -69,6 +70,7 @@ function readMap(): LayoutMap {
 }
 
 function mapOrEmpty<T>(value: unknown): Partial<Record<ScmPaneId, T>> {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only this module writes the key; a hand-edited value only mis-sizes a pane.
   return isPlainObject(value) ? (value as Partial<Record<ScmPaneId, T>>) : {}
 }
 

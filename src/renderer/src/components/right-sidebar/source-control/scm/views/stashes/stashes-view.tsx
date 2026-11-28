@@ -8,6 +8,7 @@ import type {
   GitHistoryResult
 } from '../../../../../../../../shared/git/history/git-history-types'
 import type { GitStashEntry } from '../../../../../../../../shared/git/stash/git-stash'
+import type { GitStatusEntry } from '../../../../../../../../shared/git/status/git-status-types'
 import type { SourceControlRowOpenEvent } from '../../../listing/split-open'
 import { FolderStashDropDialog } from '../../../folder/folder-stash-drop-dialog'
 import { useGitHistoryCommitActions } from '../../../sync/use-git-history-commit-actions'
@@ -21,11 +22,11 @@ import { StashNode } from './stash-node'
 import { stashHistoryItem, stashUntrackedItem } from './stash-rows'
 import { useStashActions } from './use-stash-actions'
 
-const statusReadIds = new WeakMap<object, number>()
+const statusReadIds = new WeakMap<readonly GitStatusEntry[], number>()
 let lastStatusReadId = 0
 
 /** One number per status entries list; the store keeps the list while a read finds no change. */
-function statusReadIdentity(entries: object | undefined): number {
+function statusReadIdentity(entries: readonly GitStatusEntry[] | undefined): number {
   if (!entries) {
     return 0
   }
