@@ -7,7 +7,6 @@ import {
 } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { subscribeRuntimeFileChanges } from '@/runtime/files/watching/runtime-file-watch-client'
-import { recordRuntimeNestedFileSelectorSupport } from '@/runtime/files/addressing/runtime-nested-file-address'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { onRuntimeEnvironmentsRetired } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
@@ -47,14 +46,7 @@ async function resolveNestedFallback(
   const supported = await runtimeEnvironmentSupportsCapability(
     target.runtimeEnvironmentId,
     FILES_NESTED_SELECTOR_RUNTIME_CAPABILITY
-  ).then(
-    (answer) => {
-      // Reloads and disk checks of this host's nested tabs then read through the folder too.
-      recordRuntimeNestedFileSelectorSupport(target.runtimeEnvironmentId, answer)
-      return answer
-    },
-    () => false
-  )
+  ).catch(() => false)
   return supported ? null : fallback
 }
 

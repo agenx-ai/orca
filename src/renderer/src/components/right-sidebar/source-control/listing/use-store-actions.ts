@@ -7,6 +7,8 @@ import {
 } from '../panel/worktree-scope'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
+import { resolveWorkspaceDirectory } from '@/lib/workspace/paths/workspace-directory'
+import { workingFileOwner } from '@/components/editor/panel/editor-working-file-owner'
 
 const commands = {
   allocateCommitMessageGenerationRequestId: (
@@ -147,12 +149,17 @@ export function useSourceControlStoreActions() {
       }
       const latest = useAppStore.getState()
       const groupId = latest.activeGroupIdByWorktree[placementWorkspaceId]
-      const root = latest.getKnownWorktreeById(id, executionHostId)?.path ?? null
+      // A nested repo has no catalog row; its file opens under the folder, as in Explorer.
+      const root =
+        latest.getKnownWorktreeById(id, executionHostId)?.path ??
+        resolveWorkspaceDirectory(latest, id, executionHostId)
       useAppStore.getState().openFile(
         {
           filePath: path,
-          relativePath: getRelativePathInsideRoot(path, root) ?? basename(path),
-          worktreeId: id,
+          ...workingFileOwner({
+            worktreeId: id,
+            relativePath: getRelativePathInsideRoot(path, root) ?? basename(path)
+          }),
           language: detectLanguage(path),
           mode: 'edit',
           runtimeEnvironmentId

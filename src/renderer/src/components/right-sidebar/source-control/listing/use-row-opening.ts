@@ -9,6 +9,7 @@ import { openUncommittedEntry } from './open-uncommitted-entry'
 import { useAppStore } from '@/store'
 import { joinPath } from '@/lib/path'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { workingFileOwner } from '@/components/editor/panel/editor-working-file-owner'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
@@ -131,8 +132,7 @@ export function useSourceControlRowOpening({
       useAppStore.getState().openFile(
         {
           filePath: joinPath(worktreePath, entry.path),
-          relativePath: entry.path,
-          worktreeId: activeWorktreeId,
+          ...workingFileOwner({ worktreeId: activeWorktreeId, relativePath: entry.path }),
           language: detectLanguage(entry.path),
           mode: 'edit',
           runtimeEnvironmentId

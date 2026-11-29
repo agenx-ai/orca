@@ -5,6 +5,7 @@ import type React from 'react'
 import { useAppStore } from '@/store'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { joinPath } from '@/lib/path'
+import { workingFileOwner } from '../../panel/editor-working-file-owner'
 import { openFilePreviewToSide } from '@/lib/browser/documents/file-preview'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -120,8 +121,7 @@ export function useCombinedDiffSectionActions({
       openFile(
         {
           filePath: joinPath(file.filePath, section.path),
-          relativePath: section.path,
-          worktreeId: file.worktreeId,
+          ...workingFileOwner({ worktreeId: file.worktreeId, relativePath: section.path }),
           runtimeEnvironmentId: file.runtimeEnvironmentId,
           language,
           mode: 'edit'

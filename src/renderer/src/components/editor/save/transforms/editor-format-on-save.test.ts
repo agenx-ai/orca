@@ -16,6 +16,9 @@ import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contributio
 
 import { discardEditorGenerations, EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { createFolderNestedGitSelector } from '../../../../../../shared/folder-workspaces/folder-nested-git'
+import { editorFormatOnSave } from './editor-format-on-save'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 vi.mock('@/lib/workspace/ownership/connection-context', () => ({
   getConnectionIdForFile: () => undefined
@@ -84,6 +87,31 @@ describe('format on the guarded save path', () => {
           content: 'const x=1',
           expectedExecutionHostId: 'local'
         }),
+        expect.any(Object)
+      )
+    }
+  )
+
+  const hosts: RuntimeClientTarget[] = [
+    { kind: 'local' },
+    { kind: 'environment', environmentId: 'env-1' }
+  ]
+  it.each(hosts)(
+    'formats a nested repo file through its folder workspace on a $kind host',
+    async (target) => {
+      const worktreeId = createFolderNestedGitSelector('folder:f1', 'libs/core')
+      await editorFormatOnSave(
+        store,
+        { ...file(), worktreeId, filePath: '/work/folder/libs/core/src/a.ts' },
+        { target, worktreeId, worktreePath: '/work/folder/libs/core' },
+        'user',
+        'const x=1',
+        () => {}
+      )
+      expect(callRuntimeRpc).toHaveBeenCalledWith(
+        target,
+        'files.formatText',
+        expect.objectContaining({ worktree: 'id:folder:f1', relativePath: 'libs/core/src/a.ts' }),
         expect.any(Object)
       )
     }
