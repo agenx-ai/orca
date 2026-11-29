@@ -156,4 +156,43 @@ describe('pushGitCommit', () => {
       git(join(root, 'remote.git'), 'rev-parse', '--verify', 'refs/heads/missing')
     ).rejects.toThrow()
   })
+
+  it('refuses a remote branch deleted since the last fetch instead of recreating it', async () => {
+    await git(work, 'push', '-q', 'origin', 'feature')
+    await git(other, 'push', '-q', 'origin', '--delete', 'feature')
+    const head = await commit(work, 'b', '1\n')
+
+    await expect(
+      pushGitCommit(work, { remote: 'origin', commitId: head, remoteBranch: 'feature' })
+    ).rejects.toThrow(/stale info/)
+    await expect(
+      git(join(root, 'remote.git'), 'rev-parse', '--verify', 'refs/heads/feature')
+    ).rejects.toThrow()
+  })
+
+  it('refuses a remote branch advanced since the last fetch', async () => {
+    const tracking = await git(work, 'rev-parse', 'origin/main')
+    const remoteHead = await commit(other, 'a', '2\n')
+    await git(other, 'push', '-q', 'origin', 'main')
+    const local = await commit(work, 'b', '1\n')
+    expect(await git(work, 'rev-parse', `${local}^`, 'origin/main')).toBe(
+      `${tracking}\n${tracking}`
+    )
+
+    await expect(
+      pushGitCommit(work, { remote: 'origin', commitId: local, remoteBranch: 'main' })
+    ).rejects.toThrow(/stale info/)
+    expect(await git(join(root, 'remote.git'), 'rev-parse', 'main')).toBe(remoteHead)
+  })
+
+  it('refuses a commit that is not ahead of the remote branch', async () => {
+    await commit(other, 'a', '2\n')
+    await git(other, 'push', '-q', 'origin', 'main')
+    await git(work, 'fetch', '-q', 'origin')
+    const local = await commit(work, 'b', '1\n')
+
+    await expect(
+      pushGitCommit(work, { remote: 'origin', commitId: local, remoteBranch: 'main' })
+    ).rejects.toThrow('non-fast-forward')
+  })
 })

@@ -195,7 +195,8 @@ export async function fetchGitBranch(
 
 /**
  * Push one commit to `<remote>`'s existing branch `remoteBranch` (`git push <remote> <sha>:<branch>`).
- * A branch the remote-tracking refs do not know is refused rather than created.
+ * A branch the remote-tracking refs do not know is refused rather than created; the push leases
+ * the tracking OID, so a remote branch deleted or moved since the last fetch is rejected.
  */
 export async function pushGitCommit(
   worktreePath: string,
@@ -209,15 +210,27 @@ export async function pushGitCommit(
   assertBranchName(remoteBranch)
   await assertConfiguredRemote(worktreePath, remote, options)
   const tracking = `refs/remotes/${remote}/${remoteBranch}`
-  if (!(await readRefOid(worktreePath, tracking, options))) {
+  const trackingOid = await readRefOid(worktreePath, tracking, options)
+  if (!trackingOid) {
     throw new Error(`fatal: there is no remote branch ${remote}/${remoteBranch}`)
   }
+  if (!(await isAncestor(worktreePath, trackingOid, commitId, options))) {
+    throw new Error(`${commitId} is not ahead of ${remote}/${remoteBranch} (non-fast-forward)`)
+  }
+  // Why: the lease makes the remote side check atomic, so a branch deleted or moved since the
+  // last fetch is rejected as stale instead of being recreated or overwritten.
   await withGitFailureMessage(
     `Git could not push to ${remote}/${remoteBranch}.`,
     () =>
       runWithGitReadCacheInvalidation(() =>
         gitExecFileAsync(
-          ['push', '--no-follow-tags', remote, `${commitId}:refs/heads/${remoteBranch}`],
+          [
+            'push',
+            '--no-follow-tags',
+            `--force-with-lease=refs/heads/${remoteBranch}:${trackingOid}`,
+            remote,
+            `${commitId}:refs/heads/${remoteBranch}`
+          ],
           gitOptionsForWorktree(worktreePath, options)
         )
       ),
