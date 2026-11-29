@@ -13548,7 +13548,6 @@
             "e283b50179": "Mensaje del commit",
             "f394c6128a": "No hay ningún agente disponible para explicar este commit",
             "04a5d7239b": "Este repositorio no tiene un remoto web compatible",
-            "15b6e834ac": "No se pudo abrir el commit en el navegador",
             "d37e68f61d": "Preparando la rama para revisión…",
             "8d8f5c6c94": "Generando mensaje de commit…",
             "fda060d6ce": "Revisa el mensaje de commit y vuelve a intentar Crear PR.",

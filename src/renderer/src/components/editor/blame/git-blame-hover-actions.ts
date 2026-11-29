@@ -2,9 +2,12 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { joinPath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
-import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import { listingHost } from '@/lib/source-control/ref-working-tree/open-ref-working-tree-diff'
 import { copyCommitText } from '@/lib/source-control/git-commit-text-copy'
+import {
+  gitRemoteCommitOpenFailureMessage,
+  openGitRemoteCommitPage
+} from '@/lib/source-control/git-remote-commit-open'
 import {
   gitGraphUpdateMessage,
   probeGitGraphSupport
@@ -150,7 +153,7 @@ async function openRemote(entry: GitBlameHoverEntry, oid: string): Promise<void>
   const url = await getRuntimeGitRemoteCommitUrl(entry.data.target.git, { sha: oid })
   const workspaceId = originOf(entry).placement.placementWorkspaceId
   if (url && workspaceId) {
-    await openWorkspaceBrowserTab({ workspaceId, url, intent: { kind: 'url' } })
+    await openGitRemoteCommitPage(workspaceId, url)
   }
 }
 
@@ -191,13 +194,10 @@ export function runGitBlameHoverCommand(command: GitBlameHoverCommand, value: un
     command === GIT_BLAME_HOVER_COMMANDS.openRemote
       ? openRemote(entry, oid)
       : showCommit(entry, oid)
-  run.catch(() => {
+  run.catch((error: unknown) => {
     toast.error(
       command === GIT_BLAME_HOVER_COMMANDS.openRemote
-        ? translate(
-            'auto.components.right.sidebar.SourceControl.15b6e834ac',
-            'Failed to open commit in browser'
-          )
+        ? gitRemoteCommitOpenFailureMessage(error)
         : translate('editor.gitBlame.hover.commandFailed', 'Failed to open the commit')
     )
   })

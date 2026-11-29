@@ -53,7 +53,7 @@ type EditorPanelHeaderProps = {
   sideBySide: boolean
   openFileState: EditorHeaderOpenFileState
   onCopyPath: () => void
-  onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich') => void
+  onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich', revealLine?: number) => void
   onOpenPreview: () => void
   onOpenMarkdownPreview: () => void
   onToggleSideBySide: () => void
@@ -113,7 +113,8 @@ export function EditorPanelHeader({
     () => diffComments.filter((comment) => comment.filePath === activeFile.relativePath),
     [activeFile.relativePath, diffComments]
   )
-  const { changeCount, goToPreviousDiff, goToNextDiff } = useDiffNavigation()
+  const { changeCount, goToPreviousDiff, goToNextDiff, getModifiedVisibleLine } =
+    useDiffNavigation()
   const previousChangeShortcut = useShortcutKeyDetails('editor.previousChange')
   const nextChangeShortcut = useShortcutKeyDetails('editor.nextChange')
 
@@ -174,7 +175,11 @@ export function EditorPanelHeader({
               <button
                 type="button"
                 className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
-                onClick={() => onOpenDiffTargetFile(isMarkdown ? 'rich' : undefined)}
+                onClick={() =>
+                  isMarkdown
+                    ? onOpenDiffTargetFile('rich')
+                    : onOpenDiffTargetFile(undefined, getModifiedVisibleLine())
+                }
                 aria-label={t('auto.components.editor.EditorPanelHeader.a10d9b8337', 'Open file')}
                 disabled={!openFileState.canOpen}
               >
@@ -189,10 +194,15 @@ export function EditorPanelHeader({
                       'Open file tab to use rich markdown editing'
                     )
                   : t('auto.components.editor.EditorPanelHeader.9b80bbe1de', 'Open file tab')
-                : t(
-                    'auto.components.editor.EditorPanelHeader.c98ce191da',
-                    'This diff has no modified-side file to open'
-                  )}
+                : openFileState.missingInWorktree
+                  ? t(
+                      'auto.components.editor.EditorPanelHeader.missingInWorktree',
+                      'This file no longer exists in the working tree'
+                    )
+                  : t(
+                      'auto.components.editor.EditorPanelHeader.c98ce191da',
+                      'This diff has no modified-side file to open'
+                    )}
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>

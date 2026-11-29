@@ -15,6 +15,8 @@ export type EditorHeaderCopyState = {
 
 export type EditorHeaderOpenFileState = {
   canOpen: boolean
+  /** A commit or ref diff opens the working-tree file, which is confirmed gone. */
+  missingInWorktree?: boolean
 }
 
 /** Whether the panel shows its own path header; virtual tabs name the document themselves. */
@@ -94,7 +96,9 @@ export function getEditorHeaderCopyState(
 export function getEditorHeaderOpenFileState(
   file: OpenFile,
   worktreeEntry?: GitStatusEntry | null,
-  branchEntry?: GitBranchChangeEntry | null
+  branchEntry?: GitBranchChangeEntry | null,
+  /** Whether the working-tree file exists; null while unknown. */
+  worktreeFileExists: boolean | null = null
 ): EditorHeaderOpenFileState {
   const isSingleDiff =
     file.mode === 'diff' &&
@@ -112,8 +116,11 @@ export function getEditorHeaderOpenFileState(
   if (file.diffSource === 'branch') {
     return { canOpen: branchEntry?.status !== 'deleted' || !branchEntry }
   }
-  if (file.diffSource === 'commit') {
-    return { canOpen: false }
+  // History diffs open today's working-tree file; only a confirmed absence disables it.
+  if (file.diffSource === 'commit' || file.diffSource === 'ref-worktree') {
+    return worktreeFileExists === false
+      ? { canOpen: false, missingInWorktree: true }
+      : { canOpen: true }
   }
 
   // Diff snapshots outlive status rows; missing live entries must not hide an otherwise valid open-file action.

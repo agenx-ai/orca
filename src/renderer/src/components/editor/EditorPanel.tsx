@@ -35,6 +35,7 @@ import { useFileCustomEditors } from '@/store/plugins/file-editors/plugin-custom
 import { applyCustomEditorToggle } from './view-mode/custom-editor-toggle'
 import { editorPanelFileActions } from './panel/editor-panel-file-actions'
 import { runAfterEditorFramesFlush } from './save/flush/editor-pending-flush'
+import { useDiffWorktreeFileExists } from './panel/use-diff-worktree-file-exists'
 
 function EditorPanelInner({
   activeFileId: activeFileIdProp,
@@ -60,6 +61,7 @@ function EditorPanelInner({
       ? canShowWorkspaceFileBrowserAction(s, activeWorktreeId, activeFile.filePath)
       : false
   )
+  const worktreeFileExists = useDiffWorktreeFileExists(activeFile)
   const markFileDirty = useAppStore((s) => s.markFileDirty)
   const pendingEditorReveal = useAppStore((s) => s.pendingEditorReveal)
   // Git refreshes for other worktrees must not wake every mounted editor pane.
@@ -236,6 +238,7 @@ function EditorPanelInner({
     markdownRichModeSizeOverridden,
     isChangesMode,
     canOpenWorkspaceFileBrowser,
+    worktreeFileExists,
     ...customEditors
   })
 

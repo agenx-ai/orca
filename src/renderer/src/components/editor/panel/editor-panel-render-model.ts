@@ -43,6 +43,8 @@ type EditorPanelRenderModelParams = {
   markdownRichModeSizeOverridden: boolean
   isChangesMode: boolean
   canOpenWorkspaceFileBrowser: boolean
+  /** Whether a commit or ref diff's working-tree file exists; null while unknown. */
+  worktreeFileExists?: boolean | null
   /** Enabled plugins' editors for this file, in priority order. */
   customEditors?: readonly ActivePluginCustomEditor[]
   customEditorChoice?: CustomEditorViewChoice
@@ -59,6 +61,7 @@ export function getEditorPanelRenderModel({
   markdownRichModeSizeOverridden,
   isChangesMode,
   canOpenWorkspaceFileBrowser,
+  worktreeFileExists = null,
   customEditors = [],
   customEditorChoice
 }: EditorPanelRenderModelParams) {
@@ -110,7 +113,8 @@ export function getEditorPanelRenderModel({
   const openFileState = getEditorHeaderOpenFileState(
     activeFile,
     matchingWorktreeEntry,
-    matchingBranchEntry
+    matchingBranchEntry,
+    worktreeFileExists
   )
   const markdownViewModes = getMarkdownViewModes({
     language: viewerLanguage,
@@ -245,7 +249,8 @@ export function getEditorPanelRenderModel({
     canOpenPreview:
       canOpenWorkspaceFileBrowser &&
       canPreviewLanguage(viewerLanguage) &&
-      (activeFile.mode === 'edit' || (isSingleDiff && openFileState.canOpen)),
+      (activeFile.mode === 'edit' ||
+        (isSingleDiff && openFileState.canOpen && activeFile.diffSource !== 'commit')),
     mdViewMode,
     hasViewModeToggle,
     availableEditorToggleModes: toggleModes,
