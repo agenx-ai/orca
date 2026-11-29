@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react'
+import { useCallback, useRef, useState, type KeyboardEvent, type ReactElement } from 'react'
 import { GitCommitHorizontal, History } from 'lucide-react'
 import CommentMarkdown, {
   type CommentMarkdownExtension
@@ -130,6 +130,13 @@ function CommitHoverDetails({
   )
 }
 
+const isMacPlatform = (): boolean => navigator.userAgent.includes('Mac')
+
+/** `aria-keyshortcuts` for the row key that opens and enters its commit card. */
+export function commitHoverKeyShortcuts(): string {
+  return isMacPlatform() ? 'Meta+I' : 'Control+I'
+}
+
 export function CommitHoverCard({
   children,
   item,
@@ -151,6 +158,14 @@ export function CommitHoverCard({
 }) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const [entered, setEntered] = useState(false)
+  const contentRef = useRef<HTMLDivElement>(null)
+  // Entered by keyboard: the trigger's blur and pointer timers must not close it.
+  const keyboardRef = useRef(false)
+  const rowRef = useRef<HTMLElement | null>(null)
+  // Focus returning to the row after Esc would reopen the card through the trigger's focus handler.
+  const suppressReopenRef = useRef(false)
+  const returnFocusRef = useRef<HTMLElement | null>(null)
   const { remotes, remotesPending } = useScmInlineActionContext()
   const [readyRemotes, setReadyRemotes] = useState<readonly GitRemoteEntry[] | null>(null)
   const refs = (item.references ?? []).filter(isCommitHoverRef)
@@ -163,7 +178,11 @@ export function CommitHoverCard({
   ) {
     setReadyRemotes(remotes ?? [])
   }
+  const isMac = isMacPlatform()
   const changeOpen = (next: boolean): void => {
+    if (next ? suppressReopenRef.current : keyboardRef.current) {
+      return
+    }
     setOpen(next)
     if (next) {
       onLoad(item)
@@ -171,19 +190,123 @@ export function CommitHoverCard({
       setReadyRemotes(null)
     }
   }
+  const leaveKeyboard = (): void => {
+    keyboardRef.current = false
+    setEntered(false)
+  }
+  const close = (): void => {
+    leaveKeyboard()
+    changeOpen(false)
+  }
+  const closeToRow = (): void => {
+    close()
+    suppressReopenRef.current = true
+    // An inline action unmounts once the row loses focus; its row's main button stays.
+    const target = returnFocusRef.current?.isConnected
+      ? returnFocusRef.current
+      : rowRef.current?.querySelector('button')
+    target?.focus()
+  }
+  // Presence mounts the card a render after `open` flips, so focus it as it attaches.
+  const attachContent = useCallback((node: HTMLDivElement | null) => {
+    contentRef.current = node
+    if (node && keyboardRef.current) {
+      node.focus({ preventScroll: true })
+    }
+  }, [])
+  // VS Code's Show Hover is Ctrl+K Ctrl+I; Mod+K is Orca's palette, so the row takes Mod+I.
+  const openFromKeyboard = (event: KeyboardEvent<HTMLElement>): void => {
+    const mod = isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey
+    // `code` covers layouts whose I key types another letter.
+    const keyI = event.key.toLowerCase() === 'i' || event.code === 'KeyI'
+    if (event.defaultPrevented || !mod || event.shiftKey || event.altKey || !keyI) {
+      return
+    }
+    event.preventDefault()
+    returnFocusRef.current = event.target instanceof HTMLElement ? event.target : null
+    rowRef.current = event.currentTarget
+    suppressReopenRef.current = false
+    keyboardRef.current = true
+    setEntered(true)
+    if (!open) {
+      changeOpen(true)
+    }
+    // Already mounted (open or still animating out): no attach will follow.
+    contentRef.current?.focus({ preventScroll: true })
+  }
+  // Radix marks the card's controls tabindex=-1 on every render, so Tab cycles them by hand.
+  const handleContentKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (!keyboardRef.current) {
+      return
+    }
+    // Radix gives Escape only to the topmost card; a card hovered later must not take it.
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      closeToRow()
+      return
+    }
+    if (event.key !== 'Tab') {
+      return
+    }
+    event.preventDefault()
+    const items = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>('a[href], button:not(:disabled)')
+    ]
+    if (items.length === 0) {
+      return
+    }
+    const index =
+      document.activeElement instanceof HTMLElement ? items.indexOf(document.activeElement) : -1
+    const next = event.shiftKey
+      ? (index <= 0 ? items.length : index) - 1
+      : (index + 1) % items.length
+    items[next].focus()
+  }
   return (
-    <HoverCard
-      open={open}
-      openDelay={navigator.userAgent.includes('Mac') ? 1500 : 500}
-      onOpenChange={changeOpen}
-    >
-      <HoverCardTrigger asChild>{children}</HoverCardTrigger>
+    <HoverCard open={open} openDelay={isMac ? 1500 : 500} onOpenChange={changeOpen}>
+      <HoverCardTrigger
+        asChild
+        onKeyDown={openFromKeyboard}
+        onPointerEnter={() => {
+          suppressReopenRef.current = false
+        }}
+        onBlur={() => {
+          suppressReopenRef.current = false
+        }}
+      >
+        {children}
+      </HoverCardTrigger>
       <HoverCardContent
+        ref={attachContent}
+        tabIndex={-1}
+        // Non-modal: the row and the rest of the panel stay reachable.
+        role={entered ? 'dialog' : undefined}
+        aria-label={entered ? item.subject : undefined}
         side="left"
         align="start"
         collisionPadding={8}
         variant="commit-details"
         data-testid="scm-commit-hover"
+        onKeyDown={handleContentKeyDown}
+        onEscapeKeyDown={(event) => {
+          const target = event.target
+          // The card holding keyboard focus closes itself from its own keydown.
+          if (
+            keyboardRef.current ||
+            (target instanceof Element &&
+              !contentRef.current?.contains(target) &&
+              target.closest('[data-slot="hover-card-content"]'))
+          ) {
+            event.preventDefault()
+          }
+        }}
+        onPointerDownOutside={leaveKeyboard}
+        onBlur={(event) => {
+          const next = event.relatedTarget
+          if (keyboardRef.current && next instanceof Node && !event.currentTarget.contains(next)) {
+            close()
+          }
+        }}
       >
         {entries?.status === 'error' ? (
           <span className="text-destructive" role="status">
@@ -199,7 +322,7 @@ export function CommitHoverCard({
             currentRefId={currentRefId}
             remotes={readyRemotes}
             repo={repo}
-            dismiss={() => changeOpen(false)}
+            dismiss={close}
           />
         ) : (
           <span role="status">{t('sourceControl.views.loading', 'Loading…')}</span>

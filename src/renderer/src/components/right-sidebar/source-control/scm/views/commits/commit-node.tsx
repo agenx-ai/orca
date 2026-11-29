@@ -19,7 +19,7 @@ import { GitHistoryRefBadge } from '../../../sync/git-history-row'
 import { GitAuthorAvatar } from '../git-author-avatar'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
 import type { ScmRepo } from '../../repos/scm-repo-types'
-import { CommitHoverCard } from './commit-hover-card'
+import { CommitHoverCard, commitHoverKeyShortcuts } from './commit-hover-card'
 import { CommitNodeMenu, type CommitNodeActions } from './commit-node-menu'
 import { CommitInlineActions } from './commit-inline-actions'
 import { ScmCommitGraphBlock, ScmCommitGraphRow, scmCommitGraphStart } from './scm-commit-graph'
@@ -157,6 +157,7 @@ export const CommitNode = memo(function CommitNode({
                 ) : null
               }
               label={item.subject}
+              keyShortcuts={commitHoverKeyShortcuts()}
               description={description}
               onActivate={() => onToggle(item)}
               actions={
