@@ -5,7 +5,7 @@ import path from 'node:path'
 import { expect, type Locator, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
-import { showRepositoriesPane } from './source-control/scm-panes'
+import { revealViewsHeader, showRepositoriesPane, showScmView } from './source-control/scm-panes'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -95,14 +95,7 @@ async function openRepo(orcaPage: Page, root: string, name: string, repo: string
   ).toBeVisible({ timeout: 60_000 })
 }
 
-async function showView(orcaPage: Page, view: string): Promise<void> {
-  const icon = orcaPage.locator(`[data-scm-view-icon="${view}"]`)
-  await expect(icon).toBeVisible({ timeout: 60_000 })
-  if ((await icon.getAttribute('aria-pressed')) !== 'true') {
-    await icon.click()
-  }
-  await expect(icon).toHaveAttribute('aria-pressed', 'true')
-}
+const showView = showScmView
 
 /** Right-clicks `row` and picks the context-menu item `testId`. */
 async function menuAction(orcaPage: Page, row: Locator, testId: string): Promise<void> {
@@ -588,6 +581,7 @@ test('folder views delete remote branches and tags, stash staged changes and dro
   git(repoPath, 'add', 'README.md')
   writeFileSync(path.join(repoPath, 'notes.txt'), 'untracked\n')
   const runStashMenu = async (item: string): Promise<void> => {
+    await revealViewsHeader(orcaPage)
     await orcaPage.getByTestId('scm-stashes-more').click()
     await orcaPage.getByRole('menuitem', { name: item, exact: true }).click()
   }

@@ -1,6 +1,7 @@
 import { basename } from '@/lib/path'
 import { normalizeRuntimePathForComparison } from '../../../../../../../../shared/file-access/cross-platform-path'
 import type { GitBranchUpstream } from '../../../../../../../../shared/git/history/git-history-types'
+import type { GitStatusEntry } from '../../../../../../../../shared/git/status/git-status-types'
 import type { GitWorktreeListEntry } from '../../../../../../../../shared/git/worktrees/git-worktree-list-entry'
 import type { Worktree } from '../../../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../../../shared/execution-host/execution-host'
@@ -120,19 +121,73 @@ export function gitWorktreeRows(
 }
 
 /**
- * `branch*  N↓ M↑`: the branch (short SHA when detached), `*` for uncommitted changes (`?` when
- * they could not be read), then tracking.
+ * `branch* ⇄ upstream  N↓ M↑`: the branch (short SHA when detached), `*` for uncommitted changes
+ * (`?` when they could not be read), its upstream (`gone` words a deleted one), then tracking.
  */
 export function worktreeRowDescription(
   row: Pick<WorktreeRow, 'branch' | 'head'>,
   upstream: GitBranchUpstream | undefined,
-  dirty: boolean | null
+  dirty: boolean | null,
+  gone: (upstream: string) => string
 ): string {
   const ref = row.branch ?? row.head.slice(0, 7)
+  const head = ref ? `${ref}${dirty === null ? '?' : dirty ? '*' : ''}` : null
+  const tracking =
+    row.branch && upstream ? (upstream.gone ? gone(upstream.name) : `⇄ ${upstream.name}`) : null
   return [
-    ref ? `${ref}${dirty === null ? '?' : dirty ? '*' : ''}` : null,
+    [head, tracking].filter(Boolean).join(' '),
     row.branch ? branchTrackingCounts(upstream) : null
   ]
     .filter(Boolean)
     .join('  ')
+}
+
+export type WorktreeChildKind = 'changes' | 'compare' | 'commits'
+
+/**
+ * What an expanded worktree lists, in GitLens order: its uncommitted changes when it has any, the
+ * comparison of its branch (none when detached), then the commits from its HEAD.
+ */
+export function worktreeChildKinds(args: {
+  changeCount: number
+  compare: boolean
+  commits: boolean
+}): WorktreeChildKind[] {
+  const kinds: WorktreeChildKind[] = []
+  if (args.changeCount > 0) {
+    kinds.push('changes')
+  }
+  if (args.compare) {
+    kinds.push('compare')
+  }
+  if (args.commits) {
+    kinds.push('commits')
+  }
+  return kinds
+}
+
+/**
+ * One row per changed path, as GitLens lists uncommitted files against HEAD: a staged entry keeps
+ * the HEAD side (a rename's old path, an addition) unless the working tree deleted the file since.
+ * Line counts of one staging area do not describe both, so a merged row drops them.
+ */
+export function worktreeUncommittedFiles(entries: readonly GitStatusEntry[]): GitStatusEntry[] {
+  const byPath = new Map<string, GitStatusEntry[]>()
+  for (const entry of entries) {
+    byPath.set(entry.path, [...(byPath.get(entry.path) ?? []), entry])
+  }
+  return [...byPath.values()]
+    .map((group) => {
+      if (group.length === 1) {
+        return group[0]
+      }
+      const staged = group.find((entry) => entry.area === 'staged')
+      const deleted = group.find((entry) => entry.area !== 'staged' && entry.status === 'deleted')
+      const shown =
+        deleted && staged?.status !== 'added'
+          ? { ...deleted, oldPath: staged?.oldPath }
+          : (staged ?? group[0])
+      return { ...shown, added: undefined, removed: undefined }
+    })
+    .sort((left, right) => left.path.localeCompare(right.path))
 }

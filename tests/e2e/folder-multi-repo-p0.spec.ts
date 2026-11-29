@@ -5,6 +5,7 @@ import path from 'node:path'
 import { expect } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
+import { revealViewsHeader } from './source-control/scm-panes'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -113,9 +114,23 @@ test('folder project discovers nested repos and drives source control', async ({
   // The views pane follows the focused repository; Commits shows its branch history.
   const commitsView = orcaPage.getByTestId('scm-commits-view')
   const commitRows = commitsView.getByTestId('scm-commit-row')
-  await expect(commitsView.getByTestId('scm-commits-branch')).toContainText('main', {
-    timeout: 20_000
-  })
+  // No branch row: the pane title describes the branch, and Compare and commits sit at the top level.
+  const description = orcaPage.getByTestId('scm-pane-description')
+  await expect(description).toContainText('main', { timeout: 20_000 })
+  // Unhovered, the header's actions take no room, so the description shows; hovered, it truncates
+  // beside them and its title holds the full text.
+  await orcaPage.mouse.move(0, 0)
+  const viewsActions = orcaPage.locator('[data-scm-pane-id="views"] [data-scm-pane-actions]')
+  await expect.poll(async () => (await viewsActions.boundingBox())?.width).toBe(0)
+  await expect(description).toBeVisible()
+  expect((await description.boundingBox())!.width).toBeGreaterThan(0)
+  expect(await description.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  await expect(description).toHaveAttribute('title', /main/)
+  await revealViewsHeader(orcaPage)
+  await expect(orcaPage.getByTestId('scm-views-refresh')).toBeVisible()
+  await expect(
+    commitsView.getByTestId('scm-commits-compare').getByRole('button').first()
+  ).toHaveCSS('padding-left', '4px')
   await expect(commitRows.filter({ hasText: 'beta main commit' })).toBeVisible({ timeout: 20_000 })
   await expect(commitRows.filter({ hasText: 'history commit' })).toHaveCount(0)
   await orcaPage.screenshot({ path: path.join(root, 'p0-branches.png') })
@@ -212,6 +227,7 @@ test('folder project discovers nested repos and drives source control', async ({
     .toBe(message)
   expect(git(betaPath, 'status', '--porcelain')).toBe('')
 
+  await revealViewsHeader(orcaPage)
   await orcaPage.getByTestId('scm-views-refresh').click()
   await expect(commitRows.filter({ hasText: message }).first()).toBeVisible({ timeout: 20_000 })
 

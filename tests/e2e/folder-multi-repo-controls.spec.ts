@@ -5,7 +5,7 @@ import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
-import { showRepositoriesPane } from './source-control/scm-panes'
+import { showRepositoriesPane, showScmView } from './source-control/scm-panes'
 import { createFolderNestedGitSelector } from '../../src/shared/folder-workspaces/folder-nested-git'
 
 function git(cwd: string, ...args: string[]): string {
@@ -262,9 +262,7 @@ test('folder branches open commit diffs, page history, compare, and check out', 
     repoRow(orcaPage, relativePath).getByText(relativePath, { exact: true }).click()
   await expect(repoRowSelect).toBeVisible({ timeout: 60_000 })
   await selectRepo('branch-repo')
-  const branchesIcon = orcaPage.locator('[data-scm-view-icon="branches"]')
-  await branchesIcon.click()
-  await expect(branchesIcon).toHaveAttribute('aria-pressed', 'true')
+  await showScmView(orcaPage, 'branches')
 
   const branchesView = orcaPage.locator(
     '[data-testid="scm-branches-view"][data-repo="branch-repo"]'
@@ -275,9 +273,9 @@ test('folder branches open commit diffs, page history, compare, and check out', 
   const toggle = (name: string) => branchRow(name).locator(':scope > button')
   const mainRow = branchRow('main')
   await expect(mainRow).toHaveAttribute('aria-current', 'true', { timeout: 60_000 })
-  await expect(toggle('main')).toHaveAttribute('aria-expanded', 'false')
-  await toggle('main').click()
+  // The current branch starts expanded on first display; other branches stay folded.
   await expect(toggle('main')).toHaveAttribute('aria-expanded', 'true')
+  await expect(branchesView.getByTestId('folder-branch-history')).toHaveCount(1)
 
   const commitRows = branchesView.locator(
     '[data-testid="folder-branch-history"][data-branch="main"] [data-testid="scm-commit-row"]'
@@ -326,6 +324,11 @@ test('folder branches open commit diffs, page history, compare, and check out', 
   git(repoPath, 'commit', '--allow-empty', '-m', 'away change')
   await reportObservedHead(orcaPage, nestedSelector, git(repoPath, 'rev-parse', 'main'))
   await selectRepo('branch-repo')
+  await expect(toggle('main')).toHaveAttribute('aria-expanded', 'false', { timeout: 60_000 })
+  // So does a trip to another view: the current branch expands only on its first display.
+  await showScmView(orcaPage, 'commits')
+  await expect(branchesView).toHaveCount(0)
+  await showScmView(orcaPage, 'branches')
   await expect(toggle('main')).toHaveAttribute('aria-expanded', 'false', { timeout: 60_000 })
   await toggle('main').click()
   await expect(commitRows.filter({ hasText: 'away change' }).first()).toBeVisible({
@@ -397,7 +400,7 @@ test('folder branches open commit diffs, page history, compare, and check out', 
   await expect(repoRowSelect).not.toContainText('main')
 
   // Remote branches from every remote, not only the upstream's origin, are in the Remotes view.
-  await orcaPage.locator('[data-scm-view-icon="remotes"]').click()
+  await showScmView(orcaPage, 'remotes')
   const remotesView = orcaPage.getByTestId('scm-remotes-view')
   await expect(remotesView.locator('[data-testid="folder-remote-row"]')).toHaveCount(2, {
     timeout: 30_000

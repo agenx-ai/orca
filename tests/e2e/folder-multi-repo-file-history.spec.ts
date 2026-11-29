@@ -9,6 +9,7 @@ import {
   inlineBlameOnLine
 } from './desktop/renderer-probes/git-inline-blame'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
+import { revealViewsHeader, showScmView } from './source-control/scm-panes'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -124,10 +125,7 @@ test('folder file history follows the editor file, pins it, and follows renames'
     orcaPage.locator('[data-testid="folder-repo-row"][data-relative-path="notes-repo"]')
   ).toBeVisible({ timeout: 60_000 })
 
-  const icon = orcaPage.locator('[data-scm-view-icon="fileHistory"]')
-  await expect(icon).toBeVisible({ timeout: 60_000 })
-  await icon.click()
-  await expect(icon).toHaveAttribute('aria-pressed', 'true')
+  await showScmView(orcaPage, 'fileHistory')
   await expect(orcaPage.locator('[data-scm-pane-id="views"] [data-scm-pane-header]')).toContainText(
     'File History'
   )
@@ -151,6 +149,7 @@ test('folder file history follows the editor file, pins it, and follows renames'
   await expect(commits.filter({ hasText: 'initial' })).toHaveCount(0)
 
   const follow = orcaPage.getByTestId('scm-file-history-follow')
+  await revealViewsHeader(orcaPage)
   await expect(follow).toHaveAttribute('aria-pressed', 'true')
   await follow.click()
   await expect(follow).toHaveAttribute('aria-pressed', 'false')
@@ -161,6 +160,7 @@ test('folder file history follows the editor file, pins it, and follows renames'
 
   // Pinned, the view keeps its file while the editor moves to another repository's file.
   const pin = orcaPage.getByTestId('scm-file-history-pin')
+  await revealViewsHeader(orcaPage)
   await pin.click()
   await expect(pin).toHaveAttribute('aria-pressed', 'true')
   await expect(fileRow).toHaveAttribute('data-pinned', 'true')

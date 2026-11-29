@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import type { GitStatusEntry } from '../../../../../../../../shared/git/status/git-status-types'
 import type { GitWorktreeListEntry } from '../../../../../../../../shared/git/worktrees/git-worktree-list-entry'
 import {
   catalogWorktreeRows,
   gitWorktreeRows,
+  worktreeChildKinds,
   worktreeRowDescription,
-  worktreesOnHost
+  worktreesOnHost,
+  worktreeUncommittedFiles
 } from './worktree-rows'
 
 const HEAD = '3f40c008da81b84e04cedebe92e1d538eb58bd18'
@@ -171,21 +174,81 @@ describe('catalogWorktreeRows', () => {
 })
 
 describe('worktreeRowDescription', () => {
-  it('shows the branch, a change marker and tracking counts', () => {
+  const gone = (upstream: string): string => `⇄ ${upstream} (gone)`
+
+  it('shows the branch, a change marker, its upstream and tracking counts', () => {
     expect(
       worktreeRowDescription(
         { branch: 'main', head: HEAD },
         { name: 'origin/main', ahead: 2, behind: 1 },
-        true
+        true,
+        gone
       )
-    ).toBe('main*  1↓ 2↑')
+    ).toBe('main* ⇄ origin/main  1↓ 2↑')
   })
 
-  it('marks changes that could not be read', () => {
-    expect(worktreeRowDescription({ branch: 'main', head: HEAD }, undefined, null)).toBe('main?')
+  it('words a deleted upstream and leaves out a missing one', () => {
+    expect(
+      worktreeRowDescription(
+        { branch: 'topic', head: HEAD },
+        { name: 'origin/topic', ahead: 0, behind: 0, gone: true },
+        false,
+        gone
+      )
+    ).toBe('topic ⇄ origin/topic (gone)')
+    expect(worktreeRowDescription({ branch: 'main', head: HEAD }, undefined, null, gone)).toBe(
+      'main?'
+    )
   })
 
   it('shows a short SHA for a detached worktree', () => {
-    expect(worktreeRowDescription({ branch: null, head: HEAD }, undefined, false)).toBe('3f40c00')
+    expect(worktreeRowDescription({ branch: null, head: HEAD }, undefined, false, gone)).toBe(
+      '3f40c00'
+    )
+  })
+})
+
+describe('worktreeChildKinds', () => {
+  it('lists uncommitted changes, then the branch comparison, then commits', () => {
+    expect(worktreeChildKinds({ changeCount: 3, compare: true, commits: true })).toEqual([
+      'changes',
+      'compare',
+      'commits'
+    ])
+  })
+
+  it('leaves out changes for a clean worktree and the comparison when detached', () => {
+    expect(worktreeChildKinds({ changeCount: 0, compare: true, commits: true })).toEqual([
+      'compare',
+      'commits'
+    ])
+    expect(worktreeChildKinds({ changeCount: 1, compare: false, commits: true })).toEqual([
+      'changes',
+      'commits'
+    ])
+  })
+})
+
+describe('worktreeUncommittedFiles', () => {
+  it('lists each path once against HEAD, keeping a staged rename across later edits', () => {
+    const entries: GitStatusEntry[] = [
+      { path: 'src/b.ts', status: 'renamed', area: 'staged', oldPath: 'src/a.ts', added: 1 },
+      { path: 'src/b.ts', status: 'modified', area: 'unstaged', added: 4 },
+      { path: 'c.ts', status: 'modified', area: 'staged' },
+      { path: 'c.ts', status: 'deleted', area: 'unstaged' },
+      { path: 'new.txt', status: 'untracked', area: 'untracked', added: 2 }
+    ]
+    expect(worktreeUncommittedFiles(entries)).toEqual([
+      { path: 'c.ts', status: 'deleted', area: 'unstaged', added: undefined, removed: undefined },
+      { path: 'new.txt', status: 'untracked', area: 'untracked', added: 2 },
+      {
+        path: 'src/b.ts',
+        status: 'renamed',
+        area: 'staged',
+        oldPath: 'src/a.ts',
+        added: undefined,
+        removed: undefined
+      }
+    ])
   })
 })

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
-import { showRepositoriesPane } from './source-control/scm-panes'
+import { showRepositoriesPane, showScmView } from './source-control/scm-panes'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -91,7 +91,7 @@ const repoRow = (orcaPage: Page) =>
 
 /** Opens `branch` of `remote` in the Remotes view; returns its commit rows. */
 async function openRemoteBranchHistory(orcaPage: Page, remote: string, branch: string) {
-  await orcaPage.locator('[data-scm-view-icon="remotes"]').click()
+  await showScmView(orcaPage, 'remotes')
   const remotesView = orcaPage.getByTestId('scm-remotes-view')
   await remotesView.locator(`[data-testid="folder-remote-row"][data-remote="${remote}"]`).click()
   await remotesView

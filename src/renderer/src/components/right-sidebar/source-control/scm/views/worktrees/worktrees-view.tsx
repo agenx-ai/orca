@@ -1,5 +1,5 @@
 import { ScmInlineActionProvider, useScmInlineRemotes } from '../scm-inline-action-context'
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -18,13 +18,16 @@ import {
 } from '../../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { useRuntimeTargetCapability } from '../../../folder/use-runtime-target-capability'
 import { useGitHistoryCommitActions } from '../../../sync/use-git-history-commit-actions'
+import { useScmPaneCollapsed } from '../../panes/scm-pane-collapsed'
 import type { ScmRepo } from '../../repos/scm-repo-types'
+import { useCompareBlockedReason } from '../branches/use-compare-blocked-reason'
 import type { ScmViewContentProps } from '../scm-view-registry'
 import { SCM_VIEW_INDENT_PX } from '../scm-view-tree-row'
 import { useScmViewBranches } from '../use-scm-view-branches'
 import { useScmViewRepoRead } from '../use-scm-view-repo-read'
 import { useScmViewRowOpening } from '../use-scm-view-row-opening'
 import { WorktreeNode } from './worktree-node'
+import { useWorktreeChanges, type WorktreeRowLink } from './use-worktree-changes'
 import type { WorktreeNodeActions } from './worktree-node-menu'
 import {
   catalogWorktreeRows,
@@ -36,8 +39,7 @@ import {
 
 const NO_WORKTREES: Worktree[] = []
 
-/** How a row opens and whose status says it has uncommitted changes. */
-type WorktreeRowLink = { open: (() => void) | null; statusWorktreeId: string | null }
+const worktreeExpansionKey = (path: string): string => `worktree:${path}`
 
 function Note({
   depth,
@@ -62,18 +64,16 @@ function WorktreeItem({
   row,
   link,
   ...props
-}: Omit<React.ComponentProps<typeof WorktreeNode>, 'dirty' | 'actions'> & {
+}: Omit<
+  React.ComponentProps<typeof WorktreeNode>,
+  'dirty' | 'actions' | 'changes' | 'statusRepo' | 'onRetryChanges'
+> & {
   link: WorktreeRowLink
 }): React.JSX.Element {
   const t = useTranslate()
-  const id = link.statusWorktreeId
-  // Null (unknown) for a checkout whose status Orca does not read, or has not read yet.
-  const dirty = useAppStore((state) =>
-    id && Object.hasOwn(state.gitStatusByWorktree, id)
-      ? state.gitStatusByWorktree[id].length > 0
-      : null
-  )
-  const owner = props.repo.executionHostId
+  const { repo, refreshRevision } = props
+  const { changes, dirty, retry } = useWorktreeChanges(link, props.expanded, repo, refreshRevision)
+  const owner = repo.executionHostId
   const actions: WorktreeNodeActions = {
     open: link.open,
     copyPath: row.checkout
@@ -95,10 +95,20 @@ function WorktreeItem({
         ? null
         : () => void revealInFileManager(row.path, owner)
   }
-  return <WorktreeNode row={row} dirty={dirty} actions={actions} {...props} />
+  return (
+    <WorktreeNode
+      row={row}
+      dirty={dirty}
+      changes={changes}
+      statusRepo={link.statusRepo}
+      onRetryChanges={retry}
+      actions={actions}
+      {...props}
+    />
+  )
 }
 
-/** The rows with each one's checked-out branch, its commits and their files. */
+/** The rows with each one's changes, branch comparison, commits and their files. */
 function WorktreeList({
   repo,
   refreshRevision,
@@ -110,6 +120,7 @@ function WorktreeList({
   linkFor: (row: WorktreeRow) => WorktreeRowLink
 }): React.JSX.Element {
   const t = useTranslate()
+  const paneCollapsed = useScmPaneCollapsed()
   const branches = useScmViewBranches(repo, refreshRevision, 'worktrees')
   const remotes = useScmInlineRemotes(repo, refreshRevision)
   const { resolveSplitTargetGroupId } = useScmViewRowOpening(repo)
@@ -120,50 +131,57 @@ function WorktreeList({
     ownerConnectionId: repo.connectionId,
     resolveSplitTargetGroupId
   })
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set())
   // Older hosts accept only ref names in git.history, so their detached rows stay leaves.
   const commitRefs =
     useRuntimeTargetCapability(repo.target, GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY) === true
+  // Other worktrees compare their branch by name, which needs a host that reads it.
+  const compareBlockedReason = useCompareBlockedReason(repo)
+  // Rows expand by worktree, so a branch switch or a branch in two worktrees moves nothing.
+  const { expanded, loadCommits } = branches
+  const local = branches.data?.local
+  useEffect(() => {
+    if (!local || paneCollapsed) {
+      return
+    }
+    for (const row of rows) {
+      const ref = row.branch ? local.find((candidate) => candidate.name === row.branch) : null
+      if (ref && expanded.has(worktreeExpansionKey(row.path))) {
+        loadCommits(ref)
+      }
+    }
+  }, [expanded, loadCommits, local, paneCollapsed, rows])
   if (rows.length === 0) {
     return (
       <Note depth={depth} text={t('sourceControl.views.worktrees.noWorktrees', 'No worktrees')} />
     )
   }
-  const local = branches.data?.local ?? []
   const branchError = branches.state.status === 'error' ? branches.state : undefined
-  const toggle = (path: string): void => {
-    const next = new Set(expanded)
-    if (!next.delete(path)) {
-      next.add(path)
-    }
-    setExpanded(next)
-  }
   const content = (
     <div data-testid="scm-worktrees-view" data-repo={repo.nested?.relativePath}>
       {rows.map((row) => {
         const branch: GitHistoryItemRef | null = row.branch
-          ? (local.find((ref) => ref.name === row.branch) ?? {
+          ? (local?.find((ref) => ref.name === row.branch) ?? {
               id: `refs/heads/${row.branch}`,
               name: row.branch,
               category: 'branches'
             })
           : null
+        const key = worktreeExpansionKey(row.path)
         return (
           <WorktreeItem
             key={row.path}
             row={row}
             link={linkFor(row)}
             depth={depth}
-            expanded={expanded.has(row.path)}
+            expanded={expanded.has(key)}
             branch={branch}
-            branchExpanded={branch ? branches.expanded.has(branch.id) : false}
+            compareBlockedReason={row.current ? null : compareBlockedReason}
             commits={branch ? (branches.commits[branch.id] ?? branchError) : undefined}
             repo={repo}
             refreshRevision={refreshRevision}
             detachedCommits={commitRefs && isGitHistoryCommitId(row.head)}
             commitActions={commitActions}
-            onToggle={() => toggle(row.path)}
-            onToggleBranch={() => branch && branches.toggleBranch(branch)}
+            onToggle={() => branches.toggleExpanded(key)}
             onLoadMore={() => branch && branches.loadMore(branch)}
           />
         )
@@ -194,8 +212,13 @@ function CatalogWorktrees({
     () => catalogWorktreeRows(worktreesOnHost(worktrees, hostId), repo.worktreeId),
     [hostId, repo.worktreeId, worktrees]
   )
+  const listedRepos = useScmViewStore((state) => state.repos)
   const linkFor = (row: WorktreeRow): WorktreeRowLink => {
     const id = row.catalogId
+    const listed = listedRepos.find(
+      (candidate) =>
+        candidate.worktreeId === id && candidate.executionHostId === repo.executionHostId
+    )
     return {
       open: id
         ? () =>
@@ -205,7 +228,14 @@ function CatalogWorktrees({
               clearSidebarFilters: false
             })
         : null,
-      statusWorktreeId: id
+      statusRepo: row.current
+        ? repo
+        : (listed ??
+          (id
+            ? // Keyed by host and path, so no other host's copy of the id shares its reads.
+              { ...repo, key: `${repo.key}\0${row.path}`, worktreeId: id, worktreePath: row.path }
+            : null)),
+      inStore: row.current || listed !== undefined
     }
   }
   return <WorktreeList {...props} rows={rows} linkFor={linkFor} />
@@ -247,7 +277,8 @@ function GitWorktreeRows(props: ScmViewContentProps): React.JSX.Element {
     )
     return {
       open: listed ? () => selectRepo(listed.key, 'single') : null,
-      statusWorktreeId: listed?.worktreeId ?? (row.current ? repo.worktreeId : null)
+      statusRepo: listed ?? (row.current ? repo : null),
+      inStore: true
     }
   }
   return <WorktreeList {...props} rows={rows} linkFor={linkFor} />
@@ -278,8 +309,8 @@ function GitWorktrees(props: ScmViewContentProps): React.JSX.Element {
 }
 
 /**
- * Worktrees view for one repository: each worktree expands to its branch, the branch to its
- * commits and those to their files. Orca projects list their catalog worktrees; scanned folder
+ * Worktrees view for one repository: each worktree expands to its uncommitted changes, the
+ * comparison of its branch and its commits (GitLens' WorktreeNode), the commits to their files. Orca projects list their catalog worktrees; scanned folder
  * repositories (and catalog repositories without catalog rows) ask Git. Nothing is created here.
  */
 export function WorktreesView(props: ScmViewContentProps): React.JSX.Element {

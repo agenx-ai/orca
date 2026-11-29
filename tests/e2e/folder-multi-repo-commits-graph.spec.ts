@@ -5,7 +5,7 @@ import path from 'node:path'
 import { expect } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
-import { showRepositoriesPane } from './source-control/scm-panes'
+import { revealViewsHeader, showRepositoriesPane, showScmView } from './source-control/scm-panes'
 
 test('Commits draws merge lanes and continues them through the nested views rows', async ({
   orcaPage,
@@ -74,12 +74,45 @@ test('Commits draws merge lanes and continues them through the nested views rows
   await expect(
     orcaPage.locator('[data-testid="folder-repo-row"][data-relative-path="graph-repo"]')
   ).toBeVisible()
-  const showView = async (view: string): Promise<void> => {
-    const icon = orcaPage.locator(`[data-scm-view-icon="${view}"]`)
-    if ((await icon.getAttribute('aria-pressed')) !== 'true') {
-      await icon.click()
-    }
+  const showView = (view: string): Promise<void> => showScmView(orcaPage, view)
+  await showView('commits')
+  // The view-specific header buttons keep a fixed slot, so the icon strip stays put across views.
+  const strip = orcaPage.getByTestId('scm-views-icon-strip')
+  const stripX = async (): Promise<number> => {
+    await revealViewsHeader(orcaPage)
+    return (await strip.boundingBox())!.x
   }
+  const commitsStripX = await stripX()
+
+  // Keyboard alone: the folded actions stay focusable, and focus follows a switch and a closed menu.
+  const viewsHeader = orcaPage.locator('[data-scm-pane-id="views"] [data-scm-pane-header]')
+  const viewsActions = viewsHeader.locator('[data-scm-pane-actions]')
+  await orcaPage.mouse.move(0, 0)
+  // Switching views left focus on the icon, which keeps the actions revealed.
+  await orcaPage.evaluate(() => {
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur()
+    }
+  })
+  await expect.poll(async () => (await viewsActions.boundingBox())?.width).toBe(0)
+  await viewsHeader.locator(':scope > button').focus()
+  await orcaPage.keyboard.press('Tab')
+  await orcaPage.keyboard.press('Tab')
+  const worktreesIcon = strip.locator('[data-scm-view-icon="worktrees"]')
+  await expect(worktreesIcon).toBeFocused()
+  await orcaPage.keyboard.press('Enter')
+  await expect(strip).toHaveAttribute('data-current-view', 'worktrees')
+  await expect(worktreesIcon).toHaveAttribute('aria-pressed', 'true')
+  await expect(worktreesIcon).toBeFocused()
+  const moreButton = viewsHeader.getByRole('button', { name: 'More actions' })
+  await moreButton.focus()
+  await orcaPage.keyboard.press('Enter')
+  await expect(orcaPage.getByRole('menu')).toBeVisible()
+  await orcaPage.keyboard.press('Escape')
+  await expect(orcaPage.getByRole('menu')).toHaveCount(0)
+  await expect(moreButton).toBeFocused()
+  await expect.poll(async () => (await viewsActions.boundingBox())?.width ?? 0).toBeGreaterThan(0)
+  await expect(viewsActions).toHaveCSS('opacity', '1')
   await showView('commits')
 
   const view = orcaPage.getByTestId('scm-commits-view')
@@ -137,16 +170,64 @@ test('Commits draws merge lanes and continues them through the nested views rows
   await expect(more).toHaveCount(0)
 
   await showView('branches')
+  expect(await stripX()).toBe(commitsStripX)
   await orcaPage.locator('[data-testid="folder-branch-row"][data-branch="topic"] > button').click()
+  // The current branch starts expanded too, so the topic commit is looked up under topic.
   await expect(
-    orcaPage.getByTestId('scm-commit-row').filter({ hasText: 'topic graph commit' })
+    orcaPage
+      .locator('[data-testid="folder-branch-history"][data-branch="topic"]')
+      .getByTestId('scm-commit-row')
+      .filter({ hasText: 'topic graph commit' })
   ).toBeVisible()
   await expect(orcaPage.getByTestId('scm-commit-graph')).toHaveCount(0)
 
   await showView('tags')
+  expect(await stripX()).toBe(commitsStripX)
   await orcaPage.locator('[data-testid="scm-tag-row"][data-tag="v1-graph"] > button').click()
   await expect(
     orcaPage.getByTestId('scm-commit-row').filter({ hasText: 'topic graph commit' })
   ).toBeVisible()
   await expect(orcaPage.getByTestId('scm-commit-graph')).toHaveCount(0)
+
+  await showView('stashes')
+  await expect(orcaPage.getByTestId('scm-stashes-more')).toBeAttached()
+  expect(await stripX()).toBe(commitsStripX)
+
+  // At the narrowest sidebar the chevron and the longest titles stay whole: the icons that do not
+  // fit move into "…", as many for every view.
+  await orcaPage.evaluate(() => window.__store!.getState().setRightSidebarWidth(220))
+  const header = orcaPage.locator('[data-scm-pane-id="views"] [data-scm-pane-header]')
+  const title = header.locator('[data-scm-pane-title]')
+  const icons = strip.locator('[data-scm-view-icon]')
+  const shownIcons: number[] = []
+  const narrowStripX: number[] = []
+  for (const [id, name] of [
+    ['commits', 'Commits'],
+    ['contributors', 'Contributors'],
+    ['fileHistory', 'File History']
+  ] as const) {
+    await showView(id)
+    await revealViewsHeader(orcaPage)
+    await expect(title).toHaveText(name)
+    const headerBox = (await header.boundingBox())!
+    expect(headerBox.width).toBeLessThanOrEqual(220)
+    const chevron = (await header.locator('svg').first().boundingBox())!
+    expect(chevron.x).toBeGreaterThanOrEqual(headerBox.x)
+    expect(await title.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    const more = (await header.getByRole('button', { name: 'More actions' }).boundingBox())!
+    expect(more.x + more.width).toBeLessThanOrEqual(headerBox.x + headerBox.width)
+    const titleBox = (await title.boundingBox())!
+    expect(titleBox.x + titleBox.width).toBeLessThanOrEqual((await strip.boundingBox())!.x)
+    const iconCount = await icons.count()
+    shownIcons.push(iconCount)
+    narrowStripX.push((await strip.boundingBox())!.x)
+    // Every view without an icon is in "…".
+    await header.getByRole('button', { name: 'More actions' }).click()
+    await expect(orcaPage.locator('[data-scm-view-menu-item]')).toHaveCount(8 - iconCount)
+    await orcaPage.keyboard.press('Escape')
+    await expect(orcaPage.getByRole('menu')).toHaveCount(0)
+  }
+  expect(new Set(shownIcons).size).toBe(1)
+  expect(new Set(narrowStripX).size).toBe(1)
+  expect(shownIcons[0]).toBeLessThan(8)
 })

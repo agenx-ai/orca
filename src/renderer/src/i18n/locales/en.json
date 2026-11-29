@@ -24424,6 +24424,7 @@
       },
       "compareChange": "Compare with Another Ref",
       "compareClear": "Clear Comparison",
+      "compareCommitCounts": "{{behind}}↓ {{ahead}}↑",
       "compareCounts": "{{files}} files · {{behind}}↓ {{ahead}}↑",
       "comparePick": "Compare {{branch}} with <branch, tag, or ref>",
       "compareWith": "Compare {{branch}} with {{ref}}",
@@ -24592,7 +24593,10 @@
         "notOpenable": "Not a repository of this workspace or an Orca workspace",
         "open": "Open Worktree",
         "pathCopied": "Worktree path copied.",
-        "title": "Worktrees"
+        "retry": "Retry",
+        "statusFailed": "Failed to read uncommitted changes",
+        "title": "Worktrees",
+        "uncommitted": "Uncommitted changes"
       }
     },
     "repositories": {

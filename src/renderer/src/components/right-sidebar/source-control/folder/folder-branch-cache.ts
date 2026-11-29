@@ -84,6 +84,25 @@ export function writeFolderBranchExpanded(
   ensureEntry(key).expanded = new Set(expanded)
 }
 
+// Branches each repository's view has expanded on its own; kept apart from the page LRU, so a
+// branch the user folded stays folded after its pages were evicted.
+const autoExpanded = new Map<string, Set<string>>()
+
+/** True the first time `branchId` is current in this repository and view: it starts expanded. */
+export function claimFolderBranchCurrentExpansion(
+  key: FolderBranchCacheKey,
+  branchId: string
+): boolean {
+  const id = cacheId(key)
+  const claimed = autoExpanded.get(id) ?? new Set<string>()
+  autoExpanded.set(id, claimed)
+  if (claimed.has(branchId)) {
+    return false
+  }
+  claimed.add(branchId)
+  return true
+}
+
 export function clearFolderBranchCommits(key: FolderBranchCacheKey): void {
   const entry = cache.get(cacheId(key))
   if (entry) {

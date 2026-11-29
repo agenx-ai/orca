@@ -23322,6 +23322,7 @@
       },
       "compareChange": "与其他引用比较",
       "compareClear": "清除比较",
+      "compareCommitCounts": "{{behind}}↓ {{ahead}}↑",
       "compareCounts": "{{files}} 个文件 · {{behind}}↓ {{ahead}}↑",
       "comparePick": "将 {{branch}} 与 <分支、标签或引用> 比较",
       "compareWith": "将 {{branch}} 与 {{ref}} 比较",
@@ -23487,7 +23488,10 @@
         "notOpenable": "不是此工作区的仓库，也不是 Orca 工作区",
         "open": "打开工作树",
         "pathCopied": "已复制工作树路径。",
-        "title": "工作树"
+        "retry": "重试",
+        "statusFailed": "读取未提交的更改失败",
+        "title": "工作树",
+        "uncommitted": "未提交的更改"
       }
     },
     "repositories": {

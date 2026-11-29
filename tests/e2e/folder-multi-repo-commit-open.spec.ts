@@ -5,6 +5,7 @@ import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
+import { showScmView } from './source-control/scm-panes'
 
 function git(ceiling: string, repo: string, ...args: string[]): string {
   return execFileSync(
@@ -51,11 +52,7 @@ async function openFolder(page: Page, folderPath: string): Promise<string> {
 }
 
 async function showCommits(page: Page): Promise<void> {
-  const icon = page.locator('[data-scm-view-icon="commits"]')
-  await expect(icon).toBeVisible({ timeout: 60_000 })
-  if ((await icon.getAttribute('aria-pressed')) !== 'true') {
-    await icon.click()
-  }
+  await showScmView(page, 'commits')
 }
 
 /** Browser pages opened for `url`, with the workspace whose tab strip owns them. */

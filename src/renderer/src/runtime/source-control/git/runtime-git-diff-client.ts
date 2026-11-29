@@ -6,6 +6,7 @@ import type {
   GitRefWorkingTreeDiffResult
 } from '../../../../../shared/git/diff/git-diff-compare-types'
 import {
+  FOLDER_BRANCH_COMPARE_RUNTIME_CAPABILITY,
   GIT_REF_WORKING_TREE_COMPARE_RUNTIME_CAPABILITY,
   GIT_VIEW_UPDATE_REQUIRED_MESSAGE
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
@@ -97,6 +98,15 @@ export async function getRuntimeGitBranchCompare(
       ...(headRef === undefined ? {} : { headRef })
     })
   }
+  // Older hosts drop headRef and compare HEAD, so the request is bound to a host proven to read it.
+  const pinned =
+    headRef === undefined
+      ? {}
+      : await assertRuntimeGitCapability(
+          context,
+          FOLDER_BRANCH_COMPARE_RUNTIME_CAPABILITY,
+          GIT_VIEW_UPDATE_REQUIRED_MESSAGE
+        )
   return callRuntimeRpc<GitBranchCompareResult>(
     target,
     'git.branchCompare',
@@ -106,7 +116,7 @@ export async function getRuntimeGitBranchCompare(
       admissionTier,
       ...(headRef === undefined ? {} : { headRef })
     },
-    { timeoutMs: 15_000 }
+    { timeoutMs: 15_000, ...pinned }
   )
 }
 

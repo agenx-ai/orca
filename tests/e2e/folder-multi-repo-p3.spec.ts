@@ -5,7 +5,7 @@ import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
-import { showRepositoriesPane } from './source-control/scm-panes'
+import { revealViewsHeader, showRepositoriesPane, showScmView } from './source-control/scm-panes'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -69,14 +69,7 @@ async function openFolderWorkspace(
 const repoRow = (orcaPage: Page, relativePath: string) =>
   orcaPage.locator(`[data-testid="folder-repo-row"][data-relative-path="${relativePath}"]`)
 
-const showView = async (orcaPage: Page, view: string): Promise<void> => {
-  const icon = orcaPage.locator(`[data-scm-view-icon="${view}"]`)
-  await expect(icon).toBeVisible({ timeout: 60_000 })
-  if ((await icon.getAttribute('aria-pressed')) !== 'true') {
-    await icon.click()
-  }
-  await expect(icon).toHaveAttribute('aria-pressed', 'true')
-}
+const showView = showScmView
 
 test('folder nested repo stashes, applies, and drops changes', async ({
   orcaPage,
@@ -98,6 +91,7 @@ test('folder nested repo stashes, applies, and drops changes', async ({
   const stashesView = orcaPage.getByTestId('scm-stashes-view')
   await expect(stashesView).toContainText('No stashes', { timeout: 60_000 })
 
+  await revealViewsHeader(orcaPage)
   await orcaPage.getByTestId('scm-stashes-create').click()
   await orcaPage.getByLabel('Stash message (optional)').fill('e2e stash one')
   await orcaPage.getByRole('checkbox', { name: 'Include untracked' }).click()
@@ -195,6 +189,7 @@ test('folder nested repo creates and deletes tags', async ({
   const tagsView = orcaPage.getByTestId('scm-tags-view')
   await expect(tagsView).toContainText('No tags', { timeout: 60_000 })
 
+  await revealViewsHeader(orcaPage)
   await orcaPage.getByTestId('scm-tags-create').click()
   await orcaPage.getByLabel('Tag name').fill('v1.0.0-e2e')
   await orcaPage.getByLabel('Message (optional)').fill('release candidate')
@@ -229,6 +224,7 @@ test('folder nested repo creates and deletes tags', async ({
   // A tag named like a branch is listed and addressed as the tag, not `tags/main`.
   git(repoPath, 'tag', 'main', tagged)
   const mainTag = tagsView.locator('[data-testid="scm-tag-row"][data-tag="main"]')
+  await revealViewsHeader(orcaPage)
   await orcaPage.getByTestId('scm-views-refresh').click()
   await expect(mainTag).toBeVisible({ timeout: 30_000 })
   await mainTag.locator(':scope > button').click()
@@ -240,6 +236,7 @@ test('folder nested repo creates and deletes tags', async ({
   )
   await mainTag.locator(':scope > button').click()
   git(repoPath, 'tag', '-d', 'main')
+  await revealViewsHeader(orcaPage)
   await orcaPage.getByTestId('scm-views-refresh').click()
   await expect(mainTag).toHaveCount(0, { timeout: 30_000 })
 
@@ -530,6 +527,7 @@ test('folder nested repo opens the Git Graph and commit diffs on the folder work
 
   // The Commits view header opens the Git Graph of the active repository.
   const graphButton = orcaPage.getByTestId('scm-views-open-git-graph')
+  await revealViewsHeader(orcaPage)
   await expect(graphButton).toBeEnabled({ timeout: 60_000 })
   await graphButton.click()
 

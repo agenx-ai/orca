@@ -25,10 +25,17 @@ export type ScmPaneSpec = {
   id: ScmPaneId
   /** May change while mounted, e.g. the third pane names its current view. */
   title: React.ReactNode
+  /** Muted text after the title, as VS Code shows a view's description. */
+  description?: React.ReactNode
   /** Header icon buttons, shown while the pane is hovered or focused. */
   actions?: React.ReactNode
-  /** Header controls shown at all times, even collapsed (e.g. the views pane's icon strip). */
+  /**
+   * Header controls shown even while collapsed (e.g. the views pane's icon strip); with
+   * `hideActionsUntilRevealed` they take no room until revealed, like the other actions.
+   */
   persistentActions?: React.ReactNode
+  /** The header's actions take no room until revealed (see ScmPaneHeader). */
+  hideActionsUntilRevealed?: boolean
   /** Items for the pane's "…" menu; the pane visibility toggles follow them. */
   menu?: React.ReactNode
   /** Used until the user shows or hides the pane. Defaults to true. */
@@ -218,11 +225,13 @@ export function ScmPaneStack({
             >
               <ScmPaneHeader
                 title={spec.title}
+                description={spec.description}
                 collapsed={collapsed}
                 bodyId={bodyId}
                 first={index === 0}
                 actions={spec.actions}
                 persistentActions={spec.persistentActions}
+                hideActionsUntilRevealed={spec.hideActionsUntilRevealed}
                 menu={
                   <>
                     {spec.menu ? (

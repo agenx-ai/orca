@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { GitHistoryItemRef } from '../../../../../../../shared/git/history/git-history-types'
 import {
+  claimFolderBranchCurrentExpansion,
   readFolderBranchCache,
   writeFolderBranchExpanded,
   type FolderBranchCacheKey
@@ -16,7 +17,8 @@ import { useScmViewWriteRevision } from './use-scm-view-write'
  * Local and remote branches of one repository with their commit pages, for the Branches and
  * Worktrees views (local branches) or the Remotes view (remote branches). Reads pause while the
  * pane is collapsed; the pane's Refresh reloads from scratch, moved refs reload behind the shown
- * pages. Expanded branches and their pages persist per repository and view.
+ * pages. Expanded branches and their pages persist per repository and view; in Branches each branch
+ * starts expanded the first time it is current.
  */
 export function useScmViewBranches(
   repo: ScmRepo,
@@ -82,6 +84,17 @@ export function useScmViewBranches(
   }, [cacheKey, expanded])
 
   const data = branches.state.status === 'ready' ? branches.state.data : null
+  const currentId = data?.currentId ?? null
+  useEffect(() => {
+    // GitLens opens the Branches view on the current branch's commits.
+    if (
+      view === 'branches' &&
+      currentId &&
+      claimFolderBranchCurrentExpansion(cacheKey, currentId)
+    ) {
+      setExpanded((prev) => new Set(prev).add(currentId))
+    }
+  }, [cacheKey, currentId, view])
   useEffect(() => {
     if (!data || collapsed) {
       return
@@ -95,17 +108,22 @@ export function useScmViewBranches(
     }
   }, [collapsed, data, expanded, loadCommits, view])
 
-  const toggleBranch = useCallback((branch: GitHistoryItemRef): void => {
+  /** Also keys other expandable rows of the view (Worktrees keys its rows by path). */
+  const toggleExpanded = useCallback((id: string): void => {
     setExpanded((prev) => {
       const next = new Set(prev)
-      if (!next.delete(branch.id)) {
-        next.add(branch.id)
+      if (!next.delete(id)) {
+        next.add(id)
       }
       return next
     })
   }, [])
+  const toggleBranch = useCallback(
+    (branch: GitHistoryItemRef): void => toggleExpanded(branch.id),
+    [toggleExpanded]
+  )
 
-  return { ...branches, data, context, expanded, toggleBranch }
+  return { ...branches, data, context, expanded, toggleBranch, toggleExpanded }
 }
 
 export type ScmViewBranches = ReturnType<typeof useScmViewBranches>
