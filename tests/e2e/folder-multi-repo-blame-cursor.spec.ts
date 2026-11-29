@@ -206,3 +206,77 @@ test('the cursor line blame takes no editable position, as in GitLens', async ({
   await orcaPage.mouse.click(unwrapped.annotationLeft! + 30, unwrapped.centerY)
   await expectCursorAtLineEnd(orcaPage, BETA, 2)
 })
+
+test('the staged attribution follows an index rewrite that keeps the status row', async ({
+  orcaPage,
+  registerPostElectronShutdownCleanup
+}) => {
+  // Why: folder discovery, Monaco, and the 15s Source Control status poll need CI headroom.
+  test.setTimeout(240_000)
+  const root = mkdtempSync(path.join(os.tmpdir(), 'orca-blame-index-'))
+  registerPostElectronShutdownCleanup(async () => rmSync(root, { recursive: true, force: true }))
+  const repo = path.join(root, 'cursor-repo')
+  mkdirSync(repo)
+  git(repo, 'init', '-b', 'main')
+  git(repo, 'config', 'user.name', 'Orca Test')
+  git(repo, 'config', 'user.email', 'orca@test.local')
+  const sample = path.join(repo, 'sample.ts')
+  const text = (first: string, second: string) => [first, second, 'const gamma = 3', ''].join('\n')
+  const firstEdit = 'const alphaEdited = 10'
+  const secondEdit = 'const betaEdited = 20'
+  writeFileSync(sample, text(ALPHA, BETA))
+  git(repo, 'add', '.')
+  git(repo, 'commit', '-m', 'Initial sample')
+  // The index holds the first edit; the working tree has both.
+  writeFileSync(sample, text(firstEdit, BETA))
+  git(repo, 'add', 'sample.ts')
+  writeFileSync(sample, text(firstEdit, secondEdit))
+
+  await orcaPage.setViewportSize({ width: 1400, height: 900 })
+  await waitForSessionReady(orcaPage)
+  await openSampleInFolder(orcaPage, root, sample)
+  await orcaPage.evaluate(() => {
+    const state = window.__store!.getState()
+    state.setRightSidebarTab('source-control')
+    state.setRightSidebarOpen(true)
+  })
+  await expect(
+    orcaPage
+      .locator('[data-testid="source-control-entry"][data-source-control-path="sample.ts"]')
+      .first()
+  ).toBeVisible({ timeout: 30_000 })
+  const line = (lineText: string) =>
+    orcaPage.locator('.monaco-editor .view-line').filter({ hasText: lineText })
+  // Monaco in the hidden test window draws pending decorations when a mouse hit test reads the line.
+  const blameOn = (lineText: string) => async () => {
+    await line(lineText).hover({ position: { x: 4, y: 4 } })
+    return inlineBlameOnLine(orcaPage, lineText)
+  }
+
+  await line(firstEdit).click()
+  await expect.poll(blameOn(firstEdit), { timeout: 30_000 }).toContain('已暂存的更改')
+  await line(secondEdit).click()
+  await expect.poll(blameOn(secondEdit)).toContain('未提交的更改')
+
+  // Restage in one index write: the second edit replaces the first, and both rows stay M +1 -1.
+  const sampleRows = () =>
+    orcaPage.evaluate(() =>
+      JSON.stringify(
+        Object.values(window.__store!.getState().gitStatusByWorktree).find((entries) =>
+          entries.some((entry) => entry.path === 'sample.ts')
+        )
+      )
+    )
+  const rowsBefore = await sampleRows()
+  expect(rowsBefore).toContain('"area":"staged"')
+  const blob = execFileSync('git', ['-C', repo, 'hash-object', '-w', '--stdin'], {
+    input: text(ALPHA, secondEdit),
+    encoding: 'utf8',
+    env: { ...process.env, GIT_CEILING_DIRECTORIES: root }
+  }).trim()
+  git(repo, 'update-index', '--cacheinfo', `100644,${blob},sample.ts`)
+  // The editor keeps focus, so only the next status read can bring the new index text.
+  await expect.poll(blameOn(secondEdit), { timeout: 40_000 }).toContain('已暂存的更改')
+  // Equal rows: the store kept its array, so the unchanged-read path made the change visible.
+  expect(await sampleRows()).toBe(rowsBefore)
+})

@@ -17,6 +17,7 @@ import type { GitPushTarget } from '../../../../../../shared/worktree/types'
 import type { PendingEditorFocusRequest, PendingEditorReveal } from './pending-editor-reveal'
 import type { FileSearchWorktreeState } from './file-search-worktree-state'
 import type { GitRuntimeOperationOptions } from './git-runtime-operation'
+import type { GitStatusReadHost } from '../git/unchanged-git-status-reads'
 
 export type EditorGitSlice = {
   editorCursorLine: Record<string, number>
@@ -36,7 +37,8 @@ export type EditorGitSlice = {
   gitConflictOperationByWorktree: Record<string, GitConflictOperation>
   trackedConflictPathsByWorktree: Record<string, Record<string, GitConflictKind>>
   trackConflictPath: (worktreeId: string, path: string, conflictKind: GitConflictKind) => void
-  setGitStatus: (worktreeId: string, status: GitStatusResult) => void
+  // `readHost`: the transport of a status read, for listeners of unchanged reads.
+  setGitStatus: (worktreeId: string, status: GitStatusResult, readHost?: GitStatusReadHost) => void
   // Why: clears stale Rebasing/Merging badges on non-active worktrees without a full git status poll.
   setConflictOperation: (worktreeId: string, operation: GitConflictOperation) => void
   remoteStatusesByWorktree: Record<string, GitUpstreamStatus>

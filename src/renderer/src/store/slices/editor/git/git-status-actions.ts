@@ -10,6 +10,7 @@ import {
   createLoadingBranchCompareSummary,
   getKnownGitHead
 } from './branch-compare-state'
+import { publishingUnchangedGitStatusReads } from './unchanged-git-status-reads'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
@@ -55,7 +56,7 @@ export function createGitStatusActions(
         }
       }),
     // Why: session-local conflict tracking (Resolved-locally) lives only in the renderer; main returns raw git status, so the renderer owns conflictStatusSource.
-    setGitStatus: (worktreeId, status) => {
+    setGitStatus: publishingUnchangedGitStatusReads(get, (worktreeId, status) => {
       const { readError } = status
       if (readError !== undefined) {
         // A failed read proves nothing about the tree, so keep the last known state and flag it.
@@ -296,7 +297,7 @@ export function createGitStatusActions(
       if (ORCA_LAYOUT_OWNER_IS_MAIN && filesBefore && filesBefore !== get().openFiles) {
         closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)
       }
-    },
+    }),
     setConflictOperation: (worktreeId, operation) =>
       set((s) => {
         const prev = s.gitConflictOperationByWorktree[worktreeId] ?? 'unknown'

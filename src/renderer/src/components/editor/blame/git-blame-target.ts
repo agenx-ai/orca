@@ -31,6 +31,7 @@ import {
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { hasGitBlameIndexEntry } from './git-blame-index-rereads'
 
 const openFileIndexes = new WeakMap<readonly OpenFile[], Map<string, OpenFile>>()
 
@@ -224,12 +225,8 @@ export function didGitBlameIndexStatusChange(
   const previousEntries = previous.gitStatusByWorktree[worktreeId]
   return (
     currentEntries !== previousEntries &&
-    !![currentEntries, previousEntries].some((entries) =>
-      entries?.some(
-        (entry) =>
-          entry.path === relativePath &&
-          (entry.area === 'staged' || entry.conflictStatus === 'unresolved')
-      )
+    [currentEntries, previousEntries].some((entries) =>
+      hasGitBlameIndexEntry(entries, relativePath)
     )
   )
 }

@@ -189,7 +189,8 @@ export function useScmStatusRefresh(args: {
     }
   }, [environmentIds])
 
-  // Working-tree edits under the folder root, mapped to the innermost repo that owns them.
+  // Working-tree edits under the folder root, mapped to the innermost repo that owns them and,
+  // for a submodule, its parents.
   const folderPath = folder?.folderPath ?? null
   const folderEnvironmentId =
     folder?.target?.kind === 'environment' ? folder.target.environmentId : null
@@ -211,10 +212,8 @@ export function useScmStatusRefresh(args: {
       ) {
         return
       }
-      const repoPaths = reposRef.current.flatMap((repo) =>
-        repo.nested ? [repo.nested.relativePath] : []
-      )
-      const touched = payloadAffectedRepoPaths(payload, folderPath, repoPaths)
+      const nestedRepos = reposRef.current.flatMap((repo) => (repo.nested ? [repo.nested] : []))
+      const touched = payloadAffectedRepoPaths(payload, folderPath, nestedRepos)
       if (touched.size > 0) {
         schedulerRef.current?.filesChanged(touched)
       }

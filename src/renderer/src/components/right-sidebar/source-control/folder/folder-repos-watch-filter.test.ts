@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
-import { payloadAffectedRepoPaths } from './folder-repos-watch-filter'
+import { payloadAffectedRepoPaths, type WatchedFolderRepo } from './folder-repos-watch-filter'
 
 function updates(worktreePath: string, ...paths: string[]): FsChangedPayload {
   return {
@@ -9,13 +9,17 @@ function updates(worktreePath: string, ...paths: string[]): FsChangedPayload {
   }
 }
 
+function repos(...paths: string[]): WatchedFolderRepo[] {
+  return paths.map((relativePath) => ({ relativePath }))
+}
+
 describe('payloadAffectedRepoPaths', () => {
   it('maps Windows events to the listed spelling regardless of case', () => {
     const root = 'C:\\Work\\Root'
     const affected = payloadAffectedRepoPaths(
       updates(root, 'c:\\work\\root\\BBB\\Sub1\\file.txt', 'C:\\WORK\\ROOT\\aaa\\x.ts'),
       root,
-      ['', 'AAA', 'bbb', 'bbb/sub1']
+      repos('', 'AAA', 'bbb', 'bbb/sub1')
     )
     expect([...affected].sort()).toEqual(['AAA', 'bbb/sub1'])
   })
@@ -25,7 +29,7 @@ describe('payloadAffectedRepoPaths', () => {
     const affected = payloadAffectedRepoPaths(
       updates(root, '/work/root/bbb/sub10/a.txt', '/work/root/bbb/sub1/b.txt'),
       root,
-      ['bbb', 'bbb/sub1']
+      repos('bbb', 'bbb/sub1')
     )
     expect([...affected].sort()).toEqual(['bbb', 'bbb/sub1'])
   })
@@ -35,8 +39,25 @@ describe('payloadAffectedRepoPaths', () => {
     const affected = payloadAffectedRepoPaths(
       updates(root, '/work/root/BBB/file.txt', '/work/root/README.md'),
       root,
-      ['.', 'bbb']
+      repos('.', 'bbb')
     )
     expect([...affected]).toEqual(['.'])
+  })
+
+  it('also touches the parents of a touched submodule, but not of an independent nested repo', () => {
+    const root = '/work/root'
+    const scanned: WatchedFolderRepo[] = [
+      { relativePath: '.' },
+      { relativePath: 'app', isSubmodule: true, parentRelativePath: '.' },
+      { relativePath: 'app/lib', isSubmodule: true, parentRelativePath: 'app' },
+      { relativePath: 'tools' },
+      { relativePath: 'tools/vendor' }
+    ]
+    expect(
+      [...payloadAffectedRepoPaths(updates(root, '/work/root/app/lib/x.ts'), root, scanned)].sort()
+    ).toEqual(['.', 'app', 'app/lib'])
+    expect([
+      ...payloadAffectedRepoPaths(updates(root, '/work/root/tools/vendor/y.ts'), root, scanned)
+    ]).toEqual(['tools/vendor'])
   })
 })
