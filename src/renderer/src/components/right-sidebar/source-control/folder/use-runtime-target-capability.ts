@@ -3,6 +3,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import type { RuntimeCapability } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 
 type CapabilityProof = {
   environmentId: string
@@ -21,6 +22,16 @@ export function useRuntimeTargetCapability(
   // Bound to its environment so a host switch cannot reuse the previous host's answer.
   const [proof, setProof] = useState<CapabilityProof | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const [contactGeneration, setContactGeneration] = useState(0)
+  useEffect(() => {
+    if (!environmentId) {
+      return
+    }
+    // A reconnect may reach an upgraded or rolled-back runtime; the last answer holds until the re-probe.
+    return subscribeRuntimeHostContactRegained(environmentId, () =>
+      setContactGeneration((generation) => generation + 1)
+    )
+  }, [environmentId])
   useEffect(() => {
     if (!environmentId) {
       return
@@ -45,7 +56,7 @@ export function useRuntimeTargetCapability(
         clearTimeout(retry)
       }
     }
-  }, [attempt, environmentId, capability])
+  }, [attempt, environmentId, capability, contactGeneration])
   if (!target) {
     return null
   }
