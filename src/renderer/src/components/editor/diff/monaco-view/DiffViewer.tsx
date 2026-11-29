@@ -52,6 +52,7 @@ import { syncKeptDiffModelsOnMount } from './diff-kept-model-content-sync'
 export default function DiffViewer({
   modelKey,
   modelOwnerKey,
+  viewStateId,
   originalModelKey,
   modifiedModelKey,
   originalContent,
@@ -211,6 +212,7 @@ export default function DiffViewer({
     diffEditorRef,
     modifiedEditor,
     modelKey,
+    revealView: { fileId: modelOwnerKey, viewStateId },
     pendingScrollCommentId: pendingScrollForThisViewer
   })
 

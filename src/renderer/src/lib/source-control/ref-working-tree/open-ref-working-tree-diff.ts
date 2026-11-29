@@ -24,7 +24,7 @@ export type OpenRefWorkingTreeDiffArgs = {
 }
 
 /** The host that answered the list; the tab and its file reads stay on it. */
-function listingHost(context: RuntimeGitContext): {
+export function listingHost(context: RuntimeGitContext): {
   executionHostId: ExecutionHostId
   runtimeEnvironmentId: string | null
 } {

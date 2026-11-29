@@ -3,6 +3,7 @@ import { expandGitCommitEmoji } from '@/lib/source-control/git-commit-emoji'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { formatGitRelativeTime } from '@/i18n/git-relative-time-format'
 import type { GitUserIdentity } from '../../../../../shared/git/git-user-identity'
+import type { GitBlameCommit } from '../../../../../shared/git/blame/git-blame-types'
 import type { LineBlame } from './git-blame-line-store'
 
 export type InlineWorkingLine = 'uncommitted' | 'staged' | 'conflict'
@@ -35,6 +36,21 @@ function truncateSubject(summary: string): string {
   return subject
 }
 
+export function workingLineSubject(workingLine: InlineWorkingLine): string {
+  return workingLine === 'conflict'
+    ? translate('editor.gitBlame.mergeChanges', 'Merge changes')
+    : workingLine === 'staged'
+      ? translate('editor.gitBlame.stagedChanges', 'Staged changes')
+      : translate('editor.gitBlame.uncommitted', 'Uncommitted changes')
+}
+
+export function isBlameCurrentUser(
+  commit: GitBlameCommit,
+  currentUser: GitUserIdentity | null | undefined
+): boolean {
+  return !!currentUser?.email && currentUser.email === commit.authorEmail
+}
+
 export function formatInlineBlame(
   line: LineBlame,
   currentUser: GitUserIdentity | null | undefined,
@@ -44,20 +60,15 @@ export function formatInlineBlame(
 ): string {
   const you = translate('editor.gitBlame.you', 'You')
   if (line.kind === 'uncommitted') {
-    const subject =
-      workingLine === 'conflict'
-        ? translate('editor.gitBlame.mergeChanges', 'Merge changes')
-        : workingLine === 'staged'
-          ? translate('editor.gitBlame.stagedChanges', 'Staged changes')
-          : translate('editor.gitBlame.uncommitted', 'Uncommitted changes')
+    const subject = workingLineSubject(workingLine)
     const time =
       worktreeMtime === undefined
         ? translate('editor.gitBlame.now', 'now')
         : formatGitRelativeTime(worktreeMtime, now)
     return `${you}, ${time} • ${subject}`
   }
-  const { author, authorEmail, authorTime, summary } = line.commit
-  const name = currentUser?.email && currentUser.email === authorEmail ? you : author
+  const { author, authorTime, summary } = line.commit
+  const name = isBlameCurrentUser(line.commit, currentUser) ? you : author
   const subject = truncateSubject(summary)
   return `${name}, ${formatGitRelativeTime(authorTime, now)}${subject ? ` • ${subject}` : ''}`
 }

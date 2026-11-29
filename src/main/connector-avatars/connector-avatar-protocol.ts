@@ -72,4 +72,10 @@ export function installConnectorAvatarProtocolHandler(isGitAvatarEnabled: () => 
     handleConnectorAvatarRequest(request, cache, gitAuthors)
   )
   ipcMain.handle(GIT_AVATAR_NETWORK_UNAVAILABLE, () => gitAuthors.unavailable)
+  // A data URI for surfaces that load only data images, such as Monaco hovers.
+  ipcMain.handle('git:authorAvatarDataUri', async (_event, email: unknown) => {
+    const ident = typeof email === 'string' ? email.trim().toLowerCase() : ''
+    const image = ident ? await gitAuthors.read(ident, 32).catch(() => null) : null
+    return image ? `data:${image.mimeType};base64,${image.data.toString('base64')}` : null
+  })
 }

@@ -48,10 +48,12 @@ const CURSOR_CHANGE_EXPLICIT = 3
 export function useMonacoGitBlame(params: {
   mountedEditor: editor.IStandaloneCodeEditor | null
   fileId: string
+  /** The tab view the editor sits in, so a hover action can target its pane. */
+  viewStateId?: string
   passiveMirror: boolean | undefined
   inlineEnabled: boolean
 }): void {
-  const { mountedEditor, fileId, passiveMirror, inlineEnabled } = params
+  const { mountedEditor, fileId, viewStateId, passiveMirror, inlineEnabled } = params
   const eligible = useAppStore((state) => {
     const file = openFileById(state.openFiles, fileId)
     return !!file && canUseChangesModeForFile(file)
@@ -147,6 +149,7 @@ export function useMonacoGitBlame(params: {
             model,
             cursorLines,
             hiddenLines: hiddenInlineLines,
+            hover: target && { fileId, viewStateId, target },
             currentUser: loadedRef.current?.blame.currentUser,
             worktreeMtime: worktree.worktreeMtime,
             conflicted: worktree.workingTreeState === 'conflict',
@@ -331,5 +334,5 @@ export function useMonacoGitBlame(params: {
       // Dimmed, not cleared: the next active editor takes it over without the status bar shifting.
       releaseFocusedLineBlame(ownerId)
     }
-  }, [mountedEditor, enabled, fileId, inlineEnabled])
+  }, [mountedEditor, enabled, fileId, viewStateId, inlineEnabled])
 }

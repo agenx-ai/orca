@@ -26,6 +26,8 @@ import type {
 export type GitInspectionApi = {
   /** Desktop-only: initial circuit status and future offline notification. */
   onAvatarNetworkUnavailable?: (callback: (notify: boolean) => void) => () => void
+  /** Desktop-only: the cached author picture as a data URI; null when off, offline, or missing. */
+  authorAvatarDataUri?: (email: string) => Promise<string | null>
   status: (args: {
     worktreePath: string
     connectionId?: string

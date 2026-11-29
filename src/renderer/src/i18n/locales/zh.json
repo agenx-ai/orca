@@ -22967,7 +22967,18 @@
       "now": "现在",
       "stagedChanges": "已暂存的更改",
       "mergeChanges": "合并更改",
-      "uncommitted": "未提交的更改"
+      "uncommitted": "未提交的更改",
+      "hover": {
+        "showCommit": "显示提交",
+        "copySha": "复制 SHA",
+        "openChanges": "打开与上一修订版本的更改比较",
+        "openWorkingChanges": "打开更改",
+        "openGraph": "在 Git Graph 中打开",
+        "openRemote": "在远程上打开提交",
+        "changesAdded": "{{sha}} 中新增的更改",
+        "changesBetween": "更改 {{previous}} ⟷ {{sha}}",
+        "commandFailed": "无法打开提交"
+      }
     }
   },
   "featureTips": {

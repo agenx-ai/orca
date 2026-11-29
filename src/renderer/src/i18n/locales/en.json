@@ -641,7 +641,18 @@
       "openCommitFailed": "Failed to load commit diff",
       "statusAriaLabel": "Git blame: {{summary}}",
       "openCommitHint": "Click to open the commit",
-      "statusBarItem": "Git Blame"
+      "statusBarItem": "Git Blame",
+      "hover": {
+        "showCommit": "Show Commit",
+        "copySha": "Copy SHA",
+        "openChanges": "Open Changes with Previous Revision",
+        "openWorkingChanges": "Open Changes",
+        "openGraph": "Open in Git Graph",
+        "openRemote": "Open Commit on Remote",
+        "changesAdded": "Changes added in {{sha}}",
+        "changesBetween": "Changes {{previous}} ⟷ {{sha}}",
+        "commandFailed": "Failed to open the commit"
+      }
     }
   },
   "githubChecks": {
