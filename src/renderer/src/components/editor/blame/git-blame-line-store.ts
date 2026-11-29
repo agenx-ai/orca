@@ -3,7 +3,16 @@ import { createStore } from 'zustand/vanilla'
 import type { GitBlameCommit } from '../../../../../shared/git/blame/git-blame-types'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 
-export type LineBlame = { kind: 'commit'; commit: GitBlameCommit } | { kind: 'uncommitted' }
+/** Where the line came from in `commit`; absent on older hosts. */
+export type LineBlameOrigin = {
+  originalLine: number
+  originalPath: string
+  previous?: { oid: string; path: string }
+}
+
+export type LineBlame =
+  | { kind: 'commit'; commit: GitBlameCommit; origin?: LineBlameOrigin }
+  | { kind: 'uncommitted' }
 
 /**
  * Blame for the focused editor's cursor line, read by the status bar. `ownerId` is the publishing

@@ -209,6 +209,7 @@ export default function MonacoEditor({
   useMonacoGitBlame({
     mountedEditor,
     fileId,
+    viewStateId,
     passiveMirror,
     inlineEnabled: settings?.editorInlineBlame === true
   })

@@ -28,5 +28,10 @@ export function installPreviewProtocolHandlers(isGitAvatarEnabled: () => boolean
     GIT_AVATAR_NETWORK_UNAVAILABLE,
     () => connectorAvatars?.isGitAuthorAvatarNetworkUnavailable() ?? false
   )
+  // A data URI for surfaces that load only data images, such as Monaco hovers.
+  ipcMain.handle('git:authorAvatarDataUri', async (_event, email: unknown) => {
+    connectorAvatars ??= await import('../connector-avatars/connector-avatar-protocol')
+    return connectorAvatars.readGitAuthorAvatarDataUri(email, isGitAvatarEnabled)
+  })
   installDocPreviewProtocolHandler()
 }

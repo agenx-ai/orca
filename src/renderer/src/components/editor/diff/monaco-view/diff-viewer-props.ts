@@ -5,6 +5,8 @@ export type DiffViewerProps = {
   modelKey: string
   /** Open-file ID that owns the models, so closing the file releases every view scope. */
   modelOwnerKey?: string
+  /** The tab view showing this diff; a line reveal aimed at another view is left alone. */
+  viewStateId?: string
   originalModelKey?: string
   modifiedModelKey?: string
   originalContent: string

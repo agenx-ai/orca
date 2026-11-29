@@ -46,6 +46,8 @@ export const gitApi = {
       ipcRenderer.removeListener(GIT_AVATAR_NETWORK_UNAVAILABLE, listener)
     }
   },
+  authorAvatarDataUri: (email: string): Promise<string | null> =>
+    ipcRenderer.invoke('git:authorAvatarDataUri', email),
   status: (args: {
     worktreePath: string
     connectionId?: string

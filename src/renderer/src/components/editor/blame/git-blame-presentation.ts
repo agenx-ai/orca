@@ -1,7 +1,6 @@
 import { formatUiCoarseRelativeTime } from '@/i18n/relative-time-format'
 import { translate } from '@/i18n/i18n'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
-import type { IMarkdownString } from 'monaco-editor'
 import type { GitBlameCommit } from '../../../../../shared/git/blame/git-blame-types'
 import type { LineBlame } from './git-blame-line-store'
 
@@ -27,20 +26,5 @@ export function formatBlameCommitDetails(commit: GitBlameCommit): {
     date: uiDateTimeFormat(DATE_FORMAT).format(commit.authorTime),
     shortOid: commit.oid.slice(0, 8),
     summary: commit.summary
-  }
-}
-
-function escapeMarkdown(text: string): string {
-  return text.replace(/[\\`*_{}[\]()#+\-.!<>|~]/g, '\\$&')
-}
-
-export function blameHoverMarkdown(commit: GitBlameCommit): IMarkdownString {
-  const details = formatBlameCommitDetails(commit)
-  return {
-    value: [
-      `**${escapeMarkdown(details.heading)}**`,
-      `${escapeMarkdown(details.date)} · \`${details.shortOid}\``,
-      escapeMarkdown(details.summary)
-    ].join('\n\n')
   }
 }

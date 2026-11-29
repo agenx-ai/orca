@@ -28,6 +28,7 @@ import {
 } from '../listing/split-open'
 import type { GitHistoryCommitAction } from './git-history-commit-context-menu'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
+import { copyCommitText } from '@/lib/source-control/git-commit-text-copy'
 
 const EMPTY_BRANCH_CHANGE_ENTRIES: GitBranchChangeEntry[] = []
 
@@ -211,25 +212,6 @@ export function useGitHistoryCommitActions({
     ]
   )
 
-  const copyCommitText = useCallback(async (text: string, label: string): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(text)
-      toast.success(
-        translate('auto.components.right.sidebar.SourceControl.bf5082de46', '{{value0}} copied', {
-          value0: label
-        })
-      )
-    } catch {
-      toast.error(
-        translate(
-          'auto.components.right.sidebar.SourceControl.c06193ef57',
-          'Failed to copy {{value0}}',
-          { value0: label.toLowerCase() }
-        )
-      )
-    }
-  }, [])
-
   const handleCommitAction = useCallback(
     (action: GitHistoryCommitAction, item: GitHistoryItem): void => {
       if (action === 'open-remote' || action === 'copy-remote-url') {
@@ -305,7 +287,7 @@ export function useGitHistoryCommitActions({
       }
       void explainCommitWithDefaultAgent(activeWorktreeId, item)
     },
-    [activeRepoTarget, activeWorktreeId, copyCommitText, scope, worktreePath, ownerConnectionId]
+    [activeRepoTarget, activeWorktreeId, scope, worktreePath, ownerConnectionId]
   )
 
   return useMemo(

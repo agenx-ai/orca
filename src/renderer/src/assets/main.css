@@ -3625,6 +3625,18 @@ html.native-shell .app-layout {
   color: #99999999;
 }
 
+/* Blame hover Markdown may only color spans with --vscode-* variables. */
+.monaco-hover {
+  --vscode-orcaGitBlame-added: var(--git-decoration-added);
+  --vscode-orcaGitBlame-deleted: var(--git-decoration-deleted);
+}
+
+/* Preflight makes images blocks; the blame avatar stays in its line, as VS Code does. */
+.monaco-hover .rendered-markdown span[style*='--vscode-orcaGitBlame-avatar'] img {
+  display: inline;
+  vertical-align: baseline;
+}
+
 .monaco-editor .orca-conflict-marker-label {
   color: var(--destructive);
   font-family: var(--font-sans, system-ui, sans-serif);

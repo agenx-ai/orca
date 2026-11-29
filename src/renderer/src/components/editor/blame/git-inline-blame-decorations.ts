@@ -2,8 +2,8 @@ import type { editor } from 'monaco-editor'
 import type { GitUserIdentity } from '../../../../../shared/git/git-user-identity'
 import { UNCOMMITTED_LINE } from './blame-line-mapping'
 import type { LineBlame } from './git-blame-line-store'
-import { blameHoverMarkdown } from './git-blame-presentation'
 import { formatInlineBlame, type InlineWorkingLine } from './git-inline-blame-format'
+import { gitBlameHoverData, type GitBlameHoverData } from './git-blame-hover-data'
 
 // monaco.editor.InjectedTextCursorStops.None: annotations aren't part of the editable line.
 const NO_INJECTED_TEXT_CURSOR_STOPS = 3
@@ -43,12 +43,13 @@ function inlineBlameDecoration(args: {
   model: editor.ITextModel
   lineNumber: number
   line: LineBlame
+  hover: Pick<GitBlameHoverData, 'fileId' | 'viewStateId' | 'target'> | null
   currentUser: GitUserIdentity | null | undefined
   worktreeMtime: number | undefined
   conflicted: boolean
   indexLine: number | undefined
 }): editor.IModelDeltaDecoration {
-  const { model, lineNumber, line, currentUser, worktreeMtime, conflicted, indexLine } = args
+  const { model, lineNumber, line, hover, currentUser, worktreeMtime, conflicted, indexLine } = args
   const workingLine: InlineWorkingLine = conflicted
     ? 'conflict'
     : indexLine !== undefined && indexLine !== UNCOMMITTED_LINE
@@ -68,9 +69,10 @@ function inlineBlameDecoration(args: {
         content: formatInlineBlame(line, currentUser, workingLine, worktreeMtime),
         inlineClassName: 'orca-git-blame-inline',
         inlineClassNameAffectsLetterSpacing: true,
-        cursorStops: NO_INJECTED_TEXT_CURSOR_STOPS
-      },
-      ...(line.kind === 'commit' ? { hoverMessage: blameHoverMarkdown(line.commit) } : {})
+        cursorStops: NO_INJECTED_TEXT_CURSOR_STOPS,
+        attachedData:
+          hover && gitBlameHoverData({ ...hover, line, workingLine, currentUser, worktreeMtime })
+      }
     }
   }
 }
@@ -79,6 +81,7 @@ export function collectInlineBlameDecorations(args: {
   model: editor.ITextModel
   cursorLines: Set<number>
   hiddenLines: Set<number>
+  hover: Pick<GitBlameHoverData, 'fileId' | 'viewStateId' | 'target'> | null
   currentUser: GitUserIdentity | null | undefined
   worktreeMtime: number | undefined
   conflicted: boolean

@@ -44,7 +44,7 @@ export function mapBufferLinesToHead(
   return mapping
 }
 
-function commitIndexForHeadLine(ranges: number[], headLine: number): number {
+function rangeIndexForHeadLine(ranges: number[], headLine: number): number {
   const line = headLine + 1
   let low = 0
   let high = ranges.length / 3 - 1
@@ -56,7 +56,7 @@ function commitIndexForHeadLine(ranges: number[], headLine: number): number {
     } else if (line >= start + ranges[mid * 3 + 1]) {
       low = mid + 1
     } else {
-      return ranges[mid * 3 + 2]
+      return mid
     }
   }
   return -1
@@ -72,8 +72,21 @@ export function blameForMappedHeadLine(
   if (headLine === UNCOMMITTED_LINE) {
     return { kind: 'uncommitted' }
   }
-  const commit = blame.commits[commitIndexForHeadLine(blame.ranges, headLine)]
-  return commit ? { kind: 'commit', commit } : null
+  const range = rangeIndexForHeadLine(blame.ranges, headLine)
+  const commit = range === -1 ? undefined : blame.commits[blame.ranges[range * 3 + 2]]
+  if (!commit) {
+    return null
+  }
+  const origin = blame.origins?.[range]
+  return {
+    kind: 'commit',
+    commit,
+    origin: origin && {
+      originalLine: origin.originalStartLine + headLine + 1 - blame.ranges[range * 3],
+      originalPath: origin.originalPath,
+      previous: origin.previous
+    }
+  }
 }
 
 export type BlameBufferMapping = {

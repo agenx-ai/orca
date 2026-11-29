@@ -192,6 +192,7 @@ export type EditorFilesSlice = {
     language: string,
     options?: EditorOpenTargetOptions
   ) => void
+  /** Returns the diff tab and the view that shows it; null when no view opened. */
   openCommitDiff: (
     worktreeId: string,
     worktreePath: string,
@@ -199,7 +200,7 @@ export type EditorFilesSlice = {
     compare: CommitCompareLike,
     language: string,
     options?: EditorOpenTargetOptions
-  ) => void
+  ) => Pick<EditorOpenResult, 'fileId' | 'viewStateId'> | null
   openAllDiffs: (
     worktreeId: string,
     worktreePath: string,

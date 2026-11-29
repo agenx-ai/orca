@@ -24418,7 +24418,18 @@
       "openCommitFailed": "无法加载提交差异",
       "statusAriaLabel": "Git blame：{{summary}}",
       "openCommitHint": "点击打开该提交",
-      "statusBarItem": "Git Blame"
+      "statusBarItem": "Git Blame",
+      "hover": {
+        "showCommit": "显示提交",
+        "copySha": "复制 SHA",
+        "openChanges": "打开与上一修订版本的更改比较",
+        "openWorkingChanges": "打开更改",
+        "openGraph": "在 Git Graph 中打开",
+        "openRemote": "在远程上打开提交",
+        "changesAdded": "{{sha}} 中新增的更改",
+        "changesBetween": "更改 {{previous}} ⟷ {{sha}}",
+        "commandFailed": "无法打开提交"
+      }
     },
     "diffTooLarge": {
       "title": "文件过大，无法显示差异",

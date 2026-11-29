@@ -56,11 +56,7 @@ export async function handleConnectorAvatarRequest(
 
 let gitAuthors: GitAuthorAvatarCache | undefined
 
-/** Serves connector and Git author avatars; the Git author cache is created on first use. */
-export function handleConnectorOrGitAuthorAvatarRequest(
-  request: Request,
-  isGitAvatarEnabled: () => boolean
-): Promise<Response> {
+function gitAuthorAvatars(isGitAvatarEnabled: () => boolean): GitAuthorAvatarCache {
   gitAuthors ??= new GitAuthorAvatarCache({
     directory: () => join(getAppEnvironment().getPath('userData'), 'git-author-avatars'),
     fetch: fetchWithElectronManualRedirects,
@@ -74,7 +70,29 @@ export function handleConnectorOrGitAuthorAvatarRequest(
       }
     }
   })
-  return handleConnectorAvatarRequest(request, cache, gitAuthors)
+  return gitAuthors
+}
+
+/** Serves connector and Git author avatars; the Git author cache is created on first use. */
+export function handleConnectorOrGitAuthorAvatarRequest(
+  request: Request,
+  isGitAvatarEnabled: () => boolean
+): Promise<Response> {
+  return handleConnectorAvatarRequest(request, cache, gitAuthorAvatars(isGitAvatarEnabled))
+}
+
+/** A data URI for surfaces that load only data images, such as Monaco hovers. */
+export async function readGitAuthorAvatarDataUri(
+  email: unknown,
+  isGitAvatarEnabled: () => boolean
+): Promise<string | null> {
+  const ident = typeof email === 'string' ? email.trim().toLowerCase() : ''
+  const image = ident
+    ? await gitAuthorAvatars(isGitAvatarEnabled)
+        .read(ident, 32)
+        .catch(() => null)
+    : null
+  return image ? `data:${image.mimeType};base64,${image.data.toString('base64')}` : null
 }
 
 export function isGitAuthorAvatarNetworkUnavailable(): boolean {
