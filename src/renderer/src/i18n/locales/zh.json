@@ -13040,7 +13040,8 @@
             "updateOrcaOnHost": "更新此主机上的 Orca",
             "updateAnyway": "仍然更新",
             "notNow": "暂不",
-            "forceUpdate": "此主机上有终端正在运行。更新期间它们会继续运行，Orca 服务器重启后其窗格会重新连接"
+            "forceUpdate": "此主机上有终端正在运行。更新期间它们会继续运行，Orca 服务器重启后其窗格会重新连接",
+            "forceUpdateUncounted": "Orca 无法统计此主机上的终端。强制更新只在两种情况下进行：主机上没有运行终端守护进程，此时 Orca 服务器自身运行的终端都会结束；或者新服务器能连上每个正在运行的终端守护进程，且 Orca 服务器报告自身没有运行任何终端"
           },
           "description": "Orca 会将自身安装到空的 SSH 主机上，并自动保持最新",
           "deploy": {
@@ -13116,7 +13117,38 @@
             "defaultServer": "未执行：此服务器是新项目的默认主机，停止前请在“新项目打开位置”中选择其他主机",
             "wslMoveRunning": "未完成：有项目正在移到此服务器上。移动完成后，Orca 会更新它"
           },
-          "reassurance": "在各个主机上运行，通过你自己的 SSH 连接访问，你的代码和文件留在原处，只有 Orca 的项目、标签页和终端列表会移到该主机"
+          "reassurance": "在各个主机上运行，通过你自己的 SSH 连接访问，你的代码和文件留在原处，只有 Orca 的项目、标签页和终端列表会移到该主机",
+          "blockedUpdate": {
+            "title": "终端阻止了此次更新",
+            "description": "这些终端运行期间，此主机上的 Orca 服务器无法重启",
+            "uncounted": "Orca 无法统计此主机终端守护进程中的终端，因此无法保证其中任何终端在重启后保留",
+            "listing": "正在列出终端…",
+            "listFailed": "Orca 无法列出此主机上的终端：{{error}}",
+            "noneListed": "此处没有列出终端，它们可能运行在另一个 Orca 中或在后台运行",
+            "unknownProgram": "未知程序",
+            "kept": "更新后保留",
+            "ends": "将结束",
+            "mayEnd": "可能结束",
+            "mayEndNote": "Orca 无法判断更新能否保留标为「可能结束」的终端，因此不会关闭它们，但更新仍可能结束它们",
+            "refused": "未结束任何终端：更新暂时无法进行。{{reason}}",
+            "stillDeferred": "Orca 已结束确认的终端，但更新仍暂时无法进行。{{reason}}",
+            "partlyEnded": "Orca 已关闭确认的终端，但并非每个都确认已结束，更新暂时无法进行。{{reason}}",
+            "notClosed": "Orca 未关闭其中 {{count}} 个终端：在 Orca 处理到它们之前，服务器可能已重新允许新建终端",
+            "whenIdleUnavailable": "此主机上的 Orca 服务器无法报告终端何时结束，因此 Orca 无法自动更新它。请关闭这些终端后再更新",
+            "waitFailed": "自动更新失败：{{reason}}",
+            "unlisted": "另有 {{count}} 个正在运行的终端无法在此列出（例如来自其他桌面或在后台运行），它们可能使更新继续等待",
+            "whenIdle": "终端都结束后自动更新",
+            "endAndUpdate": "结束这些终端并立即更新",
+            "updateNow": "立即更新",
+            "busy": "Orca 正在结束终端并更新此服务器",
+            "relistFailed": "主机已停止响应",
+            "stillRunning": "有 {{count}} 个终端在 Orca 关闭后仍在运行，更新可能仍在等待它们",
+            "unconfirmed": "Orca 已关闭 {{count}} 个终端，但无法确认它们已结束",
+            "stale": "未结束任何终端：列出终端后此服务器已发生变化，请检查后重试",
+            "waiting": "终端都结束后将自动更新",
+            "ready": "有更新待安装",
+            "cancelWaiting": "取消自动更新"
+          }
         },
         "sshHostServer": {
           "sourceChanged": "此计算机上有此主机的 Orca 服务器尚未包含的项目或文件夹，通常是由较旧版本的 Orca 添加的。要重新连接，请将它们迁移到此主机上的 Orca 服务器，或保留服务器版本",

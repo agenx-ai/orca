@@ -56,7 +56,10 @@ import { isSnapshotCaptureCommand } from '../activation/testing/orcad-snapshot-c
 import { NODE_RUNTIME_PIN } from '../../../shared/node-runtime/node-runtime-pin'
 import { serializeOrcadActivationTransaction } from '../activation/orcad-activation-transaction'
 import { createOrcadActivationTransaction } from '../activation/orcad-activation-transaction-transitions'
-import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import {
+  type OrcadTerminalCensus,
+  UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 
 const mockExec = vi.mocked(execCommand)
 const NEW_VERSION = '0.2.0+bb0100000000'
@@ -505,6 +508,141 @@ describe('deployOrcad', () => {
       code: 'orcad_update_daemon_protocol_unverifiable'
     })
     expect(script.log).toEqual([])
+  })
+
+  it('ends confirmed terminals only once admission closed and ending them clears the stop', async () => {
+    const script: HostScript = {
+      activationRecord: ACTIVE_OLD,
+      readiness: { [NEW_VERSION]: readyLine({}) },
+      log: []
+    }
+    scriptHost(script)
+    const counts = (liveSessions: number, inProcessSessions: number) => ({
+      liveSessions,
+      inProcessSessions,
+      startedSinceActivation: 0,
+      daemonProtocolVersion: 61,
+      daemonProtocolVersions: [61],
+      // The server's receipt for closing admission; without it nothing would be ended.
+      admissionClosedUntil: 60_000,
+      answered: true as const
+    })
+    const run = (recounts: ReturnType<typeof counts>[], gone: ReturnType<typeof counts>) => {
+      const onSwitching = vi.fn()
+      const recountCensus = async () => {
+        script.log.push('recount')
+        return recounts.shift() ?? gone
+      }
+      // The caller subtracts what it would end and asks whether that clears the stop.
+      const endConfirmedTerminals = vi.fn(async ({ clears }) => {
+        if (!clears(gone)) {
+          return false
+        }
+        script.log.push('end')
+        return true
+      })
+      const result = deployOrcad(
+        options({
+          census: counts(0, 0),
+          force: 'live-terminals',
+          recountCensus,
+          endConfirmedTerminals,
+          onSwitching
+        })
+      )
+      return { result, onSwitching, endConfirmedTerminals }
+    }
+    // An unconfirmed in-process terminal would still hold the stop: nothing is ended.
+    const held = run([counts(2, 2)], counts(1, 1))
+    expect(await held.result).toMatchObject({ code: 'orcad_update_ends_in_process_terminals' })
+    expect(script.log).toEqual(['preflight', 'recount'])
+    expect(held.onSwitching).not.toHaveBeenCalled()
+
+    // Only the confirmed terminal runs: it ends, and the stop plans on a fresh, unsubtracted recount.
+    script.log = []
+    const cleared = run([counts(1, 1), counts(0, 0)], counts(0, 0))
+    expect(await cleared.result).toMatchObject({ outcome: 'installed-and-activated' })
+    expect(script.log.slice(0, 5)).toEqual([
+      'preflight',
+      'recount',
+      'end',
+      'recount',
+      `stop:${OLD_VERSION}`
+    ])
+    expect(cleared.onSwitching).toHaveBeenCalledTimes(1)
+  })
+
+  it('defers after ending confirmed terminals when the recount shows another one holding the stop', async () => {
+    const script: HostScript = {
+      activationRecord: ACTIVE_OLD,
+      readiness: { [NEW_VERSION]: readyLine({}) },
+      log: []
+    }
+    scriptHost(script)
+    const base = {
+      startedSinceActivation: 0,
+      admissionClosedUntil: 60_000,
+      answered: true as const
+    }
+    const idle = {
+      ...base,
+      liveSessions: 0,
+      inProcessSessions: 0,
+      daemonProtocolVersion: 61,
+      daemonProtocolVersions: [61]
+    }
+    // One started in-process meanwhile, or one runs on a newer generation the candidate cannot reach.
+    const cases: [OrcadTerminalCensus, string][] = [
+      [
+        { ...idle, liveSessions: 1, inProcessSessions: 1 },
+        'orcad_update_ends_in_process_terminals'
+      ],
+      [
+        { ...idle, liveSessions: 1, daemonProtocolVersion: 99, daemonProtocolVersions: [99] },
+        'orcad_update_strands_live_terminals'
+      ]
+    ]
+    for (const [after, code] of cases) {
+      script.log = []
+      const recounts = [{ ...idle, liveSessions: 1, inProcessSessions: 1 }, after]
+      const result = await deployOrcad(
+        options({
+          census: idle,
+          force: 'live-terminals',
+          recountCensus: async () => recounts.shift() ?? after,
+          endConfirmedTerminals: async ({ clears }) => {
+            script.log.push(`end:${clears(idle)}`)
+            return true
+          }
+        })
+      )
+      expect(result).toMatchObject({ outcome: 'installed-not-activated', code })
+      expect(script.log).toEqual(['preflight', 'end:true'])
+    }
+  })
+
+  it('withdraws after the final recount and journal without stopping, and reopens admission', async () => {
+    const script: HostScript = {
+      activationRecord: ACTIVE_OLD,
+      readiness: { [NEW_VERSION]: readyLine({}) },
+      log: []
+    }
+    scriptHost(script)
+    const releaseIncumbentAdmission = vi.fn(async () => {})
+    const onSwitching = vi.fn()
+    expect(
+      await deployOrcad(
+        options({ releaseIncumbentAdmission, onSwitching, withdrawBeforeStop: () => 'cancelled' })
+      )
+    ).toMatchObject({ outcome: 'installed-not-activated', code: 'orcad_update_withdrawn' })
+    expect(script.log).toEqual(['preflight'])
+    // The journal landed, still `prepared`; the released lock removes it.
+    const journal = vi
+      .mocked(writeAtomicOrcadRemoteRecord)
+      .mock.calls.filter(([, path]) => String(path).endsWith('transaction.json'))
+    expect(journal.map(([, , raw]) => JSON.parse(String(raw)).phase)).toEqual(['prepared'])
+    expect(releaseIncumbentAdmission).toHaveBeenCalledTimes(1)
+    expect(onSwitching).not.toHaveBeenCalled()
   })
 
   it('installs but does not activate when terminals are running', async () => {

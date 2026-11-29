@@ -13878,7 +13878,7 @@
             "updateAnyway": "Update anyway",
             "notNow": "Not now",
             "forceUpdate": "Terminals are running on this host. They keep running through the update, and their panes reconnect when Orca’s server restarts.",
-            "forceUpdateUncounted": "Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end."
+            "forceUpdateUncounted": "Orca couldn’t count the terminals on this host. A forced update goes ahead only in two cases: no terminal daemon is running there, and any terminals Orca’s server runs itself end; or the new server can reach every running terminal daemon, and Orca’s server reports that it runs no terminals itself."
           },
           "description": "Orca installs itself on an empty SSH host and keeps itself up to date.",
           "deploy": {
@@ -13954,7 +13954,38 @@
             "defaultServer": "Not done: this server is the default host for new projects. Choose another one under New projects open on before stopping it.",
             "wslMoveRunning": "Not done: a project is moving onto this server. Orca updates it once the move finishes."
           },
-          "reassurance": "Runs on each host, reached over your own SSH connection. Your code and files stay where they are. Only Orca’s list of projects, tabs and terminals moves to the host."
+          "reassurance": "Runs on each host, reached over your own SSH connection. Your code and files stay where they are. Only Orca’s list of projects, tabs and terminals moves to the host.",
+          "blockedUpdate": {
+            "title": "Terminals are holding the update",
+            "description": "Orca’s server on this host can’t restart while these terminals run.",
+            "uncounted": "Orca couldn’t count the terminals in this host’s terminal daemon, so it can’t promise any of them survives the restart.",
+            "listing": "Listing terminals…",
+            "listFailed": "Orca couldn’t list this host’s terminals: {{error}}",
+            "noneListed": "No terminal here names itself. They may run in another Orca or in the background.",
+            "unknownProgram": "Unknown program",
+            "kept": "Kept through the update",
+            "ends": "Ends",
+            "mayEnd": "May end",
+            "mayEndNote": "Orca can’t tell whether the update keeps the terminals marked “May end”, so it leaves them running. Updating may still end them.",
+            "refused": "Nothing was ended: the update can’t go ahead yet. {{reason}}",
+            "stillDeferred": "Orca ended the confirmed terminals, but the update still can’t go ahead. {{reason}}",
+            "partlyEnded": "Orca closed confirmed terminals, but not every one is confirmed ended, and the update can’t go ahead yet. {{reason}}",
+            "notClosed": "Orca left {{count}} of the terminals running: the server could have started admitting new terminals again before Orca reached them.",
+            "whenIdleUnavailable": "Orca’s server on this host can’t report when its terminals end, so Orca can’t update it automatically. Close the terminals, then update.",
+            "waitFailed": "The automatic update failed: {{reason}}",
+            "unlisted": "Orca can’t list {{count}} more running terminals here, such as ones from another desktop or in the background. They can keep the update waiting.",
+            "whenIdle": "Update when terminals end",
+            "endAndUpdate": "End these terminals and update now",
+            "updateNow": "Update now",
+            "busy": "Orca is already ending terminals and updating this server.",
+            "relistFailed": "the host stopped answering",
+            "stillRunning": "{{count}} of the terminals kept running after Orca closed them, so the update may still be waiting for them.",
+            "unconfirmed": "Orca closed {{count}} of the terminals but couldn’t confirm they ended.",
+            "stale": "Nothing was ended: this server changed since the terminals were listed. Check it and try again.",
+            "waiting": "Updates once its terminals end",
+            "ready": "Update ready to install",
+            "cancelWaiting": "Cancel automatic update"
+          }
         },
         "sshHostServer": {
           "sourceChanged": "This computer has projects or folders for this host that its Orca server doesn’t have yet, often added by an older version of Orca. Move them to this host’s Orca server, or keep the server’s version, to connect again.",

@@ -6,6 +6,7 @@ import { managedOrcadSlot, resolveLinkedOrcadContext } from './orcad-managed-run
 import { refreshMaintainedOrcadPairing } from './orcad-maintenance-pairing-refresh'
 import type { LifecycleArgs } from './orcad-managed-lifecycle'
 import { withManagedOrcadLifecycle, followLaunchedServerPort } from './orcad-managed-lifecycle'
+import { settleOrcadUpdateWhenIdle } from './orcad-managed-update-when-idle'
 
 export async function recoverManagedOrcadEnvironment(
   userDataPath: string,
@@ -23,6 +24,8 @@ export async function recoverManagedOrcadEnvironment(
       if (result.outcome !== 'recovered') {
         return result
       }
+      // Recovery settled the host on one build; a waiting update planned against the interrupted one.
+      settleOrcadUpdateWhenIdle(environment.id)
       const updated = result.readiness
         ? await refreshMaintainedOrcadPairing(userDataPath, environment.id, result.readiness)
         : environment

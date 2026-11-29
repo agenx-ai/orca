@@ -39,8 +39,13 @@ export function fenceHostSpawnsForWslMoveUndo(environmentId: string): () => void
   return release
 }
 
+/** Renderer RPCs that start a terminal on the host. */
+export function isHostSpawnMethod(method: string): boolean {
+  return HOST_SPAWN_METHODS.has(method)
+}
+
 export function isHostSpawnFencedForWslMoveUndo(environmentId: string, method: string): boolean {
-  return HOST_SPAWN_METHODS.has(method) && (fences.get(environmentId)?.size ?? 0) > 0
+  return isHostSpawnMethod(method) && (fences.get(environmentId)?.size ?? 0) > 0
 }
 
 export function wslMoveUndoSpawnFencedResponse(

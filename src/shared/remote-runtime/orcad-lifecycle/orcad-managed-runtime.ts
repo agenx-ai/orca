@@ -21,6 +21,8 @@ export type OrcadManagedRefusal = {
 export type OrcadManagedDeferral = {
   outcome: 'deferred'
   candidateVersion: string
+  /** The build the host ran when this update deferred; absent outside updates and from older desktops. */
+  incumbentVersion?: string | null
   code: string
   reason: string
   /** False when force cannot make the rejected lifecycle transition safe. */
@@ -55,6 +57,32 @@ export type OrcadManagedDeployResult =
       activeVersion: string
     }
   | OrcadManagedDeferral
+
+/** Why an end-and-update ended nothing and did not update: the confirmation no longer matches the host. */
+export type OrcadManagedEndTerminalsStaleReason =
+  | 'version-changed'
+  | 'recovery'
+  | 'migration'
+  | 'no-update'
+  | 'list-failed'
+
+/** Ends the terminals the user confirmed once the update is cleared to go ahead, then updates. */
+export type OrcadManagedEndTerminalsAndUpdateResult =
+  | { outcome: 'stale'; reason: OrcadManagedEndTerminalsStaleReason }
+  /** Another confirmation for this server is still running; nothing was ended. */
+  | { outcome: 'busy' }
+  | {
+      outcome: 'attempted'
+      update: OrcadManagedDeployResult
+      /** Confirmed terminals Orca asked the host to close; 0 when the update refused first. */
+      closed: number
+      /** Closed terminals the host still runs. */
+      stillRunning: number
+      /** Closed terminals Orca could not confirm ended. */
+      unconfirmed: number
+      /** Confirmed terminals left running because the admission fence could have lapsed. */
+      notClosed: number
+    }
 
 export type OrcadManagedRollbackResult =
   | {
@@ -192,6 +220,10 @@ export type OrcadManagedRuntimeStatus = {
   activeAppVersion?: string | null
   /** This desktop's bundled build when Update would move the host to it; absent from older desktops. */
   availableUpdate?: string | null
+  /** This desktop updates the host once its terminals end; absent when not waiting. */
+  updateWhenIdle?: true
+  /** Why the last waiting update failed and stopped waiting; absent once an update, rollback or recovery lands, or the wait is armed again. */
+  updateWhenIdleFailure?: string
 }
 
 export type OrcadManagedConversionResult =

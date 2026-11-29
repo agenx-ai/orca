@@ -7,10 +7,15 @@ import {
 import { getManagedOrcadRuntimeStatus } from '../../../managed-server/lifecycle/orcad-runtime-status'
 import { recoverManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-managed-recovery'
 import { rollbackManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-managed-rollback'
-import { updateManagedOrcadEnvironment } from '../../../managed-server/lifecycle/orcad-runtime-maintenance'
+import {
+  updateManagedOrcadEnvironment,
+  type ManagedOrcadUpdateHooks
+} from '../../../managed-server/lifecycle/orcad-runtime-maintenance'
 import { getOrcadSshDeployment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import type {
+  OrcadManagedDeployResult,
+  OrcadManagedPastLiveTerminals,
   OrcadManagedRestartResult,
   OrcadManagedStaleLockReclaimRequest,
   OrcadManagedStaleLockReclaimResult
@@ -59,23 +64,12 @@ export function createManagedOrcadActions(
   return {
     status: (selector) => getManagedOrcadRuntimeStatus(userDataPath(), selector),
     update: (selector, force, pastLiveTerminals) =>
-      asExplicitServerAction(userDataPath(), selector, async () => {
-        const result = await updateManagedOrcadEnvironment(userDataPath(), {
-          selector,
+      asExplicitServerAction(userDataPath(), selector, () =>
+        updateManagedOrcadFromHere(options, selector, {
           force,
           ...(pastLiveTerminals ? { pastLiveTerminals } : {})
         })
-        if (result.outcome === 'updated') {
-          await options.invalidateTransport(result.environment.id)
-        }
-        if (result.outcome !== 'deferred') {
-          const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
-          if (targetId) {
-            options.clearHostServerNotes(targetId, result.environment.id)
-          }
-        }
-        return result
-      }),
+      ),
     rollback: (selector) =>
       asExplicitServerAction(userDataPath(), selector, async () => {
         const result = await rollbackManagedOrcadEnvironment(userDataPath(), { selector })
@@ -124,6 +118,32 @@ export function createManagedOrcadActions(
   }
 }
 
+/** The update itself, with what this desktop does around it; callers decide whether it is an explicit action. */
+export async function updateManagedOrcadFromHere(
+  options: ManagedOrcadActionOptions,
+  selector: string,
+  request: {
+    force?: boolean
+    pastLiveTerminals?: OrcadManagedPastLiveTerminals
+    hooks?: ManagedOrcadUpdateHooks
+  }
+): Promise<OrcadManagedDeployResult> {
+  const result = await updateManagedOrcadEnvironment(options.getUserDataPath(), {
+    selector,
+    ...request
+  })
+  if (result.outcome === 'updated') {
+    await options.invalidateTransport(result.environment.id)
+  }
+  if (result.outcome !== 'deferred') {
+    const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
+    if (targetId) {
+      options.clearHostServerNotes(targetId, result.environment.id)
+    }
+  }
+  return result
+}
+
 export async function restartManagedOrcad(
   options: ManagedOrcadActionOptions,
   selector: string
@@ -165,7 +185,7 @@ async function reconnectRestartedManagedOrcad(
 }
 
 /** A user's Update, Rollback, Recover or Restart is a Connect: it re-arms automatic starts and lifts a Disconnect. */
-async function asExplicitServerAction<T>(
+export async function asExplicitServerAction<T>(
   userDataPath: string,
   selector: string,
   action: () => Promise<T>

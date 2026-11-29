@@ -81,7 +81,10 @@ vi.mock('../activation/orcad-activation-transaction-store', () => ({
 const { getManagedOrcadRuntimeStatus } = await import('./orcad-runtime-status')
 const { updateManagedOrcadEnvironment } = await import('./orcad-runtime-maintenance')
 const { recoverManagedOrcadEnvironment } = await import('./orcad-managed-recovery')
+const { armOrcadUpdateWhenIdle, isOrcadUpdateWhenIdleArmed, resetOrcadUpdateWhenIdleForTests } =
+  await import('./orcad-managed-update-when-idle')
 const { rollbackManagedOrcadEnvironment } = await import('./orcad-managed-rollback')
+const { waitForManagedUpdateSpawnFence } = await import('./orcad-managed-update-spawn-fence')
 
 const idle = { liveSessions: 0, startedSinceActivation: 0, daemonProtocolVersion: 7 }
 let harness: Awaited<ReturnType<typeof createManagedLifecycleHarness>>
@@ -157,6 +160,54 @@ describe('updateManagedOrcadEnvironment', () => {
     const [environment] = await listEnvironments(harness.userDataPath)
     expect(environment?.pairingRevision).toBe(harness.environment.pairingRevision)
     expect(environment?.orcadDeployment).toEqual(harness.environment.orcadDeployment)
+    const status = await getManagedOrcadRuntimeStatus(harness.userDataPath, 'Managed')
+    expect(status.deferredUpdate).toBeNull()
+  })
+
+  it('ends a waiting update-when-idle once an update lands from any path', async () => {
+    armOrcadUpdateWhenIdle('environment-1', {
+      hold: async () => 'held',
+      status: vi.fn(),
+      inventory: vi.fn(),
+      update: vi.fn()
+    })
+    mocks.deploy.mockResolvedValueOnce({ outcome: 'installed-and-activated', fullVersion: 'v3' })
+    await updateManagedOrcadEnvironment(harness.userDataPath, { selector: 'Managed' })
+    expect(isOrcadUpdateWhenIdleArmed('environment-1')).toBe(false)
+    resetOrcadUpdateWhenIdleForTests()
+  })
+
+  it('fences terminal starts from here only from the switch until the update returns', async () => {
+    // A zero budget answers at once: false while the fence holds.
+    const fenced = async (): Promise<boolean> =>
+      !(await waitForManagedUpdateSpawnFence('environment-1', 'terminal.recoverPane', 2_000))
+    const seen: boolean[] = []
+    mocks.deploy.mockImplementationOnce(async (options: { onSwitching: () => void }) => {
+      seen.push(await fenced())
+      options.onSwitching()
+      seen.push(await fenced())
+      return { outcome: 'installed-and-activated', fullVersion: 'v3' }
+    })
+    await updateManagedOrcadEnvironment(harness.userDataPath, { selector: 'Managed' })
+    expect(seen).toEqual([false, true])
+    expect(await fenced()).toBe(false)
+  })
+
+  it('plans on the census the caller gives and records no deferral for a withdrawn update', async () => {
+    mocks.census.mockResolvedValue({ ...idle, liveSessions: 1, inProcessSessions: 1 })
+    mocks.deploy.mockResolvedValueOnce({
+      outcome: 'installed-not-activated',
+      fullVersion: '0.3.0+new',
+      code: 'orcad_update_withdrawn',
+      reason: 'cancelled'
+    })
+    await updateManagedOrcadEnvironment(harness.userDataPath, {
+      selector: 'Managed',
+      hooks: { planCensus: (census) => ({ ...census, liveSessions: 0, inProcessSessions: 0 }) }
+    })
+    expect(mocks.deploy.mock.calls[0]?.[0]).toMatchObject({
+      census: { liveSessions: 0, inProcessSessions: 0 }
+    })
     const status = await getManagedOrcadRuntimeStatus(harness.userDataPath, 'Managed')
     expect(status.deferredUpdate).toBeNull()
   })
@@ -284,6 +335,36 @@ describe('rollbackManagedOrcadEnvironment', () => {
     mocks.probe.mockResolvedValueOnce(managedReadiness('startup-offer-token'))
     await rollbackManagedOrcadEnvironment(harness.userDataPath, { selector: 'Managed' })
     await expectEnrolledPairing()
+  })
+})
+
+describe('a waiting update after a rollback or recovery', () => {
+  it('ends once either lands', async () => {
+    const waiter = {
+      hold: async () => 'held' as const,
+      status: vi.fn(),
+      inventory: vi.fn(),
+      update: vi.fn()
+    }
+    armOrcadUpdateWhenIdle('environment-1', waiter)
+    mocks.rollback.mockResolvedValueOnce({
+      outcome: 'rolled-back',
+      target: MANAGED_PREVIOUS_VERSION,
+      discarded: [MANAGED_VERSION],
+      verdict: { decision: 'activate', coverage: 'pty-spawn', warnings: [] }
+    })
+    await rollbackManagedOrcadEnvironment(harness.userDataPath, { selector: 'Managed' })
+    expect(isOrcadUpdateWhenIdleArmed('environment-1')).toBe(false)
+    armOrcadUpdateWhenIdle('environment-1', waiter)
+    mocks.recover.mockResolvedValueOnce({
+      outcome: 'recovered',
+      resolution: 'restored-incumbent',
+      activeVersion: MANAGED_VERSION,
+      readiness: managedReadiness()
+    })
+    await recoverManagedOrcadEnvironment(harness.userDataPath, { selector: 'Managed' })
+    expect(isOrcadUpdateWhenIdleArmed('environment-1')).toBe(false)
+    resetOrcadUpdateWhenIdleForTests()
   })
 })
 

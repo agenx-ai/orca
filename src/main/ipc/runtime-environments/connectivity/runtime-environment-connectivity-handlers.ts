@@ -55,10 +55,7 @@ import {
   assertWslHostReachable,
   isGatedOffWslHost
 } from '../../../wsl/host-lifecycle/wsl-host-gate'
-import {
-  isHostSpawnFencedForWslMoveUndo,
-  wslMoveUndoSpawnFencedResponse
-} from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-spawn-fence'
+import { hostSpawnFencedResponse } from './runtime-environment-host-spawn-fences'
 
 type ConnectivityHandlerOptions = {
   store: Store
@@ -256,8 +253,9 @@ function registerPassiveCallHandler(
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
         return manuallyDisconnectedResponse(environment)
       }
-      if (isHostSpawnFencedForWslMoveUndo(environment.id, args.method)) {
-        return wslMoveUndoSpawnFencedResponse(environment, args.method)
+      const spawnFenced = await hostSpawnFencedResponse(environment, args.method, args.timeoutMs)
+      if (spawnFenced) {
+        return spawnFenced
       }
       void desktopChatCreationHistory(getUserDataPath()).recordCreate(
         environment.id,
