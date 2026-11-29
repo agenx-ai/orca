@@ -9,7 +9,10 @@ import {
   normalizeRuntimePathSeparators,
   relativePathInsideRoot
 } from '../../../../../../shared/file-access/cross-platform-path'
-import { FOLDER_ROOT_REPO_PATH } from '../../../../../../shared/folder-workspaces/folder-nested-git'
+import {
+  FOLDER_ROOT_REPO_PATH,
+  type FolderNestedRepo
+} from '../../../../../../shared/folder-workspaces/folder-nested-git'
 
 function eventRelativePaths(event: FsChangeEvent, folderPath: string): string[] {
   const absolutePaths = event.oldAbsolutePath
@@ -123,27 +126,48 @@ function owningRepoPath(
   return owner?.path ?? null
 }
 
-/** Repo relative paths whose working trees this payload touched; an overflow touches them all. */
+export type WatchedFolderRepo = Pick<
+  FolderNestedRepo,
+  'relativePath' | 'isSubmodule' | 'parentRelativePath'
+>
+
+/**
+ * Repo relative paths whose working trees this payload touched; an overflow touches them all. A
+ * touched submodule also touches its parents, whose status shows its edits as modified content.
+ */
 export function payloadAffectedRepoPaths(
   payload: FsChangedPayload,
   folderPath: string,
-  repoPaths: readonly string[]
+  repos: readonly WatchedFolderRepo[]
 ): Set<string> {
   const caseInsensitive = isCaseInsensitiveRuntimeRoot(folderPath)
-  const repoKeys = repoPaths.map((path) => ({
+  const repoKeys = repos.map(({ relativePath: path }) => ({
     path,
     key: path === FOLDER_ROOT_REPO_PATH ? '' : repoPathKey(path, caseInsensitive)
   }))
   const affected = new Set<string>()
   for (const event of payload.events) {
     if (event.kind === 'overflow') {
-      return new Set(repoPaths)
+      return new Set(repos.map((repo) => repo.relativePath))
     }
     for (const relativePath of eventRelativePaths(event, folderPath)) {
       const owner = owningRepoPath(relativePath, repoKeys, caseInsensitive)
       if (owner !== null) {
         affected.add(owner)
       }
+    }
+  }
+  const submoduleParents = new Map<string, string>()
+  for (const repo of repos) {
+    if (repo.isSubmodule === true && repo.parentRelativePath !== undefined) {
+      submoduleParents.set(repo.relativePath, repo.parentRelativePath)
+    }
+  }
+  for (const owner of affected) {
+    let parent = submoduleParents.get(owner)
+    while (parent !== undefined && !affected.has(parent)) {
+      affected.add(parent)
+      parent = submoduleParents.get(parent)
     }
   }
   return affected

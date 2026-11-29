@@ -14,6 +14,7 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { GitStatusReadHost } from '@/store/slices/editor/git/unchanged-git-status-reads'
 import {
   beginAutomaticUpstreamRefresh,
   beginStrictUpstreamRefresh,
@@ -24,7 +25,7 @@ import {
 } from './git-status-refresh-ordering'
 
 export type GitStatusRefreshDeps = {
-  setGitStatus: (worktreeId: string, status: GitStatusResult) => void
+  setGitStatus: (worktreeId: string, status: GitStatusResult, readHost?: GitStatusReadHost) => void
   updateWorktreeGitIdentity: (
     worktreeId: string,
     identity: { head?: string; branch?: string | null },
@@ -143,7 +144,7 @@ export async function refreshGitStatusForWorktree({
       return
     }
 
-    deps.setGitStatus(worktreeId, status)
+    deps.setGitStatus(worktreeId, status, { target, connectionId: connectionId ?? null })
     // Read shell-driven branch changes from git status --branch without another worktree-list poll.
     deps.updateWorktreeGitIdentity(
       worktreeId,
@@ -261,12 +262,7 @@ export async function refreshGitStatusForWorktreeStrict({
   clearAutomaticPushTargetUpstreamStatusCache()
   const strictBranchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
   const status = await getRuntimeGitStatus(
-    {
-      target,
-      worktreeId,
-      worktreePath,
-      connectionId
-    },
+    { target, worktreeId, worktreePath, connectionId },
     {
       admissionTier: 'interactive',
       // User-triggered reconciliation bypasses automatic polling's no-upstream backoff.
@@ -278,7 +274,7 @@ export async function refreshGitStatusForWorktreeStrict({
     }
   )
 
-  deps.setGitStatus(worktreeId, status)
+  deps.setGitStatus(worktreeId, status, { target, connectionId: connectionId ?? null })
   // Read shell-driven branch changes from git status --branch without another worktree-list poll.
   deps.updateWorktreeGitIdentity(
     worktreeId,

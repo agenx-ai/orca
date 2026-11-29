@@ -101,6 +101,8 @@ test('folder scan honors .vscode/settings.json and invalidates cached results', 
     'libs/child'
   )
   git(path.join(root, 'repo-sub-parent'), 'commit', '-m', 'add submodule')
+  // Present before launch, so no watch event for it can reach the app later.
+  writeFileSync(path.join(root, 'repo-sub-parent', 'parent-read.txt'), 'read\n')
   writeSettings(
     root,
     `{
@@ -287,16 +289,54 @@ test('folder scan honors .vscode/settings.json and invalidates cached results', 
   await orcaPage.clock.fastForward(16_000)
   await expect(changesEntry('polled.txt').first()).toBeVisible({ timeout: 30_000 })
 
+  // An edit inside a submodule rereads its parent before the parent's next 15s poll.
+  const parentPath = path.join(root, 'repo-sub-parent')
+  const submoduleWorktree = path.join(parentPath, 'libs', 'child')
+  const submoduleReadme = path.join(submoduleWorktree, 'README.md')
+  const submoduleChange = orcaPage.locator(
+    '[data-testid="source-control-entry"][data-source-control-path="libs/child"]'
+  )
+  const parentRead = (area: 'staged' | 'untracked') =>
+    orcaPage.locator(
+      `[data-testid="source-control-entry"][data-source-control-path="parent-read.txt"][data-source-control-area="${area}"]`
+    )
+  // Paused, page timers fire only on the steps below; the margin covers the round trips.
+  await orcaPage.clock.pauseAt((await orcaPage.evaluate(() => Date.now())) + 10_000)
+  let advancedMs = 0
+  const stepUntil = (stepMs: number, count: () => Promise<number>, timeout: number) =>
+    expect
+      .poll(
+        async () => {
+          await orcaPage.clock.fastForward(stepMs)
+          advancedMs += stepMs
+          return count()
+        },
+        { timeout }
+      )
+      .toBe(1)
+  // Index-only writes skip the pruned `.git` watch, so only a read can show them.
+  git(parentPath, 'add', 'parent-read.txt')
+  await parentRow.getByText('repo-sub-parent', { exact: true }).click()
+  await stepUntil(250, () => parentRead('staged').count(), 30_000)
+  // Nothing but a poll reads the parent now; once it shows the unstage, the next is 15s away.
+  git(parentPath, 'reset', '-q', '--', 'parent-read.txt')
+  await stepUntil(1_000, () => parentRead('untracked').count(), 60_000)
+  await expect(submoduleChange).toHaveCount(0)
+  advancedMs = 0
+  writeFileSync(submoduleReadme, 'edited in the submodule\n')
+  await stepUntil(250, () => submoduleChange.count(), 20_000)
+  expect(advancedMs).toBeLessThan(15_000)
+  // Restore the checkout, so the check below starts from a clean submodule row again.
+  writeFileSync(submoduleReadme, 'child-source\n')
+  await stepUntil(250, async () => ((await submoduleChange.count()) === 0 ? 1 : 0), 20_000)
+  await orcaPage.clock.resume()
+
   // git.ignoreSubmodules=all hides both a moved gitlink and dirty submodule files.
-  const submoduleWorktree = path.join(root, 'repo-sub-parent', 'libs', 'child')
   writeFileSync(path.join(submoduleWorktree, 'dirty.txt'), 'dirty\n')
   writeFileSync(path.join(submoduleWorktree, 'committed.txt'), 'committed\n')
   git(submoduleWorktree, 'add', '.')
   git(submoduleWorktree, 'commit', '-m', 'submodule commit')
   await parentRow.getByText('repo-sub-parent', { exact: true }).click()
-  const submoduleChange = orcaPage.locator(
-    '[data-testid="source-control-entry"][data-source-control-path="libs/child"]'
-  )
   await expect(submoduleChange).toBeVisible({ timeout: 30_000 })
   writeSettings(root, '{ "git.autorefresh": true, "git.ignoreSubmodules": true }')
   await orcaPage.clock.fastForward(6_000)

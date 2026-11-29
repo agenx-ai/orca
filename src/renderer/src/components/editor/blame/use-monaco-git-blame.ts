@@ -34,6 +34,7 @@ import {
   didGitBlameIndexStatusChange,
   type GitBlameTarget
 } from './git-blame-target'
+import { subscribeGitBlameIndexRereads } from './git-blame-index-rereads'
 
 type ReadyBlame = Extract<GitBlameResult, { kind: 'ready' }>
 type LoadedBlame = { blame: ReadyBlame; headLines: string[]; target: GitBlameTarget }
@@ -165,8 +166,9 @@ export function useMonacoGitBlame(params: {
 
     // Main answers from its commit-keyed cache unless HEAD moved, so reloading is one rev-parse.
     let loadGeneration = 0
-    // `focus`: HEAD probably unchanged, so a failed reply keeps blame. `status`: the HEAD entry
-    // appeared or vanished, so HEAD may have moved. `headMoved`: it did; hide the old baseline now.
+    // `focus`: HEAD probably unchanged (focus return, unchanged status read), so a failed reply
+    // keeps blame. `status`: the HEAD entry appeared or vanished, so HEAD may have moved.
+    // `headMoved`: it did; hide the old baseline now.
     const load = async (reason: 'focus' | 'status' | 'headMoved'): Promise<void> => {
       // Invalidate any pending reply first, including when no target resolves below.
       const generation = loadGeneration + 1
@@ -284,7 +286,9 @@ export function useMonacoGitBlame(params: {
       ed.onDidFocusEditorText(() => {
         update()
         void load(loadOwed ? 'status' : 'focus')
-      })
+      }),
+      // An outside restage can keep the file's status row; status reads then reread the index.
+      { dispose: subscribeGitBlameIndexRereads(inlineEnabled, () => ({ target, loadOwed }), load) }
     ]
     const unsubscribeHead = useAppStore.subscribe((state, previous) => {
       if (isFrontFile(state) && !isFrontFile(previous)) {
