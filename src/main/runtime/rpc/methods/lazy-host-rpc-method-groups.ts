@@ -1,3 +1,4 @@
+import { ORCAD_TERMINAL_INVENTORY_METHOD } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-update-blocking-terminals'
 import { prefixRpcMethodGroup, type LazyRpcMethodGroup } from '../lazy-rpc-method-group'
 
 export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
@@ -34,5 +35,10 @@ export const LAZY_HOST_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
     [],
     async () => (await import('./sidebar-inputs/sidebar-repo-icons')).SIDEBAR_REPO_ICON_METHODS,
     { exactNames: ['sidebarInputs.repoIcons'] }
+  ),
+  prefixRpcMethodGroup(
+    [],
+    async () => (await import('./orcad/orcad-terminal-inventory')).ORCAD_TERMINAL_INVENTORY_METHODS,
+    { exactNames: [ORCAD_TERMINAL_INVENTORY_METHOD] }
   )
 ]

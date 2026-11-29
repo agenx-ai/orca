@@ -77,6 +77,7 @@ import { FILE_METHODS } from './files/files'
 import { GIT_METHODS } from './source-control/git/git'
 import { CLIPBOARD_METHODS } from './clipboard/clipboard'
 import { ORCAD_TERMINAL_CENSUS_METHODS } from './orcad/orcad-terminal-census'
+import { ORCAD_TERMINAL_INVENTORY_METHODS } from './orcad/orcad-terminal-inventory'
 import { SESSION_TERMINAL_SCROLLBACK_METHODS } from './terminal/session-terminal-scrollback'
 import { WORKTREE_AUTO_NAME_METHODS } from './workspaces/worktree-auto-name-methods'
 import { TERMINAL_ORPHAN_METHODS } from './terminal/terminal-orphan'
@@ -112,6 +113,7 @@ const CORE_RPC_METHODS = [
   ...WORKTREE_ARCHIVE_METHODS,
   ...AGENT_CONVERSATION_METHODS,
   ...ORCAD_TERMINAL_CENSUS_METHODS,
+  ...ORCAD_TERMINAL_INVENTORY_METHODS,
   ...SESSION_TERMINAL_SCROLLBACK_METHODS,
   ...WORKTREE_AUTO_NAME_METHODS,
   ...AGENT_SESSION_METHODS,

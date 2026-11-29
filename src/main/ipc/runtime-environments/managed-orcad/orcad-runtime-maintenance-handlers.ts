@@ -8,6 +8,81 @@ import {
   type ManagedOrcadActionOptions
 } from './managed-orcad-actions'
 import { requiredString } from './orcad-runtime-lifecycle-handlers'
+import type {
+  OrcadManagedEndTerminalsAndUpdateResult,
+  OrcadManagedPastLiveTerminals
+} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadUpdateBlockingTerminals } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-update-blocking-terminals'
+import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { getManagedOrcadRuntimeStatus } from '../../../managed-server/lifecycle/orcad-runtime-status'
+import {
+  armOrcadUpdateWhenIdle,
+  disarmOrcadUpdateWhenIdle
+} from '../../../managed-server/lifecycle/orcad-managed-update-when-idle'
+import { listOrcadUpdateBlockingTerminals, orcadHostCall } from './orcad-update-blocking-terminals'
+import { endTerminalsAndUpdateOrcad, orcadUpdateWhenIdleDeps } from './orcad-blocked-update-actions'
+
+type PastLiveTerminalsArg = { incumbentVersion?: unknown; uncounted?: unknown } | undefined
+
+function pastLiveTerminalsArg(
+  value: PastLiveTerminalsArg
+): OrcadManagedPastLiveTerminals | undefined {
+  const incumbentVersion = value?.incumbentVersion
+  return value && (typeof incumbentVersion === 'string' || incumbentVersion === null)
+    ? {
+        incumbentVersion,
+        ...(value.uncounted === true ? { uncounted: true as const } : {})
+      }
+    : undefined
+}
+
+function registerBlockedUpdateHandlers(
+  options: ManagedOrcadActionOptions,
+  ipc: IpcHandleRegistrar
+): void {
+  const userDataPath = options.getUserDataPath
+  ipc.handle(
+    'runtimeEnvironments:listOrcadUpdateBlockingTerminals',
+    async (_event, args: { selector: string }): Promise<OrcadUpdateBlockingTerminals> => {
+      const selector = requiredString(args?.selector, 'Server')
+      const status = await getManagedOrcadRuntimeStatus(userDataPath(), selector)
+      return listOrcadUpdateBlockingTerminals(
+        orcadHostCall(userDataPath(), status.environmentId),
+        status.terminals
+      )
+    }
+  )
+  ipc.handle(
+    'runtimeEnvironments:endTerminalsAndUpdateOrcad',
+    async (
+      _event,
+      args: { selector: string; handles?: unknown; pastLiveTerminals?: PastLiveTerminalsArg }
+    ): Promise<OrcadManagedEndTerminalsAndUpdateResult> =>
+      endTerminalsAndUpdateOrcad(options, {
+        selector: requiredString(args?.selector, 'Server'),
+        handles: Array.isArray(args?.handles)
+          ? args.handles.filter(
+              (handle): handle is string => typeof handle === 'string' && !!handle
+            )
+          : [],
+        pastLiveTerminals: pastLiveTerminalsArg(args?.pastLiveTerminals)
+      })
+  )
+  ipc.handle(
+    'runtimeEnvironments:setOrcadUpdateWhenIdle',
+    async (_event, args: { selector: string; armed?: unknown }): Promise<void> => {
+      const { id } = await resolveEnvironment(
+        userDataPath(),
+        requiredString(args?.selector, 'Server')
+      )
+      if (args?.armed !== true) {
+        disarmOrcadUpdateWhenIdle(id)
+        return
+      }
+      armOrcadUpdateWhenIdle(id, orcadUpdateWhenIdleDeps(options))
+    }
+  )
+}
 
 export function registerOrcadRuntimeMaintenanceHandlers(
   options: ManagedOrcadActionOptions,
@@ -23,25 +98,17 @@ export function registerOrcadRuntimeMaintenanceHandlers(
       args: {
         selector: string
         force?: boolean
-        pastLiveTerminals?: { incumbentVersion?: unknown; uncounted?: unknown }
+        pastLiveTerminals?: PastLiveTerminalsArg
       }
     ) => {
-      const incumbentVersion = args?.pastLiveTerminals?.incumbentVersion
-      const pastLiveTerminals =
-        args?.pastLiveTerminals &&
-        (typeof incumbentVersion === 'string' || incumbentVersion === null)
-          ? {
-              incumbentVersion,
-              ...(args.pastLiveTerminals.uncounted === true ? { uncounted: true as const } : {})
-            }
-          : undefined
       return actions.update(
         requiredString(args?.selector, 'Server'),
         args?.force === true,
-        pastLiveTerminals
+        pastLiveTerminalsArg(args?.pastLiveTerminals)
       )
     }
   )
+  registerBlockedUpdateHandlers(options, ipc)
   ipc.handle('runtimeEnvironments:rollbackOrcad', async (_event, args: { selector: string }) =>
     actions.rollback(requiredString(args?.selector, 'Server'))
   )

@@ -5,7 +5,8 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   assessOrcadLiveDaemonCrossing,
-  describeDaemonProtocols
+  describeDaemonProtocols,
+  orcadBuildCanAttachDaemon
 } from './orcad-daemon-protocol-crossing'
 
 import type { OrcadDaemonProtocolFacts } from './orcad-daemon-protocol-crossing'
@@ -68,7 +69,7 @@ export function planOrcadUpdate(input: {
       reason: `${input.candidateVersion} is already the active version; nothing to restart.`
     }
   }
-  // An uncounted or pre-field in-process count stays unknown here; only force may pass it, below.
+  // An uncounted or pre-field in-process count stays unknown here; only a forced update past a host with no daemon alive passes it, below.
   const inProcess = input.census.inProcessSessions ?? 0
   // In-process terminals cannot survive restart; force cannot override a counted one, with or without a daemon.
   if (inProcess > 0) {
@@ -130,7 +131,25 @@ export function planOrcadUpdate(input: {
         'on the host, and it waits. Retry once that clears.'
     }
   }
-  if (input.force && crossing.state === 'unverifiable') {
+  // The candidate named every live generation: the restart keeps the daemon and reaches it, whatever it holds.
+  const hostProtocols = input.hostDaemonProtocols
+  if (liveSessions === null && input.force === true && forceable && hostProtocols?.length) {
+    const unattachable = hostProtocols.filter(
+      (protocol) => !orcadBuildCanAttachDaemon(input.candidateDaemonProtocol, protocol)
+    )
+    if (unattachable.length > 0) {
+      return {
+        action: 'defer',
+        code: 'orcad_update_strands_live_terminals',
+        reason:
+          `A terminal daemon on this host speaks ${describeDaemonProtocols(unattachable)}, ` +
+          `which orcad ${input.candidateVersion} cannot attach to, and it cannot count its ` +
+          'terminals. Restarting now could leave them unreachable. Update once it has exited.'
+      }
+    }
+  }
+  const hostDaemonsReachable = liveSessions === null && forceable && Boolean(hostProtocols?.length)
+  if (input.force && crossing.state === 'unverifiable' && !hostDaemonsReachable) {
     return {
       action: 'defer',
       code: 'orcad_update_daemon_protocol_unverifiable',
@@ -153,8 +172,21 @@ export function planOrcadUpdate(input: {
         ...(forceable ? { forceable: true } : {}),
         reason:
           'The terminal daemon did not answer a session count, so this update cannot tell ' +
-          'whether work is running on the host. Retry, or force the update: it goes ahead only ' +
-          'if no terminal daemon is running, and terminals orcad runs itself end.'
+          'whether work is running on the host. Retry, or force the update. A forced update ' +
+          'goes ahead when no terminal daemon is running, and ends any terminals orcad runs ' +
+          'itself. It also goes ahead when the new build can reach every running daemon and the ' +
+          'server reports that it runs no terminals itself.'
+      }
+    }
+    // Reaching the daemon keeps only its terminals; only the server's own zero shows none run in orcad itself.
+    if (input.census.inProcessSessions !== 0) {
+      return {
+        action: 'defer',
+        code: 'orcad_update_terminal_census_unavailable',
+        reason:
+          'The terminal daemon did not answer a session count, and this server did not report ' +
+          'how many terminals it runs itself, so a forced update cannot show the restart keeps ' +
+          'them. Retry once the server reports them, or update when no terminal daemon is running.'
       }
     }
     return {

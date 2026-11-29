@@ -45,6 +45,7 @@ import {
   ManagedServerPrimaryAction
 } from '../managed-servers/managed-server-row-content'
 import type { ManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
+import { ManagedServerBlockedUpdateDialog } from '../managed-servers/managed-server-blocked-update-dialog'
 
 const NO_SSH_TARGETS: SshTarget[] = []
 const NO_DUPLICATES: readonly string[] = []
@@ -373,6 +374,7 @@ export function RuntimeServerRow({
         }
         footer={footer}
       />
+      {managed ? <ManagedServerBlockedUpdateDialog lifecycle={managed} /> : null}
       <RuntimeRepairDialog
         open={repairOpen}
         onOpenChange={setRepairOpen}
