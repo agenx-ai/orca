@@ -1,5 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderNestedGitOwnerSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import {
   getConnectionIdForFileFromState,
   getConnectionIdFromState
@@ -15,7 +16,7 @@ export function isWorktreeConnectionResolved(worktreeId: string | null): boolean
   if (!worktreeId) {
     return true
   }
-  const parsedWorkspaceKey = parseWorkspaceKey(worktreeId)
+  const parsedWorkspaceKey = parseWorkspaceKey(folderNestedGitOwnerSelector(worktreeId))
   if (parsedWorkspaceKey?.type === 'folder') {
     // Folder ownership is per-file; defer it to getConnectionIdForFile.
     return true

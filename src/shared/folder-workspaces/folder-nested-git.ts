@@ -107,6 +107,11 @@ export function folderWorkspaceIdFromNestedGitSelector(selector: string): string
   return scope?.type === 'folder' ? scope.folderWorkspaceId : null
 }
 
+/** The folder workspace selector that owns a nested repo selector; other selectors are their own owner. */
+export function folderNestedGitOwnerSelector(selector: string): string {
+  return parseFolderNestedGitSelector(selector)?.folderSelector ?? selector
+}
+
 /** Absolute path of a nested repo under its folder root, using the folder's separator convention. */
 export function folderNestedRepoPath(folderPath: string, relativePath: string): string {
   if (relativePath === FOLDER_ROOT_REPO_PATH) {

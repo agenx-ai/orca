@@ -6,42 +6,34 @@ import {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
-// Hosts whose file RPCs reject nested repo selectors, as last probed by the editor watch.
-const foldersOnlyEnvironments = new Set<string>()
-
-export function recordRuntimeNestedFileSelectorSupport(
-  environmentId: string,
-  supported: boolean
-): void {
-  if (supported) {
-    foldersOnlyEnvironments.delete(environmentId)
-  } else {
-    foldersOnlyEnvironments.add(environmentId)
+/**
+ * The runtime address of a workspace file. A nested repo's file goes through its folder root, since
+ * runtime file writes, stats, listings and formatting accept only workspace selectors.
+ */
+export function runtimeFolderFileAddress(
+  worktreeId: string,
+  relativePath: string
+): { worktreeSelector: string; relativePath: string } {
+  const nested = parseFolderNestedGitSelector(worktreeId)
+  if (!nested) {
+    return { worktreeSelector: toRuntimeWorktreeSelector(worktreeId), relativePath }
+  }
+  return {
+    worktreeSelector: toRuntimeWorktreeSelector(nested.folderSelector),
+    relativePath:
+      nested.relativePath === FOLDER_ROOT_REPO_PATH
+        ? relativePath
+        : `${normalizeRelativePath(nested.relativePath)}/${normalizeRelativePath(relativePath)}`
   }
 }
 
-/**
- * The host address of a workspace file. A nested repo's file on a host without nested selectors
- * goes through its folder root, so the tab keeps its nested identity while reads still land.
- */
+/** The host address of a workspace file on a paired runtime; the tab keeps its nested identity. */
 export function runtimeWorkspaceFileAddress(
   target: RuntimeClientTarget,
   worktreeId: string,
   relativePath: string
 ): { worktreeSelector: string; relativePath: string } {
-  const nested = target.kind === 'environment' ? parseFolderNestedGitSelector(worktreeId) : null
-  if (nested?.relativePath === FOLDER_ROOT_REPO_PATH) {
-    return { worktreeSelector: toRuntimeWorktreeSelector(nested.folderSelector), relativePath }
-  }
-  if (
-    !nested ||
-    target.kind !== 'environment' ||
-    !foldersOnlyEnvironments.has(target.environmentId)
-  ) {
-    return { worktreeSelector: toRuntimeWorktreeSelector(worktreeId), relativePath }
-  }
-  return {
-    worktreeSelector: toRuntimeWorktreeSelector(nested.folderSelector),
-    relativePath: `${normalizeRelativePath(nested.relativePath)}/${normalizeRelativePath(relativePath)}`
-  }
+  return target.kind === 'environment'
+    ? runtimeFolderFileAddress(worktreeId, relativePath)
+    : { worktreeSelector: toRuntimeWorktreeSelector(worktreeId), relativePath }
 }
