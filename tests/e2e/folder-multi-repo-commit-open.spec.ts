@@ -167,3 +167,30 @@ test('a folder root repository commit opens on its remote', async ({
     )
     .toEqual([workspaceId])
 })
+
+test('a commit opens on the current branch upstream remote rather than origin', async ({
+  orcaPage,
+  registerPostElectronShutdownCleanup
+}) => {
+  // Why: folder scan and the commit list load before the browser tab opens.
+  test.setTimeout(120_000)
+  const fixture = mkdtempSync(path.join(os.tmpdir(), 'orca-commit-open-upstream-'))
+  registerPostElectronShutdownCleanup(async () => rmSync(fixture, { recursive: true, force: true }))
+  const root = path.join(fixture, 'fork-checkout')
+  mkdirSync(root)
+  git(fixture, root, 'init', '-b', 'main')
+  writeFileSync(path.join(root, 'README.md'), 'fork\n')
+  git(fixture, root, 'add', 'README.md')
+  git(fixture, root, 'commit', '-m', 'fork commit')
+  const commitId = git(fixture, root, 'rev-parse', 'HEAD')
+  git(fixture, root, 'remote', 'add', 'origin', 'https://gitlab.com/example/fork-checkout.git')
+  git(fixture, root, 'remote', 'add', 'upstream', 'https://github.com/example/upstream.git')
+  git(fixture, root, 'config', 'branch.main.remote', 'upstream')
+
+  const workspaceId = await openFolder(orcaPage, root)
+  await showCommits(orcaPage)
+  await openCommitOnRemote(orcaPage, commitId)
+  await expect
+    .poll(() => browserPagesFor(orcaPage, `https://github.com/example/upstream/commit/${commitId}`))
+    .toEqual([workspaceId])
+})

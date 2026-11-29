@@ -221,7 +221,7 @@ export function useGitHistoryCommitActions({
         if (!activeWorktreeId || !worktreePath) {
           return
         }
-        // Resolve the real origin in main; renderer origin identity is unreliable.
+        // The repo's host picks the hosted remote (branch upstream, then origin, then by name); renderer remote identity is unreliable.
         void getRuntimeGitRemoteCommitUrl(
           {
             target: requireGitOwnerTarget(activeRepoTarget),

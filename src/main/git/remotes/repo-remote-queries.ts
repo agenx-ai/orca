@@ -1,6 +1,7 @@
 import { snapshotRemoteNames } from '../refs/snapshot/branch-ref-snapshot'
 import { parseGitRevListAheadBehindCounts } from '../../../shared/git/refs/git-rev-list-output'
 import { buildHostedRemoteCommitUrl, buildHostedRemoteFileUrl } from './hosted-remote-url'
+import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { getRemoteFileTarget } from './repo-remote-file-target'
 import {
   DEFAULT_BASE_REF_PROBE_TIMEOUT_MS,
@@ -150,7 +151,37 @@ export async function getRemoteFileUrl(
     : null
 }
 
+async function readGitStdout(path: string, args: string[]): Promise<string> {
+  try {
+    return (await gitExecFileAsync(args, { cwd: path })).stdout
+  } catch {
+    return ''
+  }
+}
+
+async function readGitValue(path: string, args: string[]): Promise<string> {
+  return (await readGitStdout(path, args)).replace(/\r?\n$/, '')
+}
+
+/** Prefer the current branch's upstream remote, then origin, then other hosted remotes by name. */
 export async function getRemoteCommitUrl(repoPath: string, sha: string): Promise<string | null> {
-  const remoteUrl = await getRemoteUrl(repoPath)
-  return remoteUrl ? buildHostedRemoteCommitUrl(remoteUrl, sha) : null
+  const [headRef, remoteList] = await Promise.all([
+    readGitValue(repoPath, ['symbolic-ref', '--quiet', 'HEAD']),
+    readGitStdout(repoPath, ['remote', '-v'])
+  ])
+  const branch = headRef.startsWith('refs/heads/') ? headRef.slice('refs/heads/'.length) : ''
+  const upstreamRemote = branch
+    ? await readGitValue(repoPath, ['config', '--get', `branch.${branch}.remote`])
+    : ''
+  const urls = parseGitRemoteFetchUrls(remoteList)
+  const others = [...urls.keys()].filter((name) => name !== 'origin').sort()
+  for (const remote of new Set([upstreamRemote, 'origin', ...others])) {
+    // `.` names the local repository as a branch's upstream, never a hosted remote.
+    const remoteUrl = remote === '.' ? undefined : urls.get(remote)
+    const commitUrl = remoteUrl ? buildHostedRemoteCommitUrl(remoteUrl, sha) : null
+    if (commitUrl) {
+      return commitUrl
+    }
+  }
+  return null
 }

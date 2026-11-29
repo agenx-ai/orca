@@ -23,6 +23,8 @@ export type ScmViewTreeRowProps = Omit<ComponentProps<'div'>, 'onClick'> & {
   /** Badges between the icon and the label (refs). */
   leading?: ReactNode
   tooltip?: string
+  /** `aria-keyshortcuts` of the row's main button. */
+  keyShortcuts?: string
   onActivate?: (event: MouseEvent<HTMLButtonElement>) => void
 }
 
@@ -38,6 +40,7 @@ export function ScmViewTreeRow({
   actions,
   leading,
   tooltip,
+  keyShortcuts,
   onActivate,
   className,
   onPointerEnter,
@@ -89,6 +92,7 @@ export function ScmViewTreeRow({
         type="button"
         aria-expanded={expanded}
         title={tooltip}
+        aria-keyshortcuts={keyShortcuts}
         className="flex h-full min-w-0 flex-1 items-center gap-1 text-left text-xs outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset"
         style={{ paddingLeft: 4 + depth * SCM_VIEW_INDENT_PX }}
         onClick={(event) => {
