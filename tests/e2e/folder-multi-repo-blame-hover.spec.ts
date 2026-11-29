@@ -4,6 +4,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
+import {
+  hoverInlineBlame,
+  inlineBlameLineGeometry,
+  inlineBlameOnLine
+} from './desktop/renderer-probes/git-inline-blame'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
 
 function git(cwd: string, ...args: string[]): string {
@@ -129,7 +134,7 @@ test('inline blame hover shows commit details and the line change, and runs its 
   )
   const workspaceKey = await openFolderWorkspace(orcaPage, root)
   await openSample(orcaPage, workspaceKey, sample)
-  const annotation = orcaPage.locator('.monaco-editor .orca-git-blame-inline')
+  const blameOn = (text: string) => () => inlineBlameOnLine(orcaPage, text)
   const line = (text: string) =>
     orcaPage.locator('.monaco-editor .view-line').filter({ hasText: text })
   const hover = orcaPage.locator('.monaco-editor .monaco-hover:visible')
@@ -139,9 +144,9 @@ test('inline blame hover shows commit details and the line change, and runs its 
 
   // Modified line: details then the old and new line in one card, both revisions linked.
   await line('const beta').click()
-  await expect(annotation).toContainText('你, ', { timeout: 30_000 })
-  await expect(annotation).toContainText('feat: change beta')
-  await annotation.hover()
+  await expect.poll(blameOn('const beta'), { timeout: 30_000 }).toContain('你, ')
+  await expect.poll(blameOn('const beta')).toContain('feat: change beta')
+  await hoverInlineBlame(orcaPage, 'const beta')
   await expect(hover).toContainText('Body line one', { timeout: 30_000 })
   await expect(hover).toContainText('+const beta = 3')
   await expect(hover).toHaveCount(1)
@@ -158,7 +163,8 @@ test('inline blame hover shows commit details and the line change, and runs its 
 
   // Added line: only the new line, credited to the commit that added it.
   await line('const gamma').click()
-  await annotation.hover()
+  await expect.poll(blameOn('const gamma'), { timeout: 30_000 }).toContain('feat: change beta')
+  await hoverInlineBlame(orcaPage, 'const gamma')
   await expect(hover).toContainText('+const gamma = 4', { timeout: 30_000 })
   await expect(hover).toContainText(`${sha.slice(0, 7)} 中新增的更改`)
   await expect(hover).not.toContainText('-const')
@@ -166,8 +172,12 @@ test('inline blame hover shows commit details and the line change, and runs its 
   // The line's last character shares the annotation's hover range; leaving drops the blame.
   await line('const gamma').getByText('4', { exact: true }).hover()
   await expect(blameHover('中新增的更改')).toHaveCount(0, { timeout: 30_000 })
-  await annotation.hover()
+  await hoverInlineBlame(orcaPage, 'const gamma')
   await expect(blameHover('中新增的更改')).toHaveCount(1, { timeout: 30_000 })
+  // The blank space past the annotation is not part of it.
+  const gamma = await inlineBlameLineGeometry(orcaPage, 'const gamma')
+  await orcaPage.mouse.move(gamma.annotationRight! + 40, gamma.centerY)
+  await expect(blameHover('中新增的更改')).toHaveCount(0, { timeout: 30_000 })
 
   // Code on the annotated line shows only the language hover.
   await line('const gamma').getByText('gamma').hover()
@@ -185,8 +195,8 @@ test('inline blame hover shows commit details and the line change, and runs its 
   await orcaPage.mouse.click(box!.x + 120, box!.y + box!.height / 2)
   await orcaPage.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
   await orcaPage.keyboard.press('ArrowUp')
-  await expect(annotation).toContainText('未提交的更改', { timeout: 30_000 })
-  await annotation.hover()
+  await expect.poll(blameOn('const delta'), { timeout: 30_000 }).toContain('未提交的更改')
+  await hoverInlineBlame(orcaPage, 'const delta')
   await expect(hover).toContainText('未提交的更改', { timeout: 30_000 })
   await expect(hover.getByText('你', { exact: true })).toBeVisible()
   await expect(hover.locator('a[data-href^="command:orca.gitBlame."]')).toHaveCount(1)
@@ -202,10 +212,10 @@ test('inline blame hover shows commit details and the line change, and runs its 
   // A commit's "Open Changes" opens that commit's diff of this file at the hovered line, which is
   // its second hunk.
   // The editor comes back at the view it had, with the bottom of the file in sight.
-  await expect(annotation).toContainText('未提交的更改', { timeout: 30_000 })
+  await expect.poll(blameOn('const delta'), { timeout: 30_000 }).toContain('未提交的更改')
   await line('const omega').click()
-  await expect(annotation).toContainText('feat: change beta', { timeout: 30_000 })
-  await annotation.hover()
+  await expect.poll(blameOn('const omega'), { timeout: 30_000 }).toContain('feat: change beta')
+  await hoverInlineBlame(orcaPage, 'const omega')
   await expect(hover).toContainText('+const omega = 9', { timeout: 30_000 })
   await hover.locator('a[title="打开与上一修订版本的更改比较"]').first().click()
   await expect.poll(() => activeDiffSource(orcaPage), { timeout: 30_000 }).toBe('commit')

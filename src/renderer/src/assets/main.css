@@ -3613,15 +3613,19 @@ html.native-shell .app-layout {
   background: color-mix(in srgb, var(--destructive) 8%, transparent);
 }
 
-/* Inline git blame after the cursor line; injected text, so selection and copy ignore it. */
-.monaco-editor .orca-git-blame-inline {
+/* Inline git blame after the cursor line, styled as GitLens's current line annotation. Its text
+   is per-line `::after` content; the padding stands in for GitLens's no-break space each side. */
+.monaco-editor .orca-git-blame-inline::after {
   color: #99999959;
   font-style: normal;
+  font-weight: normal;
   font-variant-numeric: tabular-nums;
+  white-space: pre;
   margin-inline-start: 3em;
+  padding-inline: 1ch;
 }
 
-.monaco-editor:is(.hc-black, .hc-light) .orca-git-blame-inline {
+.monaco-editor:is(.hc-black, .hc-light) .orca-git-blame-inline::after {
   color: #99999999;
 }
 

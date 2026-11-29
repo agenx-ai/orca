@@ -11,7 +11,6 @@ import { getRuntimeGitCommitLineDiff } from '@/runtime/source-control/git/runtim
 import {
   addGitBlameHoverEntry,
   gitBlameAvatarSrc,
-  isGitBlameHoverData,
   loadGitBlameAvatar,
   loadGitBlameCommit,
   loadGitBlameRemoteUrl,
@@ -24,6 +23,7 @@ import {
 } from './git-blame-hover-markdown'
 import { runGitBlameHoverCommand } from './git-blame-hover-actions'
 import { isBlameCurrentUser, workingLineSubject } from './git-inline-blame-format'
+import { inlineBlameHoverData } from './git-inline-blame-decorations'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 
 // monaco.editor.MouseTargetType.CONTENT_TEXT / CONTENT_EMPTY
@@ -42,21 +42,6 @@ type HoveredAnnotation = {
 }
 
 let hovered: HoveredAnnotation | null = null
-
-/** Monaco reports the injected text under the mouse but leaves it out of the public type. */
-function injectedTextData(detail: unknown): unknown {
-  if (typeof detail !== 'object' || detail === null || !('injectedText' in detail)) {
-    return undefined
-  }
-  const injected = detail.injectedText
-  if (typeof injected !== 'object' || injected === null || !('options' in injected)) {
-    return undefined
-  }
-  const { options } = injected
-  return typeof options === 'object' && options !== null && 'attachedData' in options
-    ? options.attachedData
-    : undefined
-}
 
 /**
  * Monaco anchors a hover by range alone, and the annotation shares its range with the end of the
@@ -100,11 +85,11 @@ function trackAnnotationHover(ed: editor.ICodeEditor): void {
     }
   }
   ed.onMouseMove(({ target }) => {
-    const data = target.type === CONTENT_TEXT ? injectedTextData(target.detail) : undefined
+    const lineNumber = target.position?.lineNumber
+    const data = inlineBlameHoverData(target.element, lineNumber)
     const model = ed.getModel()
     const previous = hovered?.editor === ed ? hovered : null
-    const lineNumber = target.position?.lineNumber
-    if (isGitBlameHoverData(data) && model && lineNumber !== undefined) {
+    if (data && model && lineNumber !== undefined) {
       const next = { editor: ed, model, lineNumber, data }
       hovered = next
       if (!previous || !sameAnnotation(previous, next)) {
