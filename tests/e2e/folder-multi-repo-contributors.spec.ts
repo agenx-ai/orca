@@ -5,7 +5,7 @@ import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
-import { showRepositoriesPane } from './source-control/scm-panes'
+import { revealViewsHeader, showRepositoriesPane, showScmView } from './source-control/scm-panes'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -94,10 +94,7 @@ test('folder contributors view lists authors, their commits, and switches scope'
     orcaPage.locator('[data-testid="folder-repo-row"][data-relative-path="contrib-repo"]')
   ).toBeVisible({ timeout: 60_000 })
 
-  const icon = orcaPage.locator('[data-scm-view-icon="contributors"]')
-  await expect(icon).toBeVisible({ timeout: 60_000 })
-  await icon.click()
-  await expect(icon).toHaveAttribute('aria-pressed', 'true')
+  await showScmView(orcaPage, 'contributors')
   await expect(orcaPage.locator('[data-scm-pane-id="views"] [data-scm-pane-header]')).toContainText(
     'Contributors'
   )
@@ -132,6 +129,7 @@ test('folder contributors view lists authors, their commits, and switches scope'
 
   // All Branches also counts the feature branch; its author lists the branch's commit.
   const scopeButton = orcaPage.getByTestId('scm-contributors-scope')
+  await revealViewsHeader(orcaPage)
   await scopeButton.click()
   await orcaPage.getByRole('menuitemradio', { name: 'All Branches' }).click()
   await expect(view).toHaveAttribute('data-scope', 'all')
@@ -144,8 +142,8 @@ test('folder contributors view lists authors, their commits, and switches scope'
   await expect(commits).toHaveCount(1)
 
   // The scope is the workspace's choice: it survives switching views.
-  await orcaPage.locator('[data-scm-view-icon="commits"]').click()
-  await icon.click()
+  await showScmView(orcaPage, 'commits')
+  await showScmView(orcaPage, 'contributors')
   await expect(view).toHaveAttribute('data-scope', 'all')
   await expect(rows).toHaveCount(3, { timeout: 30_000 })
 })

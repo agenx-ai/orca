@@ -72,6 +72,8 @@ type ScmViewDefBase = {
   capability?: RuntimeCapability
   /** Header icons shown before Refresh while the view is current. */
   TitleActions?: React.ComponentType<ScmViewTitleActionsProps>
+  /** How many buttons TitleActions renders; the widest view sizes the header slot. */
+  titleActionCount?: number
 }
 
 /** Unset content shows a "Coming soon" placeholder. */
@@ -99,7 +101,8 @@ export const SCM_VIEWS: readonly ScmViewDef[] = [
     icon: GitCommitHorizontal,
     title: (t) => t('sourceControl.views.commits.title', 'Commits'),
     RepoContent: CommitsView,
-    TitleActions: CommitsTitleActions
+    TitleActions: CommitsTitleActions,
+    titleActionCount: 1
   },
   {
     id: 'worktrees',
@@ -129,7 +132,8 @@ export const SCM_VIEWS: readonly ScmViewDef[] = [
     title: (t) => t('sourceControl.views.stashes.title', 'Stashes'),
     capability: GIT_STASH_RUNTIME_CAPABILITY,
     RepoContent: StashesView,
-    TitleActions: StashesTitleActions
+    TitleActions: StashesTitleActions,
+    titleActionCount: 2
   },
   {
     id: 'tags',
@@ -138,7 +142,8 @@ export const SCM_VIEWS: readonly ScmViewDef[] = [
     title: (t) => t('sourceControl.views.tags.title', 'Tags'),
     capability: GIT_TAGS_RUNTIME_CAPABILITY,
     RepoContent: TagsView,
-    TitleActions: TagsTitleActions
+    TitleActions: TagsTitleActions,
+    titleActionCount: 1
   },
   {
     id: 'contributors',
@@ -147,7 +152,8 @@ export const SCM_VIEWS: readonly ScmViewDef[] = [
     title: (t) => t('sourceControl.views.contributors.title', 'Contributors'),
     capability: GIT_CONTRIBUTORS_RUNTIME_CAPABILITY,
     RepoContent: ContributorsView,
-    TitleActions: ContributorsTitleActions
+    TitleActions: ContributorsTitleActions,
+    titleActionCount: 1
   },
   {
     id: 'fileHistory',
@@ -155,9 +161,16 @@ export const SCM_VIEWS: readonly ScmViewDef[] = [
     icon: History,
     title: (t) => t('sourceControl.views.fileHistory.title', 'File History'),
     FileContent: FileHistoryView,
-    TitleActions: FileHistoryTitleActions
+    TitleActions: FileHistoryTitleActions,
+    titleActionCount: 2
   }
 ]
+
+/** Header buttons of the view with the most, so switching views keeps the icon strip in place. */
+export const SCM_VIEW_TITLE_ACTION_SLOTS = Math.max(
+  0,
+  ...SCM_VIEWS.map((view) => view.titleActionCount ?? 0)
+)
 
 export function isScmViewId(value: unknown): value is ScmViewId {
   return SCM_VIEWS.some((view) => view.id === value)

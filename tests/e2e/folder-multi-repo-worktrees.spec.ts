@@ -5,7 +5,16 @@ import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
-import { showRepositoriesPane } from './source-control/scm-panes'
+import {
+  cleanupGoldenWorktree,
+  createGoldenWorktree,
+  GOLDEN_ADDED_LINE,
+  GOLDEN_CHANGED_PATH,
+  GOLDEN_REMOVED_LINE,
+  openGoldenSourceControl,
+  seedGoldenSourceEdit
+} from './golden-journeys/golden-source-control'
+import { showRepositoriesPane, showScmView } from './source-control/scm-panes'
 
 function git(cwd: string, ...args: string[]): string {
   return execFileSync(
@@ -80,11 +89,16 @@ test('folder nested repo lists its worktrees and opens a listed one', async ({
     rmSync(outside, { recursive: true, force: true })
   })
   const mainPath = createRepo(root, 'wt-main')
-  git(mainPath, 'worktree', 'add', '-b', 'feature/wt', path.join(root, 'wt-linked'))
+  const linkedPath = path.join(root, 'wt-linked')
+  git(mainPath, 'worktree', 'add', '-b', 'feature/wt', linkedPath)
+  writeFileSync(path.join(linkedPath, 'feature.txt'), 'feature\n')
+  git(linkedPath, 'add', 'feature.txt')
+  git(linkedPath, 'commit', '-m', 'feature wt commit')
   // Outside the folder: Git lists it, but it is no repository of this workspace.
   git(mainPath, 'worktree', 'add', '--detach', path.join(outside, 'wt-detached'))
   const shortHead = git(mainPath, 'rev-parse', '--short=7', 'HEAD')
   writeFileSync(path.join(mainPath, 'README.md'), 'changed\n')
+  writeFileSync(path.join(linkedPath, 'linked.txt'), 'linked\n')
 
   await waitForSessionReady(orcaPage)
   await openFolderWorkspace(orcaPage, root, 'Nested Git Worktrees')
@@ -94,12 +108,7 @@ test('folder nested repo lists its worktrees and opens a listed one', async ({
   await repoRow(orcaPage, 'wt-main').click()
   await expect(repoRow(orcaPage, 'wt-main')).toHaveAttribute('data-current', 'true')
 
-  const icon = orcaPage.locator('[data-scm-view-icon="worktrees"]')
-  await expect(icon).toBeVisible({ timeout: 60_000 })
-  if ((await icon.getAttribute('aria-pressed')) !== 'true') {
-    await icon.click()
-  }
-  await expect(icon).toHaveAttribute('aria-pressed', 'true')
+  await showScmView(orcaPage, 'worktrees')
 
   const view = orcaPage.locator('[data-testid="scm-worktrees-view"][data-repo="wt-main"]')
   const rows = view.getByTestId('scm-worktree-row')
@@ -115,22 +124,82 @@ test('folder nested repo lists its worktrees and opens a listed one', async ({
   )
   await expect(detached).toContainText(shortHead)
 
-  // Worktree → branch → commits.
+  // Worktree → uncommitted changes, comparison of its branch, then its commits; no branch level.
   await current.locator(':scope > button').click()
-  const branch = view.locator('[data-testid="scm-worktree-branch"][data-branch="main"]')
-  await branch.locator(':scope > button').click()
   await expect(view.getByTestId('folder-branch-commits')).toContainText('initial', {
     timeout: 30_000
   })
+  const children = view.locator(
+    '[data-testid="scm-worktree-changes"], [data-testid="scm-commits-compare"], [data-testid="folder-branch-commits"]'
+  )
+  await expect
+    .poll(() => children.evaluateAll((nodes) => nodes.map((node) => node.dataset.testid)), {
+      timeout: 30_000
+    })
+    .toEqual(['scm-worktree-changes', 'scm-commits-compare', 'folder-branch-commits'])
+  await expect(view.getByTestId('scm-commits-compare')).toContainText('Compare main with')
+  const changes = view.getByTestId('scm-worktree-changes')
+  await changes.locator(':scope > button').click()
+  const changedFile = view.getByTestId('git-history-commit-file').filter({ hasText: 'README.md' })
+  await expect(changedFile).toBeVisible()
+  await changedFile.click()
+  await expect(orcaPage.locator('.monaco-diff-editor')).toBeVisible({ timeout: 30_000 })
+  await expect(
+    orcaPage.locator('.modified-in-monaco-diff-editor .view-line').filter({ hasText: 'changed' })
+  ).toBeVisible({ timeout: 30_000 })
   await current.locator(':scope > button').click()
   await expect(view.getByTestId('folder-branch-commits')).toHaveCount(0)
+  await expect(view.getByTestId('scm-worktree-changes')).toHaveCount(0)
 
-  // A detached worktree expands straight to the commits of its HEAD.
+  // A linked worktree listed in this workspace shows its own changes from the status store; its
+  // untracked file opens as a diff against HEAD.
+  await linked.locator(':scope > button').click()
+  const linkedChanges = view.getByTestId('scm-worktree-changes')
+  await expect(linkedChanges).toHaveText(/^Uncommitted changes\s*1$/, { timeout: 60_000 })
+  await linkedChanges.locator(':scope > button').click()
+  await view.getByTestId('git-history-commit-file').filter({ hasText: 'linked.txt' }).click()
+  await expect(
+    orcaPage.locator('.modified-in-monaco-diff-editor .view-line').filter({ hasText: 'linked' })
+  ).toBeVisible({ timeout: 30_000 })
+  await expect(view.getByTestId('folder-branch-commits')).toContainText('feature wt commit', {
+    timeout: 30_000
+  })
+  // Its comparison compares its own branch, not the view's HEAD.
+  const linkedCompare = view.getByTestId('scm-commits-compare')
+  await expect(linkedCompare).toContainText('Compare feature/wt with')
+  await linkedCompare.click()
+  await orcaPage
+    .getByTestId('scm-commits-compare-picker')
+    .getByRole('option', { name: 'main', exact: true })
+    .click()
+  await expect(linkedCompare).toContainText('Compare feature/wt with main', { timeout: 30_000 })
+  await expect(linkedCompare).toContainText('0↓ 1↑', { timeout: 30_000 })
+  const compareFiles = view.getByTestId('scm-commits-compare-files')
+  await expect(
+    compareFiles.getByTestId('git-history-commit-file').filter({ hasText: 'feature.txt' })
+  ).toBeVisible({ timeout: 30_000 })
+  // GitLens' `working` comparison: the untracked file exists only in its working tree.
+  const workingOnly = compareFiles
+    .getByTestId('git-history-commit-file')
+    .filter({ hasText: 'linked.txt' })
+  await expect(workingOnly).toBeVisible({ timeout: 30_000 })
+  await expect(linkedCompare).toContainText('2 files', { timeout: 30_000 })
+  await workingOnly.click()
+  await expect(
+    orcaPage.locator('.modified-in-monaco-diff-editor .view-line').filter({ hasText: 'linked' })
+  ).toBeVisible({ timeout: 30_000 })
+  await linked.locator(':scope > button').click()
+
+  // A detached worktree expands straight to the commits of its HEAD, without a comparison.
   await detached.locator(':scope > button').click()
   await expect(detached.locator(':scope > button')).toHaveAttribute('aria-expanded', 'true')
   await expect(view.getByTestId('folder-branch-commits')).toContainText('initial', {
     timeout: 30_000
   })
+  await expect(view.getByTestId('scm-commits-compare')).toHaveCount(0)
+  // Outside the folder its status has no route, so no uncommitted node and `?` in the row.
+  await expect(view.getByTestId('scm-worktree-changes')).toHaveCount(0)
+  await expect(detached).toHaveAttribute('data-dirty', 'unknown')
 
   // A worktree outside this workspace is only listed.
   await detached.hover()
@@ -142,4 +211,67 @@ test('folder nested repo lists its worktrees and opens a listed one', async ({
   await expect(repoRow(orcaPage, 'wt-linked')).toHaveAttribute('data-current', 'true', {
     timeout: 30_000
   })
+})
+
+test('an Orca project reads another catalog worktree on its own and compares its branch', async ({
+  orcaPage,
+  testRepoPath,
+  registerPostElectronShutdownCleanup
+}) => {
+  // Why: real Git operations against local repositories plus UI round-trips need CI headroom.
+  test.setTimeout(180_000)
+  const current = createGoldenWorktree(testRepoPath, 'wt-current')
+  registerPostElectronShutdownCleanup(async () => cleanupGoldenWorktree(testRepoPath, current))
+  const other = createGoldenWorktree(testRepoPath, 'wt-other')
+  registerPostElectronShutdownCleanup(async () => cleanupGoldenWorktree(testRepoPath, other))
+  writeFileSync(path.join(other.worktreePath, 'other.txt'), 'other\n')
+  git(other.worktreePath, 'add', 'other.txt')
+  git(other.worktreePath, 'commit', '-m', 'other worktree commit')
+  seedGoldenSourceEdit(other.worktreePath)
+
+  await waitForSessionReady(orcaPage)
+  await openGoldenSourceControl(orcaPage, testRepoPath, current)
+  await showScmView(orcaPage, 'worktrees')
+
+  // The other worktree is no repository of this workspace: expanding it reads its status by id.
+  const view = orcaPage.getByTestId('scm-worktrees-view')
+  const row = view.locator(
+    `[data-testid="scm-worktree-row"][data-worktree-path$="${other.branchName}"]`
+  )
+  await expect(row).toContainText(other.branchName, { timeout: 60_000 })
+  await row.locator(':scope > button').click()
+  const changes = view.getByTestId('scm-worktree-changes')
+  await expect(changes).toHaveText(/^Uncommitted changes\s*1$/, { timeout: 60_000 })
+  await expect(row).toHaveAttribute('data-dirty', 'true')
+  await changes.locator(':scope > button').click()
+  await view
+    .getByTestId('git-history-commit-file')
+    .filter({ hasText: path.basename(GOLDEN_CHANGED_PATH) })
+    .click()
+  await expect(
+    orcaPage
+      .locator('.original-in-monaco-diff-editor .view-line')
+      .filter({ hasText: GOLDEN_REMOVED_LINE })
+  ).toBeVisible({ timeout: 30_000 })
+  await expect(
+    orcaPage
+      .locator('.modified-in-monaco-diff-editor .view-line')
+      .filter({ hasText: GOLDEN_ADDED_LINE })
+  ).toBeVisible()
+  await expect(view.getByTestId('folder-branch-commits')).toContainText('other worktree commit', {
+    timeout: 30_000
+  })
+
+  // Its comparison compares its branch with the picked one and lists the file it committed.
+  const compare = view.getByTestId('scm-commits-compare')
+  await expect(compare).toContainText(`Compare ${other.branchName} with`)
+  await compare.click()
+  await orcaPage
+    .getByTestId('scm-commits-compare-picker')
+    .getByRole('option', { name: current.branchName, exact: true })
+    .click()
+  await expect(compare).toContainText('0↓ 1↑', { timeout: 30_000 })
+  await expect(
+    view.getByTestId('git-history-commit-file').filter({ hasText: 'other.txt' })
+  ).toBeVisible({ timeout: 30_000 })
 })

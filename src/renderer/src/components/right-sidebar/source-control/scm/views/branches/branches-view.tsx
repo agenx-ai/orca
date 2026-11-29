@@ -2,10 +2,7 @@ import { ScmInlineActionProvider, useScmInlineRemotes } from '../scm-inline-acti
 import React, { useState } from 'react'
 import { Folder, FolderOpen } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
-import { FOLDER_BRANCH_COMPARE_RUNTIME_CAPABILITY } from '../../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { FolderBranchCompareDialog } from '../../../folder/folder-branch-compare-dialog'
-import { useRuntimeTargetCapability } from '../../../folder/use-runtime-target-capability'
 import { useGitHistoryCommitActions } from '../../../sync/use-git-history-commit-actions'
 import type { GitHistoryItemRef } from '../../../../../../../../shared/git/history/git-history-types'
 import type { ScmRepo } from '../../repos/scm-repo-types'
@@ -19,30 +16,8 @@ import { settleScmViewWrite } from '../use-scm-view-write'
 import { BranchNode } from './branch-node'
 import type { BranchNodeActions } from './branch-node-menu'
 import { buildBranchTree, type BranchTreeNode } from './branch-tree'
+import { useCompareBlockedReason } from './use-compare-blocked-reason'
 import { useBranchWriteActions } from './use-branch-write-actions'
-
-function useCompareBlockedReason(repo: ScmRepo): string | null {
-  const t = useTranslate()
-  const supported = useRuntimeTargetCapability(
-    repo.target,
-    FOLDER_BRANCH_COMPARE_RUNTIME_CAPABILITY
-  )
-  const environmentId = repo.target?.kind === 'environment' ? repo.target.environmentId : null
-  const hostName = useAppStore((state) =>
-    environmentId
-      ? (state.runtimeEnvironments?.find((entry) => entry.id === environmentId)?.name ?? null)
-      : null
-  )
-  return supported === false
-    ? t(
-        'sourceControl.views.branches.compareUpgrade',
-        'Update Orca on {{host}} to compare branches.',
-        {
-          host: hostName ?? environmentId ?? ''
-        }
-      )
-    : null
-}
 
 function BranchTreeRows({
   nodes,

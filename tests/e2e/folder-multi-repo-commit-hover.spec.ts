@@ -5,6 +5,7 @@ import path from 'node:path'
 import { expect } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
+import { showScmView } from './source-control/scm-panes'
 
 const SUBJECT = 'Adjust tracked files'
 
@@ -73,10 +74,7 @@ test('folder commit hover loads stats and refs together and opens the selected c
     state.setRightSidebarTab('source-control')
     state.setRightSidebarOpen(true)
   }, folderPath)
-  const commitsIcon = orcaPage.locator('[data-scm-view-icon="commits"]')
-  if ((await commitsIcon.getAttribute('aria-pressed')) !== 'true') {
-    await commitsIcon.click()
-  }
+  await showScmView(orcaPage, 'commits')
   const commits = orcaPage.getByTestId('scm-commit-row')
   const row = commits.filter({ hasText: SUBJECT })
   await expect(row).toContainText('你,')

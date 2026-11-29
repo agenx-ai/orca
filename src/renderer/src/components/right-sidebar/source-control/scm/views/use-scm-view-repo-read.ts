@@ -33,7 +33,9 @@ export function useScmViewRepoRead<T>(
   read: (context: RuntimeGitContext) => Promise<T>,
   failedMessage: string,
   /** What else `read` depends on (a page depth); a change rereads. */
-  key = ''
+  key = '',
+  /** False holds the read, as a collapsed pane does. */
+  enabled = true
 ): ScmViewRepoReadState<T> {
   const collapsed = useScmPaneCollapsed()
   const [loaded, setLoaded] = useState<Loaded<T> | null>(null)
@@ -50,7 +52,7 @@ export function useScmViewRepoRead<T>(
 
   useEffect(() => {
     const { repo: target, loaded: last, read: run, failedMessage: fallback } = latest.current
-    if (collapsed || last?.request === request || pending.current === request) {
+    if (collapsed || !enabled || last?.request === request || pending.current === request) {
       return
     }
     const id = ++generation.current
@@ -72,7 +74,7 @@ export function useScmViewRepoRead<T>(
             error: error instanceof Error && error.message ? error.message : fallback
           })
       )
-  }, [collapsed, request])
+  }, [collapsed, enabled, request])
 
   return {
     data: own?.data ?? null,

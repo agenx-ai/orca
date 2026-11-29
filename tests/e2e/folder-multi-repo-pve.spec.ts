@@ -4,7 +4,7 @@ import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
 import { createFolderNestedGitSelector } from '../../src/shared/folder-workspaces/folder-nested-git'
-import { showRepositoriesPane } from './source-control/scm-panes'
+import { showRepositoriesPane, showScmView } from './source-control/scm-panes'
 
 const PAIRING_URL = process.env.ORCA_PVE_PAIRING_URL ?? ''
 const FOLDER_PATH = process.env.ORCA_PVE_FOLDER_PATH ?? '/root/nested-git-p0'
@@ -250,11 +250,16 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
     .toBe(message)
   expect(sshGit('services/repo-beta', 'status', '--porcelain')).toBe('')
 
-  await orcaPage.locator('[data-scm-view-icon="branches"]').click()
+  await showScmView(orcaPage, 'branches')
   await expect(branchRow('main', 'services/repo-beta')).toHaveAttribute('aria-current', 'true', {
     timeout: 60_000
   })
-  await branchToggle('main', 'services/repo-beta').click()
+  // The current branch starts expanded.
+  await expect(branchToggle('main', 'services/repo-beta')).toHaveAttribute(
+    'aria-expanded',
+    'true',
+    { timeout: 30_000 }
+  )
   await expect(
     commitRows('main', 'services/repo-beta').filter({ hasText: message }).first()
   ).toBeVisible({ timeout: 30_000 })
@@ -263,8 +268,7 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
     .getByText('repo-branches', { exact: true })
     .click()
   await expect(branchRow('main')).toHaveAttribute('aria-current', 'true', { timeout: 60_000 })
-  await branchToggle('main').click()
-  await expect(branchToggle('main')).toHaveAttribute('aria-expanded', 'true')
+  await expect(branchToggle('main')).toHaveAttribute('aria-expanded', 'true', { timeout: 30_000 })
   // Branches group under `/` folders.
   await branchesView('services/repo-branches')
     .locator('[data-testid="scm-branch-folder"][data-folder="feature"]')
@@ -346,7 +350,7 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
     orcaPage.locator('[data-testid="folder-repo-row"][data-relative-path="services/repo-branches"]')
   ).toContainText('main', { timeout: 30_000 })
   // Remote branches are listed by the Remotes view.
-  await orcaPage.locator('[data-scm-view-icon="remotes"]').click()
+  await showScmView(orcaPage, 'remotes')
   const remotesView = orcaPage.getByTestId('scm-remotes-view')
   const originRemote = remotesView.locator(
     '[data-testid="folder-remote-row"][data-remote="origin"]'

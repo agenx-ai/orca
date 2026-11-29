@@ -1,17 +1,21 @@
 import React from 'react'
-import { Check, FolderGit2, FolderOpen, GitBranch } from 'lucide-react'
+import { Check, FolderGit2, FolderOpen } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitHistoryItemRef } from '../../../../../../../../shared/git/history/git-history-types'
 import type { FolderBranchCommitsState } from '../../../folder/folder-repo-branch-data'
 import type { ScmRepo } from '../../repos/scm-repo-types'
 import type { CommitNodeActions } from '../commits/commit-node-menu'
+import { CommitsCompareNode, type CommitsCompareWorking } from '../commits/commits-compare-node'
+import { useScmInlineActionContext } from '../scm-inline-action-context'
 import { ScmViewRefCommits } from '../scm-view-ref-commits'
 import { ScmViewRowAction } from '../scm-view-row-action'
-import { ScmViewTreeRow } from '../scm-view-tree-row'
+import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
 import { useRefCommitPages } from '../use-ref-commit-pages'
+import { useWorktreeFileOpening } from './use-worktree-file-opening'
 import { WorktreeNodeMenu, type WorktreeNodeActions } from './worktree-node-menu'
-import { worktreeRowDescription, type WorktreeRow } from './worktree-rows'
+import { WorktreeUncommittedNode, type WorktreeChanges } from './worktree-uncommitted-node'
+import { worktreeChildKinds, worktreeRowDescription, type WorktreeRow } from './worktree-rows'
 
 function DetachedCommits({
   row,
@@ -41,17 +45,44 @@ function DetachedCommits({
   )
 }
 
+/** The branch comparison of a worktree its reads reach: the picked ref ↔ its working tree. */
+function WorktreeCompareNode({
+  worktree,
+  changes,
+  ...props
+}: Omit<React.ComponentProps<typeof CommitsCompareNode>, 'working'> & {
+  worktree: ScmRepo
+  changes: WorktreeChanges | null
+}): React.JSX.Element {
+  const { compareWorkingBlocked } = useScmInlineActionContext()
+  const opening = useWorktreeFileOpening(props.repo, worktree)
+  const working: CommitsCompareWorking = {
+    repo: worktree,
+    blockedReason: compareWorkingBlocked,
+    revision:
+      changes?.status === 'ready'
+        ? changes.files.map((file) => `${file.status}:${file.path}`).join('\0')
+        : '',
+    onOpenFile: opening.openAgainstRef
+  }
+  return <CommitsCompareNode {...props} working={working} />
+}
+
 /**
- * One worktree: name, branch (short SHA when detached), tracking and changes; expands to its
- * branch, then commits. A detached one expands straight to its commits when `detachedCommits`.
+ * One worktree: name, branch (short SHA when detached), tracking and changes. Expanded, it lists
+ * its uncommitted changes, the comparison of its branch and the commits from its HEAD; a detached
+ * one lists commits only when `detachedCommits`.
  */
 export function WorktreeNode({
   row,
   depth,
   expanded,
   dirty,
+  changes,
+  statusRepo,
+  onRetryChanges,
   branch,
-  branchExpanded,
+  compareBlockedReason,
   commits,
   repo,
   refreshRevision,
@@ -59,7 +90,6 @@ export function WorktreeNode({
   commitActions,
   actions,
   onToggle,
-  onToggleBranch,
   onLoadMore
 }: {
   row: WorktreeRow
@@ -67,9 +97,15 @@ export function WorktreeNode({
   expanded: boolean
   /** Null when its uncommitted changes are unknown. */
   dirty: boolean | null
+  /** Its uncommitted files; null while unknown or when nothing reaches the worktree. */
+  changes: WorktreeChanges | null
+  /** Routes the worktree's own reads and diffs. */
+  statusRepo: ScmRepo | null
+  onRetryChanges: () => void
   /** The checked-out branch's ref; null when detached. */
   branch: GitHistoryItemRef | null
-  branchExpanded: boolean
+  /** Why the host cannot compare another worktree's branch; null when it can. */
+  compareBlockedReason: string | null
   commits: FolderBranchCommitsState | undefined
   repo: ScmRepo
   refreshRevision: number
@@ -78,7 +114,6 @@ export function WorktreeNode({
   commitActions: CommitNodeActions
   actions: WorktreeNodeActions
   onToggle: () => void
-  onToggleBranch: () => void
   onLoadMore: () => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -100,7 +135,15 @@ export function WorktreeNode({
     .filter(Boolean)
     .join('\n')
   const upstream = branch?.upstream
-  const expandable = branch !== null || detachedCommits
+  const listsCommits = branch !== null || detachedCommits
+  // A failed read keeps the node's place to show the error and retry.
+  const changeCount = changes ? (changes.status === 'error' ? 1 : changes.files.length) : 0
+  // A detached row on a host that cannot list its commits still shows its changes, and expands
+  // to read them while they are unknown.
+  const expandable = listsCommits || changeCount > 0 || (statusRepo !== null && dirty === null)
+  const children = expanded
+    ? worktreeChildKinds({ changeCount, compare: branch !== null, commits: listsCommits })
+    : []
   return (
     <>
       <ContextMenu>
@@ -121,7 +164,13 @@ export function WorktreeNode({
               )
             }
             label={row.current ? <span className="font-semibold">{row.name}</span> : row.name}
-            description={worktreeRowDescription(row, upstream, dirty) || undefined}
+            description={
+              worktreeRowDescription(row, upstream, dirty, (name) =>
+                t('sourceControl.views.branches.upstreamGone', '⇄ {{upstream}} (gone)', {
+                  upstream: name
+                })
+              ) || undefined
+            }
             tooltip={tooltip}
             onActivate={expandable ? onToggle : undefined}
             actions={
@@ -138,30 +187,58 @@ export function WorktreeNode({
         </ContextMenuTrigger>
         <WorktreeNodeMenu actions={actions} openBlockedReason={openBlockedReason} />
       </ContextMenu>
-      {expanded && branch ? (
-        <>
-          <ScmViewTreeRow
-            nodeId={JSON.stringify([row.path, branch.id])}
-            data-testid="scm-worktree-branch"
-            data-branch={branch.name}
-            depth={depth + 1}
-            expanded={branchExpanded}
-            icon={<GitBranch className="size-3.5 text-muted-foreground" />}
-            label={branch.name}
-            description={
-              upstream
-                ? upstream.gone
-                  ? t('sourceControl.views.branches.upstreamGone', '⇄ {{upstream}} (gone)', {
-                      upstream: upstream.name
-                    })
-                  : `⇄ ${upstream.name}`
-                : undefined
-            }
-            tooltip={branch.name}
-            onActivate={onToggleBranch}
-          />
-          {branchExpanded ? (
+      {children.map((kind) => {
+        if (kind === 'changes' && changes && statusRepo) {
+          return (
+            <WorktreeUncommittedNode
+              key={kind}
+              repo={repo}
+              worktree={statusRepo}
+              changes={changes}
+              depth={depth + 1}
+              onRetry={onRetryChanges}
+            />
+          )
+        }
+        if (kind === 'compare' && branch) {
+          return compareBlockedReason ? (
+            <div
+              key={kind}
+              data-testid="scm-worktree-compare-upgrade"
+              className="py-1 pr-3 text-xs text-muted-foreground"
+              style={{ paddingLeft: 24 + (depth + 1) * SCM_VIEW_INDENT_PX }}
+            >
+              {compareBlockedReason}
+            </div>
+          ) : statusRepo ? (
+            <WorktreeCompareNode
+              key={kind}
+              worktree={statusRepo}
+              changes={changes}
+              repo={repo}
+              branch={branch.name}
+              headRef={row.current ? undefined : branch.id}
+              nodeKey={row.path}
+              depth={depth + 1}
+              refreshRevision={refreshRevision}
+            />
+          ) : (
+            // Nothing reaches this worktree's files, so it compares its branch's commits.
+            <CommitsCompareNode
+              key={kind}
+              repo={repo}
+              branch={branch.name}
+              headRef={row.current ? undefined : branch.id}
+              nodeKey={row.path}
+              depth={depth + 1}
+              refreshRevision={refreshRevision}
+            />
+          )
+        }
+        if (kind === 'commits') {
+          return branch ? (
             <ScmViewRefCommits
+              key={kind}
               state={commits}
               localBranch={branch}
               showRelativeDates={false}
@@ -169,21 +246,22 @@ export function WorktreeNode({
               repo={repo}
               actions={commitActions}
               inHeadHistory={row.current}
-              depth={depth + 2}
+              depth={depth + 1}
               onLoadMore={onLoadMore}
             />
-          ) : null}
-        </>
-      ) : null}
-      {expanded && !branch && detachedCommits ? (
-        <DetachedCommits
-          row={row}
-          repo={repo}
-          depth={depth + 1}
-          refreshRevision={refreshRevision}
-          commitActions={commitActions}
-        />
-      ) : null}
+          ) : (
+            <DetachedCommits
+              key={kind}
+              row={row}
+              repo={repo}
+              depth={depth + 1}
+              refreshRevision={refreshRevision}
+              commitActions={commitActions}
+            />
+          )
+        }
+        return null
+      })}
     </>
   )
 }

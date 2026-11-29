@@ -16,24 +16,27 @@ import { formatGitHistoryTimestamp } from './git-history-format'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
 
-export type GitHistoryCommitFilesState =
+/** A changed file; uncommitted ones (Worktrees) may also be untracked. */
+type CommitFileEntry = Omit<GitBranchChangeEntry, 'status'> & { status: GitFileStatus }
+
+export type GitHistoryCommitFilesState<E extends CommitFileEntry = GitBranchChangeEntry> =
   | { status: 'loading' }
   | { status: 'error'; error: string }
-  | { status: 'ready'; entries: GitBranchChangeEntry[] }
+  | { status: 'ready'; entries: E[] }
 
-function CommitFileRow({
+function CommitFileRow<E extends CommitFileEntry>({
   entry,
   selectionPrefix,
   onOpen
 }: {
-  entry: GitBranchChangeEntry
+  entry: E
   selectionPrefix?: string
-  onOpen: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
+  onOpen: (entry: E, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const { selected, select } = useScmViewRowSelection(
     selectionPrefix === undefined ? undefined : `${selectionPrefix}:file:${entry.path}`
   )
-  const status = entry.status as GitFileStatus
+  const status = entry.status
   const fileName = basename(entry.path)
   const parentDir = dirname(entry.path)
   const dirPath = parentDir === '.' ? '' : parentDir
@@ -89,14 +92,14 @@ function CommitFileRow({
   )
 }
 
-function CommitFilesBody({
+function CommitFilesBody<E extends CommitFileEntry>({
   state,
   selectionPrefix,
   onOpenFile
 }: {
-  state: GitHistoryCommitFilesState
+  state: GitHistoryCommitFilesState<E>
   selectionPrefix?: string
-  onOpenFile: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
+  onOpenFile: (entry: E, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const t = useTranslate()
   if (state.status === 'loading') {
@@ -136,18 +139,18 @@ function CommitFilesBody({
   )
 }
 
-export function GitHistoryCommitFiles({
+export function GitHistoryCommitFiles<E extends CommitFileEntry = GitBranchChangeEntry>({
   state,
   selectionPrefix,
   author,
   timestamp,
   onOpenFile
 }: {
-  state: GitHistoryCommitFilesState
+  state: GitHistoryCommitFilesState<E>
   selectionPrefix?: string
   author?: string
   timestamp?: number
-  onOpenFile: (entry: GitBranchChangeEntry, event: SourceControlRowOpenEvent) => void
+  onOpenFile: (entry: E, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const meta = [author, formatGitHistoryTimestamp(timestamp, intlLocale)]

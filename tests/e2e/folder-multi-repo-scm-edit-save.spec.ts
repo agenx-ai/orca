@@ -7,6 +7,7 @@ import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
 import { launchHeadlessPairedRuntimeHost } from './remote/paired-runtime/client-hosts/headless-paired-runtime-host'
 import { launchPairedElectronClient } from './remote/paired-runtime/client-hosts/paired-electron-client'
+import { showScmView } from './source-control/scm-panes'
 
 function git(ceiling: string, repo: string, ...args: string[]): string {
   return execFileSync(
@@ -189,10 +190,7 @@ async function saveFromSourceControl(
     }
 
     // A commit diff's Open File shows today's working file, not the commit snapshot.
-    const commitsIcon = page.locator('[data-scm-view-icon="commits"]')
-    if ((await commitsIcon.getAttribute('aria-pressed')) !== 'true') {
-      await commitsIcon.click()
-    }
+    await showScmView(page, 'commits')
     const commits = page.getByTestId('scm-commits-view')
     await commits
       .getByTestId('scm-commit-row')

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
-import { showRepositoriesPane } from './source-control/scm-panes'
+import { showRepositoriesPane, showScmView } from './source-control/scm-panes'
 
 function git(repo: string, ...args: string[]): string {
   return execFileSync(
@@ -60,13 +60,7 @@ async function openFolderWorkspace(page: Page, parentPath: string): Promise<void
   ).toBeVisible({ timeout: 60_000 })
 }
 
-async function showView(page: Page, view: string): Promise<void> {
-  const icon = page.locator(`[data-scm-view-icon="${view}"]`)
-  if ((await icon.getAttribute('aria-pressed')) !== 'true') {
-    await icon.click()
-  }
-  await expect(icon).toHaveAttribute('aria-pressed', 'true')
-}
+const showView = showScmView
 
 test('switches branches from an unselected row after moving the pointer into its picker', async ({
   orcaPage,

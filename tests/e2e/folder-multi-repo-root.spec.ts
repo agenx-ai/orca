@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
+import { revealViewsHeader } from './source-control/scm-panes'
 
 function git(ceiling: string, repo: string, ...args: string[]): string {
   return execFileSync(
@@ -73,6 +74,7 @@ test('a Folder with only the root checkout uses single-repo Changes, Views and G
   await stage.press('Enter')
   await expect.poll(() => git(fixture, root, 'diff', '--cached', '--name-only')).toBe('README.md')
 
+  await revealViewsHeader(orcaPage)
   await orcaPage.getByTestId('scm-views-open-git-graph').click()
   await expect(
     orcaPage.getByTestId('git-graph-tab').getByText('root initial commit').first()
