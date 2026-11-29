@@ -4,6 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
+import {
+  INLINE_BLAME_SELECTOR,
+  inlineBlameOnLine
+} from './desktop/renderer-probes/git-inline-blame'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
 
 function git(cwd: string, ...args: string[]): string {
@@ -214,22 +218,22 @@ test('inline blame finds folder repositories with Source Control closed and hide
   await waitForSessionReady(orcaPage)
   await orcaPage.evaluate(() => window.__store?.getState().updateSettings({ uiLanguage: 'zh' }))
   const workspaceKey = await openFolderWorkspace(orcaPage, root, 'Inline Blame Folder', false)
-  const annotation = orcaPage.locator('.monaco-editor .orca-git-blame-inline')
+  const annotation = orcaPage.locator(INLINE_BLAME_SELECTOR)
+  const blameOn = (text: string) => () => inlineBlameOnLine(orcaPage, text)
   await openEditorFile(orcaPage, workspaceKey, root, 'root.txt')
-  await expect(annotation).toContainText('root commit', { timeout: 30_000 })
-  await expect(annotation).not.toContainText('Orca Test')
+  await expect.poll(blameOn('root line'), { timeout: 30_000 }).toContain('root commit')
+  expect(await blameOn('root line')()).not.toContain('Orca Test')
 
   await openEditorFile(orcaPage, workspaceKey, root, path.join('inline-repo', 'nested.txt'))
   const firstLine = orcaPage.locator('.monaco-editor .view-line').filter({ hasText: 'first line' })
   await firstLine.click()
-  await expect(annotation).toContainText('nested commit', { timeout: 30_000 })
+  await expect.poll(blameOn('first line'), { timeout: 30_000 }).toContain('nested commit')
   await orcaPage.keyboard.press('Home')
   await orcaPage.keyboard.insertText('X')
   await expect(firstLine).toContainText('Xfirst line')
   await expect(annotation).toHaveCount(0)
   await orcaPage.keyboard.press('ArrowDown')
-  await expect(annotation).toContainText('nested commit')
+  await expect.poll(blameOn('second line')).toContain('nested commit')
   await orcaPage.keyboard.press('ArrowUp')
-  await expect(annotation).toBeVisible()
-  await expect(annotation).not.toContainText('nested commit')
+  await expect.poll(blameOn('Xfirst line')).toContain('未提交的更改')
 })

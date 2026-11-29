@@ -24,7 +24,7 @@ import {
 import {
   editedCursorLines,
   getCursorLines,
-  collectInlineBlameDecorations
+  createInlineBlameDecorations
 } from './git-inline-blame-decorations'
 import {
   openFileById,
@@ -73,7 +73,7 @@ export function useMonacoGitBlame(params: {
       return
     }
     const ownerId = ed.getId()
-    const decorations = ed.createDecorationsCollection()
+    const decorations = createInlineBlameDecorations(ed)
     let mapping: BlameBufferMapping | null = null
     let target = loadedRef.current?.target ?? null
     let worktree: GitBlameWorkingTree = {}
@@ -144,23 +144,21 @@ export function useMonacoGitBlame(params: {
       }
       if (inlineEnabled) {
         cursorLines = getCursorLines(ed)
-        decorations.set(
-          collectInlineBlameDecorations({
-            model,
-            cursorLines,
-            hiddenLines: hiddenInlineLines,
-            hover: target && { fileId, viewStateId, target },
-            currentUser: loadedRef.current?.blame.currentUser,
-            worktreeMtime: worktree.worktreeMtime,
-            conflicted: worktree.workingTreeState === 'conflict',
-            lineBlameAt: (line) =>
-              lineBlameAt(line) ?? (stagedAddition ? { kind: 'uncommitted' } : null),
-            indexLineAt: (line) => {
-              mapLines(model, true)
-              return mapping?.index?.[line - 1]
-            }
-          })
-        )
+        decorations.set({
+          model,
+          cursorLines,
+          hiddenLines: hiddenInlineLines,
+          hover: target && { fileId, viewStateId, target },
+          currentUser: loadedRef.current?.blame.currentUser,
+          worktreeMtime: worktree.worktreeMtime,
+          conflicted: worktree.workingTreeState === 'conflict',
+          lineBlameAt: (line) =>
+            lineBlameAt(line) ?? (stagedAddition ? { kind: 'uncommitted' } : null),
+          indexLineAt: (line) => {
+            mapLines(model, true)
+            return mapping?.index?.[line - 1]
+          }
+        })
       }
       publish(typing ? null : lineBlameAt(position.lineNumber))
     }
@@ -330,7 +328,7 @@ export function useMonacoGitBlame(params: {
       unsubscribeHead()
       unsubscribeRepos()
       unsubscribeLanguage?.()
-      decorations.clear()
+      decorations.dispose()
       // Dimmed, not cleared: the next active editor takes it over without the status bar shifting.
       releaseFocusedLineBlame(ownerId)
     }

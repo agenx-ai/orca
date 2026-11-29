@@ -9,7 +9,7 @@ import type { GitBlameTarget } from './git-blame-target'
 import type { LineBlame } from './git-blame-line-store'
 import type { InlineWorkingLine } from './git-inline-blame-format'
 
-/** What a hover over one inline annotation shows; attached to the annotation's injected text. */
+/** What a hover over one inline annotation shows. */
 export type GitBlameHoverData = {
   fileId: string
   /** The tab view the annotated editor sits in. */
@@ -19,18 +19,6 @@ export type GitBlameHoverData = {
   workingLine: InlineWorkingLine
   currentUser: GitUserIdentity | null | undefined
   worktreeMtime: number | undefined
-}
-
-const hoverData = new WeakSet<object>()
-
-/** Marks data as this feature's, so only its own annotations arm the hover. */
-export function gitBlameHoverData(data: GitBlameHoverData): GitBlameHoverData {
-  hoverData.add(data)
-  return data
-}
-
-export function isGitBlameHoverData(value: unknown): value is GitBlameHoverData {
-  return typeof value === 'object' && value !== null && hoverData.has(value)
 }
 
 export type GitBlameHoverEntry = {
