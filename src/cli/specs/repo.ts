@@ -11,13 +11,17 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['repo', 'add'],
     summary: 'Add a project to Orca by filesystem path',
-    usage: 'orca repo add --path <path> [--kind git|folder] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'path', 'kind'],
+    usage: 'orca repo add --path <path> [--kind git|folder] [--group <group>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'path', 'kind', 'group'],
     notes: [
       'Defaults to git. Use --kind folder for an ordinary directory, including a parent of separate Git repositories; worktrees attached to a folder workspace appear in its Source Control panel, one section each.',
-      'With --environment, --path must be an absolute path on that Orca server.'
+      'With --environment, --path must be an absolute path on that Orca server.',
+      '--group puts the project in a project group: a group id first, then an exact group name, across every group on the selected Orca runtime (not narrowed by SSH connection); with no match, a new top-level group of that name is created. When several groups share the name, the command lists them and does not move the project. If the group step fails, the project stays added and the command exits non-zero.'
     ],
-    examples: ['orca repo add --path /abs/path/to/folder --kind folder --json']
+    examples: [
+      'orca repo add --path /abs/path/to/folder --kind folder --json',
+      'orca repo add --path /abs/path/to/repo --group Work --json'
+    ]
   },
   {
     path: ['repo', 'show'],

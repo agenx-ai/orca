@@ -94,6 +94,7 @@ Use `--bind <literal-ip>` to choose the listening interface; `--pairing-address`
 orca repo list --json
 orca repo add --path /abs/path/to/repo --json
 orca repo add --path /abs/path/to/folder --kind folder --json
+orca repo add --path /abs/path/to/repo --group Work --json
 orca repo show --repo id:<repoId> --json
 orca repo set-base-ref --repo id:<repoId> --ref origin/main --json
 orca repo search-refs --repo id:<repoId> --query main --limit 10 --json
@@ -106,6 +107,8 @@ Set the repo base ref before creating lots of worktrees so new tasks branch from
 `repo hide` takes a project out of the sidebar, project pickers and the workspace switcher without stopping anything: its terminals, agents and automations keep running, `repo list` still lists it with `hiddenAt` set, and commands that name it keep working. Hiding applies to one host's copy of a project; add `--host <host>` to pick which copy when it is set up on several. On a paired Orca server the setting lives on that server, so hiding a project there hides it for everyone connected to it. `repo unhide`, or the Hidden projects list at the bottom of the sidebar, shows it again.
 
 `repo add` defaults to `--kind git`. Use `--kind folder` to open an ordinary directory, including a repo-tool root containing separate Git repositories, as a folder workspace without Git worktrees or source control. With `--environment`, use an absolute path on that Orca server.
+
+`repo add --group <group>` also puts the project in a project group. The value is matched against group ids first, then exact group names, across every group on the selected Orca runtime (not narrowed by SSH connection); when nothing matches, Orca creates a top-level group with that name. When several groups share the name, the command lists them and does not move the project; rerun with the group id. If the group step fails, the project stays added and the command exits non-zero. With `--json`, the result includes `group` with `id`, `name`, and `created`.
 
 ## Worktrees
 
