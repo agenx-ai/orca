@@ -12,9 +12,12 @@ const GIT_RELATIVE_TIME_UNITS = [
 ] as const
 
 /** GitLens uses whole units, keeps weeks, and transitions from months to years at 24 months. */
-export function formatGitRelativeTime(time: number, now = Date.now()): string {
+export function formatGitRelativeTime(
+  time: number,
+  now = Date.now(),
+  locale = getIntlLocale()
+): string {
   const elapsed = time - now
-  const locale = getIntlLocale()
   const formatter = getUiRelativeTimeFormatter(locale)
   for (const [unit, duration, minimum = duration] of GIT_RELATIVE_TIME_UNITS) {
     if (Math.abs(elapsed) >= minimum) {

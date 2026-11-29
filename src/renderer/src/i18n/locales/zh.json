@@ -24654,6 +24654,16 @@
     "loadingReviewDetails": "正在加载评审详情…"
   },
   "sourceControl": {
+    "commitHover": {
+      "you": "你",
+      "committedAt": "{{date}}, 提交于 {{time}}",
+      "noFiles": "无文件更改",
+      "filesAdded_other": "已添加 {{count}} 个文件",
+      "filesModified_other": "{{count}} 个文件已更改",
+      "filesDeleted_other": "已删除 {{count}} 个文件",
+      "insertions_other": "{{count}} 处新增",
+      "deletions_other": "{{count}} 处删除"
+    },
     "refWorkingTree": {
       "tooLarge": "变更文件过多（{{count}} 个），无法通过此连接列出。"
     },
@@ -24737,7 +24747,6 @@
         "renameTitle": "重命名分支",
         "renamed": "已将 {{branch}} 重命名为 {{name}}。",
         "switch": "切换到分支",
-        "switchTo": "切换到 {{branch}}",
         "title": "分支",
         "upstreamGone": "⇄ {{upstream}}（已不存在）",
         "worktreeBadge": "工作树"
@@ -24903,6 +24912,33 @@
         "title": "标签"
       },
       "updateHost": "请升级 {{host}} 上的 Orca 以使用{{view}}",
+      "inlineActions": {
+        "compareFailed": "无法比较修订版本。",
+        "compareWithOrFromHead": "与 HEAD 比较/从 HEAD 比较",
+        "compareWorking": "将工作树与此处比较",
+        "copyMessage": "复制提交说明",
+        "copyRemoteFailed": "无法复制远程提交 URL。",
+        "copyRemoteUrl": "复制远程提交 URL",
+        "copySha": "复制 SHA",
+        "createReview": "创建拉取请求…",
+        "directSsh": "此操作需要与仓库所在的 Orca 主机配对。",
+        "noTrackingBranch": "无法确定要使用的远端分支。",
+        "openAllChanges": "打开所有更改",
+        "openRemoteCommit": "在远程上打开提交",
+        "openWorkingChanges": "打开与工作树的所有更改",
+        "publishBranch": "发布分支",
+        "pull": "拉取",
+        "pulledBranch": "已拉取 {{branch}}。",
+        "push": "推送",
+        "pushTo": "推送到此处…",
+        "pushToDescription": "将更改推送到 {{remoteBranch}}，截至此提交。更新的提交保留在本地。",
+        "pushToTitle": "推送到此提交？",
+        "pushedToCommit": "已推送到 {{remoteBranch}}，截至 {{commit}}。",
+        "remoteCommitUrl": "远程提交 URL",
+        "switchBranch": "切换分支…",
+        "switchToBranch": "切换到分支…",
+        "upstreamChanged": "当前分支或其上游已更改，请重试。"
+      },
       "writeUpgrade": "请升级 {{host}} 上的 Orca 以使用此操作。",
       "worktrees": {
         "copyFailed": "无法复制路径。",

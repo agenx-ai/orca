@@ -27,7 +27,7 @@ import {
   upstreamRemoteBranch
 } from '../scm-view-write-rules'
 import { useScmViewWriteSupport } from '../use-scm-view-write-support'
-import { branchPushBlockedReason } from './use-branch-write-actions'
+import { branchPushBlockedReason } from './scm-branch-push'
 
 type Icon = React.ComponentType<{ className?: string }>
 
@@ -39,6 +39,7 @@ export type BranchNodeActions = {
   merge: (branch: GitHistoryItemRef) => void
   rebase: (branch: GitHistoryItemRef) => void
   push: (branch: GitHistoryItemRef) => void
+  fetchBranch: (remote: string, remoteBranch: string, branch?: string) => void
   rename: (branch: GitHistoryItemRef) => void
   /** Asks to confirm, then deletes (and asks again before force-deleting an unmerged branch). */
   remove: (branch: GitHistoryItemRef) => void

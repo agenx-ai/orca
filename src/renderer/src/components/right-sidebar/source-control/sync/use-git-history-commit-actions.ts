@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { requireGitOwnerTarget } from './worktree-git-owner-target'
 import {
   commitCompareKey,
@@ -120,7 +120,6 @@ export function useGitHistoryCommitActions({
     },
     [activeRepoTarget, activeWorktreeId, scope, worktreePath, ownerConnectionId]
   )
-
   const loadCommitFiles = useCallback(
     async (item: GitHistoryItem): Promise<GitBranchChangeEntry[]> =>
       (await loadCommitCompare(item))?.entries ?? EMPTY_BRANCH_CHANGE_ENTRIES,
@@ -233,7 +232,7 @@ export function useGitHistoryCommitActions({
 
   const handleCommitAction = useCallback(
     (action: GitHistoryCommitAction, item: GitHistoryItem): void => {
-      if (action === 'open-remote') {
+      if (action === 'open-remote' || action === 'copy-remote-url') {
         if (!activeWorktreeId || !worktreePath) {
           return
         }
@@ -247,7 +246,7 @@ export function useGitHistoryCommitActions({
           },
           { sha: item.id }
         )
-          .then((url) => {
+          .then(async (url) => {
             if (!url) {
               toast.error(
                 translate(
@@ -257,6 +256,12 @@ export function useGitHistoryCommitActions({
               )
               return
             }
+            if (action === 'copy-remote-url') {
+              return copyCommitText(
+                url,
+                translate('sourceControl.views.inlineActions.remoteCommitUrl', 'Remote commit URL')
+              )
+            }
             return openWorkspaceBrowserTab({
               workspaceId: activeWorktreeId,
               url,
@@ -265,10 +270,15 @@ export function useGitHistoryCommitActions({
           })
           .catch(() => {
             toast.error(
-              translate(
-                'auto.components.right.sidebar.SourceControl.15b6e834ac',
-                'Failed to open commit in browser'
-              )
+              action === 'copy-remote-url'
+                ? translate(
+                    'sourceControl.views.inlineActions.copyRemoteFailed',
+                    'Failed to copy the remote commit URL.'
+                  )
+                : translate(
+                    'auto.components.right.sidebar.SourceControl.15b6e834ac',
+                    'Failed to open commit in browser'
+                  )
             )
           })
         return
@@ -298,5 +308,8 @@ export function useGitHistoryCommitActions({
     [activeRepoTarget, activeWorktreeId, copyCommitText, scope, worktreePath, ownerConnectionId]
   )
 
-  return { loadCommitFiles, openHistoryCommitDiff, openCommitFile, handleCommitAction }
+  return useMemo(
+    () => ({ loadCommitFiles, openHistoryCommitDiff, openCommitFile, handleCommitAction }),
+    [loadCommitFiles, openHistoryCommitDiff, openCommitFile, handleCommitAction]
+  )
 }

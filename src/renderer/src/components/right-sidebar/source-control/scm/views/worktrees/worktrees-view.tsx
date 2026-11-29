@@ -1,3 +1,4 @@
+import { ScmInlineActionProvider, useScmInlineRemotes } from '../scm-inline-action-context'
 import React, { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -110,6 +111,7 @@ function WorktreeList({
 }): React.JSX.Element {
   const t = useTranslate()
   const branches = useScmViewBranches(repo, refreshRevision, 'worktrees')
+  const remotes = useScmInlineRemotes(repo, refreshRevision)
   const { resolveSplitTargetGroupId } = useScmViewRowOpening(repo)
   const commitActions = useGitHistoryCommitActions({
     activeWorktreeId: repo.worktreeId,
@@ -136,7 +138,7 @@ function WorktreeList({
     }
     setExpanded(next)
   }
-  return (
+  const content = (
     <div data-testid="scm-worktrees-view" data-repo={repo.nested?.relativePath}>
       {rows.map((row) => {
         const branch: GitHistoryItemRef | null = row.branch
@@ -167,6 +169,16 @@ function WorktreeList({
         )
       })}
     </div>
+  )
+  return (
+    <ScmInlineActionProvider
+      repo={repo}
+      refreshRevision={refreshRevision}
+      remotes={remotes}
+      currentBranch={branches.data?.local.find((ref) => ref.id === branches.data?.currentId)}
+    >
+      {content}
+    </ScmInlineActionProvider>
   )
 }
 

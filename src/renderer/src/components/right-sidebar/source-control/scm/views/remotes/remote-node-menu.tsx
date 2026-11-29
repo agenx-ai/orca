@@ -17,6 +17,7 @@ type Icon = React.ComponentType<{ className?: string }>
 
 export type RemoteNodeActions = {
   fetch: (remote: GitRemoteEntry) => void
+  fetchBranch: (remote: string, branch: string) => void
   /** Deletes the remote-tracking branches the remote no longer has. */
   prune: (remote: GitRemoteEntry) => void
   /** Asks to confirm, then removes. */

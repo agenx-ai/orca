@@ -10,11 +10,10 @@ export function ScmViewRowAction({
   onClick,
   children,
   ...buttonProps
-}: Omit<React.ComponentProps<'button'>, 'onClick' | 'children'> & {
+}: Omit<React.ComponentProps<'button'>, 'children'> & {
   label: string
   blockedReason?: string | null
   disabled?: boolean
-  onClick: () => void
   children: React.ReactNode
 }): React.JSX.Element {
   const blocked = blockedReason ?? null
@@ -28,13 +27,12 @@ export function ScmViewRowAction({
             type="button"
             variant="ghost"
             size="icon-xs"
-            reveal="scm-row"
             className="size-5"
             aria-label={blocked ? `${label}. ${blocked}` : label}
             disabled={blocked !== null || disabled}
             onClick={(event) => {
               event.stopPropagation()
-              onClick()
+              onClick?.(event)
             }}
           >
             {children}

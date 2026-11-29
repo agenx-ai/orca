@@ -3896,6 +3896,18 @@
     "changes": {
       "mergeChanges": "Merge Changes"
     },
+    "commitHover": {
+      "deletions_one": "{{count}} deletion",
+      "deletions_other": "{{count}} deletions",
+      "filesAdded_one": "{{count}} file added",
+      "filesAdded_other": "{{count}} files added",
+      "filesDeleted_one": "{{count}} file deleted",
+      "filesDeleted_other": "{{count}} files deleted",
+      "filesModified_one": "{{count}} file changed",
+      "filesModified_other": "{{count}} files changed",
+      "insertions_one": "{{count}} addition",
+      "insertions_other": "{{count}} additions"
+    },
     "createReviewFailure": {
       "stacked": {
         "stackConflict": "The pull request already belongs to a different GitHub stack.",

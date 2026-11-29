@@ -288,7 +288,7 @@ export async function openGitGraph(
     worktreeId,
   // Pins the repo's host where one worktree id is listed on several hosts.
   executionHostId?: ExecutionHostId
-): Promise<void> {
+): Promise<string | undefined> {
   const supported = await probeGitGraphSupport(worktreeId, executionHostId)
   if (!supported) {
     return
@@ -317,9 +317,9 @@ export async function openGitGraph(
       undefined,
       targetGroupId
     )
-    return
+    return openId
   }
-  state.openFile(
+  return state.openFile(
     {
       filePath: id,
       relativePath: label,

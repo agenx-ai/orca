@@ -14,6 +14,13 @@ import {
   undoRuntimeGitCommit
 } from '@/runtime/source-control/git/runtime-git-ref-actions-client'
 import { createRuntimeGitTag } from '@/runtime/source-control/git/runtime-git-tag-client'
+import { listRuntimeGitBranches } from '@/runtime/source-control/git/runtime-git-branch-client'
+import { pushRuntimeGitCommit } from '@/runtime/source-control/git/runtime-git-remote-client'
+import {
+  getWorktreeOperationStore,
+  writeWorktreeCommitDraft
+} from '../../../panel/worktree-operation-store'
+import { upstreamRemoteBranch } from '../scm-view-write-rules'
 import { isBranchNameValid } from '../../../../../../../../shared/git/branch-switch-target'
 import type { GitResetMode } from '../../../../../../../../shared/git/commands/git-ref-actions'
 import type { GitHistoryItem } from '../../../../../../../../shared/git/history/git-history-types'
@@ -59,7 +66,12 @@ function useCommitWrites(repo: ScmRepo) {
         return
       }
     }
-    await write.run(
+    const draftStore = getWorktreeOperationStore(
+      repo.worktreeId,
+      repo.executionHostId,
+      repo.scope?.worktree.instanceId
+    )
+    const done = await write.run(
       async (context) => {
         await requireScmRepoHeadMovable(t, repo)
         await undoRuntimeGitCommit(context, item.id)
@@ -67,6 +79,57 @@ function useCommitWrites(repo: ScmRepo) {
       t('sourceControl.views.commits.undone', 'Commit {{commit}} undone.', {
         commit: shortId(item)
       }),
+      failed
+    )
+    if (done) {
+      writeWorktreeCommitDraft(draftStore, item.message || item.subject)
+    }
+  }
+
+  const pushTo = async (
+    item: GitHistoryItem,
+    branch: string,
+    target: { remote: string; name: string }
+  ): Promise<void> => {
+    const remoteBranch = `${target.remote}/${target.name}`
+    const confirmed = await dialog.confirm({
+      title: t('sourceControl.views.inlineActions.pushToTitle', 'Push to This Commit?'),
+      description: t(
+        'sourceControl.views.inlineActions.pushToDescription',
+        'Push up to this commit to {{remoteBranch}}. Newer commits stay local.',
+        { remoteBranch }
+      ),
+      subject: subject(item),
+      confirmLabel: t('sourceControl.views.inlineActions.push', 'Push')
+    })
+    if (!confirmed) {
+      return
+    }
+    await write.run(
+      async (context) => {
+        const local = await listRuntimeGitBranches(context)
+        const upstreams = local.upstreams ?? {}
+        const upstream = Object.hasOwn(upstreams, branch) ? upstreams[branch] : undefined
+        const now = upstreamRemoteBranch({ upstream })
+        if (local.current !== branch || now?.remote !== target.remote || now.name !== target.name) {
+          throw new Error(
+            t(
+              'sourceControl.views.inlineActions.upstreamChanged',
+              'The current branch or its upstream changed. Try again.'
+            )
+          )
+        }
+        await pushRuntimeGitCommit(context, {
+          commitId: item.id,
+          remote: target.remote,
+          remoteBranch: target.name
+        })
+      },
+      t(
+        'sourceControl.views.inlineActions.pushedToCommit',
+        'Pushed through {{commit}} to {{remoteBranch}}.',
+        { commit: shortId(item), remoteBranch }
+      ),
       failed
     )
   }
@@ -176,6 +239,7 @@ function useCommitWrites(repo: ScmRepo) {
     busy: write.busy,
     dialog: dialog.dialog(write.busy || write.blocked !== null),
     undo,
+    pushTo,
     reset,
     cherryPick: (item: GitHistoryItem) => void integrate(item, 'cherry-pick'),
     revert: (item: GitHistoryItem) => void integrate(item, 'revert'),

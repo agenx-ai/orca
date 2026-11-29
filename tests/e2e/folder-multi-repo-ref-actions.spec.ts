@@ -287,10 +287,11 @@ test('folder branches view merges, rebases, pushes, renames and deletes branches
   expect(isAncestor(repoPath, rebaseTip, 'main')).toBe(true)
   expect(git(repoPath, 'log', '-1', '--format=%s', 'main')).toBe('topic-merge change')
 
-  // main is ahead of origin/main, so its row offers Push; it pushes to the upstream.
-  await branchRow('main').hover()
-  await branchRow('main').getByTestId('scm-branch-push').click()
-  await expect(orcaPage.getByText('Pushed main to origin.')).toBeVisible({ timeout: 30_000 })
+  // The current row uses the ordinary Push and refreshes the branch's ahead count.
+  const current = branchRow('main')
+  await current.hover()
+  await current.getByTestId('scm-branch-push').click()
+  await expect(current.getByTestId('scm-branch-fetch')).toBeVisible({ timeout: 30_000 })
   expect(git(origin, 'rev-parse', 'main')).toBe(git(repoPath, 'rev-parse', 'main'))
 
   // A branch without an upstream publishes to the only remote and tracks it.

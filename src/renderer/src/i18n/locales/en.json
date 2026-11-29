@@ -25052,6 +25052,21 @@
     }
   },
   "sourceControl": {
+    "commitHover": {
+      "you": "You",
+      "committedAt": "{{date}}, committed {{time}}",
+      "noFiles": "No files changed",
+      "filesAdded_one": "{{count}} file added",
+      "filesAdded_other": "{{count}} files added",
+      "filesModified_one": "{{count}} file changed",
+      "filesModified_other": "{{count}} files changed",
+      "filesDeleted_one": "{{count}} file deleted",
+      "filesDeleted_other": "{{count}} files deleted",
+      "insertions_one": "{{count}} addition",
+      "insertions_other": "{{count}} additions",
+      "deletions_one": "{{count}} deletion",
+      "deletions_other": "{{count}} deletions"
+    },
     "refWorkingTree": {
       "tooLarge": "Too many changed files ({{count}}) to list over this connection."
     },
@@ -25135,7 +25150,6 @@
         "renameTitle": "Rename Branch",
         "renamed": "Renamed {{branch}} to {{name}}.",
         "switch": "Switch to Branch",
-        "switchTo": "Switch to {{branch}}",
         "title": "Branches",
         "upstreamGone": "⇄ {{upstream}} (gone)",
         "worktreeBadge": "worktree"
@@ -25304,6 +25318,33 @@
         "title": "Tags"
       },
       "updateHost": "Update Orca on {{host}} to use {{view}}",
+      "inlineActions": {
+        "compareFailed": "Could not compare revisions.",
+        "compareWithOrFromHead": "Compare with/from HEAD",
+        "compareWorking": "Compare Working Tree with Here",
+        "copyMessage": "Copy Commit Message",
+        "copyRemoteFailed": "Failed to copy the remote commit URL.",
+        "copyRemoteUrl": "Copy Remote Commit URL",
+        "copySha": "Copy SHA",
+        "createReview": "Create Pull Request…",
+        "directSsh": "This action requires a paired Orca host for this repository.",
+        "noTrackingBranch": "Could not determine which remote branch to use.",
+        "openAllChanges": "Open All Changes",
+        "openRemoteCommit": "Open Commit on Remote",
+        "openWorkingChanges": "Open All Changes with Working Tree",
+        "publishBranch": "Publish Branch",
+        "pull": "Pull",
+        "pulledBranch": "Pulled {{branch}}.",
+        "push": "Push",
+        "pushTo": "Push to Here…",
+        "pushToDescription": "Push up to this commit to {{remoteBranch}}. Newer commits stay local.",
+        "pushToTitle": "Push to This Commit?",
+        "pushedToCommit": "Pushed through {{commit}} to {{remoteBranch}}.",
+        "remoteCommitUrl": "Remote commit URL",
+        "switchBranch": "Switch Branch…",
+        "switchToBranch": "Switch to Branch…",
+        "upstreamChanged": "The current branch or its upstream changed. Try again."
+      },
       "writeUpgrade": "Update Orca on {{host}} to use this action.",
       "worktrees": {
         "copyFailed": "Could not copy the path.",

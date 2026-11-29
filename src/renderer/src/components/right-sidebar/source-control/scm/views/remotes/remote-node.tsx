@@ -8,6 +8,7 @@ import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git
 import type { ScmRepo } from '../../repos/scm-repo-types'
 import { useScmWriteGate } from '../../repos/scm-write-gate'
 import type { CommitNodeActions } from '../commits/commit-node-menu'
+import { BranchInlineActions } from '../branches/branch-inline-actions'
 import { ScmViewRefCommits } from '../scm-view-ref-commits'
 import { ScmViewRowAction } from '../scm-view-row-action'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
@@ -106,6 +107,7 @@ export function RemoteNode({
       {expanded
         ? group.branches.map(({ ref, shortName }) => {
             const open = branches.expanded.has(ref.id)
+            const branchName = remoteTrackingSourceBranch(ref.id, remote.fetchRefspecs)
             const page = branches.commits[ref.id]
             // Tips outside the shared page get their time once the branch's own page loaded.
             const time =
@@ -130,11 +132,24 @@ export function RemoteNode({
                       }
                       tooltip={ref.name}
                       onActivate={() => branches.toggleBranch(ref)}
+                      actions={
+                        <BranchInlineActions
+                          branch={ref}
+                          repo={repo}
+                          source={{
+                            kind: 'remote',
+                            remote,
+                            branchName,
+                            busy: actions.busy,
+                            fetch: (name) => actions.fetchBranch(remote.name, name)
+                          }}
+                        />
+                      }
                     />
                   </ContextMenuTrigger>
                   <RemoteBranchNodeMenu
                     remote={remote.name}
-                    branch={remoteTrackingSourceBranch(ref.id, remote.fetchRefspecs)}
+                    branch={branchName}
                     repo={repo}
                     actions={actions}
                   />

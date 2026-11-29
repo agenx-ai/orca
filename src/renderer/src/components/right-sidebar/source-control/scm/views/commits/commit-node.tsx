@@ -1,10 +1,15 @@
-import React from 'react'
+import React, { memo } from 'react'
 import { ArrowUp } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiCoarseRelativeTime } from '@/i18n/relative-time-format'
+import {
+  isGitUser,
+  type GitUserIdentity
+} from '../../../../../../../../shared/git/git-user-identity'
 import { dedupeRemoteTrackingRefs } from '../../../../../../../../shared/git/history/git-history-ref-display'
+import type { GitHistoryItemViewModel } from '../../../../../../../../shared/git/history/git-history-graph'
 import type { GitHistoryItem } from '../../../../../../../../shared/git/history/git-history-types'
 import {
   GitHistoryCommitFiles,
@@ -14,7 +19,10 @@ import { GitHistoryRefBadge } from '../../../sync/git-history-row'
 import { GitAuthorAvatar } from '../git-author-avatar'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
 import type { ScmRepo } from '../../repos/scm-repo-types'
+import { CommitHoverCard } from './commit-hover-card'
 import { CommitNodeMenu, type CommitNodeActions } from './commit-node-menu'
+import { CommitInlineActions } from './commit-inline-actions'
+import { ScmCommitGraphBlock, ScmCommitGraphRow, scmCommitGraphStart } from './scm-commit-graph'
 
 const MAX_REF_BADGES = 2
 
@@ -38,10 +46,15 @@ function UnpushedIcon(): React.JSX.Element {
 }
 
 /** One commit: ref badges, subject, author and age; expands to its files. */
-export function CommitNode({
+export const CommitNode = memo(function CommitNode({
   item,
+  currentUser,
+  currentRefId,
+  loadCommitFiles,
   listId,
   depth,
+  graph,
+  firstGraphRow,
   unpushed,
   menuUnpushed,
   expanded,
@@ -53,8 +66,13 @@ export function CommitNode({
   onToggle
 }: {
   item: GitHistoryItem
+  currentUser?: GitUserIdentity
+  currentRefId?: string
+  loadCommitFiles: (item: GitHistoryItem) => void
   listId: string
   depth: number
+  graph?: GitHistoryItemViewModel
+  firstGraphRow: boolean
   unpushed: boolean | undefined
   menuUnpushed: boolean
   expanded: boolean
@@ -65,7 +83,7 @@ export function CommitNode({
   actions: CommitNodeActions
   /** The row lists HEAD's own history: Undo may apply, Cherry Pick does not. */
   inHeadHistory?: boolean
-  onToggle: () => void
+  onToggle: (item: GitHistoryItem) => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
@@ -75,53 +93,84 @@ export function CommitNode({
     item.timestamp !== undefined && loadedAt > 0
       ? formatUiCoarseRelativeTime(item.timestamp - loadedAt, intlLocale)
       : ''
+  const author =
+    currentUser &&
+    isGitUser(currentUser, { name: item.author ?? '', email: item.authorEmail ?? '' })
+      ? t('sourceControl.commitHover.you', 'You')
+      : item.author
   const description =
-    item.author && age
-      ? t('sourceControl.views.commitDescription', '{{author}}, {{time}}', {
-          author: item.author,
-          time: age
-        })
-      : item.author || age
+    author && age
+      ? t('sourceControl.views.commitDescription', '{{author}}, {{time}}', { author, time: age })
+      : author || age
   return (
     <>
       <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <ScmViewTreeRow
-            nodeId={nodeId}
-            data-testid="scm-commit-row"
-            data-commit={item.id}
-            data-unpushed={unpushed ? 'true' : undefined}
-            depth={depth}
-            expanded={expanded}
-            icon={
-              unpushed ? (
-                <UnpushedIcon />
-              ) : unpushed === undefined ? (
-                <span />
-              ) : (
-                <GitAuthorAvatar name={item.author} email={item.authorEmail} />
-              )
-            }
-            leading={
-              refs.length > 0 ? (
-                <span className="flex shrink-0 items-center gap-0.5">
-                  {refs.slice(0, MAX_REF_BADGES).map((ref) => (
-                    <GitHistoryRefBadge key={ref.id} itemRef={ref} />
-                  ))}
-                  {refs.length > MAX_REF_BADGES ? (
-                    <span className="text-3xs text-muted-foreground">
-                      +{refs.length - MAX_REF_BADGES}
-                    </span>
-                  ) : null}
-                </span>
-              ) : null
-            }
-            label={item.subject}
-            description={description}
-            tooltip={`${item.displayId ?? item.id.slice(0, 7)}  ${item.message || item.subject}`}
-            onActivate={onToggle}
-          />
-        </ContextMenuTrigger>
+        <CommitHoverCard
+          item={item}
+          author={author}
+          now={loadedAt}
+          currentRefId={currentRefId}
+          entries={files}
+          repo={repo}
+          onLoad={loadCommitFiles}
+        >
+          <ContextMenuTrigger asChild>
+            <ScmViewTreeRow
+              nodeId={nodeId}
+              data-testid="scm-commit-row"
+              data-commit={item.id}
+              data-unpushed={unpushed ? 'true' : undefined}
+              depth={depth}
+              graph={
+                graph && (
+                  <ScmCommitGraphRow
+                    row={
+                      firstGraphRow
+                        ? { ...graph, inputSwimlanes: scmCommitGraphStart(graph) }
+                        : graph
+                    }
+                  />
+                )
+              }
+              expanded={expanded}
+              icon={
+                unpushed ? (
+                  <UnpushedIcon />
+                ) : unpushed === undefined ? (
+                  <span />
+                ) : (
+                  <GitAuthorAvatar name={item.author} email={item.authorEmail} />
+                )
+              }
+              leading={
+                refs.length > 0 ? (
+                  <span className="flex shrink-0 items-center gap-0.5">
+                    {refs.slice(0, MAX_REF_BADGES).map((ref) => (
+                      <GitHistoryRefBadge key={ref.id} itemRef={ref} />
+                    ))}
+                    {refs.length > MAX_REF_BADGES ? (
+                      <span className="text-3xs text-muted-foreground">
+                        +{refs.length - MAX_REF_BADGES}
+                      </span>
+                    ) : null}
+                  </span>
+                ) : null
+              }
+              label={item.subject}
+              description={description}
+              onActivate={() => onToggle(item)}
+              actions={
+                <CommitInlineActions
+                  item={item}
+                  repo={repo}
+                  actions={actions}
+                  unpushed={unpushed}
+                  inHeadHistory={inHeadHistory}
+                />
+              }
+            />
+          </ContextMenuTrigger>
+        </CommitHoverCard>
         <CommitNodeMenu
           item={item}
           repo={repo}
@@ -131,14 +180,16 @@ export function CommitNode({
         />
       </ContextMenu>
       {expanded ? (
-        <div style={{ paddingLeft: depth * SCM_VIEW_INDENT_PX }}>
-          <GitHistoryCommitFiles
-            selectionPrefix={nodeId}
-            state={files ?? { status: 'loading' }}
-            onOpenFile={(entry, event) => actions.openCommitFile(item, entry, event)}
-          />
-        </div>
+        <ScmCommitGraphBlock depth={depth} lanes={graph?.outputSwimlanes}>
+          <div style={{ paddingLeft: depth * SCM_VIEW_INDENT_PX }}>
+            <GitHistoryCommitFiles
+              selectionPrefix={nodeId}
+              state={files ?? { status: 'loading' }}
+              onOpenFile={(entry, event) => actions.openCommitFile(item, entry, event)}
+            />
+          </div>
+        </ScmCommitGraphBlock>
       ) : null}
     </>
   )
-}
+})
