@@ -11,7 +11,12 @@ import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-
 import type React from 'react'
 import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
 
-export type GitHistoryCommitAction = 'open-remote' | 'copy-hash' | 'copy-message' | 'explain'
+export type GitHistoryCommitAction =
+  | 'open-remote'
+  | 'copy-remote-url'
+  | 'copy-hash'
+  | 'copy-message'
+  | 'explain'
 
 export function GitHistoryCommitContextMenu({
   item,

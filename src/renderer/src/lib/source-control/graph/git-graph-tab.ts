@@ -281,7 +281,7 @@ export async function openGitGraph(
   // Lazy so a split is created only when a new tab actually opens.
   resolveTargetGroupId?: () => string | undefined,
   executionHostId?: ExecutionHostId
-): Promise<void> {
+): Promise<string | undefined> {
   const supported = await probeGitGraphSupport(worktreeId, executionHostId)
   if (!supported) {
     return
@@ -299,9 +299,9 @@ export async function openGitGraph(
   const openId = findOpenGitGraphTabId(state, worktreeId, scope.route.executionHostId)
   if (openId) {
     openWorkspaceEditorItem(state, openId, placementId, label, 'git-graph')
-    return
+    return openId
   }
-  state.openFile(
+  return state.openFile(
     {
       filePath: id,
       relativePath: label,

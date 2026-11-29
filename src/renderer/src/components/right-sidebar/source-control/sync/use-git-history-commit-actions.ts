@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { requireGitOwnerTarget } from './worktree-git-owner-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -60,25 +60,31 @@ export function useGitHistoryCommitActions({
   const placementWorkspaceId = placementWorkspaceIdOverride ?? scope?.placementWorkspaceId
   const runtimeEnvironmentId = runtimeEnvironmentIdOverride ?? scope?.runtimeOwnerEnvironmentId
 
-  // Share compare results across expansion and diff opening to avoid a second round-trip.
-  const commitCompareCacheRef = useRef<Map<string, GitCommitCompareResult>>(new Map())
+  // Share in-flight and completed compares across hover, expansion and diff opening.
+  const commitCompareCacheRef = useRef(
+    new Map<string, GitCommitCompareResult | Promise<GitCommitCompareResult>>()
+  )
+  const targetKey =
+    activeRepoTarget?.kind === 'environment'
+      ? activeRepoTarget.environmentId
+      : activeRepoTarget?.kind
 
-  // Bound cached commit comparisons to the current worktree.
   useEffect(() => {
     commitCompareCacheRef.current = new Map()
-  }, [activeWorktreeId])
+  }, [activeWorktreeId, worktreePath, executionHostId, ownerConnectionId, targetKey])
 
-  const loadCommitFiles = useCallback(
-    async (item: GitHistoryItem): Promise<GitBranchChangeEntry[]> => {
+  const loadCommitCompare = useCallback(
+    async (item: GitHistoryItem): Promise<GitCommitCompareResult | undefined> => {
       if (!activeWorktreeId || !worktreePath) {
-        return EMPTY_BRANCH_CHANGE_ENTRIES
+        return undefined
       }
-      const cached = commitCompareCacheRef.current.get(item.id)
+      const cache = commitCompareCacheRef.current
+      const cached = cache.get(item.id)
       if (cached) {
-        return cached.entries
+        return cached
       }
       const connectionId = sourceControlConnectionId(scope, activeWorktreeId, ownerConnectionId)
-      const result = await getRuntimeGitCommitCompare(
+      const request = getRuntimeGitCommitCompare(
         {
           // Compare on the repo owner, which may differ from the focused host.
           target: requireGitOwnerTarget(activeRepoTarget),
@@ -88,19 +94,32 @@ export function useGitHistoryCommitActions({
         },
         item.id
       )
-      if (result.summary.status !== 'ready') {
-        throw new Error(
-          result.summary.errorMessage ??
-            translate(
-              'auto.components.right.sidebar.SourceControl.8a5ba6a988',
-              'Failed to load commit diff'
+        .then((result) => {
+          if (result.summary.status !== 'ready') {
+            throw new Error(
+              result.summary.errorMessage ??
+                translate(
+                  'auto.components.right.sidebar.SourceControl.8a5ba6a988',
+                  'Failed to load commit diff'
+                )
             )
-        )
-      }
-      commitCompareCacheRef.current.set(item.id, result)
-      return result.entries
+          }
+          cache.set(item.id, result)
+          return result
+        })
+        .catch((error: unknown) => {
+          cache.delete(item.id)
+          throw error
+        })
+      cache.set(item.id, request)
+      return request
     },
     [activeRepoTarget, activeWorktreeId, scope, worktreePath, ownerConnectionId]
+  )
+  const loadCommitFiles = useCallback(
+    async (item: GitHistoryItem): Promise<GitBranchChangeEntry[]> =>
+      (await loadCommitCompare(item))?.entries ?? EMPTY_BRANCH_CHANGE_ENTRIES,
+    [loadCommitCompare]
   )
 
   const openHistoryCommitDiff = useCallback(
@@ -109,9 +128,8 @@ export function useGitHistoryCommitActions({
         return
       }
       try {
-        await loadCommitFiles(item)
-        const cached = commitCompareCacheRef.current.get(item.id)
-        if (!cached) {
+        const compare = await loadCommitCompare(item)
+        if (!compare) {
           return
         }
         useAppStore
@@ -119,8 +137,8 @@ export function useGitHistoryCommitActions({
           .openCommitAllDiffs(
             activeWorktreeId,
             worktreePath,
-            cached.summary,
-            cached.entries,
+            compare.summary,
+            compare.entries,
             item.subject,
             item.message,
             { placementWorkspaceId, runtimeEnvironmentId, executionHostId }
@@ -138,7 +156,7 @@ export function useGitHistoryCommitActions({
     },
     [
       activeWorktreeId,
-      loadCommitFiles,
+      loadCommitCompare,
       placementWorkspaceId,
       executionHostId,
       runtimeEnvironmentId,
@@ -156,7 +174,7 @@ export function useGitHistoryCommitActions({
         return
       }
       const cached = commitCompareCacheRef.current.get(item.id)
-      if (!cached) {
+      if (!cached || cached instanceof Promise) {
         return
       }
       const targetGroupId = resolveSplitTargetGroupId(event)
@@ -213,7 +231,7 @@ export function useGitHistoryCommitActions({
 
   const handleCommitAction = useCallback(
     (action: GitHistoryCommitAction, item: GitHistoryItem): void => {
-      if (action === 'open-remote') {
+      if (action === 'open-remote' || action === 'copy-remote-url') {
         if (!activeWorktreeId || !worktreePath) {
           return
         }
@@ -227,7 +245,7 @@ export function useGitHistoryCommitActions({
           },
           { sha: item.id }
         )
-          .then((url) => {
+          .then(async (url) => {
             if (!url) {
               toast.error(
                 translate(
@@ -237,6 +255,12 @@ export function useGitHistoryCommitActions({
               )
               return
             }
+            if (action === 'copy-remote-url') {
+              return copyCommitText(
+                url,
+                translate('sourceControl.views.inlineActions.remoteCommitUrl', 'Remote commit URL')
+              )
+            }
             return openWorkspaceBrowserTab({
               workspaceId: activeWorktreeId,
               url,
@@ -245,10 +269,15 @@ export function useGitHistoryCommitActions({
           })
           .catch(() => {
             toast.error(
-              translate(
-                'auto.components.right.sidebar.SourceControl.15b6e834ac',
-                'Failed to open commit in browser'
-              )
+              action === 'copy-remote-url'
+                ? translate(
+                    'sourceControl.views.inlineActions.copyRemoteFailed',
+                    'Failed to copy the remote commit URL.'
+                  )
+                : translate(
+                    'auto.components.right.sidebar.SourceControl.15b6e834ac',
+                    'Failed to open commit in browser'
+                  )
             )
           })
         return
@@ -278,5 +307,8 @@ export function useGitHistoryCommitActions({
     [activeRepoTarget, activeWorktreeId, copyCommitText, scope, worktreePath, ownerConnectionId]
   )
 
-  return { loadCommitFiles, openHistoryCommitDiff, openCommitFile, handleCommitAction }
+  return useMemo(
+    () => ({ loadCommitFiles, openHistoryCommitDiff, openCommitFile, handleCommitAction }),
+    [loadCommitFiles, openHistoryCommitDiff, openCommitFile, handleCommitAction]
+  )
 }

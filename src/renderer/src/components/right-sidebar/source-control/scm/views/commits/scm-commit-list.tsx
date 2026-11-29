@@ -1,11 +1,13 @@
 import { Fragment } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import type { GitHistoryItemViewModel } from '../../../../../../../../shared/git/history/git-history-graph'
 import type { GitHistoryResult } from '../../../../../../../../shared/git/history/git-history-types'
 import type { useGitHistoryCommitFiles } from '../../../sync/use-git-history-commit-files'
 import type { ScmRepo } from '../../repos/scm-repo-types'
 import { SCM_VIEW_INDENT_PX } from '../scm-view-tree-row'
 import { CommitNode } from './commit-node'
 import type { CommitNodeActions } from './commit-node-menu'
+import { ScmCommitGraphContinuation } from './scm-commit-graph'
 
 const MARKERS = [7, 25, 77] as const
 
@@ -14,6 +16,7 @@ export function ScmCommitList({
   files,
   listId,
   depth,
+  graphRows,
   repo,
   actions,
   loadedAt,
@@ -26,6 +29,7 @@ export function ScmCommitList({
   files: ReturnType<typeof useGitHistoryCommitFiles>
   listId: string
   depth: number
+  graphRows?: readonly GitHistoryItemViewModel[]
   repo: ScmRepo
   actions: CommitNodeActions
   loadedAt: number
@@ -47,6 +51,7 @@ export function ScmCommitList({
   let nextMarker = 0
   const rows: React.JSX.Element[] = []
   for (const [index, item] of result.items.entries()) {
+    const graph = graphRows?.[index]
     const timestamp = item.committerTimestamp ?? item.timestamp
     const day = timestamp === undefined ? Number.NaN : new Date(timestamp).setUTCHours(0, 0, 0, 0)
     const previousMarker = nextMarker
@@ -60,15 +65,27 @@ export function ScmCommitList({
           <div
             data-testid="scm-commit-date-marker"
             className="flex h-5.5 items-center truncate pr-1 text-2xs text-muted-foreground"
-            style={{ paddingLeft: 24 + depth * SCM_VIEW_INDENT_PX }}
+            style={{ paddingLeft: (graph ? 4 : 24) + depth * SCM_VIEW_INDENT_PX }}
           >
-            {labels[nextMarker - 1]}
+            {graph ? (
+              <>
+                <ScmCommitGraphContinuation lanes={graph.inputSwimlanes} />
+                <span className="truncate pl-6">{labels[nextMarker - 1]}</span>
+              </>
+            ) : (
+              labels[nextMarker - 1]
+            )}
           </div>
         ) : null}
         <CommitNode
           item={item}
+          currentUser={result.currentUser}
+          currentRefId={result.currentRef?.id}
+          loadCommitFiles={files.loadCommitFiles}
           listId={listId}
           depth={depth}
+          graph={graph}
+          firstGraphRow={index === 0}
           unpushed={unpushed === null ? undefined : (unpushed?.has(item.id) ?? false)}
           menuUnpushed={menuUnpushed?.has(item.id) ?? false}
           expanded={files.expanded.has(item.id)}
@@ -77,7 +94,7 @@ export function ScmCommitList({
           repo={repo}
           actions={actions}
           inHeadHistory={inHeadHistory}
-          onToggle={() => files.handleToggleExpand(item)}
+          onToggle={files.handleToggleExpand}
         />
       </Fragment>
     )

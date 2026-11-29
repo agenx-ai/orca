@@ -17,6 +17,7 @@ export function useGitHistoryCommitFiles(
 ): {
   expanded: ReadonlySet<string>
   filesByCommit: Readonly<Record<string, GitHistoryCommitFilesState>>
+  loadCommitFiles: (item: GitHistoryItem) => void
   handleToggleExpand: (item: GitHistoryItem) => void
 } {
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set())
@@ -36,20 +37,10 @@ export function useGitHistoryCommitFiles(
     loadedCommitsRef.current = new Set([...loadedCommitsRef.current].filter((id) => ids.has(id)))
   }, [result])
 
-  const handleToggleExpand = useCallback(
+  const loadCommitFiles = useCallback(
     (item: GitHistoryItem): void => {
       const id = item.id
-      const willExpand = !expanded.has(id)
-      setExpanded((prev) => {
-        const next = new Set(prev)
-        if (willExpand) {
-          next.add(id)
-        } else {
-          next.delete(id)
-        }
-        return next
-      })
-      if (!willExpand || !onLoadCommitFiles || loadedCommitsRef.current.has(id)) {
+      if (!onLoadCommitFiles || loadedCommitsRef.current.has(id)) {
         return
       }
       loadedCommitsRef.current.add(id)
@@ -75,8 +66,27 @@ export function useGitHistoryCommitFiles(
           }))
         })
     },
-    [expanded, onLoadCommitFiles]
+    [onLoadCommitFiles]
   )
 
-  return { expanded, filesByCommit, handleToggleExpand }
+  const handleToggleExpand = useCallback(
+    (item: GitHistoryItem): void => {
+      const willExpand = !expanded.has(item.id)
+      setExpanded((prev) => {
+        const next = new Set(prev)
+        if (willExpand) {
+          next.add(item.id)
+        } else {
+          next.delete(item.id)
+        }
+        return next
+      })
+      if (willExpand) {
+        loadCommitFiles(item)
+      }
+    },
+    [expanded, loadCommitFiles]
+  )
+
+  return { expanded, filesByCommit, loadCommitFiles, handleToggleExpand }
 }

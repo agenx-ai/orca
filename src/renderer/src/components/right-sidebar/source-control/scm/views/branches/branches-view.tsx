@@ -1,3 +1,4 @@
+import { ScmInlineActionProvider, useScmInlineRemotes } from '../scm-inline-action-context'
 import React, { useState } from 'react'
 import { Folder, FolderOpen } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -107,6 +108,7 @@ function useBranchNodeActions(
     merge: writes.merge,
     rebase: writes.rebase,
     push: writes.push,
+    fetchBranch: writes.fetchBranch,
     rename: writes.rename,
     remove: writes.remove,
     removeRemote: writes.removeRemote,
@@ -148,6 +150,7 @@ export function BranchesView({
 }: ScmViewContentProps): React.JSX.Element {
   const t = useTranslate()
   const branches = useScmViewBranches(repo, refreshRevision, 'branches')
+  const remotes = useScmInlineRemotes(repo, refreshRevision)
   const { resolveSplitTargetGroupId } = useScmViewRowOpening(repo)
   const commitActions = useGitHistoryCommitActions({
     activeWorktreeId: repo.worktreeId,
@@ -187,7 +190,7 @@ export function BranchesView({
     }
     setOpenFolders(next)
   }
-  return (
+  const content = (
     <div
       data-testid="scm-branches-view"
       data-repo={repo.nested?.relativePath}
@@ -229,5 +232,15 @@ export function BranchesView({
         />
       ) : null}
     </div>
+  )
+  return (
+    <ScmInlineActionProvider
+      repo={repo}
+      refreshRevision={refreshRevision}
+      remotes={remotes}
+      currentBranch={branches.data?.local.find((ref) => ref.id === branches.data?.currentId)}
+    >
+      {content}
+    </ScmInlineActionProvider>
   )
 }

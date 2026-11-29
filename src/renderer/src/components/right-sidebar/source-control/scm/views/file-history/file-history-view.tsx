@@ -267,7 +267,11 @@ export function FileHistoryView({
     )
   }
   return (
-    <ScmViewRepoScope key={match.repo.key} repo={match.repo}>
+    <ScmViewRepoScope
+      key={match.repo.key}
+      repo={match.repo}
+      inlineActions={{ refreshRevision, readCurrentBranch: true }}
+    >
       <FileHistoryRepoContent
         repo={match.repo}
         file={file}

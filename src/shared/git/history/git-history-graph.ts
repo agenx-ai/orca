@@ -63,7 +63,7 @@ function findLastNodeIndex(nodes: readonly GitHistoryGraphNode[], id: string): n
 }
 
 export function getGitHistoryLabelColor(
-  historyItem: GitHistoryItem,
+  historyItem: Pick<GitHistoryItem, 'id' | 'references'>,
   colorMap: Map<string, GitHistoryGraphColorId | undefined>
 ): GitHistoryGraphColorId | undefined {
   if (historyItem.id === GIT_HISTORY_INCOMING_CHANGES_ID) {
@@ -115,7 +115,7 @@ export type GitHistoryGraphState = {
 export function appendGitHistoryViewModels(
   historyItems: readonly GitHistoryItem[],
   state: GitHistoryGraphState,
-  parentById: (id: string) => GitHistoryItem | undefined,
+  parentById: (id: string) => Pick<GitHistoryItem, 'id' | 'references'> | undefined,
   colorMap: Map<string, GitHistoryGraphColorId | undefined>,
   currentRef?: GitHistoryItemRef,
   remoteRef?: GitHistoryItemRef,

@@ -41,6 +41,25 @@ import {
   type WriteOutcome
 } from './repository-action-prompts'
 
+/** Runs the existing fetch, pull or push for this checkout and its configured destination. */
+export function runRepositoryRemoteAction(
+  repo: ScmRepo,
+  kind: RepositoryRemoteAction
+): Promise<void> {
+  const store = useAppStore.getState()
+  const { worktreeId, worktreePath, executionHostId, connectionId, target } = repo
+  const pushTarget = worktreeCopyPushTarget(store, worktreeId, executionHostId)
+  const id = connectionId ?? undefined
+  const options = { runtimeTarget: target }
+  if (kind === 'fetch') {
+    return store.fetchBranch(worktreeId, worktreePath, id, pushTarget, options)
+  }
+  if (kind === 'pull') {
+    return store.pullBranch(worktreeId, worktreePath, id, pushTarget, options)
+  }
+  return store.pushBranch(worktreeId, worktreePath, false, id, pushTarget, options)
+}
+
 /**
  * Row and menu actions for one repository. Writes re-read the write gate when they run, because
  * menus and prompts settle after the row rendered; each write refreshes the repository after.
@@ -106,23 +125,9 @@ export function useRepositoryActions({
   const pushTargetNow = () =>
     worktreeCopyPushTarget(useAppStore.getState(), repo.worktreeId, repo.executionHostId)
 
-  // VS Code reports fetch, pull and push only through the status and sync counts, not a toast.
+  // Store actions report failures and publish the shared sync status.
   const remote = (kind: RepositoryRemoteAction): Promise<void> =>
-    write(async () => {
-      const store = useAppStore.getState()
-      const pushTarget = pushTargetNow()
-      const id = repo.connectionId ?? undefined
-      const options = { runtimeTarget: repo.target }
-      const { worktreeId, worktreePath } = repo
-      if (kind === 'fetch') {
-        await store.fetchBranch(worktreeId, worktreePath, id, pushTarget, options)
-      } else if (kind === 'pull') {
-        await store.pullBranch(worktreeId, worktreePath, id, pushTarget, options)
-      } else {
-        await store.pushBranch(worktreeId, worktreePath, false, id, pushTarget, options)
-      }
-      return { message: null }
-    }, true)
+    write(() => runRepositoryRemoteAction(repo, kind).then(() => ({ message: null })), true)
 
   const undoCommit = async (summary: ScmRepoSummary): Promise<void> => {
     const head = summary.head

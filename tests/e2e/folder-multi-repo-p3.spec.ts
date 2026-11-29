@@ -327,7 +327,7 @@ test('folder views pane follows the focused repository', async ({
   await expect(commitRows.filter({ hasText: 'only in b' })).toBeVisible({ timeout: 30_000 })
   await expect(commitsView).toHaveCount(1)
   const selected = commitRows.filter({ hasText: 'only in b' })
-  await selected.getByRole('button').click()
+  await selected.getByRole('button', { name: /only in b/ }).click()
   await expect(selected).toHaveAttribute('data-current', 'true')
 
   await repoRow(orcaPage, 'focus-repo-a').getByText('focus-repo-a', { exact: true }).click()
@@ -432,20 +432,23 @@ test('folder Views select commit and file rows and show unpublished icons and da
   await expect(view.locator(markerRows).nth(1)).toHaveAttribute('data-commit', month)
   await expect(view.locator(markerRows).nth(2)).toHaveAttribute('data-commit', quarter)
 
-  await unpublished.getByRole('button').click()
+  await unpublished.getByRole('button', { name: /local change/ }).click()
   await expect(unpublished).toHaveAttribute('data-current', 'true')
   const file = view.getByTestId('git-history-commit-file').filter({ hasText: 'local.txt' })
   await file.click()
   await expect(orcaPage.locator('.editor-header-path').first()).toContainText('local.txt')
   await expect(file).toHaveAttribute('data-current', 'true')
   await expect(unpublished).not.toHaveAttribute('data-current', 'true')
-  await upstream.getByRole('button').click()
+  await upstream.getByRole('button', { name: /week change/ }).click()
   await expect(upstream).toHaveAttribute('data-current', 'true')
   await expect(file).not.toHaveAttribute('data-current', 'true')
 
   await showView(orcaPage, 'remotes')
   await orcaPage.getByTestId('folder-remote-row').getByRole('button').first().click()
-  await orcaPage.getByTestId('scm-remote-branch-row').getByRole('button').first().click()
+  await orcaPage
+    .getByTestId('scm-remote-branch-row')
+    .getByRole('button', { name: /^main\b/ })
+    .click()
   const remoteHistory = orcaPage.getByTestId('folder-branch-commits')
   await expect(remoteHistory.getByTestId('scm-commit-row').first()).toHaveAttribute(
     'data-commit',

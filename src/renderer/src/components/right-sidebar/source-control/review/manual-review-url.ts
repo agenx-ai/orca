@@ -10,6 +10,8 @@ import {
 
 type ManualReviewUrlInput = {
   baseRef: string | null | undefined
+  /** Let the provider select its default target when no base ref is supplied. */
+  useDefaultBase?: boolean
   branchName: string | null | undefined
   repoRemoteName?: string | null
   repoRemoteUrl?: string | null
@@ -110,7 +112,7 @@ function encodeCompareRef(ref: string): string {
 export function buildSourceControlManualReviewUrl(input: ManualReviewUrlInput): string | null {
   const baseBranch = branchFromRef(input.baseRef, input.repoRemoteName)
   const localBranch = input.branchName?.trim()
-  if (!baseBranch || !localBranch || localBranch === 'HEAD') {
+  if ((!baseBranch && !input.useDefaultBase) || !localBranch || localBranch === 'HEAD') {
     return null
   }
 
@@ -156,27 +158,27 @@ export function buildSourceControlManualReviewUrl(input: ManualReviewUrlInput): 
   switch (provider) {
     case null:
       return null
-    case 'github':
-      return `${baseRepo.webBaseUrl}/compare/${encodeCompareRef(baseBranch)}...${encodeCompareRef(
-        githubHeadRef(baseRepo, headRepo, headBranch)
-      )}?expand=1`
+    case 'github': {
+      const head = githubHeadRef(baseRepo, headRepo, headBranch)
+      return `${baseRepo.webBaseUrl}/compare/${encodeCompareRef(baseBranch ? `${baseBranch}...${head}` : head)}?expand=1`
+    }
     case 'gitlab':
       // Open GitLab’s MR form in the source project; the base project cannot resolve a fork’s source branch.
       return appendQuery(`${headRepo.webBaseUrl}/-/merge_requests/new`, {
         'merge_request[source_branch]': headBranch,
-        'merge_request[target_branch]': baseBranch
+        ...(baseBranch ? { 'merge_request[target_branch]': baseBranch } : {})
       })
     case 'bitbucket':
       return appendQuery(`${baseRepo.webBaseUrl}/pull-requests/new`, {
         source: headBranch,
-        dest: baseBranch
+        ...(baseBranch ? { dest: baseBranch } : {})
       })
     case 'azure-devops':
       return appendQuery(`${baseRepo.webBaseUrl}/pullrequestcreate`, {
         sourceRef: `refs/heads/${headBranch}`,
-        targetRef: `refs/heads/${baseBranch}`
+        ...(baseBranch ? { targetRef: `refs/heads/${baseBranch}` } : {})
       })
     case 'gitea':
-      return `${baseRepo.webBaseUrl}/compare/${encodeCompareRef(baseBranch)}...${encodeCompareRef(headBranch)}`
+      return `${baseRepo.webBaseUrl}/compare/${encodeCompareRef(baseBranch ? `${baseBranch}...${headBranch}` : headBranch)}`
   }
 }

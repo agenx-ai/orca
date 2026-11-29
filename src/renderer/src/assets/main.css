@@ -106,6 +106,8 @@
   --color-question-card-border: var(--question-card-border);
   --color-question-option-border: var(--question-option-border);
   --color-chat-focus-ring: var(--chat-focus-ring);
+  --color-git-ref-badge: var(--git-ref-badge);
+  --color-git-ref-badge-foreground: var(--git-ref-badge-foreground);
   --color-unread: var(--unread);
   --color-unread-inverse: var(--unread-inverse);
   --color-chart-1: var(--chart-1);
@@ -295,6 +297,8 @@
   --question-card-border-mix: 14%;
   --question-option-border-mix: 16%;
   /* A finished agent result the user hasn't seen; blue so it never reads as a state color. */
+  --git-ref-badge: var(--color-blue-700);
+  --git-ref-badge-foreground: var(--color-white);
   --unread: var(--color-blue-500);
   /* The unread dot on an inverted surface (tips): blue-500 keeps 3:1 on both the near-black and near-white inverse. */
   --unread-inverse: var(--color-blue-500);
@@ -419,6 +423,8 @@
   --agent-question-text: var(--color-orange-300);
   --question-card-border-mix: 16%;
   --question-option-border-mix: 12%;
+  --git-ref-badge: var(--color-blue-700);
+  --git-ref-badge-foreground: var(--color-white);
   --unread: var(--color-blue-400);
   --workspace-status-done: #c7a594;
   --workspace-status-review: #16a34a;

@@ -53,9 +53,13 @@ export function ScmViewsBody({
   if (!activeRepo) {
     return null
   }
+  const inlineActions =
+    view.id === 'commits' || view.id === 'contributors' || view.id === 'tags'
+      ? { refreshRevision, readCurrentBranch: view.id !== 'tags' }
+      : undefined
   return (
     <ScmViewRowSelection>
-      <ScmViewRepoScope repo={activeRepo}>
+      <ScmViewRepoScope repo={activeRepo} inlineActions={inlineActions}>
         <Content repo={activeRepo} refreshRevision={refreshRevision} depth={0} />
       </ScmViewRepoScope>
     </ScmViewRowSelection>

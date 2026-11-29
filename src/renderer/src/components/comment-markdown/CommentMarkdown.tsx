@@ -116,6 +116,7 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   /** Give each word its own `data-word` element, for a stylesheet to animate as words arrive. */
   fadeWords?: boolean
   extension?: CommentMarkdownExtension
+  allowRawHtml?: boolean
   /** Show raw HTML that sanitize would strip as literal text instead of dropping its tags. */
   unknownHtmlAsText?: boolean
   /** GitHub strikes ~single~ tildes; agent text turns this off so ranges like 1~2 stay literal. */
@@ -144,6 +145,7 @@ const CommentMarkdown = React.memo(
       growing = false,
       fadeWords = false,
       extension,
+      allowRawHtml = true,
       onCopy,
       unknownHtmlAsText = false,
       singleTildeStrikethrough = true,
@@ -169,10 +171,10 @@ const CommentMarkdown = React.memo(
       () => ({ ...components, span: CommentMarkdownWords }),
       [components]
     )
-    const activeRehypePlugins = React.useMemo<MarkdownPlugins>(
-      () => (extension ? extensionRehypePlugins(extension) : rehypePlugins),
-      [extension]
-    )
+    const activeRehypePlugins = React.useMemo<MarkdownPlugins>(() => {
+      const plugins = extension ? extensionRehypePlugins(extension) : rehypePlugins
+      return allowRawHtml ? plugins : plugins.filter((plugin) => plugin !== rehypeRaw)
+    }, [allowRawHtml, extension])
     const activeRemarkPlugins = React.useMemo(() => {
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
       const basePlugins = singleTildeStrikethrough

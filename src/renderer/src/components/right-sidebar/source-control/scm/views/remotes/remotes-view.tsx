@@ -1,10 +1,11 @@
+import { ScmInlineActionProvider, useScmInlineRemotes } from '../scm-inline-action-context'
 import React, { useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   addRuntimeGitRemote,
+  fastForwardRuntimeGitBranch,
   fetchRuntimeGitRemote,
-  listRuntimeGitRemotes,
   pruneRuntimeGitRemote,
   removeRuntimeGitRemote
 } from '@/runtime/source-control/git/runtime-git-remote-client'
@@ -18,7 +19,6 @@ import { useScmPaneCollapsed } from '../../panes/scm-pane-collapsed'
 import type { ScmViewContentProps } from '../scm-view-registry'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
 import { useScmViewBranches } from '../use-scm-view-branches'
-import { useScmViewRepoRead } from '../use-scm-view-repo-read'
 import { useScmViewRowOpening } from '../use-scm-view-row-opening'
 import { useScmViewWrite } from '../use-scm-view-write'
 import { useScmViewConfirm } from '../scm-view-confirm-dialog'
@@ -55,7 +55,7 @@ function RemotesTree({ repo, refreshRevision, depth }: ScmViewContentProps): Rea
   const collapsed = useScmPaneCollapsed()
   const branches = useScmViewBranches(repo, refreshRevision, 'remotes')
   const failed = t('sourceControl.views.remotes.actionFailed', 'Remote action failed.')
-  const list = useScmViewRepoRead(repo, refreshRevision, listRuntimeGitRemotes, failed)
+  const list = useScmInlineRemotes(repo, refreshRevision)
   const write = useScmViewWrite(repo)
   const dialog = useScmViewConfirm()
   const { resolveSplitTargetGroupId } = useScmViewRowOpening(repo)
@@ -88,6 +88,14 @@ function RemotesTree({ repo, refreshRevision, depth }: ScmViewContentProps): Rea
         )
         .finally(() => setFetching(null))
     },
+    fetchBranch: (remote, remoteBranch) =>
+      void write.run(
+        (context) => fastForwardRuntimeGitBranch(context, { remote, remoteBranch }),
+        t('sourceControl.views.remotes.fetched', 'Fetched {{name}}.', {
+          name: `${remote}/${remoteBranch}`
+        }),
+        failed
+      ),
     prune: (remote) => {
       void write.run(
         (context) => pruneRuntimeGitRemote(context, remote.name),
@@ -179,7 +187,7 @@ function RemotesTree({ repo, refreshRevision, depth }: ScmViewContentProps): Rea
   }
 
   const addLabel = t('sourceControl.views.remotes.addRemote', 'Add Remote…')
-  return (
+  const content = (
     <div data-testid="scm-remotes-view" aria-busy={list.loading || undefined}>
       {body}
       {creating ? (
@@ -218,5 +226,10 @@ function RemotesTree({ repo, refreshRevision, depth }: ScmViewContentProps): Rea
         onConfirm={removeRemote}
       />
     </div>
+  )
+  return (
+    <ScmInlineActionProvider repo={repo} refreshRevision={refreshRevision} remotes={list}>
+      {content}
+    </ScmInlineActionProvider>
   )
 }

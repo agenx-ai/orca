@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { GitBranch } from 'lucide-react'
+import { GitGraphModel } from '@/components/editor/git-graph/git-graph-model'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiCoarseRelativeTime } from '@/i18n/relative-time-format'
 import { useGitHistoryCommitActions } from '../../../sync/use-git-history-commit-actions'
@@ -8,6 +9,7 @@ import type { ScmViewContentProps } from '../scm-view-registry'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
 import { useScmViewRowOpening } from '../use-scm-view-row-opening'
 import { ScmCommitList } from './scm-commit-list'
+import { ScmCommitGraphContinuation, scmCommitGraphStart } from './scm-commit-graph'
 import { CommitsCompareNode } from './commits-compare-node'
 import { useScmUnpushedCommits } from './use-scm-unpushed-commits'
 import { useCommitsHistory } from './use-commits-history'
@@ -34,6 +36,8 @@ export function CommitsView({
     resolveSplitTargetGroupId
   })
   const { result } = history
+  const [graphModel] = useState(() => new GitGraphModel({ stablePageColors: true }))
+  const { rows: graphRows } = graphModel.update(result ?? undefined)
   const commitFiles = useGitHistoryCommitFiles(result, actions.loadCommitFiles)
   const unpushed = useScmUnpushedCommits({ repo, result, headHistory: true })
   const note = (text: string, tone = 'text-muted-foreground'): React.JSX.Element => (
@@ -52,6 +56,8 @@ export function CommitsView({
   }
   const branch = result.currentRef?.name ?? repo.name
   const head = result.items[0]
+  const firstGraphRow = graphRows[0]
+  const moreLanes = graphRows.at(-1)?.outputSwimlanes ?? []
   const age =
     head?.timestamp !== undefined && history.loadedAt > 0
       ? formatUiCoarseRelativeTime(head.timestamp - history.loadedAt, intlLocale)
@@ -79,6 +85,7 @@ export function CommitsView({
             repo={repo}
             branch={branch}
             depth={depth + 1}
+            graphLanes={firstGraphRow && scmCommitGraphStart(firstGraphRow)}
             refreshRevision={refreshRevision}
           />
           {result.items.length === 0
@@ -89,6 +96,7 @@ export function CommitsView({
             files={commitFiles}
             listId={branch}
             depth={depth + 1}
+            graphRows={graphRows}
             repo={repo}
             actions={actions}
             loadedAt={history.loadedAt}
@@ -101,6 +109,7 @@ export function CommitsView({
               nodeId={`more:${branch}`}
               data-testid="scm-commits-load-more"
               depth={depth + 1}
+              graph={<ScmCommitGraphContinuation lanes={moreLanes} />}
               label={
                 <span className="text-muted-foreground">
                   {history.loadingMore

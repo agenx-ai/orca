@@ -5,11 +5,13 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { getRuntimeGitBranchCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
 import type { GitBranchCompareResult } from '../../../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitHistoryGraphNode } from '../../../../../../../../shared/git/history/git-history-graph'
 import { GitHistoryCommitFiles } from '../../../sync/git-history-commit-files'
 import type { ScmRepo } from '../../repos/scm-repo-types'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
 import { useScmViewRowOpening } from '../use-scm-view-row-opening'
 import { CommitsRefPicker, type CommitsPickedRef } from './commits-ref-picker'
+import { ScmCommitGraphBlock, ScmCommitGraphContinuation } from './scm-commit-graph'
 import { useScmPaneCollapsed } from '../../panes/scm-pane-collapsed'
 import { scmRepoGitContext, scmRepoRouteKey, useScmRepoRefsSignature } from '../scm-view-repo-git'
 
@@ -31,7 +33,6 @@ function RowIconButton({
           type="button"
           variant="ghost"
           size="icon-xs"
-          reveal="scm-row"
           className="size-5"
           aria-label={label}
           onClick={onClick}
@@ -55,11 +56,13 @@ export function CommitsCompareNode({
   repo,
   branch,
   depth,
+  graphLanes,
   refreshRevision
 }: {
   repo: ScmRepo
   branch: string
   depth: number
+  graphLanes?: readonly GitHistoryGraphNode[]
   refreshRevision: number
 }): React.JSX.Element {
   const t = useTranslate()
@@ -117,12 +120,14 @@ export function CommitsCompareNode({
       {row}
     </CommitsRefPicker>
   )
+  const graph = graphLanes && <ScmCommitGraphContinuation lanes={graphLanes} />
   if (!compareWith) {
     return withPicker(
       <ScmViewTreeRow
         nodeId="compare"
         data-testid="scm-commits-compare"
         depth={depth}
+        graph={graph}
         icon={<GitCompare className="size-3.5 text-muted-foreground" />}
         label={t(
           'sourceControl.views.comparePick',
@@ -185,6 +190,7 @@ export function CommitsCompareNode({
           nodeId="compare"
           data-testid="scm-commits-compare"
           depth={depth}
+          graph={graph}
           expanded={expanded}
           icon={<GitCompare className="size-3.5 text-muted-foreground" />}
           label={t('sourceControl.views.compareWith', 'Compare {{branch}} with {{ref}}', {
@@ -205,7 +211,11 @@ export function CommitsCompareNode({
           }
         />
       )}
-      {body}
+      {body && (
+        <ScmCommitGraphBlock depth={depth} lanes={graphLanes}>
+          {body}
+        </ScmCommitGraphBlock>
+      )}
     </>
   )
 }
