@@ -27,8 +27,11 @@ import {
   type SourceControlRowOpenEvent
 } from '../listing/split-open'
 import type { GitHistoryCommitAction } from './git-history-commit-context-menu'
-import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import { copyCommitText } from '@/lib/source-control/git-commit-text-copy'
+import {
+  gitRemoteCommitOpenFailureMessage,
+  openGitRemoteCommitPage
+} from '@/lib/source-control/git-remote-commit-open'
 
 const EMPTY_BRANCH_CHANGE_ENTRIES: GitBranchChangeEntry[] = []
 
@@ -244,23 +247,16 @@ export function useGitHistoryCommitActions({
                 translate('sourceControl.views.inlineActions.remoteCommitUrl', 'Remote commit URL')
               )
             }
-            return openWorkspaceBrowserTab({
-              workspaceId: activeWorktreeId,
-              url,
-              intent: { kind: 'url' }
-            })
+            return openGitRemoteCommitPage(placementWorkspaceId ?? activeWorktreeId, url)
           })
-          .catch(() => {
+          .catch((error: unknown) => {
             toast.error(
               action === 'copy-remote-url'
                 ? translate(
                     'sourceControl.views.inlineActions.copyRemoteFailed',
                     'Failed to copy the remote commit URL.'
                   )
-                : translate(
-                    'auto.components.right.sidebar.SourceControl.15b6e834ac',
-                    'Failed to open commit in browser'
-                  )
+                : gitRemoteCommitOpenFailureMessage(error)
             )
           })
         return
@@ -287,7 +283,14 @@ export function useGitHistoryCommitActions({
       }
       void explainCommitWithDefaultAgent(activeWorktreeId, item)
     },
-    [activeRepoTarget, activeWorktreeId, scope, worktreePath, ownerConnectionId]
+    [
+      activeRepoTarget,
+      activeWorktreeId,
+      placementWorkspaceId,
+      scope,
+      worktreePath,
+      ownerConnectionId
+    ]
   )
 
   return useMemo(
