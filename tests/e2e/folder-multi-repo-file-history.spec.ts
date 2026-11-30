@@ -172,6 +172,7 @@ test('folder file history follows the editor file, pins it, and follows renames'
   await expect(commits).toHaveCount(3)
 
   // Unpinned, it follows the editor again.
+  await revealViewsHeader(orcaPage)
   await pin.click()
   await expect(pin).toHaveAttribute('aria-pressed', 'false')
   await expect(fileRow).toContainText('notes.txt', { timeout: 30_000 })

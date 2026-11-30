@@ -26,11 +26,16 @@ const viewsHeader = (page: Page) =>
  */
 export async function revealViewsHeader(page: Page): Promise<void> {
   const header = viewsHeader(page)
-  await header.hover()
+  const actions = header.locator('[data-scm-pane-actions]')
   // Folded actions stay in the layout at zero width, so visibility alone does not prove the reveal.
-  await expect
-    .poll(async () => (await header.locator('[data-scm-pane-actions]').boundingBox())?.width ?? 0)
-    .toBeGreaterThan(0)
+  const actionsWidth = async () => (await actions.boundingBox())?.width ?? 0
+  await header.hover()
+  if ((await actionsWidth()) === 0) {
+    // Tailwind's hover variants need `(hover: hover)`, which a pointerless session (Windows over SSH)
+    // does not report; focus inside the actions reveals them as well.
+    await actions.locator('button, [tabindex]:not([tabindex="-1"])').first().focus()
+  }
+  await expect.poll(actionsWidth).toBeGreaterThan(0)
 }
 
 /** Switches the views pane to `view`: its icon, or the "…" menu when the icon does not fit. */
