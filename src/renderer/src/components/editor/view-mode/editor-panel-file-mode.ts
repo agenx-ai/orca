@@ -19,7 +19,8 @@ export function canUseChangesModeForFile(file: OpenFile): boolean {
 
 // Store-only Changes gate shared by the toolbar and shortcut; loaded-binary checks stay with panel content.
 export function canToggleChangesModeForFile(file: OpenFile): boolean {
-  if (!canUseChangesModeForFile(file) || file.csvPreviewOnly) {
+  // A revision copy is not the working file Changes compares against HEAD.
+  if (!canUseChangesModeForFile(file) || file.csvPreviewOnly || file.gitRevision) {
     return false
   }
   // Why: PDFs, media and raster images load as binary, where the toolbar hides Changes; SVG loads as markup.

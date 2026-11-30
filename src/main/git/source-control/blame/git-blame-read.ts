@@ -34,21 +34,25 @@ const blameReadDedupe = new InFlightPromiseDedupe<GitBlameResult>(180_000)
 
 /**
  * Blame `filePath` as committed at HEAD. Git runs from the file's own directory so it finds the
- * repo that owns the file, which may be a child repo of a folder workspace.
+ * repo that owns the file, which may be a child repo of a folder workspace. With `revision`, blame
+ * the file as committed there instead; its directory may no longer exist, so git runs from
+ * `worktreePath` and the working tree is not read.
  */
 export async function getBlame(
   worktreePath: string,
   filePath: string,
   options: GitRuntimeOptions = {},
   knownHeadOid?: string,
-  includeWorkingTree?: boolean
+  includeWorkingTree?: boolean,
+  revision?: string
 ): Promise<GitBlameResult> {
-  const fileDir = join(worktreePath, dirname(filePath))
-  const fileName = basename(filePath)
+  const fileDir = revision ? worktreePath : join(worktreePath, dirname(filePath))
+  const fileName = revision ? filePath : basename(filePath)
+  const readWorkingTree = includeWorkingTree && !revision
   const [head, workingTree, worktreeMtime] = await Promise.all([
-    resolveHead(fileDir, options),
-    includeWorkingTree ? readBlameWorkingTree(fileDir, fileName, options) : undefined,
-    includeWorkingTree ? readWorktreeMtime(join(fileDir, fileName), options) : undefined
+    resolveHead(fileDir, options, revision),
+    readWorkingTree ? readBlameWorkingTree(fileDir, fileName, options) : undefined,
+    readWorkingTree ? readWorktreeMtime(join(fileDir, fileName), options) : undefined
   ])
   const worktree = { ...workingTree, ...(worktreeMtime === undefined ? {} : { worktreeMtime }) }
   if (!head) {
@@ -128,7 +132,8 @@ async function readBlameWorkingTree(
 
 async function resolveHead(
   fileDir: string,
-  options: GitRuntimeOptions
+  options: GitRuntimeOptions,
+  revision = 'HEAD'
 ): Promise<{ oid: string; commonDir: string; prefix: string; shallow: boolean } | null> {
   try {
     const { stdout } = await gitExecFileAsync(
@@ -139,7 +144,7 @@ async function resolveHead(
         '--is-shallow-repository',
         '--verify',
         '--quiet',
-        'HEAD^{commit}'
+        `${revision}^{commit}`
       ],
       gitReadOptionsForWorktree(fileDir, options)
     )

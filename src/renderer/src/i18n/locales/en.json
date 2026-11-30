@@ -651,8 +651,19 @@
         "openRemote": "Open Commit on Remote",
         "changesAdded": "Changes added in {{sha}}",
         "changesBetween": "Changes {{previous}} ⟷ {{sha}}",
-        "commandFailed": "Failed to open the commit"
+        "commandFailed": "Failed to open the commit",
+        "openBlamePrior": "Open Blame Prior to this Change",
+        "unavailableAction": "{{action}} ({{reason}})",
+        "blamePriorUpdateHost": "Update Orca on {{host}} to open blame prior to this change",
+        "blamePriorRootCommit": "This commit has no parent",
+        "blamePriorFileAdded": "The file does not exist in the previous revision",
+        "openBlamePriorFailed": "Failed to open the revision"
       }
+    },
+    "gitRevision": {
+      "label": "{{name}} ({{sha}})",
+      "tooLarge": "This revision is too large to open",
+      "readFailed": "Could not read the file at this revision"
     }
   },
   "githubChecks": {

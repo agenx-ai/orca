@@ -22,6 +22,7 @@ import type {
   CommitCompareLike,
   EditorOpenTargetOptions,
   EditorTabSelection,
+  GitRevisionFile,
   OpenFile
 } from './open-file'
 import type { EditorBufferRecords } from '../buffers/editor-buffer-record'
@@ -198,6 +199,15 @@ export type EditorFilesSlice = {
     worktreePath: string,
     entry: GitBranchChangeEntry,
     compare: CommitCompareLike,
+    language: string,
+    options?: EditorOpenTargetOptions
+  ) => Pick<EditorOpenResult, 'fileId' | 'viewStateId'> | null
+  /** Opens `revision` read-only as `filePath` in `worktreeId`; null when no view opened. */
+  openFileRevision: (
+    worktreeId: string,
+    filePath: string,
+    relativePath: string,
+    revision: GitRevisionFile,
     language: string,
     options?: EditorOpenTargetOptions
   ) => Pick<EditorOpenResult, 'fileId' | 'viewStateId'> | null

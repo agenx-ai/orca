@@ -94,6 +94,10 @@ export type EditorRequestCmdSaveDetail = {
 }
 
 export function isExternalReloadableEditorTab(file: OpenFile): boolean {
+  // A revision tab shows a commit, which disk changes at its path do not touch.
+  if (file.gitRevision) {
+    return false
+  }
   return (
     file.mode === 'edit' ||
     file.mode === 'markdown-preview' ||

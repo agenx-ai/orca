@@ -2,7 +2,7 @@ import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { basename } from '@/lib/path'
 import {
-  isOpenFileOnMoveOwner,
+  openFilesMovedFrom,
   type EditorMoveOwner
 } from '@/lib/editor/file-operations/open-editor-move-owner'
 import {
@@ -16,7 +16,6 @@ import type {
   RekeyOpenFilesResult
 } from '@/store/slices/editor/types/open-file-path-rekey'
 import {
-  isPathInsideOrEqual,
   isWindowsAbsolutePathLike,
   normalizeRuntimePathSeparators,
   relativePathInsideRoot
@@ -198,10 +197,7 @@ export function remapOpenEditorTabsForPathChange({
 }): RekeyOpenFilesResult {
   const state = useAppStore.getState()
   // Rename affects its own host only; same-path tabs on SSH/runtime/local twins are distinct files.
-  const filesToMove = state.openFiles.filter(
-    (file) =>
-      isPathInsideOrEqual(fromPath, file.filePath) && isOpenFileOnMoveOwner(state, file, owner)
-  )
+  const filesToMove = openFilesMovedFrom(state, fromPath, owner)
   if (filesToMove.length === 0) {
     return { ok: true }
   }

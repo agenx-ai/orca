@@ -9,6 +9,7 @@ import {
   type FileExplorerOwnerState
 } from '@/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
 import { resolveOwner } from '../../workspace/ownership/resolve-owner'
+import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
 
 /** Track server owner (null for this app) and nested SSH owner (null for server-local, undefined for unknown). */
 type FileOwner = { runtimeEnvironmentId: string | null; sshHostId: string | null | undefined }
@@ -128,4 +129,19 @@ function ownerEnvironmentId(state: FileExplorerOwnerState, workspaceId: string):
   return match.kind === 'resolved' && match.owner.endpoint.kind === 'environment'
     ? match.owner.endpoint.environmentId
     : null
+}
+
+/** The open tabs a move of `fromPath` on `owner` retargets. A revision tab shows a commit, which a
+ * disk move does not touch. */
+export function openFilesMovedFrom(
+  state: FileExplorerOwnerState & { openFiles: OpenFile[] },
+  fromPath: string,
+  owner: EditorMoveOwner
+): OpenFile[] {
+  return state.openFiles.filter(
+    (file) =>
+      !file.gitRevision &&
+      isPathInsideOrEqual(fromPath, file.filePath) &&
+      isOpenFileOnMoveOwner(state, file, owner)
+  )
 }

@@ -68,12 +68,6 @@ export const GitDiff = GitFilePath.extend({
   oldPath: z.string().optional()
 })
 
-// Hosts that predate knownHeadOid ignore it and resend the full blame.
-export const GitBlame = GitFilePath.extend({
-  knownHeadOid: z.string().optional(),
-  includeWorkingTree: z.boolean().optional()
-})
-
 export const GitBranchCompare = WorktreeSelector.extend({
   admissionTier: OptionalGitAdmissionTier,
   baseRef: z
@@ -96,6 +90,14 @@ export const GitBranchCompare = WorktreeSelector.extend({
 export const FullGitObjectId = z
   .string()
   .regex(/^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/, 'Expected a full git object id')
+
+// Hosts that predate knownHeadOid ignore it and resend the full blame.
+export const GitBlame = GitFilePath.extend({
+  knownHeadOid: z.string().optional(),
+  includeWorkingTree: z.boolean().optional(),
+  /** Blame `filePath` (repo-relative there) as committed at this commit instead of HEAD. */
+  revision: FullGitObjectId.optional()
+})
 
 export const GitCommitCompare = WorktreeSelector.extend({
   commitId: z

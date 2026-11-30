@@ -144,6 +144,10 @@ export function isMobilePublishableOpenFile(file: AppState['openFiles'][number])
   if (file.mirroredFromRuntimeSession === true) {
     return false
   }
+  // A revision tab would read as the working file, which other clients could then edit.
+  if (file.gitRevision) {
+    return false
+  }
   // Virtual review/check views use display labels as paths, not readable files.
   if (file.mode !== 'edit' && file.mode !== 'diff' && file.mode !== 'markdown-preview') {
     return false

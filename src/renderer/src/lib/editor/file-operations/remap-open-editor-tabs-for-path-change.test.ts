@@ -295,4 +295,58 @@ describe('remapOpenEditorTabsForPathChange', () => {
 
     expect(useAppStore.getState().openFiles[0]!.filePath).toBe('/repo/dst/a\\b.txt')
   })
+
+  describe('a revision tab', () => {
+    const revision = {
+      oid: 'a'.repeat(40),
+      path: 'src/a.ts',
+      git: { target: { kind: 'local' as const }, worktreeId: 'wt-1', worktreePath: '/repo' }
+    }
+    const openRevision = (): string =>
+      useAppStore
+        .getState()
+        .openFileRevision('wt-1', '/repo/src/a.ts', 'src/a.ts', revision, 'typescript')!.fileId
+    const rename = () =>
+      remap({
+        fromPath: '/repo/src/a.ts',
+        toPath: '/repo/src/b.ts',
+        worktreePath: '/repo',
+        worktreeId: 'wt-1',
+        owner: localMoveOwner('wt-1')
+      })
+
+    it('stays at its commit while the working file at its path moves', async () => {
+      useAppStore.getState().openFile(
+        {
+          filePath: '/repo/src/a.ts',
+          relativePath: 'src/a.ts',
+          worktreeId: 'wt-1',
+          language: 'typescript',
+          mode: 'edit'
+        },
+        { suppressActiveRuntimeFallback: true }
+      )
+      const revisionId = openRevision()
+
+      expect((await rename()).ok).toBe(true)
+
+      const files = useAppStore.getState().openFiles
+      expect(files.find((f) => !f.gitRevision)?.filePath).toBe('/repo/src/b.ts')
+      expect(files.find((f) => f.gitRevision)).toMatchObject({
+        id: revisionId,
+        filePath: '/repo/src/a.ts',
+        relativePath: 'src/a.ts'
+      })
+    })
+
+    it('is not renamed when it is the only tab at the path', async () => {
+      const revisionId = openRevision()
+
+      expect((await rename()).ok).toBe(true)
+
+      expect(useAppStore.getState().openFiles).toEqual([
+        expect.objectContaining({ id: revisionId, filePath: '/repo/src/a.ts' })
+      ])
+    })
+  })
 })

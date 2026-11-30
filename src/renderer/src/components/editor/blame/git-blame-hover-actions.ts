@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { joinPath } from '@/lib/path'
+import { getRelativePathInsideRoot, joinPath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
 import { listingHost } from '@/lib/source-control/ref-working-tree/open-ref-working-tree-diff'
 import { copyCommitText } from '@/lib/source-control/git-commit-text-copy'
@@ -135,6 +135,40 @@ async function openChanges(entry: GitBlameHoverEntry): Promise<void> {
   )
 }
 
+/** GitLens "Open Blame Prior to this Change": the file as it was before the commit, at the line. */
+export function openBlamePrior(entry: GitBlameHoverEntry): void {
+  const { line, target } = entry.data
+  const origin = line.kind === 'commit' ? line.origin : undefined
+  const { file, placement } = originOf(entry)
+  if (!origin?.previous || !file || !target.git.worktreeId) {
+    return
+  }
+  const { previous } = origin
+  const { git } = target
+  const filePath = joinPath(git.worktreePath, previous.path)
+  const root = file.filePath.slice(0, file.filePath.length - file.relativePath.length - 1)
+  const opened = useAppStore
+    .getState()
+    .openFileRevision(
+      file.worktreeId,
+      filePath,
+      getRelativePathInsideRoot(filePath, root) ?? previous.path,
+      { oid: previous.oid, path: previous.path, git },
+      detectLanguage(previous.path),
+      placement
+    )
+  if (opened) {
+    useAppStore.getState().setPendingEditorReveal({
+      filePath,
+      fileId: opened.fileId,
+      viewStateId: opened.viewStateId,
+      line: origin.originalLine,
+      column: 1,
+      matchLength: 0
+    })
+  }
+}
+
 async function showCommit(entry: GitBlameHoverEntry, oid: string): Promise<void> {
   const worktreeId = entry.data.target.git.worktreeId
   if (!worktreeId) {
@@ -165,6 +199,17 @@ export function runGitBlameHoverCommand(command: GitBlameHoverCommand, value: un
     return
   }
   const { line } = entry.data
+  if (command === GIT_BLAME_HOVER_COMMANDS.openBlamePrior) {
+    try {
+      openBlamePrior(entry)
+    } catch (error) {
+      toast.error(
+        (error instanceof Error && error.message) ||
+          translate('editor.gitBlame.hover.openBlamePriorFailed', 'Failed to open the revision')
+      )
+    }
+    return
+  }
   if (command === GIT_BLAME_HOVER_COMMANDS.openChanges) {
     openChanges(entry).catch((error: unknown) => {
       toast.error(

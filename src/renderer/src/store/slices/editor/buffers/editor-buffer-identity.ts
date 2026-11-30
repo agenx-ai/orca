@@ -63,7 +63,8 @@ export function editorBufferIdentityOf(
   file: OpenFile,
   state: WorktreeOperationRouteState
 ): EditorBufferIdentity | null {
-  if (file.mode !== 'edit') {
+  // A revision copy is not the file on disk, so it joins no buffer.
+  if (file.mode !== 'edit' || file.gitRevision) {
     return null
   }
   const owner = resolveEditorModelOwner(file, state)

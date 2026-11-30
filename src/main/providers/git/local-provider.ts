@@ -185,8 +185,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         ...interactive,
         ...(oldPath ? { oldPath } : {})
       }),
-    getBlame: (worktreePath, filePath, knownHeadOid, includeWorkingTree) =>
-      getBlame(worktreePath, filePath, base, knownHeadOid, includeWorkingTree),
+    getBlame: (worktreePath, filePath, knownHeadOid, includeWorkingTree, revision) =>
+      getBlame(worktreePath, filePath, base, knownHeadOid, includeWorkingTree, revision),
     stageFile: (worktreePath, filePath) => stageFile(worktreePath, filePath, interactive),
     resolveConflict: (worktreePath, filePath, resolution) =>
       resolveConflict(worktreePath, filePath, resolution, interactive),

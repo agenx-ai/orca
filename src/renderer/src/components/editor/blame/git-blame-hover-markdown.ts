@@ -6,6 +6,7 @@ export const GIT_BLAME_HOVER_COMMANDS = {
   showCommit: 'orca.gitBlame.showCommit',
   copySha: 'orca.gitBlame.copySha',
   openChanges: 'orca.gitBlame.openChanges',
+  openBlamePrior: 'orca.gitBlame.openBlamePriorToChange',
   openRemote: 'orca.gitBlame.openRemote'
 } as const
 
@@ -50,6 +51,9 @@ function codeSpan(text: string): string {
 }
 
 const codicon = (name: string): string => `<span class="codicon codicon-${name}"></span>`
+
+const escapeHtmlAttribute = (text: string): string =>
+  text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
 
 function commandLink(
   label: string,
@@ -97,7 +101,13 @@ export type GitBlameDetailsHover = {
   message: string
   /** Null for an uncommitted line. */
   oid: string | null
-  actions: { showCommit: boolean; openChanges: boolean; openRemote: boolean }
+  actions: {
+    showCommit: boolean
+    openChanges: boolean
+    openRemote: boolean
+    /** Absent hides it; `disabledReason` shows it dimmed, with the reason as its tooltip. */
+    blamePrior?: { disabledReason?: string }
+  }
   /** Why the commit links are plain text, such as a host too old for Git Graph. */
   notice?: string
 }
@@ -125,6 +135,25 @@ export function gitBlameDetailsMarkdown(hover: GitBlameDetailsHover): IMarkdownS
           : translate('editor.gitBlame.hover.openWorkingChanges', 'Open Changes')
       )
     : ''
+  const blamePriorTitle = translate(
+    'editor.gitBlame.hover.openBlamePrior',
+    'Open Blame Prior to this Change'
+  )
+  const blamePrior = !actions.blamePrior
+    ? ''
+    : actions.blamePrior.disabledReason === undefined
+      ? commandLink(
+          codicon('versions'),
+          GIT_BLAME_HOVER_COMMANDS.openBlamePrior,
+          args,
+          blamePriorTitle
+        )
+      : `<span title="${escapeHtmlAttribute(
+          translate('editor.gitBlame.hover.unavailableAction', '{{action}} ({{reason}})', {
+            action: blamePriorTitle,
+            reason: actions.blamePrior.disabledReason
+          })
+        )}" style="color:var(--vscode-orcaGitBlame-disabled);">${codicon('versions')}</span>`
   const groups = oid
     ? [
         [
@@ -142,7 +171,8 @@ export function gitBlameDetailsMarkdown(hover: GitBlameDetailsHover): IMarkdownS
             args,
             translate('editor.gitBlame.hover.copySha', 'Copy SHA')
           ),
-          openChanges
+          openChanges,
+          blamePrior
         ],
         [
           actions.showCommit

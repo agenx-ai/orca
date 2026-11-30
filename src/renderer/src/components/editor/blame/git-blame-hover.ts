@@ -7,7 +7,11 @@ import {
   probeGitGraphSupport
 } from '@/lib/source-control/graph/git-graph-tab'
 import { listingHost } from '@/lib/source-control/ref-working-tree/open-ref-working-tree-diff'
-import { getRuntimeGitCommitLineDiff } from '@/runtime/source-control/git/runtime-git-blame-client'
+import {
+  getRuntimeGitCommitLineDiff,
+  supportsRuntimeGitRevisionBlame
+} from '@/runtime/source-control/git/runtime-git-blame-client'
+import { blamePriorAction } from './git-blame-prior-action'
 import {
   addGitBlameHoverEntry,
   gitBlameAvatarSrc,
@@ -177,11 +181,12 @@ async function detailsHover(
     }
   }
   const { commit } = line
-  const [item, remoteUrl, avatarSrc, graph] = await Promise.all([
+  const [item, remoteUrl, avatarSrc, graph, revisionBlame] = await Promise.all([
     loadGitBlameCommit(git, commit.oid),
     loadGitBlameRemoteUrl(git, commit.oid),
     avatarFor(commit.author, commit.authorEmail),
-    gitGraphLinks(git)
+    gitGraphLinks(git),
+    supportsRuntimeGitRevisionBlame(git)
   ])
   if (token.isCancellationRequested) {
     return null
@@ -201,7 +206,12 @@ async function detailsHover(
       }),
       message: item?.message || commit.summary,
       oid: commit.oid,
-      actions: { showCommit: graph.linked, openChanges: !!git.worktreeId, openRemote: !!remoteUrl },
+      actions: {
+        showCommit: graph.linked,
+        openChanges: !!git.worktreeId,
+        openRemote: !!remoteUrl,
+        blamePrior: blamePriorAction(git, line, item, revisionBlame)
+      },
       notice: graph.notice
     })
   }

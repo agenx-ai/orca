@@ -92,9 +92,12 @@ export const GIT_REBASE_CONTINUE_UPDATE_REQUIRED_MESSAGE =
   'Continuing or aborting a rebase here requires a newer Orca server. Update the server and try again.'
 
 export const GIT_COMMIT_LINE_DIFF_RUNTIME_CAPABILITY = 'git.commitLineDiff.v1' as const
+// git.blame honors `revision`; older hosts strip it and blame HEAD instead.
+export const GIT_BLAME_REVISION_RUNTIME_CAPABILITY = 'git.blame.revision.v1' as const
 
 export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_COMMIT_LINE_DIFF_RUNTIME_CAPABILITY,
+  GIT_BLAME_REVISION_RUNTIME_CAPABILITY,
   GIT_HISTORY_REFS_CAPABILITY,
   GIT_GRAPH_TAB_CAPABILITY,
   GIT_COMMIT_ACTIONS_CAPABILITY,
