@@ -136,7 +136,9 @@ class IndexedOpenFileLookup {
     const matchesOtherSpellings = !isCaseInsensitiveRuntimeRoot(scope.worktreePath)
     let hasCombinedDiffConsumer = false
     for (const [index, file] of openFiles.entries()) {
+      // A revision tab shows a commit, which disk changes at its path do not touch.
       if (
+        file.gitRevision ||
         file.worktreeId !== scope.worktreeId ||
         openFileRuntimeOwner(file) !== scope.runtimeEnvironmentId
       ) {

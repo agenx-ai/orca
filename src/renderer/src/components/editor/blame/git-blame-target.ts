@@ -45,7 +45,8 @@ export function openFileById(openFiles: readonly OpenFile[], fileId: string): Op
   return index.get(fileId)
 }
 
-export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string }
+/** With `revision`, `relativePath` is the repo-relative path at that commit. */
+export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string; revision?: string }
 
 function fileScmRepos(state: AppState, file: OpenFile) {
   const { scopeKey, repos } = useScmViewStore.getState()
@@ -59,6 +60,10 @@ function fileScmRepos(state: AppState, file: OpenFile) {
  * scanned repos that have a synthetic worktree id rather than a catalog row.
  */
 export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlameTarget | null {
+  if (file.gitRevision) {
+    const { git, path, oid } = file.gitRevision
+    return { git, relativePath: path, revision: oid }
+  }
   const scope = parseWorkspaceKey(file.worktreeId)
   try {
     const repos = fileScmRepos(state, file)
@@ -125,6 +130,7 @@ export function loadUnpublishedFolderBlameTarget(
   const scope = parseWorkspaceKey(file.worktreeId)
   const hostId = getResolvedExecutionHostIdForWorktree(state, file.worktreeId)
   if (
+    file.gitRevision ||
     !hostId ||
     (hasOpenFileExecutionHostEvidence(file) && getOpenFileExecutionHostId(file) !== hostId)
   ) {
@@ -199,6 +205,7 @@ export function sameBlameTarget(a: GitBlameTarget | null, b: GitBlameTarget | nu
     (!!a &&
       !!b &&
       a.relativePath === b.relativePath &&
+      a.revision === b.revision &&
       a.git.worktreeId === b.git.worktreeId &&
       a.git.worktreePath === b.git.worktreePath &&
       a.git.connectionId === b.git.connectionId &&

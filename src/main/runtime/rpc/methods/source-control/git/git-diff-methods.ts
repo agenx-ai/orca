@@ -85,7 +85,8 @@ export const GIT_DIFF_METHODS = [
         params.worktree,
         params.filePath,
         params.knownHeadOid,
-        params.includeWorkingTree
+        params.includeWorkingTree,
+        params.revision
       )
       const budget = remoteDiffContentBudget(clientKind, requestId)
       // The reply carries the HEAD text; past the remote reply budget it would be refused anyway.

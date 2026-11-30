@@ -62,6 +62,10 @@ export function getEditorModelOwnerKey(
   const ownerKey =
     resolvedEditorModelOwnerKey(owner) ??
     JSON.stringify([owner.environmentId, 'unresolved', file.worktreeId, file.id])
+  if (file.gitRevision) {
+    // A revision copy shares the working file's path but never its model.
+    return JSON.stringify(['revision', file.gitRevision.oid, ownerKey])
+  }
   const recordId = state.editorBufferIdOf?.[file.id]
   // Detached records need separate models from their file’s other record; retain host ownership to isolate identical record IDs across hosts.
   return recordId !== undefined && isDetachedEditorBufferId(recordId)

@@ -163,14 +163,16 @@ export class RuntimeGitDiffCommands {
     worktreeSelector: string,
     filePath: string,
     knownHeadOid?: string,
-    includeWorkingTree?: boolean
+    includeWorkingTree?: boolean,
+    revision?: string
   ): Promise<GitBlameResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return requireRuntimeGitProvider(target).getBlame(
       target.worktree.path,
       normalizeRuntimeGitRelativePath(filePath),
       knownHeadOid,
-      includeWorkingTree
+      includeWorkingTree,
+      revision
     )
   }
 }

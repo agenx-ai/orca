@@ -70,7 +70,8 @@ function subscribeQuickOpenHistory(listener: () => void): () => void {
 }
 
 export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undefined): void {
-  if (!file || file.mode !== 'edit' || file.isUntitled) {
+  // A revision copy names a path the working tree may no longer have.
+  if (!file || file.mode !== 'edit' || file.isUntitled || file.gitRevision) {
     return
   }
   const route = file.operationProvenance?.generation.route

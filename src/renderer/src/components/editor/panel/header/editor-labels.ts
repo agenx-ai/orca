@@ -68,6 +68,13 @@ export function getEditorDisplayLabel(
     })
   }
 
+  if (file.gitRevision) {
+    return t('editor.gitRevision.label', '{{name}} ({{sha}})', {
+      name: getBaseLabel(file, variant),
+      sha: file.gitRevision.oid.slice(0, 7)
+    })
+  }
+
   if (file.mode !== 'diff') {
     return getBaseLabel(file, variant)
   }

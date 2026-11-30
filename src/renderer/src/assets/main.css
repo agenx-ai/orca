@@ -3633,6 +3633,7 @@ html.native-shell .app-layout {
 .monaco-hover {
   --vscode-orcaGitBlame-added: var(--git-decoration-added);
   --vscode-orcaGitBlame-deleted: var(--git-decoration-deleted);
+  --vscode-orcaGitBlame-disabled: var(--muted-foreground);
 }
 
 /* Preflight makes images blocks; the blame avatar stays in its line, as VS Code does. */

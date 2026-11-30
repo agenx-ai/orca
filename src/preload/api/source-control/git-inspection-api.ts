@@ -169,6 +169,8 @@ export type GitInspectionApi = {
     filePath: string
     knownHeadOid?: string
     includeWorkingTree?: boolean
+    /** Full commit id; `filePath` is then the repo-relative path at that commit. */
+    revision?: string
     connectionId?: string
   }) => Promise<GitBlameResult>
 }

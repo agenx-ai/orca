@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
@@ -224,4 +224,125 @@ test('inline blame hover shows commit details and the line change, and runs its 
   await expect
     .poll(() => orcaPage.evaluate(() => window.__store!.getState().pendingEditorReveal))
     .toBeNull()
+})
+
+function activeFile(orcaPage: Page) {
+  return orcaPage.evaluate(() => {
+    const state = window.__store!.getState()
+    const file = state.openFiles.find((entry) => entry.id === state.activeFileId)
+    return file
+      ? {
+          readOnly: file.readOnly,
+          revision: file.gitRevision?.oid,
+          path: file.gitRevision?.path,
+          cursorLine: state.editorCursorLine[file.id]
+        }
+      : null
+  })
+}
+
+test('blame prior to a change opens the parent revision read-only, with its own blame', async ({
+  orcaPage,
+  registerPostElectronShutdownCleanup
+}) => {
+  // Why: folder discovery, Monaco, and Git reads for three editors need CI headroom.
+  test.setTimeout(300_000)
+  const root = mkdtempSync(path.join(os.tmpdir(), 'orca-blame-prior-'))
+  registerPostElectronShutdownCleanup(async () => rmSync(root, { recursive: true, force: true }))
+  const repo = path.join(root, 'hover-repo')
+  mkdirSync(repo)
+  git(repo, 'init', '-b', 'main')
+  git(repo, 'config', 'user.name', 'Orca Test')
+  git(repo, 'config', 'user.email', 'orca@test.local')
+  const older = path.join(repo, 'older.ts')
+  writeFileSync(older, 'const alpha = 1\nconst beta = 1\n')
+  git(repo, 'add', '.')
+  git(repo, 'commit', '--author=Other Author <other@example.test>', '-m', 'Initial sample')
+  const rootSha = git(repo, 'rev-parse', 'HEAD')
+  // Renamed and edited in one commit: the revision before it only has the old path.
+  git(repo, 'mv', 'older.ts', 'sample.ts')
+  const sample = path.join(repo, 'sample.ts')
+  writeFileSync(sample, 'const alpha = 1\nconst beta = 2\n')
+  git(repo, 'commit', '-am', 'feat: rename and change beta')
+  const renameSha = git(repo, 'rev-parse', 'HEAD')
+  writeFileSync(sample, 'const alpha = 1\nconst beta = 3\n')
+  git(repo, 'commit', '-am', 'feat: change beta again')
+  // An uncommitted line above moves the working line away from its committed line number.
+  const working = 'const top = 0\nconst alpha = 1\nconst beta = 3\n'
+  writeFileSync(sample, working)
+
+  await orcaPage.setViewportSize({ width: 1400, height: 900 })
+  await waitForSessionReady(orcaPage)
+  const workspaceKey = await openFolderWorkspace(orcaPage, root)
+  await openSample(orcaPage, workspaceKey, sample)
+  const blameOn = (text: string) => () => inlineBlameOnLine(orcaPage, text)
+  const line = (text: string) =>
+    orcaPage.locator('.monaco-editor .view-line').filter({ hasText: text })
+  const hover = orcaPage.locator('.monaco-editor .monaco-hover:visible')
+  const blamePrior = hover.locator('a[title="打开此更改之前的追溯"]')
+  const noParent = hover.locator('span[title="打开此更改之前的追溯（此提交没有父提交）"]')
+
+  // A line from the root commit has no revision before it.
+  await line('const alpha').click()
+  await expect.poll(blameOn('const alpha'), { timeout: 30_000 }).toContain('Initial sample')
+  await hoverInlineBlame(orcaPage, 'const alpha')
+  await expect(hover).toContainText('Initial sample', { timeout: 30_000 })
+  await expect(noParent).toHaveCount(1)
+  await expect(blamePrior).toHaveCount(0)
+  await orcaPage.keyboard.press('Escape')
+
+  await line('const beta = 3').click()
+  await expect
+    .poll(blameOn('const beta = 3'), { timeout: 30_000 })
+    .toContain('feat: change beta again')
+  await hoverInlineBlame(orcaPage, 'const beta = 3')
+  await expect(blamePrior).toHaveCount(1, { timeout: 30_000 })
+  await blamePrior.click()
+
+  // The parent revision, read-only, at the line's committed line number, with its own blame.
+  await expect
+    .poll(() => activeFile(orcaPage), { timeout: 30_000 })
+    .toEqual({ readOnly: true, revision: renameSha, path: 'sample.ts', cursorLine: 2 })
+  await expect(
+    orcaPage.getByText(`sample.ts (${renameSha.slice(0, 7)})`, { exact: true }).first()
+  ).toBeVisible()
+  await expect
+    .poll(blameOn('const beta = 2'), { timeout: 30_000 })
+    .toContain('feat: rename and change beta')
+
+  // Typing and saving change neither the revision nor the working file at its path.
+  await line('const beta = 2').click()
+  await orcaPage.keyboard.type('typed')
+  await orcaPage.keyboard.press('Control+s')
+  await orcaPage.keyboard.press('Escape')
+  await expect(line('const beta = 2')).toHaveText('const beta = 2')
+  expect(
+    await orcaPage.evaluate(() => {
+      const state = window.__store!.getState()
+      const file = state.openFiles.find((entry) => entry.id === state.activeFileId)
+      return { dirty: file?.isDirty, draft: file ? state.editorDrafts[file.id] : 'no tab' }
+    })
+  ).toEqual({ dirty: false, draft: undefined })
+  expect(readFileSync(sample, 'utf8')).toBe(working)
+
+  // Its own hover keeps tracing back, across the rename to the old path.
+  await hoverInlineBlame(orcaPage, 'const beta = 2')
+  await expect(hover).toContainText('feat: rename and change beta', { timeout: 30_000 })
+  await expect(blamePrior).toHaveCount(1, { timeout: 30_000 })
+  await blamePrior.click()
+  await expect
+    .poll(() => activeFile(orcaPage), { timeout: 30_000 })
+    .toEqual({ readOnly: true, revision: rootSha, path: 'older.ts', cursorLine: 2 })
+  await expect(
+    orcaPage.getByText(`older.ts (${rootSha.slice(0, 7)})`, { exact: true }).first()
+  ).toBeVisible()
+  await expect.poll(blameOn('const beta = 1'), { timeout: 30_000 }).toContain('Other Author')
+  await expect.poll(blameOn('const beta = 1')).toContain('Initial sample')
+
+  // The root commit has nothing further back.
+  await hoverInlineBlame(orcaPage, 'const beta = 1')
+  await expect(hover).toContainText('Initial sample', { timeout: 30_000 })
+  await expect(noParent).toHaveCount(1)
+  await expect(blamePrior).toHaveCount(0)
+  expect(existsSync(older)).toBe(false)
 })

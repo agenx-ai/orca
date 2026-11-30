@@ -1,4 +1,4 @@
-import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -96,6 +96,34 @@ describe('blame and single-line changes in a real Git repo', () => {
       previousOid: null,
       oldLine: null,
       newLine: 'charlie'
+    })
+  })
+
+  it('blames a file at an earlier revision by its path there, after its directory is gone', async () => {
+    await mkdir(join(repo, 'gone'))
+    await writeFile(join(repo, 'gone', 'moved.txt'), 'one\ntwo\n')
+    const before = await commit('Add moved')
+    await git('mv', '--', 'gone/moved.txt', 'moved.txt')
+    await writeFile(join(repo, 'moved.txt'), 'one\nTWO\n')
+    await commit('Move and edit')
+    const currentUser = { name: 'Orca Test', email: 'orca@example.test' }
+    const result = await getBlame(repo, 'gone/moved.txt', {}, undefined, true, before)
+    expect(result).toMatchObject({
+      kind: 'ready',
+      headOid: before,
+      headText: 'one\ntwo\n',
+      commits: [{ oid: before, summary: 'Add moved' }],
+      ranges: [1, 2, 0],
+      origins: [{ originalStartLine: 1, originalPath: 'gone/moved.txt' }],
+      currentUser
+    })
+    expect(result).not.toHaveProperty('workingTreeState')
+    await expect(getBlame(repo, 'gone/moved.txt', {}, before, true, before)).resolves.toEqual({
+      kind: 'unchanged',
+      currentUser
+    })
+    await expect(getBlame(repo, 'moved.txt', {}, undefined, false, before)).resolves.toMatchObject({
+      kind: 'untracked'
     })
   })
 

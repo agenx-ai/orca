@@ -212,14 +212,13 @@ export function useMonacoGitBlame(params: {
         !metadataRefreshAttempted &&
         sameFile &&
         (known.blame.currentUser === undefined || known.blame.origins === undefined)
-      if (refreshMetadata) {
-        metadataRefreshAttempted = true
-      }
+      metadataRefreshAttempted = metadataRefreshAttempted || refreshMetadata
       const result = await getRuntimeGitBlame(
         nextTarget.git,
         nextTarget.relativePath,
         sameFile && !refreshMetadata ? known.blame.headOid : undefined,
-        inlineEnabled
+        inlineEnabled,
+        nextTarget.revision
       )
       if (disposed || generation !== loadGeneration) {
         return

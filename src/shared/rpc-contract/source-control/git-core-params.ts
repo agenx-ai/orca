@@ -89,7 +89,9 @@ export const GitDiff = lazyZodSchema(() =>
 export const GitBlame = lazyZodSchema(() =>
   GitFilePath.extend({
     knownHeadOid: z.string().optional(),
-    includeWorkingTree: z.boolean().optional()
+    includeWorkingTree: z.boolean().optional(),
+    /** Blame `filePath` (repo-relative there) as committed at this commit instead of HEAD. */
+    revision: FullGitObjectId.optional()
   })
 )
 

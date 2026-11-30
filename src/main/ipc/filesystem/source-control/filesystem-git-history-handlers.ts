@@ -7,7 +7,10 @@ import type {
 import { getHistory, getHistoryRefs } from '../../../git/source-control/history'
 import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
 import { getBlame } from '../../../git/source-control/blame/git-blame-read'
-import { validateGitRelativeFilePath } from '../../../filesystem/local-file-io/filesystem-path-containment'
+import {
+  validateFullGitObjectId,
+  validateGitRelativeFilePath
+} from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { requireReachableGitRoute } from '../../../providers/execution-host-provider-dispatch'
 import { readWorktreeGitUnlessWslStopped } from './wsl-gated-worktree-git-read'
@@ -74,9 +77,15 @@ export function registerFilesystemGitHistoryHandlers(
         filePath: string
         knownHeadOid?: string
         includeWorkingTree?: boolean
+        /** Blame the file as committed at this full commit id, by its repo-relative path there. */
+        revision?: string
         connectionId?: string
       }
     ): Promise<GitBlameResult> => {
+      const revision =
+        args.revision === undefined
+          ? undefined
+          : validateFullGitObjectId(args.revision, 'Blame revision')
       requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
       // Passive: never wakes a stopped WSL distro.
       return readWorktreeGitUnlessWslStopped(
@@ -86,10 +95,14 @@ export function registerFilesystemGitHistoryHandlers(
         (worktreePath, gitOptions) =>
           getBlame(
             worktreePath,
-            validateGitRelativeFilePath(worktreePath, args.filePath),
+            // The path names the file at `revision`, where it may no longer exist on disk.
+            revision
+              ? normalizeRuntimeGitRelativePath(args.filePath)
+              : validateGitRelativeFilePath(worktreePath, args.filePath),
             gitOptions,
             args.knownHeadOid,
-            args.includeWorkingTree
+            args.includeWorkingTree,
+            revision
           )
       )
     }

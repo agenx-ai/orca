@@ -68,6 +68,7 @@ describe('gitBlameDetailsMarkdown', () => {
         'orca.gitBlame.showCommit',
         'orca.gitBlame.copySha',
         'orca.gitBlame.openChanges',
+        'orca.gitBlame.openBlamePriorToChange',
         'orca.gitBlame.openRemote'
       ]
     })
@@ -77,18 +78,35 @@ describe('gitBlameDetailsMarkdown', () => {
     const [, , actions] = gitBlameDetailsMarkdown({
       ...base,
       oid: OID,
-      actions: { showCommit: true, openChanges: true, openRemote: true }
+      actions: { showCommit: true, openChanges: true, openRemote: true, blamePrior: {} }
     })
     const commands = [...actions.value.matchAll(/command:([\w.]+)\?/g)].map((match) => match[1])
     expect(commands).toEqual([
       'orca.gitBlame.showCommit',
       'orca.gitBlame.copySha',
       'orca.gitBlame.openChanges',
+      'orca.gitBlame.openBlamePriorToChange',
       'orca.gitBlame.showCommit',
       'orca.gitBlame.openRemote'
     ])
     expect(actions.value).toContain('5918b95')
     expect(actions.value.indexOf('|')).toBeGreaterThan(actions.value.indexOf('openChanges'))
+  })
+
+  it('shows an unavailable blame prior as plain text whose tooltip gives the reason', () => {
+    const [, , actions] = gitBlameDetailsMarkdown({
+      ...base,
+      oid: OID,
+      actions: {
+        showCommit: false,
+        openChanges: true,
+        openRemote: false,
+        blamePrior: { disabledReason: 'No "parent" <here>' }
+      }
+    })
+    expect(actions.value).not.toContain('command:orca.gitBlame.openBlamePriorToChange')
+    expect(actions.value).toContain('codicon-versions')
+    expect(actions.value).toContain('No &#34;parent&#34; &#60;here&#62;')
   })
 
   it('offers only opening changes for an uncommitted line', () => {

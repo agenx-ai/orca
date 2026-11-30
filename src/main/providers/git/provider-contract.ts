@@ -156,7 +156,8 @@ export type IGitProvider = {
     worktreePath: string,
     filePath: string,
     knownHeadOid?: string,
-    includeWorkingTree?: boolean
+    includeWorkingTree?: boolean,
+    revision?: string
   ): Promise<GitBlameResult>
   stageFile(worktreePath: string, filePath: string): Promise<void>
   resolveConflict(

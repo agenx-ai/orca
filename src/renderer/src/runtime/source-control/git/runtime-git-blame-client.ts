@@ -3,7 +3,10 @@ import type {
   GitCommitLineDiffInput,
   GitCommitLineDiffResult
 } from '../../../../../shared/git/blame/git-blame-types'
-import { GIT_COMMIT_LINE_DIFF_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import {
+  GIT_BLAME_REVISION_RUNTIME_CAPABILITY,
+  GIT_COMMIT_LINE_DIFF_RUNTIME_CAPABILITY
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { GIT_BLAME_CAPABILITY } from '../../../../../shared/source-control/runtime/git-graph-capabilities'
 import {
   resolveLocalWorktreePath,
@@ -13,28 +16,57 @@ import {
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
+import { assertRuntimeGitCapability } from './runtime-git-commit-actions-client'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 
-/** Blame is passive: older hosts and failed reads show nothing rather than an error. */
+/** Older hosts strip `revision` and would blame HEAD; the pins bind the send to the host that proved it. */
+function proveRevisionBlame(
+  context: RuntimeGitContext
+): ReturnType<typeof assertRuntimeGitCapability> {
+  return assertRuntimeGitCapability(
+    context,
+    GIT_BLAME_REVISION_RUNTIME_CAPABILITY,
+    'This host cannot blame at a revision.'
+  )
+}
+
+/** Whether the file's host can blame at a revision: a paired host, or the web client's server. */
+export async function supportsRuntimeGitRevisionBlame(
+  context: RuntimeGitContext
+): Promise<boolean> {
+  return proveRevisionBlame(context).then(
+    () => true,
+    () => false
+  )
+}
+
+/**
+ * Blame is passive: older hosts and failed reads show nothing rather than an error. With
+ * `revision`, `filePath` is the repo-relative path at that commit.
+ */
 export async function getRuntimeGitBlame(
   context: RuntimeGitContext,
   filePath: string,
   knownHeadOid?: string,
-  includeWorkingTree?: boolean
+  includeWorkingTree?: boolean,
+  revision?: string
 ): Promise<GitBlameResult> {
   const target = context.target
   try {
+    const pinned = revision ? await proveRevisionBlame(context) : {}
     if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
       return await window.api.git.blame({
         worktreePath: resolveLocalWorktreePath(context),
         filePath,
         knownHeadOid,
         includeWorkingTree,
+        revision,
         connectionId: context.connectionId
       })
     }
     if (
+      !revision &&
       target.kind === 'environment' &&
       !(await runtimeEnvironmentSupportsCapability(target.environmentId, GIT_BLAME_CAPABILITY))
     ) {
@@ -47,10 +79,11 @@ export async function getRuntimeGitBlame(
         worktree: toRuntimeWorktreeSelector(context.worktreeId),
         filePath,
         knownHeadOid,
-        includeWorkingTree
+        includeWorkingTree,
+        revision
       },
       // Large files with long history take seconds to blame.
-      { timeoutMs: 120_000 }
+      { timeoutMs: 120_000, ...pinned }
     )
   } catch {
     return UNAVAILABLE

@@ -16,6 +16,7 @@ import { createRestoredEditorOwner } from './hydration/restored-editor-owner'
 import { createRekeyOpenFilesAction } from './file-ids/rekey-open-files-action'
 import { createOpenUnstagedDiff } from './git/open-unstaged-diff'
 import { createOpenHistoryDiff } from './git/open-history-diff'
+import { createOpenFileRevision } from './git/open-file-revision'
 import { createOpenCombinedDiff } from './git/open-combined-diff'
 import { createOpenRefWorkingTreeDiff } from './git/open-ref-working-tree-diff'
 import { createOpenConflictFile } from './git/open-conflict-file'
@@ -49,6 +50,7 @@ export const createEditorSlice: StateCreator<AppState, [], [], EditorSlice> = (s
   ...createRekeyOpenFilesAction(set, get),
   ...createOpenUnstagedDiff(set, get),
   ...createOpenHistoryDiff(set, get),
+  ...createOpenFileRevision(set, get),
   ...createOpenCombinedDiff(set, get),
   ...createOpenRefWorkingTreeDiff(set, get),
   ...createOpenConflictFile(set, get),

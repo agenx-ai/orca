@@ -24459,7 +24459,13 @@
         "openRemote": "在远程上打开提交",
         "changesAdded": "{{sha}} 中新增的更改",
         "changesBetween": "更改 {{previous}} ⟷ {{sha}}",
-        "commandFailed": "无法打开提交"
+        "commandFailed": "无法打开提交",
+        "openBlamePrior": "打开此更改之前的追溯",
+        "unavailableAction": "{{action}}（{{reason}}）",
+        "blamePriorUpdateHost": "需要更新 {{host}} 上的 Orca 才能打开此更改之前的追溯",
+        "blamePriorRootCommit": "此提交没有父提交",
+        "blamePriorFileAdded": "该文件在上一修订中不存在",
+        "openBlamePriorFailed": "无法打开该修订"
       }
     },
     "diffTooLarge": {
@@ -24486,6 +24492,11 @@
         "refreshFile": "刷新文件",
         "revertFile": "还原文件"
       }
+    },
+    "gitRevision": {
+      "label": "{{name}} ({{sha}})",
+      "tooLarge": "此修订过大，无法打开",
+      "readFailed": "无法读取该文件在此修订中的内容"
     }
   },
   "featureTips": {
