@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
@@ -322,12 +322,14 @@ test('folder scan honors .vscode/settings.json and invalidates cached results', 
   git(parentPath, 'reset', '-q', '--', 'parent-read.txt')
   await stepUntil(1_000, () => parentRead('untracked').count(), 60_000)
   await expect(submoduleChange).toHaveCount(0)
+  // Under core.autocrlf (Git for Windows) the checkout is CRLF and an LF rewrite stays modified.
+  const checkedOutReadme = readFileSync(submoduleReadme)
   advancedMs = 0
   writeFileSync(submoduleReadme, 'edited in the submodule\n')
   await stepUntil(250, () => submoduleChange.count(), 20_000)
   expect(advancedMs).toBeLessThan(15_000)
   // Restore the checkout, so the check below starts from a clean submodule row again.
-  writeFileSync(submoduleReadme, 'child-source\n')
+  writeFileSync(submoduleReadme, checkedOutReadme)
   await stepUntil(250, async () => ((await submoduleChange.count()) === 0 ? 1 : 0), 20_000)
   await orcaPage.clock.resume()
 

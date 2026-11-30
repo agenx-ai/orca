@@ -60,4 +60,22 @@ describe('payloadAffectedRepoPaths', () => {
       ...payloadAffectedRepoPaths(updates(root, '/work/root/tools/vendor/y.ts'), root, scanned)
     ]).toEqual(['tools/vendor'])
   })
+
+  it('walks submodule parents from a Windows drive event spelled with other case', () => {
+    const root = 'C:\\work\\Root'
+    const scanned: WatchedFolderRepo[] = [
+      { relativePath: 'repo-sub-parent' },
+      {
+        relativePath: 'repo-sub-parent/libs/child',
+        isSubmodule: true,
+        parentRelativePath: 'repo-sub-parent'
+      }
+    ]
+    const affected = payloadAffectedRepoPaths(
+      updates(root, 'c:\\WORK\\root\\repo-sub-parent\\Libs\\child\\README.md'),
+      root,
+      scanned
+    )
+    expect([...affected].sort()).toEqual(['repo-sub-parent', 'repo-sub-parent/libs/child'])
+  })
 })
