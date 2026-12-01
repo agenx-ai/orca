@@ -20,7 +20,6 @@ jobs:
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
       ref: ${{ github.sha }}
-      fast_runners: false
 
   # electron-builder opens one GitHub publisher per artifact. Several artifacts publishing at
   # once would each POST /releases when the release is missing, and the losers abort with
@@ -130,6 +129,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
         run: |
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
