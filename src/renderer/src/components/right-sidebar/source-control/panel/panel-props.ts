@@ -1,9 +1,12 @@
 import type React from 'react'
 import type { SourceControlPanelModel } from './use-panel-model'
+import type { SequencerRecovery } from '../listing/use-sequencer-recovery'
 
-/** Continues a paused merge or rebase; one action behind the banner, the button and Ctrl+Enter. */
+/** Continues the paused operation: the operation row's Continue, the repo row's button, Ctrl+Enter. */
 export type SourceControlOperationContinue = {
   run: () => void
+  /** "Continue", or "Complete merge" for a merge. */
+  label: string
   disabled: boolean
   busy: boolean
   title: string
@@ -19,7 +22,11 @@ export type SourceControlPanelReadyProps = {
   branchContext?: React.ReactNode
   /**
    * Set by the SCM Changes pane: no docked history (the SCM views own it), the commit input
-   * always shows, and a paused operation continues through `continueAction`.
+   * always shows, and the paused-operation row continues through `continueAction`; a paused
+   * cherry-pick or revert's Continue and Abort share `sequencerRecovery`, so one waits for the other.
    */
-  changesPane?: { continueAction: SourceControlOperationContinue | null }
+  changesPane?: {
+    continueAction: SourceControlOperationContinue | null
+    sequencerRecovery: SequencerRecovery | null
+  }
 }

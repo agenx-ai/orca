@@ -289,7 +289,7 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
 
   // Commit diffs, history paging, branch compare, and checkout run through the paired runtime.
   await olderCommit.locator(':scope > button').click()
-  await branchHistory('feature/older').getByRole('button', { name: 'Open all changes' }).click()
+  await olderCommit.getByTestId('scm-commit-open-changes').click()
   await expect(orcaPage.getByRole('button', { name: /Commit .*branch older commit/ })).toBeVisible({
     timeout: 60_000
   })

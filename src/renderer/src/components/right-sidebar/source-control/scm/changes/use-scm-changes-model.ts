@@ -8,6 +8,7 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import { handleSourceControlCommitShortcut } from '../../commit/commit-shortcut'
 import type { SourceControlPanelModel } from '../../panel/use-panel-model'
 import type { SourceControlOperationContinue } from '../../panel/panel-props'
+import type { SequencerRecovery } from '../../listing/use-sequencer-recovery'
 import { useScmWriteGate } from '../repos/scm-write-gate'
 import type { ScmRepo } from '../repos/scm-repo-types'
 import { useScmRepoSummary } from '../repos/use-scm-repo-summary'
@@ -24,6 +25,7 @@ import {
 } from './scm-changes-model-parts'
 import { useLatest } from './use-latest'
 import { useRebaseContinue } from './use-rebase-continue'
+import { useSequencerContinue } from './use-sequencer-continue'
 import { runScmRepoOperation } from './scm-repo-operation-lock'
 
 /** The commit amend replaces; amend ends when the branch or HEAD moves away from it. */
@@ -31,8 +33,10 @@ type AmendState = { branch: string | null; head: string | null }
 type CommitKind = 'commit' | 'commit_push' | 'commit_sync'
 
 export type ScmChangesModel = SourceControlPanelModel & {
-  /** The paused merge's or rebase's Continue, shared by the banner, the button and Ctrl+Enter. */
+  /** The paused operation's Continue, shared by the operation row, the repo row and Ctrl+Enter. */
   continueAction: SourceControlOperationContinue | null
+  /** A paused cherry-pick's or revert's Continue and Abort, shared with the operation row. */
+  sequencerRecovery: SequencerRecovery | null
 }
 
 /**
@@ -52,6 +56,7 @@ export function useScmChangesModel(
   const confirm = useConfirmationDialog()
   const summary = useScmRepoSummary(repo)
   const rebase = useRebaseContinue(model, repo.key)
+  const sequencer = useSequencerContinue(model, repo.key)
   const amendSupport = useStructuredAgentSessionHostCapabilityState(
     model.activeRepoTarget,
     GIT_COMMIT_AMEND_RUNTIME_CAPABILITY
@@ -80,7 +85,8 @@ export function useScmChangesModel(
     }
   }, [amendDropped])
   const amendPending = amend !== null && !headMoved && message.length > 0
-  const busy = model.isCommitting || model.isExecutingBulk || rebase?.busy === true
+  const continuing = rebase?.busy === true || sequencer?.busy === true
+  const busy = model.isCommitting || model.isExecutingBulk || continuing
   const amendBlocked =
     busy ||
     model.unresolvedConflicts.length > 0 ||
@@ -93,7 +99,8 @@ export function useScmChangesModel(
     {
       rebaseReady: rebase?.ready === true,
       busy: busy || model.isAbortingOperation,
-      unresolvedConflicts: model.unresolvedConflicts.length
+      unresolvedConflicts: model.unresolvedConflicts.length,
+      sequencerBlockedReason: sequencer?.blockedReason ?? null
     },
     t
   )
@@ -191,6 +198,8 @@ export function useScmChangesModel(
         rebase?.run(canWrite)
       } else if (operation === 'merge') {
         void runScmRepoOperation(repo.key, () => model.handleCompleteMerge())
+      } else {
+        sequencer?.run(canWrite)
       }
       return
     }
@@ -246,8 +255,9 @@ export function useScmChangesModel(
   const continueAction: SourceControlOperationContinue | null = primaryAction.continueOperation
     ? {
         run: handlePrimaryClick,
+        label: primaryAction.label,
         disabled: primaryAction.disabled,
-        busy: model.isCommitting || rebase?.busy === true,
+        busy: model.isCommitting || continuing,
         title: primaryAction.title
       }
     : null
@@ -264,6 +274,7 @@ export function useScmChangesModel(
     primaryAction,
     dropdownItems,
     continueAction,
+    sequencerRecovery: sequencer?.recovery ?? null,
     handlePrimaryClick,
     handleActionInvoke,
     handleSourceControlKeyDown: (event) =>

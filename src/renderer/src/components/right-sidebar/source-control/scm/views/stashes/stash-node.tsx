@@ -1,5 +1,5 @@
 import React from 'react'
-import { Archive, ArchiveRestore, Trash2 } from 'lucide-react'
+import { Archive, ArchiveRestore, FileDiff, Trash2 } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiCoarseRelativeTime } from '@/i18n/relative-time-format'
@@ -18,7 +18,7 @@ import { StashNodeMenu } from './stash-node-menu'
 import { openAllStashChanges } from './stash-rows'
 import type { StashActions } from './use-stash-actions'
 
-/** One stash: message, `on <branch>` and age; expands to its files. */
+/** One stash: message, `on <branch>` and age; expands to its files. Open All Changes is a row action. */
 export function StashNode({
   entry,
   item,
@@ -84,6 +84,14 @@ export function StashNode({
                 >
                   <ArchiveRestore className="size-3" />
                 </ScmViewRowAction>
+                {/* GitLens's stash row: Apply, Open All Changes, then Delete. */}
+                <ScmViewRowAction
+                  data-testid="scm-stash-open-changes"
+                  label={t('sourceControl.views.inlineActions.openAllChanges', 'Open All Changes')}
+                  onClick={() => void openAllStashChanges(entry, item, commitActions)}
+                >
+                  <FileDiff className="size-3" />
+                </ScmViewRowAction>
                 <ScmViewRowAction
                   data-testid="scm-stash-drop"
                   label={t('sourceControl.views.stashes.drop', 'Drop Stash...')}
@@ -105,7 +113,6 @@ export function StashNode({
             selectionPrefix={`stash:${entry.commit}`}
             state={files ?? { status: 'loading' }}
             onOpenFile={onOpenFile}
-            onOpenAll={() => void openAllStashChanges(entry, item, commitActions)}
           />
         </div>
       ) : null}

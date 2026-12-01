@@ -165,7 +165,10 @@ function ScmChangesRepoSection({
           model={model}
           worktreePath={worktreePath}
           branchContext={branchContext}
-          changesPane={{ continueAction: model.continueAction }}
+          changesPane={{
+            continueAction: model.continueAction,
+            sequencerRecovery: model.sequencerRecovery
+          }}
           header={
             <ScmChangesBodyHeader
               repo={repo}

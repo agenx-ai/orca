@@ -71,7 +71,11 @@ export function SourceControlPanelBody(
           // No header toolbar here, so the paused operation's row heads the body.
           <fieldset disabled={!writable} className="contents">
             <div className="px-3 py-1">
-              <SourceControlOperationRow model={model} worktreeId={rest.currentWorktreeId} />
+              <SourceControlOperationRow
+                model={model}
+                worktreeId={rest.currentWorktreeId}
+                pane={rest.changesPane}
+              />
             </div>
           </fieldset>
         )}

@@ -283,7 +283,7 @@ test('folder branches open commit diffs, page history, compare, and check out', 
   const tipRow = commitRows.filter({ hasText: 'tip change' }).first()
   await expect(tipRow).toBeVisible({ timeout: 60_000 })
   await tipRow.locator(':scope > button').click()
-  await branchesView.getByRole('button', { name: 'Open all changes' }).click()
+  await tipRow.getByTestId('scm-commit-open-changes').click()
   await expect(orcaPage.getByRole('button', { name: /Commit .*tip change/ })).toBeVisible({
     timeout: 30_000
   })

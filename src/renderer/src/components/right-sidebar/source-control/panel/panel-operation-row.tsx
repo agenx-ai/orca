@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import React from 'react'
-import { useSequencerRecovery } from '../listing/use-sequencer-recovery'
+import { useSequencerRecovery, type SequencerRecovery } from '../listing/use-sequencer-recovery'
 import { OperationRow, type OperationRowOperation, type OperationRowPrimary } from './operation-row'
 import {
   RebaseOperationRow,
@@ -9,16 +9,42 @@ import {
   type AbortOptions,
   type OperationRowAi
 } from './rebase-operation-row'
+import type { SourceControlOperationContinue, SourceControlPanelReadyProps } from './panel-props'
 import type { SourceControlPanelModel } from './use-panel-model'
 
-/** The panel's paused rebase, merge, cherry-pick or revert, drawn in place of the HEAD row. */
+/** The Changes pane's Continue in the row's primary slot; undefined outside the pane. */
+function paneContinuePrimary(
+  paneContinue: SourceControlOperationContinue | null | undefined
+): OperationRowPrimary | null | undefined {
+  if (paneContinue === undefined) {
+    return undefined
+  }
+  // Like the row's own Continue, a blocked one is not drawn greyed out.
+  return paneContinue && (!paneContinue.disabled || paneContinue.busy)
+    ? {
+        kind: 'continue',
+        label: paneContinue.label,
+        busy: paneContinue.busy,
+        onPress: paneContinue.run
+      }
+    : null
+}
+
+/**
+ * The panel's paused rebase, merge, cherry-pick or revert, drawn in place of the HEAD row. In the
+ * Changes pane (`pane`) its Continue is the pane's, and a cherry-pick or revert uses the pane's
+ * recovery so Continue and Abort exclude each other.
+ */
 export function SourceControlOperationRow({
   model,
-  worktreeId
+  worktreeId,
+  pane
 }: {
   model: SourceControlPanelModel
   worktreeId: string
+  pane?: SourceControlPanelReadyProps['changesPane']
 }): React.JSX.Element | null {
+  const continuePrimary = paneContinuePrimary(pane?.continueAction)
   const t = useTranslate()
   const operation = model.conflictOperation
   const unresolvedCount = model.unresolvedConflictReviewEntries.length
@@ -76,6 +102,7 @@ export function SourceControlOperationRow({
         ai={ai}
         abortTargetKey={abortTargetKey}
         abortChoice={abortChoice}
+        continuePrimary={continuePrimary}
         actions={{
           state: model.baseRebaseState,
           isAbortingRebase: model.isAbortingOperation,
@@ -99,24 +126,28 @@ export function SourceControlOperationRow({
         ai={ai}
         abortTargetKey={abortTargetKey}
         abortChoice={abortChoice}
+        continuePrimary={continuePrimary}
         onAbort={() => void model.handleAbortMerge(abortOptions)}
       />
     )
   }
-  return (
-    <SequencerOperationRow
-      worktreeId={worktreeId}
-      operation={operation}
-      branch={headBranch}
-      notes={[detachedNote]}
-      unresolvedCount={unresolvedCount}
-      disabled={recoveryBusy || model.isAbortingOperation || model.isCommitting}
-      hasGitOwner={!!model.activeRepoTarget}
-      abortOptions={abortOptions}
-      ai={ai}
-      abortTargetKey={abortTargetKey}
-      abortChoice={abortChoice}
-    />
+  const sequencerProps: Omit<SequencerOperationRowProps, 'recovery'> = {
+    operation,
+    branch: headBranch,
+    notes: [detachedNote],
+    unresolvedCount,
+    disabled: recoveryBusy || model.isAbortingOperation || model.isCommitting,
+    continuePrimary,
+    hasGitOwner: !!model.activeRepoTarget,
+    abortOptions,
+    ai,
+    abortTargetKey,
+    abortChoice
+  }
+  return pane?.sequencerRecovery ? (
+    <SequencerOperationRow {...sequencerProps} recovery={pane.sequencerRecovery} />
+  ) : (
+    <OwnSequencerOperationRow {...sequencerProps} worktreeId={worktreeId} />
   )
 }
 
@@ -128,6 +159,7 @@ function MergeOperationRow({
   ai,
   abortTargetKey,
   abortChoice,
+  continuePrimary,
   onAbort
 }: {
   model: SourceControlPanelModel
@@ -137,6 +169,7 @@ function MergeOperationRow({
   ai: OperationRowAi
   abortTargetKey: string
   abortChoice: AbortChoice
+  continuePrimary: OperationRowPrimary | null | undefined
   onAbort: () => void
 }): React.JSX.Element {
   const conflict = useConflictPrimary(unresolvedCount, ai)
@@ -146,11 +179,13 @@ function MergeOperationRow({
       ? null
       : conflict
         ? conflict.primary
-        : {
-            kind: 'continue',
-            busy: model.isCommitting,
-            onPress: () => void model.handleCompleteMerge()
-          }
+        : continuePrimary !== undefined
+          ? continuePrimary
+          : {
+              kind: 'continue',
+              busy: model.isCommitting,
+              onPress: () => void model.handleCompleteMerge()
+            }
   return (
     <OperationRow
       operation="merge"
@@ -169,36 +204,49 @@ function MergeOperationRow({
   )
 }
 
-function SequencerOperationRow({
-  worktreeId,
-  operation,
-  branch,
-  notes,
-  unresolvedCount,
-  disabled,
-  hasGitOwner,
-  abortOptions,
-  ai,
-  abortTargetKey,
-  abortChoice
-}: {
-  worktreeId: string
+type SequencerOperationRowProps = {
   operation: Exclude<OperationRowOperation, 'rebase' | 'merge'>
   branch: string | null
   notes: (string | null)[]
   unresolvedCount: number
   disabled: boolean
+  /** The Changes pane's Continue; undefined runs the row's own. */
+  continuePrimary: OperationRowPrimary | null | undefined
   hasGitOwner: boolean
   abortOptions: AbortOptions
   ai: OperationRowAi
   abortTargetKey: string
   abortChoice: AbortChoice
-}): React.JSX.Element {
+  recovery: SequencerRecovery
+}
+
+/** The selected panel's row, which runs its own Continue and Abort. */
+function OwnSequencerOperationRow({
+  worktreeId,
+  ...props
+}: Omit<SequencerOperationRowProps, 'recovery'> & { worktreeId: string }): React.JSX.Element {
   const recovery = useSequencerRecovery({
     worktreeId,
-    operation,
-    disabled: disabled || !hasGitOwner
+    operation: props.operation,
+    disabled: props.disabled || !props.hasGitOwner
   })
+  return <SequencerOperationRow {...props} recovery={recovery} />
+}
+
+function SequencerOperationRow({
+  operation,
+  branch,
+  notes,
+  unresolvedCount,
+  disabled,
+  continuePrimary,
+  hasGitOwner,
+  abortOptions,
+  ai,
+  abortTargetKey,
+  abortChoice,
+  recovery
+}: SequencerOperationRowProps): React.JSX.Element {
   const conflict = useConflictPrimary(unresolvedCount, ai)
   // An old host cannot run these; its reason replaces the step it cannot take.
   const hostReason = recovery.supported ? null : (recovery.reason ?? null)
@@ -210,11 +258,13 @@ function SequencerOperationRow({
       ? null
       : conflict
         ? conflict.primary
-        : {
-            kind: 'continue',
-            busy: continuing || disabled,
-            onPress: () => void recovery.run('continue')
-          }
+        : continuePrimary !== undefined
+          ? continuePrimary
+          : {
+              kind: 'continue',
+              busy: continuing || disabled,
+              onPress: () => void recovery.run('continue')
+            }
   return (
     <OperationRow
       operation={operation}

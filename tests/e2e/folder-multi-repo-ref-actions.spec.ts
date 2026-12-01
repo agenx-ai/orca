@@ -328,18 +328,25 @@ test('folder branches view merges, rebases, pushes, renames and deletes branches
 
   // A conflicting merge pauses and shows the conflict in Changes, where it is aborted...
   const changes = orcaPage.locator('[data-scm-pane-id="changes"]')
+  const operationRow = changes.getByTestId('source-control-operation-row')
   const mergeConflict = async (): Promise<void> => {
     await menuAction(orcaPage, branchRow('topic-conflict'), 'scm-branch-menu-merge')
     await expect(orcaPage.getByText(/Resolve the conflicts in Source Control/).first()).toBeVisible(
       { timeout: 30_000 }
     )
-    await expect(changes.getByText('Merge conflicts: 1 unresolved')).toBeVisible({
-      timeout: 30_000
-    })
+    await expect(operationRow.getByRole('status')).toHaveText('Merging main', { timeout: 30_000 })
+    await expect(
+      changes.getByRole('img', { name: 'Unresolved conflict (both modified)' })
+    ).toHaveCount(1)
   }
   await mergeConflict()
-  await changes.getByRole('button', { name: 'Abort merge' }).click()
-  await orcaPage.getByRole('dialog').getByRole('button', { name: 'Abort merge' }).click()
+  // Abort sits in the operation row's menu and confirms in place with a second, separate press.
+  await operationRow.getByRole('button', { name: 'More actions' }).click()
+  await orcaPage.getByRole('menuitem', { name: 'Abort merge' }).click()
+  // Why: a second press within 500ms counts as the same gesture (a double-click), not a confirmation.
+  // ast-grep-ignore: test-no-real-time-wait -- the in-place abort confirm ignores a second select within 500ms.
+  await orcaPage.waitForTimeout(600)
+  await orcaPage.getByRole('menuitem', { name: 'Select again to abort' }).click()
   await expect.poll(() => git(repoPath, 'status', '--porcelain'), { timeout: 30_000 }).toBe('')
   expect(readFileSync(path.join(repoPath, 'README.md'), 'utf8')).toBe('main side\n')
 
@@ -349,7 +356,7 @@ test('folder branches view merges, rebases, pushes, renames and deletes branches
   // Row actions show on hover.
   await changes.getByText('README.md', { exact: true }).hover()
   await changes.getByRole('button', { name: 'Mark as resolved' }).click()
-  const completeMerge = changes.getByRole('button', { name: 'Complete merge' })
+  const completeMerge = operationRow.getByRole('button', { name: 'Complete merge' })
   await expect(completeMerge).toBeEnabled({ timeout: 30_000 })
   await completeMerge.click()
   await expect

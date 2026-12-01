@@ -39,14 +39,23 @@ export async function readLastCommitMessage(
   return history.items[0]?.message.trim() || null
 }
 
-/** What the button does while a merge or rebase is paused; null when none is. */
+/**
+ * What the button does while a merge, rebase, cherry-pick or revert is paused; null when none is.
+ * `sequencerBlockedReason`: why this host can't continue a cherry-pick or revert (an older host).
+ */
 export function scmChangesOperationState(
   operation: GitConflictOperation,
   {
     rebaseReady,
     busy,
-    unresolvedConflicts
-  }: { rebaseReady: boolean; busy: boolean; unresolvedConflicts: number },
+    unresolvedConflicts,
+    sequencerBlockedReason
+  }: {
+    rebaseReady: boolean
+    busy: boolean
+    unresolvedConflicts: number
+    sequencerBlockedReason: string | null
+  },
   t: Translate
 ): ScmChangesPrimaryInputs['operation'] {
   switch (operation) {
@@ -69,10 +78,18 @@ export function scmChangesOperationState(
     case 'revert':
       break
   }
+  const label = t('sourceControl.changes.continue', 'Continue')
   return {
-    label: t('sourceControl.changes.continue', 'Continue'),
-    title: t(OPERATION_IN_PROGRESS_KEY, 'Operation in progress…'),
-    disabled: true
+    label,
+    title:
+      sequencerBlockedReason ??
+      (unresolvedConflicts > 0
+        ? t(
+            'auto.components.right.sidebar.SourceControl.rebaseResolveConflictsFirst',
+            'Resolve conflicts first'
+          )
+        : label),
+    disabled: busy || unresolvedConflicts > 0 || sequencerBlockedReason !== null
   }
 }
 
@@ -99,9 +116,9 @@ export function scmChangesPrimaryCopy(t: Translate): ScmChangesPrimaryCopy {
 }
 
 /**
- * The commit menu for the Changes pane: smart commit re-enables the commit items that only
- * "nothing staged" blocked, amend holds them, Amend joins when the host supports it, and a
- * disconnected host disables everything.
+ * The commit menu for the Changes pane: Continue rebase leaves (the button continues), smart
+ * commit re-enables the commit items that only "nothing staged" blocked, amend holds them, Amend
+ * joins when the host supports it, and a disconnected host disables everything.
  */
 export function scmChangesDropdownItems(
   items: readonly DropdownEntry[],
@@ -125,33 +142,36 @@ export function scmChangesDropdownItems(
     'auto.components.right.sidebar.source.control.dropdown.items.statusNothingStaged',
     'Nothing staged'
   )
-  const adjusted = items.map((entry): DropdownEntry => {
-    if (entry.kind === 'separator' || !SCM_COMMIT_KINDS.has(entry.kind)) {
-      return entry
-    }
-    if (state.amendPending) {
-      return {
-        ...entry,
-        disabled: true,
-        status: undefined,
-        title: t(
-          'sourceControl.changes.amendingTitle',
-          'Amending the last commit; use Commit (Amend)'
-        )
+  // The button is the pane's one Continue, so the menu does not repeat it.
+  const adjusted = items
+    .filter((entry) => entry.kind !== 'continue_rebase')
+    .map((entry): DropdownEntry => {
+      if (entry.kind === 'separator' || !SCM_COMMIT_KINDS.has(entry.kind)) {
+        return entry
       }
-    }
-    if (
-      state.smartCommit &&
-      !state.busy &&
-      entry.title === nothingStagedTitle &&
-      entry.status === nothingStagedStatus
-    ) {
-      return state.hasMessage
-        ? { ...entry, disabled: false, title: state.smartCommitTitle, status: undefined }
-        : { ...entry, title: state.smartCommitTitle }
-    }
-    return entry
-  })
+      if (state.amendPending) {
+        return {
+          ...entry,
+          disabled: true,
+          status: undefined,
+          title: t(
+            'sourceControl.changes.amendingTitle',
+            'Amending the last commit; use Commit (Amend)'
+          )
+        }
+      }
+      if (
+        state.smartCommit &&
+        !state.busy &&
+        entry.title === nothingStagedTitle &&
+        entry.status === nothingStagedStatus
+      ) {
+        return state.hasMessage
+          ? { ...entry, disabled: false, title: state.smartCommitTitle, status: undefined }
+          : { ...entry, title: state.smartCommitTitle }
+      }
+      return entry
+    })
   const withAmend = state.amendSupported
     ? withCommitAmendDropdownItem(adjusted, {
         label: t('sourceControl.changes.amend', 'Amend'),
