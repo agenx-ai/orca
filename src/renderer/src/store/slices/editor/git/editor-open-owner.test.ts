@@ -6,9 +6,9 @@ import { createFolderNestedGitSelector } from '../../../../../../shared/folder-w
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { editorOpenOwner } from './editor-open-owner'
 import {
-  makeFolderWorkspace,
-  makeProjectGroup
-} from '../../../../../../shared/folder-workspaces/folder-workspace-host-routing.test-fixture'
+  folder,
+  group
+} from '@/components/sidebar/worktree-list/parity/sidebar-list-golden-factories.test-fixture'
 import { local, repo } from '@/components/editor/git-graph/git-graph-workspace.test-fixtures'
 
 vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
@@ -20,16 +20,8 @@ const WORKTREE = 'r1::/work'
 
 function setFolder(executionHostId: ExecutionHostId, connectionId: string | null = null) {
   useAppStore.setState({
-    folderWorkspaces: [
-      makeFolderWorkspace({
-        id: 'f1',
-        projectGroupId: 'g1',
-        folderPath: '/work',
-        executionHostId,
-        connectionId
-      })
-    ],
-    projectGroups: [makeProjectGroup({ id: 'g1', executionHostId, connectionId })]
+    folderWorkspaces: [folder('f1', 'g1', { folderPath: '/work', executionHostId, connectionId })],
+    projectGroups: [group('g1', 'group', { executionHostId, connectionId })]
   })
 }
 

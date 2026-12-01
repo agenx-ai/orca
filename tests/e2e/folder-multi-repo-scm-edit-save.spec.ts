@@ -2,12 +2,81 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { expect, type Locator, type Page } from '@stablyai/playwright-test'
+import {
+  _electron as electron,
+  expect,
+  type ElectronApplication,
+  type Locator,
+  type Page
+} from '@stablyai/playwright-test'
 import { test } from './desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from './desktop/renderer-probes/store'
-import { launchHeadlessPairedRuntimeHost } from './remote/paired-runtime/client-hosts/headless-paired-runtime-host'
+import { getOrcaElectronLaunchArgs } from './desktop/electron-fixtures/electron-launch-args'
+import {
+  cleanupE2EDaemons,
+  stopServeElectronAppForE2E
+} from './desktop/electron-fixtures/electron-process-shutdown'
+import { isolatedServeProfile } from './remote/paired-runtime/client-hosts/orca-serve-cli-host'
 import { launchPairedElectronClient } from './remote/paired-runtime/client-hosts/paired-electron-client'
 import { showScmView } from './source-control/scm-panes'
+
+type ServeHost = { offer: { pairingUrl: string }; dispose: () => Promise<void> }
+
+/** A headless `orca serve` host on its own profile, launched like the CLI's Electron serve. */
+async function startServeHost(): Promise<ServeHost> {
+  const userDataDir = mkdtempSync(path.join(os.tmpdir(), 'orca-e2e-scm-edit-save-serve-'))
+  let app: ElectronApplication | undefined
+  // Also runs when the launch itself fails, so the profile never outlives the host.
+  const dispose = async (): Promise<void> => {
+    if (app) {
+      await stopServeElectronAppForE2E(app)
+    }
+    await cleanupE2EDaemons(userDataDir)
+    rmSync(userDataDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 })
+  }
+  try {
+    const { env } = isolatedServeProfile(userDataDir, {
+      NODE_ENV: 'development',
+      ORCA_E2E_ENFORCE_SINGLE_INSTANCE_LOCK: '1',
+      ORCA_E2E_HEADLESS: '1'
+    })
+    const mainPath = path.join(process.cwd(), 'out', 'main', 'index.js')
+    app = await electron.launch({
+      args: [
+        ...getOrcaElectronLaunchArgs(mainPath, false),
+        '--serve',
+        '--serve-json',
+        '--serve-port',
+        '0',
+        '--serve-pairing-address',
+        '127.0.0.1'
+      ],
+      env: Object.fromEntries(
+        Object.entries(env).filter((entry): entry is [string, string] => entry[1] !== undefined)
+      )
+    })
+    const stdout = app.process().stdout
+    if (!stdout) {
+      throw new Error('orca serve has no stdout')
+    }
+    let text = ''
+    const pairingUrl = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error(`orca serve not ready: ${text}`)), 120_000)
+      stdout.on('data', (chunk: Buffer) => {
+        text += chunk.toString('utf8')
+        const match = /"url"\s*:\s*"(orca:\/\/[^"]+)"/.exec(text)
+        if (match) {
+          clearTimeout(timer)
+          resolve(match[1])
+        }
+      })
+    })
+    return { offer: { pairingUrl }, dispose }
+  } catch (error) {
+    await dispose().catch(() => undefined)
+    throw error
+  }
+}
 
 function git(ceiling: string, repo: string, ...args: string[]): string {
   return execFileSync(
@@ -282,7 +351,7 @@ test('Source Control tabs of a paired runtime folder save edits through the runt
   // Why: a headless server, a paired client and real writes through the runtime.
   test.setTimeout(420_000)
   const paths = createFolderFixture('orca-scm-edit-save-runtime-')
-  const host = await launchHeadlessPairedRuntimeHost({ pairingScope: 'runtime' })
+  const host = await startServeHost()
   try {
     const client = await launchPairedElectronClient(host.offer, testInfo, 'scm-edit-save')
     try {

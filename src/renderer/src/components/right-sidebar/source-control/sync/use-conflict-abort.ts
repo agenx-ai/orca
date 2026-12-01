@@ -95,11 +95,7 @@ export function useSourceControlConflictAbort({
             : translate('auto.components.right.sidebar.SourceControl.540ca8f78c', 'Abort merge'),
           confirmVariant: 'destructive'
         }))
-      if (
-        !approved ||
-        !gateRef.current.writable ||
-        operationStore.getState().isAbortingOperation
-      ) {
+      if (!approved || !gateRef.current.writable || operationStore.getState().isAbortingOperation) {
         return
       }
 

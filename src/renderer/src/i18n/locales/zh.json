@@ -15421,6 +15421,7 @@
                   "titleCommitAndPush": "提交已暂存的更改并推送",
                   "commitForcePush": "提交并强制推送",
                   "commitPush": "提交并推送",
+                  "titleOperationInProgress": "操作正在进行中…",
                   "titleAbortRebaseInProgress": "中止正在进行的变基",
                   "titleAbortMergeInProgress": "中止正在进行的合并",
                   "titleNothingToPushTo": "没有要推送到 {{upstreamName}} 的内容",
@@ -15573,7 +15574,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "冲突"
+                    "bdf8772106": "冲突",
+                    "completeMerge": "完成合并"
                   }
                 }
               },
@@ -24741,9 +24743,6 @@
       "noCommitToAmend": "没有可修改的提交。",
       "continue": "继续",
       "continueRebase": "继续变基",
-      "rebaseUpgrade": "在此继续或中止变基需要更新版本的 Orca 服务器。请更新服务器后重试。",
-      "rebaseStillConflicted": "仍在冲突中。请解决冲突并暂存后再继续变基。",
-      "rebaseContinueFailed": "无法继续变基。",
       "mergeChanges": "合并更改",
       "openFile": "打开文件",
       "messagePlaceholder": "消息（按 {{shortcut}} 在“{{branch}}”上提交）",

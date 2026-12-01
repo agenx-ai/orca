@@ -22,6 +22,7 @@ import {
   commandItemVariants,
   commandSeparatorVariants
 } from './command-list-variants'
+import { commandInputFieldVariants } from './command-input-field-variants'
 
 // Why outline-none: a list without a search field takes focus itself; its highlighted row shows focus.
 const commandVariants = cva('flex h-full w-full flex-col overflow-hidden rounded-md outline-none', {
@@ -161,17 +162,6 @@ const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1', {
   },
   defaultVariants: { variant: 'default' }
 })
-
-const commandInputFieldVariants = cva(
-  'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
-  {
-    variants: {
-      // `compact` matches CommandItem's `compact` rows in a small picker.
-      density: { default: '', compact: 'text-xs' }
-    },
-    defaultVariants: { density: 'default' }
-  }
-)
 
 function withoutTrailingEllipsis(value: string | undefined): string | undefined {
   return value

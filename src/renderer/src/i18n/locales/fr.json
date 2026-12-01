@@ -16040,6 +16040,7 @@
                   "titleCommitAndPush": "Committer les modifications indexées et pousser",
                   "commitForcePush": "Commit & Force Push",
                   "commitPush": "Commit & Push",
+                  "titleOperationInProgress": "Opération en cours…",
                   "titleAbortRebaseInProgress": "Abandonner le rebase en cours",
                   "titleAbortMergeInProgress": "Abandonner le merge en cours",
                   "titleNothingToPushTo": "Rien à pousser vers {{upstreamName}}",
@@ -16223,7 +16224,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "Conflits"
+                    "bdf8772106": "Conflits",
+                    "completeMerge": "Terminer la fusion"
                   }
                 }
               },

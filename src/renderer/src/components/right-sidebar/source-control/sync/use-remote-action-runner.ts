@@ -2,7 +2,6 @@ import { useCallback } from 'react'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { isSyncPushStageError } from '@/lib/source-control/remote/source-control-remote-error'
 import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
-import { isFolderNestedGitSelector } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import {
   captureSourceControlRecoveryEntrySnapshot,
   type SourceControlActionError,
@@ -19,7 +18,7 @@ import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
 
-const skipRefresh = async (): Promise<void> => {}
+type CommitOptions = Parameters<SourceControlCommitAction['handleCommit']>[1]
 
 export type SourceControlRemoteActionKind =
   | 'push'
@@ -125,9 +124,7 @@ export function useSourceControlRemoteActionRunner({
           operationStore.setState({ orcaRebase: null })
         }
       }
-      // A nested folder repo's store action that lands publishes a refs invalidation, which
-      // reloads its status and history; a thrown action published none, so it refreshes here.
-      let refsInvalidated = isFolderNestedGitSelector(target.worktreeId)
+      let actionLanded = true
       return runWithFinally(
         async () => {
           try {
@@ -237,7 +234,7 @@ export function useSourceControlRemoteActionRunner({
             }
             return { status: 'ok' }
           } catch (error) {
-            refsInvalidated = false
+            actionLanded = false
             // Keep failures inline after dropdowns close; store actions already own the toast.
             if (operationStore.getState().remoteActionSequence !== sequence) {
               return { status: 'superseded' }
@@ -261,9 +258,10 @@ export function useSourceControlRemoteActionRunner({
           if (!options?.target) {
             refreshSourceControlAfterRemoteAction({
               worktreeId: target.worktreeId,
-              refreshGitStatus: refsInvalidated ? skipRefresh : refreshActiveGitStatusAfterMutation,
+              refreshGitStatus: refreshActiveGitStatusAfterMutation,
               refreshBranchCompare: refreshBranchCompareRef.current,
-              refreshGitHistory: refsInvalidated ? skipRefresh : refreshGitHistoryRef.current
+              refreshGitHistory: refreshGitHistoryRef.current,
+              actionLanded
             })
           }
         }
@@ -295,10 +293,7 @@ export function useSourceControlRemoteActionRunner({
 
   // Run remote follow-ups only after commit succeeds.
   const runCompoundCommitAction = useCallback(
-    async (
-      remoteKind: 'push' | 'sync',
-      commitOptions?: Parameters<typeof handleCommit>[1]
-    ): Promise<void> => {
+    async (remoteKind: 'push' | 'sync', commitOptions?: CommitOptions): Promise<void> => {
       const ok = await handleCommit(undefined, commitOptions)
       if (!ok) {
         return

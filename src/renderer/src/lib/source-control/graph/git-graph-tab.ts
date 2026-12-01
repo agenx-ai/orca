@@ -21,7 +21,6 @@ import { openWorkspaceEditorItem } from '@/store/slices/editor/tabs/workspace-ed
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { runtimeEnvironmentSupportsCapabilities } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
@@ -30,17 +29,12 @@ import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
-import {
-  FOLDER_ROOT_REPO_PATH,
-  folderNestedRepoId,
-  folderNestedRepoPath,
-  parseFolderNestedGitSelector
-} from '../../../../../shared/folder-workspaces/folder-nested-git'
+import { parseFolderNestedGitSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import { folderIdOfSelector } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { Worktree } from '../../../../../shared/worktree/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { gitGraphCapabilities } from './git-graph-tab-capabilities'
+import { nestedFolderGraphScope } from './git-graph-nested-folder-scope'
 
 type ScopeState = WorktreeOperationRouteState &
   Pick<ReturnType<typeof useAppStore.getState>, 'repos' | 'worktreesByRepo'>
@@ -134,60 +128,6 @@ export function useGitGraphScope(worktreeId: string, executionHostId?: Execution
     () => gitGraphScope(worktreeId, inputs, executionHostId),
     [worktreeId, inputs, executionHostId]
   )
-}
-
-/** Nested folder repos have no catalog rows; build the same scope from the owning folder workspace. */
-function nestedFolderGraphScope(
-  worktreeId: string,
-  state: ScopeState,
-  route: ReturnType<typeof resolveWorktreeOperationRoute>
-) {
-  const parsed = parseFolderNestedGitSelector(worktreeId)
-  if (!parsed || !route?.executionHostId) {
-    return null
-  }
-  const folderId = folderIdOfSelector(parsed.folderSelector)
-  // An "Open as Folder" project roots its nested repos at its own catalog worktree.
-  const folderPath = folderId
-    ? selectFolderWorkspaces(state)?.find((row) => row.id === folderId)?.folderPath
-    : findIndexedWorktreeOwnerForHost(
-        selectWorktreesByRepo(state),
-        parsed.folderSelector,
-        route.executionHostId
-      )?.path
-  if (!folderPath) {
-    return null
-  }
-  const path = folderNestedRepoPath(folderPath, parsed.relativePath)
-  const worktree: Worktree = {
-    id: worktreeId,
-    repoId: folderNestedRepoId(parsed.folderSelector, parsed.relativePath),
-    displayName:
-      parsed.relativePath === FOLDER_ROOT_REPO_PATH
-        ? getRuntimePathBasename(folderPath)
-        : parsed.relativePath,
-    comment: '',
-    linkedIssue: null,
-    linkedPR: null,
-    linkedLinearIssue: null,
-    isArchived: false,
-    isUnread: false,
-    isPinned: false,
-    sortOrder: 0,
-    lastActivityAt: 0,
-    path,
-    head: '',
-    branch: '',
-    isBare: false,
-    isMainWorktree: false,
-    hostId: route.executionHostId
-  }
-  return {
-    worktree,
-    route,
-    connectionId: getSshTargetIdForExecutionHost(route.executionHostId),
-    target: runtimeTargetForOwnerEnvironment(route.runtimeEnvironmentId)
-  }
 }
 
 export function gitGraphScope(

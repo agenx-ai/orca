@@ -6,8 +6,9 @@ import {
 import { MEDIA_PREVIEW_SCHEME } from '../../shared/file-preview/media-preview-scheme'
 import { JIRA_IMAGE_SCHEME } from '../../shared/jira/jira-attachment-image'
 import { installDocPreviewProtocolHandler } from '../browser/document-preview/doc-preview-protocol'
+import type * as ConnectorAvatarProtocol from '../connector-avatars/connector-avatar-protocol'
 
-let connectorAvatars: typeof import('../connector-avatars/connector-avatar-protocol') | undefined
+let connectorAvatars: typeof ConnectorAvatarProtocol | undefined
 
 /** The protocol-scoped preview handlers, which must exist before any webview attaches. */
 export function installPreviewProtocolHandlers(isGitAvatarEnabled: () => boolean): void {

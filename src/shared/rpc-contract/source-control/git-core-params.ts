@@ -173,7 +173,9 @@ export const GitHistory = lazyZodSchema(() =>
     baseRef: z.string().nullable().optional(),
     branchOnly: z.boolean().optional(),
     branchListOnly: z.boolean().optional(),
-    refs: z.union([z.literal('head'), z.literal('all'), z.array(GitHistoryRef).max(1000)]).optional(),
+    refs: z
+      .union([z.literal('head'), z.literal('all'), z.array(GitHistoryRef).max(1000)])
+      .optional(),
     historyToken: z.string().max(100).optional(),
     skip: z.number().int().min(0).optional(),
     // Older hosts strip these and return unfiltered history; clients gate on GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY.

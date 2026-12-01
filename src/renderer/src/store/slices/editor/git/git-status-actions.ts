@@ -13,7 +13,7 @@ import {
 import { publishingUnchangedGitStatusReads } from './unchanged-git-status-reads'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
-import { nextOperationMarkerMaps } from './git-status-operation-markers'
+import { nextStatusMarkerMaps } from './git-status-marker-maps'
 
 export function createGitStatusActions(
   set: EditorSet,
@@ -194,14 +194,7 @@ export function createGitStatusActions(
         const prevStatusHead = s.gitStatusHeadByWorktree[worktreeId]
         const nextStatusHead = getKnownGitHead(status.head)
         const statusHeadUnchanged = prevStatusHead === nextStatusHead
-        const nextMarkerMaps = nextOperationMarkerMaps(s, worktreeId, status)
-
-        // A read with neither branch nor head proves nothing about HEAD; keep the last branch.
-        const nextStatusBranch = status.branch ?? (status.head ? null : undefined)
-        const statusBranchUnchanged =
-          nextStatusBranch === undefined ||
-          (Object.hasOwn(s.gitStatusBranchByWorktree, worktreeId) &&
-            s.gitStatusBranchByWorktree[worktreeId] === nextStatusBranch)
+        const nextMarkerMaps = nextStatusMarkerMaps(s, worktreeId, status)
 
         const prevBranchSummary = s.gitBranchCompareSummaryByWorktree[worktreeId]
         // Why: a compare request can finish after git status observed a new HEAD; reject the stale snapshot before it renders a false clean state.
@@ -222,7 +215,6 @@ export function createGitStatusActions(
           readErrorUnchanged &&
           statusHeadUnchanged &&
           nextMarkerMaps === null &&
-          statusBranchUnchanged &&
           !shouldInvalidateBranchCompare
         ) {
           return s
@@ -282,9 +274,6 @@ export function createGitStatusActions(
           gitBranchLineTotalByWorktree: nextBranchLineTotalMap,
           gitStatusHeadByWorktree: nextStatusHeadMap,
           ...nextMarkerMaps,
-          gitStatusBranchByWorktree: statusBranchUnchanged
-            ? s.gitStatusBranchByWorktree
-            : { ...s.gitStatusBranchByWorktree, [worktreeId]: nextStatusBranch ?? null },
           gitStatusByWorktree: statusUnchanged
             ? s.gitStatusByWorktree
             : { ...s.gitStatusByWorktree, [worktreeId]: nextEntries },

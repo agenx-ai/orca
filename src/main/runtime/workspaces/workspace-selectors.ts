@@ -29,7 +29,6 @@ import {
 import { RuntimeProjectLaunchContext } from './startup/runtime-project-launch-context'
 import { folderIdOfSelector } from '../../../shared/workspace/identity/workspace-scope'
 import { storedNameMatcher } from '../../../shared/text/typed-name-normalization'
-import { resolveFolderNestedGitSelector } from './folder-nested-git-target'
 import {
   folderCandidate,
   folderCatalogOf,
@@ -40,7 +39,6 @@ import {
   type WorkspaceSelectorOptions,
   WORKSPACE_SELECTOR_NOT_FOUND
 } from './catalog/workspace-selector-candidates'
-
 export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchContext {
   protected abstract hasFreshResolvedWorktreeCache(
     ...args: Parameters<RuntimeWorkspaceCatalog['hasFreshResolvedWorktreeCache']>
@@ -53,15 +51,6 @@ export abstract class RuntimeWorkspaceSelectors extends RuntimeProjectLaunchCont
   protected abstract listResolvedWorktrees(
     ...args: Parameters<RuntimeWorkspaceCatalog['listResolvedWorktrees']>
   ): ReturnType<RuntimeWorkspaceCatalog['listResolvedWorktrees']>
-
-  /** Only Git RPC paths may synthesize a nested checkout; workspace lifecycle and metadata calls must reject it. */
-  protected async resolveFolderNestedGitSelector(selector: string): Promise<ResolvedWorktree> {
-    return resolveFolderNestedGitSelector(selector, {
-      resolveWorkspaceCandidate: (s, o) => this.resolveWorkspaceCandidate(s, o),
-      isFolderProjectRoot: (w) =>
-        (this.store?.getRepos() ?? []).some((r) => r.id === w.repoId && isFolderRepo(r))
-    })
-  }
 
   /** The repo-backed catalog only: project-group folder workspaces never match. Resolve a workspace with resolveWorkspaceSelector. */
   protected async resolveGitWorktreeSelector(

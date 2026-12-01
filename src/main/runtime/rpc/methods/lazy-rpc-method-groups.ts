@@ -228,7 +228,7 @@ export const DEFAULT_LAZY_RPC_METHOD_GROUPS: readonly LazyRpcMethodGroup[] = [
         .WORKSPACE_CLEANUP_RUNNER_METHODS
   ),
   prefixRpcMethodGroup(
-    ['repo.', 'project.', 'projectGroup.', 'projectHostSetup.', 'folderWorkspace.'],
+    ['repo.', 'project.', 'projectGroup.', 'projectHostSetup.', 'folderWorkspace.', 'folderRepos.'],
     async () => (await import('./projects/repo')).REPO_METHODS
   ),
   prefixRpcMethodGroup(

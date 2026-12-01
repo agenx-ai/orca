@@ -1,6 +1,7 @@
 import type * as FsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import type * as NodePath from 'node:path'
+import type * as AsarTransparentFs from '../../filesystem/asar-transparent-fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { listLinkedWorktreePaths } from './nested-worktree-paths'
 
@@ -22,6 +23,11 @@ vi.mock('node:fs/promises', async (importOriginal) => ({
   readdir,
   realpath,
   stat
+}))
+// Windows resolves WSL paths through the archive-lock-free realpath.
+vi.mock('../../filesystem/asar-transparent-fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof AsarTransparentFs>()),
+  realpathWithoutArchiveLock: realpath
 }))
 
 const platform = process.platform

@@ -16234,6 +16234,7 @@
                   "titleCommitAndPush": "Vorgemerkte Änderungen committen und pushen",
                   "commitForcePush": "Committen & Push erzwingen",
                   "commitPush": "Committen & pushen",
+                  "titleOperationInProgress": "Vorgang läuft…",
                   "titleAbortRebaseInProgress": "Laufenden Rebase abbrechen",
                   "titleAbortMergeInProgress": "Laufenden Merge abbrechen",
                   "titleNothingToPushTo": "Nichts zu {{upstreamName}} zu pushen",
@@ -16387,7 +16388,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "Konflikte"
+                    "bdf8772106": "Konflikte",
+                    "completeMerge": "Merge abschließen"
                   }
                 }
               },

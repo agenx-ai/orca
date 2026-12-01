@@ -15306,6 +15306,7 @@
                   "titleCommitAndPush": "ステージ済みの変更をコミットしてプッシュ",
                   "commitForcePush": "コミットとフォースプッシュ",
                   "commitPush": "コミットとプッシュ",
+                  "titleOperationInProgress": "操作が進行中です…",
                   "titleAbortRebaseInProgress": "進行中のリベースを中止",
                   "titleAbortMergeInProgress": "進行中のマージを中止",
                   "titleNothingToPushTo": "{{upstreamName}} にプッシュするものはありません",
@@ -15480,7 +15481,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "競合"
+                    "bdf8772106": "競合",
+                    "completeMerge": "マージを完了"
                   }
                 }
               },

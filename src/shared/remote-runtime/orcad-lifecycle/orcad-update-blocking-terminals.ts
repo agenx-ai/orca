@@ -1,26 +1,31 @@
 /** The terminals that keep a managed orcad update from going ahead, and what the update does to each. */
 import { z } from 'zod'
+import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import type { OrcadTerminalCensus } from './orcad-terminal-census'
 
 /** Host-admin RPC naming the PTYs orcad's providers run; clients call it only when advertised. */
 export const ORCAD_TERMINAL_INVENTORY_METHOD = 'orcad.terminalInventory'
 
-const OrcadTerminalInventoryEntrySchema = z.object({
-  ptyId: z.string().min(1),
-  cwd: z.string().nullable(),
-  foregroundProcess: z.string().nullable()
-})
+const OrcadTerminalInventoryEntrySchema = lazyZodSchema(() =>
+  z.object({
+    ptyId: z.string().min(1),
+    cwd: z.string().nullable(),
+    foregroundProcess: z.string().nullable()
+  })
+)
 
-export const OrcadTerminalInventorySchema = z.object({
-  /** PTYs the terminal daemon runs, with the protocol of the generation running each; null when a generation could not list them. */
-  daemon: z
-    .array(
-      OrcadTerminalInventoryEntrySchema.extend({ protocolVersion: z.number().int().positive() })
-    )
-    .nullable(),
-  /** PTYs that end with orcad itself; null when they could not be listed. */
-  inProcess: z.array(OrcadTerminalInventoryEntrySchema).nullable()
-})
+export const OrcadTerminalInventorySchema = lazyZodSchema(() =>
+  z.object({
+    /** PTYs the terminal daemon runs, with the protocol of the generation running each; null when a generation could not list them. */
+    daemon: z
+      .array(
+        OrcadTerminalInventoryEntrySchema.extend({ protocolVersion: z.number().int().positive() })
+      )
+      .nullable(),
+    /** PTYs that end with orcad itself; null when they could not be listed. */
+    inProcess: z.array(OrcadTerminalInventoryEntrySchema).nullable()
+  })
+)
 
 export type OrcadTerminalInventory = z.infer<typeof OrcadTerminalInventorySchema>
 

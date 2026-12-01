@@ -1,5 +1,6 @@
 /** Lists the terminals that block a managed host's update and ends the ones the user confirmed, through the host's own RPC. */
 import { z } from 'zod'
+import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { OrcadTerminalCensus } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   classifyOrcadUpdateBlockingTerminals,
@@ -39,28 +40,35 @@ export function orcadHostCall(userDataPath: string, environmentId: string): Orca
   }
 }
 
-const ListedTerminalsSchema = z.object({
-  terminals: z.array(
+const ListedTerminalsSchema = lazyZodSchema(
+  () =>
     z.object({
-      handle: z.string().min(1),
-      ptyId: z.string().nullable(),
-      worktreePath: z.string(),
-      title: z.string().nullable(),
-      exitCause: z.unknown().optional()
-    })
-  )
-}) satisfies z.ZodType<{ terminals: OrcadListedTerminal[] }>
+      terminals: z.array(
+        z.object({
+          handle: z.string().min(1),
+          ptyId: z.string().nullable(),
+          worktreePath: z.string(),
+          title: z.string().nullable(),
+          exitCause: z.unknown().optional()
+        })
+      )
+    }) satisfies z.ZodType<{ terminals: OrcadListedTerminal[] }>
+)
 
-const CapabilitiesSchema = z.object({ capabilities: z.array(z.string()).optional() })
+const CapabilitiesSchema = lazyZodSchema(() =>
+  z.object({ capabilities: z.array(z.string()).optional() })
+)
 
-const CloseResultSchema = z.object({
-  close: z
-    .object({
-      ptyKilled: z.boolean().optional(),
-      ptyStopVerdict: z.enum(['live', 'unverifiable']).optional()
-    })
-    .optional()
-})
+const CloseResultSchema = lazyZodSchema(() =>
+  z.object({
+    close: z
+      .object({
+        ptyKilled: z.boolean().optional(),
+        ptyStopVerdict: z.enum(['live', 'unverifiable']).optional()
+      })
+      .optional()
+  })
+)
 
 async function readListedOrcadTerminals(call: OrcadHostCall): Promise<OrcadListedTerminal[]> {
   return ListedTerminalsSchema.parse(

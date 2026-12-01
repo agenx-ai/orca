@@ -16345,6 +16345,7 @@
                   "titleCommitAndPush": "Commit staged changes and push",
                   "commitForcePush": "Commit & Force Push",
                   "commitPush": "Commit & Push",
+                  "titleOperationInProgress": "Operation in progress…",
                   "titleAbortRebaseInProgress": "Abort the rebase in progress",
                   "titleAbortMergeInProgress": "Abort the merge in progress",
                   "titleNothingToPushTo": "Nothing to push to {{upstreamName}}",
@@ -16498,7 +16499,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "Conflicts"
+                    "bdf8772106": "Conflicts",
+                    "completeMerge": "Complete merge"
                   }
                 }
               },
@@ -25144,9 +25146,6 @@
       "noCommitToAmend": "There is no commit to amend.",
       "continue": "Continue",
       "continueRebase": "Continue the rebase",
-      "rebaseUpgrade": "Continuing or aborting a rebase here requires a newer Orca server. Update the server and try again.",
-      "rebaseStillConflicted": "Still in conflict. Resolve the conflicts, stage them, then continue the rebase.",
-      "rebaseContinueFailed": "Could not continue the rebase.",
       "mergeChanges": "Merge Changes",
       "openFile": "Open File",
       "messagePlaceholder": "Message ({{shortcut}} to commit on \"{{branch}}\")",

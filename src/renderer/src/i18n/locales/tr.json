@@ -16234,6 +16234,7 @@
                   "titleCommitAndPush": "Stage edilen değişiklikleri commit'leyin ve push edin",
                   "commitForcePush": "Commit'le ve force push et",
                   "commitPush": "Commit'le ve push et",
+                  "titleOperationInProgress": "İşlem devam ediyor…",
                   "titleAbortRebaseInProgress": "Devam eden rebase işlemini iptal edin",
                   "titleAbortMergeInProgress": "Devam eden merge işlemini iptal edin",
                   "titleNothingToPushTo": "{{upstreamName}} hedefine push edilecek bir şey yok",
@@ -16387,7 +16388,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "Conflict'ler"
+                    "bdf8772106": "Conflict'ler",
+                    "completeMerge": "Birleştirmeyi tamamla"
                   }
                 }
               },

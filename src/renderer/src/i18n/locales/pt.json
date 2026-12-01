@@ -12207,6 +12207,7 @@
                   "titleCommitAndPush": "Fazer commit das alterações staged e push",
                   "commitForcePush": "Commit e Force Push",
                   "commitPush": "Commit e Push",
+                  "titleOperationInProgress": "Operação em andamento…",
                   "titleAbortRebaseInProgress": "Abortar o rebase em andamento",
                   "titleAbortMergeInProgress": "Abortar o merge em andamento",
                   "titleNothingToPushTo": "Nada para fazer push para {{upstreamName}}",
@@ -12390,7 +12391,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "Conflitos"
+                    "bdf8772106": "Conflitos",
+                    "completeMerge": "Concluir mesclagem"
                   }
                 }
               },

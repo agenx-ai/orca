@@ -15447,6 +15447,7 @@
                   "titleCommitAndPush": "스테이징된 변경 사항을 커밋하고 푸시",
                   "commitForcePush": "커밋 및 강제 푸시",
                   "commitPush": "커밋 및 푸시",
+                  "titleOperationInProgress": "작업 진행 중…",
                   "titleAbortRebaseInProgress": "진행 중인 리베이스 중단",
                   "titleAbortMergeInProgress": "진행 중인 병합 중단",
                   "titleNothingToPushTo": "{{upstreamName}}에 푸시할 항목이 없습니다",
@@ -15622,7 +15623,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "충돌"
+                    "bdf8772106": "충돌",
+                    "completeMerge": "병합 완료"
                   }
                 }
               },

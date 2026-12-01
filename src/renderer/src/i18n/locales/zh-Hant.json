@@ -16064,6 +16064,7 @@
                   "titleCommitAndPush": "提交已暫存的變更並推送",
                   "commitForcePush": "提交並強制推送",
                   "commitPush": "提交並推送",
+                  "titleOperationInProgress": "操作進行中…",
                   "titleAbortRebaseInProgress": "中止進行中的變基",
                   "titleAbortMergeInProgress": "中止進行中的合併",
                   "titleNothingToPushTo": "沒有可推送至 {{upstreamName}} 的內容",
@@ -16216,7 +16217,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "衝突"
+                    "bdf8772106": "衝突",
+                    "completeMerge": "完成合併"
                   }
                 }
               },

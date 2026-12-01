@@ -4,7 +4,7 @@ import type {
   GitCommitActionResult
 } from '../../../shared/git/commands/git-commit-action'
 import { ipcRenderer } from 'electron'
-import { GIT_AVATAR_NETWORK_UNAVAILABLE } from '../../../shared/connector-avatar-scheme'
+import { gitAvatarApi } from './git-avatar-bridge'
 import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
@@ -32,22 +32,7 @@ import type { PreloadApi } from '../../api-types'
 type AbortArgs = { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
 
 export const gitApi = {
-  onAvatarNetworkUnavailable: (callback: (notify: boolean) => void): (() => void) => {
-    const listener = (): void => callback(true)
-    ipcRenderer.on(GIT_AVATAR_NETWORK_UNAVAILABLE, listener)
-    let active = true
-    void ipcRenderer.invoke(GIT_AVATAR_NETWORK_UNAVAILABLE).then((unavailable) => {
-      if (active && unavailable) {
-        callback(false)
-      }
-    })
-    return () => {
-      active = false
-      ipcRenderer.removeListener(GIT_AVATAR_NETWORK_UNAVAILABLE, listener)
-    }
-  },
-  authorAvatarDataUri: (email: string): Promise<string | null> =>
-    ipcRenderer.invoke('git:authorAvatarDataUri', email),
+  ...gitAvatarApi,
   status: (args: {
     worktreePath: string
     connectionId?: string
@@ -126,13 +111,8 @@ export const gitApi = {
     connectionId?: string
     wakeWslDistro?: boolean
   }) => ipcRenderer.invoke('git:diff', args),
-  branchCompare: (args: {
-    worktreePath: string
-    baseRef: string
-    connectionId?: string
-    admissionTier?: 'interactive' | 'status' | 'background'
-    headRef?: string
-  }) => ipcRenderer.invoke('git:branchCompare', args),
+  branchCompare: (args: Parameters<PreloadApi['git']['branchCompare']>[0]) =>
+    ipcRenderer.invoke('git:branchCompare', args),
   commitCompare: (args: { worktreePath: string; commitId: string; connectionId?: string }) =>
     ipcRenderer.invoke('git:commitCompare', args),
   upstreamStatus: (args: {

@@ -1,5 +1,6 @@
 import type * as FsPromises from 'node:fs/promises'
 import type * as NodePath from 'node:path'
+import type * as AsarTransparentFs from '../filesystem/asar-transparent-fs'
 import { afterEach, expect, it, vi } from 'vitest'
 import { listLinkedWorktreePaths } from '../git/repositories/nested-worktree-paths'
 import { collectWorktreeRepos } from './folder-nested-repos'
@@ -8,14 +9,22 @@ vi.mock('node:path', async (importOriginal) => {
   const actual = await importOriginal<typeof NodePath>()
   return { ...actual, ...actual.win32 }
 })
-vi.mock('node:fs/promises', async (importOriginal) => ({
-  ...(await importOriginal<typeof FsPromises>()),
+const { realpath } = vi.hoisted(() => ({
   realpath: vi.fn(async (path: string) => {
     if (path === String.raw`\\wsl$\Ubuntu\mnt\c\repo\linked`) {
       throw new Error('WSL drive mount is unavailable through UNC')
     }
     return path
   })
+}))
+vi.mock('node:fs/promises', async (importOriginal) => ({
+  ...(await importOriginal<typeof FsPromises>()),
+  realpath
+}))
+// Windows resolves WSL paths through the archive-lock-free realpath.
+vi.mock('../filesystem/asar-transparent-fs', async (importOriginal) => ({
+  ...(await importOriginal<typeof AsarTransparentFs>()),
+  realpathWithoutArchiveLock: realpath
 }))
 vi.mock('../git/repositories/nested-repo-head-branch', () => ({
   isNestedGitCheckout: async () => true,

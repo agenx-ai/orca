@@ -5,9 +5,33 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from '../../desktop/electron-fixtures/orca-app'
 import { expect } from '@stablyai/playwright-test'
-import { orcaCliResult, runCompiledOrcaCli } from '../../desktop/cli-invocation/compiled-orca-cli'
+import { runProcess } from '@orca/process-host'
 
-type CliRun = Awaited<ReturnType<typeof runCompiledOrcaCli>>
+type CliRun = {
+  code: number | null
+  stdout: string
+  stderr: string
+  /** The parsed `--json` envelope, or null when stdout was not JSON. */
+  json: { ok?: boolean; result?: unknown; error?: { code?: string; message?: string } } | null
+}
+
+/** Runs the bundled CLI as a separate process that finds this E2E runtime through its user-data dir. */
+async function runCompiledOrcaCli(userDataDir: string, args: string[]): Promise<CliRun> {
+  const result = await runProcess({
+    program: process.execPath,
+    args: [path.join(process.cwd(), 'out', 'cli', 'index.js'), ...args],
+    env: { ...process.env, ORCA_USER_DATA_PATH: userDataDir, ORCA_DEV_CLI_INVOCATION: '1' },
+    timeoutMs: 120_000,
+    maxOutputBytes: 4 * 1024 * 1024
+  })
+  let json: CliRun['json'] = null
+  try {
+    json = JSON.parse(result.stdout)
+  } catch {
+    json = null
+  }
+  return { code: result.code, stdout: result.stdout, stderr: result.stderr, json }
+}
 
 type RepoRow = { id: string; projectGroupId?: string | null; projectGroupOrder?: number }
 
@@ -18,10 +42,15 @@ type Placed = {
 
 const GROUP_NAME = 'E2E CLI Group'
 
-function placed(run: CliRun): Placed {
+function cliResult<T>(run: CliRun): T {
   expect(run.code, run.stdout + run.stderr).toBe(0)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape `repo add --group --json` documents; assertions below check it.
-  return run.json?.result as Placed
+  expect(run.json?.ok, run.stdout + run.stderr).toBe(true)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: callers name the shape the command's `--json` result documents; assertions below check it.
+  return run.json?.result as T
+}
+
+function placed(run: CliRun): Placed {
+  return cliResult<Placed>(run)
 }
 
 const tempRoots: string[] = []
@@ -61,13 +90,8 @@ test('repo add --group creates, reuses, keeps order, and refuses an ambiguous gr
       '--json'
     ])
   const shown = async (repoId: string): Promise<RepoRow> =>
-    (
-      await orcaCliResult<{ repo: RepoRow }>(userDataDir, [
-        'repo',
-        'show',
-        '--repo',
-        `id:${repoId}`
-      ])
+    cliResult<{ repo: RepoRow }>(
+      await runCompiledOrcaCli(userDataDir, ['repo', 'show', '--repo', `id:${repoId}`, '--json'])
     ).repo
 
   const alpha = folder('alpha')

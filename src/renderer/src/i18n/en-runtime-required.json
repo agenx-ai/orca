@@ -651,6 +651,13 @@
                   "commitsAhead_other": "{{count}} commits ahead of {{ref}}"
                 }
               },
+              "conflict": {
+                "status": {
+                  "cards": {
+                    "completeMerge": "Complete merge"
+                  }
+                }
+              },
               "discard": {
                 "dialog": {
                   "fileCount_one": "{{count}} file",
@@ -671,6 +678,7 @@
                   "titleManualForcePushReplaceRemote_other": "Force push {{count}} local commits with lease to update {{upstreamName}} and replace remote-only commits.",
                   "titleManualForcePush_one": "Force push {{count}} local commit with lease to update {{upstreamName}}.",
                   "titleManualForcePush_other": "Force push {{count}} local commits with lease to update {{upstreamName}}.",
+                  "titleOperationInProgress": "Operation in progress…",
                   "titleUnpublishedForcePushCount_one": "Force push {{count}} branch commit with lease and set an upstream if needed.",
                   "titleUnpublishedForcePushCount_other": "Force push {{count}} branch commits with lease and set an upstream if needed."
                 }

@@ -16675,6 +16675,7 @@
                   "syncCounts": "Получить: {{behind}}, отправить: {{ahead}}",
                   "commitForcePush": "Закоммитить и принудительно отправить",
                   "commitPush": "Закоммитить и отправить",
+                  "titleOperationInProgress": "Выполняется операция…",
                   "fastForward": "Перемотать вперёд",
                   "forcePushBeforeReview": "Принудительно отправить перед {{shortLabel}}",
                   "publishLinkedReview": "Связанная проверка",
@@ -16829,7 +16830,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "Конфликты"
+                    "bdf8772106": "Конфликты",
+                    "completeMerge": "Завершить слияние"
                   }
                 }
               },

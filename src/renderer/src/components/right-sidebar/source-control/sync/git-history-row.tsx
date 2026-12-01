@@ -1,5 +1,6 @@
 import React from 'react'
 import { ChevronDown } from 'lucide-react'
+import { useComposedRefs } from 'radix-ui/internal'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import type {
@@ -56,6 +57,8 @@ export const GitHistoryRow = React.forwardRef<HTMLElement, GitHistoryRowProps>(
     ref
   ): React.JSX.Element {
     const t = useTranslate()
+    // A callback ref fits both the div and button roots.
+    const rootRef = useComposedRefs<HTMLElement>(ref)
     const item = viewModel.historyItem
     const isBoundaryNode =
       viewModel.kind === 'incoming-changes' || viewModel.kind === 'outgoing-changes'
@@ -95,7 +98,8 @@ export const GitHistoryRow = React.forwardRef<HTMLElement, GitHistoryRowProps>(
               side="bottom"
               sideOffset={6}
               collisionPadding={8}
-              className="max-w-[min(76ch,var(--radix-tooltip-content-available-width))] break-words text-wrap whitespace-pre-wrap"
+              wrap="normal"
+              className="max-w-[min(76ch,var(--radix-tooltip-content-available-width))] break-words whitespace-pre-wrap"
             >
               {rowTooltip}
             </TooltipContent>
@@ -125,12 +129,7 @@ export const GitHistoryRow = React.forwardRef<HTMLElement, GitHistoryRowProps>(
 
     if (!isInteractive) {
       return (
-        <div
-          {...rootProps}
-          ref={ref as React.Ref<HTMLDivElement>}
-          className={rowClassName}
-          data-testid="git-history-row"
-        >
+        <div {...rootProps} ref={rootRef} className={rowClassName} data-testid="git-history-row">
           {rowContent}
         </div>
       )
@@ -147,7 +146,7 @@ export const GitHistoryRow = React.forwardRef<HTMLElement, GitHistoryRowProps>(
     return (
       <button
         {...rootProps}
-        ref={ref as React.Ref<HTMLButtonElement>}
+        ref={rootRef}
         type="button"
         className={rowClassName}
         aria-expanded={canExpand ? expanded : undefined}

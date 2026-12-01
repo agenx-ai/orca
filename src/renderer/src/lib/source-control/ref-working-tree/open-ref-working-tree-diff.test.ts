@@ -8,9 +8,9 @@ import type { DiffSection } from '@/components/editor/diff/sections/diff-section
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { createFolderNestedGitSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import {
-  makeFolderWorkspace,
-  makeProjectGroup
-} from '../../../../../shared/folder-workspaces/folder-workspace-host-routing.test-fixture'
+  folder,
+  group
+} from '@/components/sidebar/worktree-list/parity/sidebar-list-golden-factories.test-fixture'
 import { openRefWorkingTreeDiff } from './open-ref-working-tree-diff'
 
 const getChanges = vi.hoisted(() => vi.fn())
@@ -41,9 +41,9 @@ const section: DiffSection = {
 function setFolder(...hosts: ('local' | 'runtime:env-1')[]): void {
   useAppStore.setState({
     folderWorkspaces: hosts.map((executionHostId) =>
-      makeFolderWorkspace({ id: 'f1', projectGroupId: 'g1', folderPath: '/work', executionHostId })
+      folder('f1', 'g1', { folderPath: '/work', executionHostId })
     ),
-    projectGroups: hosts.map((executionHostId) => makeProjectGroup({ id: 'g1', executionHostId })),
+    projectGroups: hosts.map((executionHostId) => group('g1', 'group', { executionHostId })),
     // Focus names this machine: the tab must take its host from the listing, not from focus.
     activeWorktreeId: 'folder:f1',
     activeWorkspaceExecutionHostId: 'local',
