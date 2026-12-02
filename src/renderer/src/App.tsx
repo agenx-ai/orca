@@ -35,6 +35,8 @@ import { useDocumentAppearance } from './app-shell/appearance/use-document-appea
 import { useFloatingWorkspacePanel } from './components/floating-terminal/workspace/use-floating-workspace-panel'
 import { useGlobalKeybindings } from './hooks/app-commands/use-global-keybindings'
 import { useFileSearchStepShortcuts } from './components/right-sidebar/file-explorer/content-search/use-file-search-step-shortcuts'
+import { useCommandPaletteShortcut } from './components/command-palette/use-command-palette-shortcut'
+import { CommandPaletteHost } from './components/command-palette/CommandPaletteHost'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'
@@ -78,6 +80,7 @@ function App(): React.JSX.Element {
   useWindowVisibilityEffects()
   useGlobalKeybindings({ layout, floatingWorkspace })
   useFileSearchStepShortcuts()
+  useCommandPaletteShortcut()
   // App owns active-selection removal; the Space window only mirrors selection.
   useEffect(() => installActiveWorktreeRemovalSuccessor(), [])
 
@@ -130,6 +133,7 @@ function App(): React.JSX.Element {
         <PlainSshTerminalPanels />
         <PluginShotReplayMount />
         <PluginUpdateReviewHost />
+        <CommandPaletteHost />
       </TooltipProvider>
       <SkillFreshnessNudge />
       {/* One account-link confirm at a time, over whatever screen the owner is on. */}

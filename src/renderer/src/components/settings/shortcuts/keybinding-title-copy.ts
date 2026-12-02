@@ -22,6 +22,7 @@ const STATIC_TITLE_COPY = {
   'worktree.quickOpen': () => translate('keybindings.title.1d1d2ec47b', 'Go to file'),
   'app.settings': () => translate('keybindings.title.e316152321', 'Open settings'),
   'app.forceReload': () => translate('keybindings.title.8a1982d598', 'Force reload'),
+  'app.commandPalette': () => translate('keybindings.title.showAllCommands', 'Show all commands'),
   'worktree.palette': () => translate('keybindings.title.worktreePalette', 'Search everything'),
   'worktree.navigateUp': () =>
     translate('keybindings.title.worktreeNavigateUp', 'Previous worktree'),
@@ -126,6 +127,8 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.quickDiffShowPreviousChange', 'Show previous change'),
   'editor.quickDiff.showNextChange': () =>
     translate('keybindings.title.quickDiffShowNextChange', 'Show next change'),
+  'editor.goToSymbol': () =>
+    translate('keybindings.title.goToSymbolInEditor', 'Go to symbol in editor'),
   'editor.addReviewNote': () => translate('keybindings.title.9cb1023d40', 'Add review note'),
   'search.nextResult': () =>
     translate('keybindings.title.searchNextResult', 'Go to next search result'),

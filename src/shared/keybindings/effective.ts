@@ -228,6 +228,7 @@ const MAIN_PROCESS_INTERCEPTED_ACTIONS: Partial<
   'sidebar.left.toggle': 'afterBrowserChords',
   'sidebar.right.toggle': 'afterBrowserChords',
   'worktree.quickOpen': 'afterBrowserChords',
+  'app.commandPalette': 'afterBrowserChords',
   'workspace.create': 'afterBrowserChords',
   'workspace.openBoard': 'afterBrowserChords',
   'view.tasks': 'afterBrowserChords',

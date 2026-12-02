@@ -8,6 +8,8 @@ import {
   type MainRendererSender
 } from './renderer-requests/main-renderer-sender-trust'
 import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
+import { windowShortcutActionForId } from '../../shared/keybindings/window-shortcut-action-by-id'
+import { sendResolvedWindowShortcutAction } from '../window/main-window/main-window-shortcut-actions'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:getJiraQuickFilters',
@@ -112,6 +114,16 @@ export function registerUIHandlers(
       target?.copy()
     } else if (action === 'select-all') {
       target?.selectAll()
+    }
+  })
+
+  // The command palette runs a window chord's action as if main had matched the key.
+  ipcMain.removeAllListeners('ui:runWindowShortcutAction')
+  ipcMain.on('ui:runWindowShortcutAction', (event, actionId: unknown) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const action = typeof actionId === 'string' ? windowShortcutActionForId(actionId) : null
+    if (window && action && isTrustedUIRenderer(event.sender)) {
+      sendResolvedWindowShortcutAction(window, action)
     }
   })
 }

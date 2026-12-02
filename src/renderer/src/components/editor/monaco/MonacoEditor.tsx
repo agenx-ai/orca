@@ -40,6 +40,8 @@ import {
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-model-rekey-carry'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
+import { useEditorLanguageOverride } from './editor-language-override'
+import { useActiveTextEditorRegistration } from './use-active-text-editor-registration'
 
 type MonacoEditorProps = {
   fileId: string
@@ -95,7 +97,21 @@ export default function MonacoEditor({
   const editorContainerRef = useRef<HTMLDivElement | null>(null)
   const [mountedEditor, setMountedEditor] = useState<editor.IStandaloneCodeEditor | null>(null)
   const [autoHeightContentHeight, setAutoHeightContentHeight] = useState<number | null>(null)
-  const language = usePluginSyntaxLanguage(filePath, coreLanguage)
+  const modelOwnerKey = useAppStore((state) => {
+    const file = state.openFiles?.find((entry) => entry.id === fileId)
+    return file
+      ? getEditorModelOwnerKey(file, state)
+      : JSON.stringify([null, `unresolved:${fileId}`])
+  })
+  const modelUri = useMemo(
+    () => toEditorModelUri(filePath, modelOwnerKey),
+    [filePath, modelOwnerKey]
+  )
+  // A language picked in the status bar outranks detection for this file.
+  const language = useEditorLanguageOverride(
+    modelUri,
+    usePluginSyntaxLanguage(filePath, coreLanguage)
+  )
   const languageRef = useRef(language)
   useEffect(
     () => applyModelLanguage([mountedEditor?.getModel()], language),
@@ -119,17 +135,8 @@ export default function MonacoEditor({
   // Mirrors Monaco's automatic spacing closely enough to size before mount.
   const autoHeightLineHeight = typography.lineHeight || Math.ceil(typography.fontSize * 1.45)
   const editorWordWrap = settings?.editorWordWrap
-  const modelOwnerKey = useAppStore((state) => {
-    const file = state.openFiles?.find((entry) => entry.id === fileId)
-    return file
-      ? getEditorModelOwnerKey(file, state)
-      : JSON.stringify([null, `unresolved:${fileId}`])
-  })
-  const modelUri = useMemo(
-    () => toEditorModelUri(filePath, modelOwnerKey),
-    [filePath, modelOwnerKey]
-  )
   useEditorModelRekeyCarry(fileId, modelUri)
+  useActiveTextEditorRegistration(mountedEditor, fileId, !passiveMirror, readOnly)
   useNewModelLineEnding(mountedEditor, modelUri, fileId, language)
   const estimatedAutoHeight = useMemo(() => {
     if (!autoHeight) {

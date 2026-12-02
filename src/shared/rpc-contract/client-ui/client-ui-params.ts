@@ -213,6 +213,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       _museStatusBarDefaultAdded: z.boolean().optional(),
       _gitBlameStatusBarDefaultAdded: z.boolean().optional(),
       _sourceControlStatusBarDefaultAdded: z.boolean().optional(),
+      _editorStatusStatusBarDefaultAdded: z.boolean().optional(),
       statusBarVisible: z.boolean().optional(),
       usagePercentageDisplay: z.enum(['used', 'remaining']).optional(),
       statusBarUsageMode: z.enum(['verbose', 'compact']).optional(),

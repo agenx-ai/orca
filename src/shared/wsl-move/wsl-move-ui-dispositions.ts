@@ -196,6 +196,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'osc52ClipboardDefaultOnNoticePending',
   '_antigravityStatusBarDefaultAdded',
   '_cursorStatusBarDefaultAdded',
+  '_editorStatusStatusBarDefaultAdded',
   '_expandedWorktreeCardPropertiesDefaulted',
   '_explorerDisplayRootMigrated',
   '_gitBlameStatusBarDefaultAdded',

@@ -165,6 +165,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showPorts = statusBarItems.includes('ports')
   const showGitBlame = statusBarItems.includes('git-blame')
   const showSourceControl = statusBarItems.includes('source-control')
+  const showEditorStatus = statusBarItems.includes('editor-status')
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
   // Why: meter-only children (excludes resource-usage) so the % display callout anchors to a real meter cluster.
@@ -283,6 +284,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showFloatingWorkspaceAttentionDot,
     showGitBlame,
     showSourceControl,
+    showEditorStatus,
     showPorts,
     showResourceUsage,
     showSsh,

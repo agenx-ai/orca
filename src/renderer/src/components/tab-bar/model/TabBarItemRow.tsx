@@ -60,6 +60,8 @@ type TabBarItemRowProps = {
   canCloseSplitPane: boolean
   /** This editor tab's own status, so a git status write re-renders only the tabs it changed. */
   gitStatus: GitFileStatus | null
+  /** Parent folder suffix that tells same-named editor tabs apart; '' when the name is unique. */
+  labelDescription?: string
 }
 
 function TabBarItemRow({
@@ -80,7 +82,8 @@ function TabBarItemRow({
   viewModeTabId,
   canDuplicate,
   canCloseSplitPane,
-  gitStatus
+  gitStatus,
+  labelDescription
 }: TabBarItemRowProps): React.JSX.Element {
   const t = useTranslate()
   // Why: the tabs' labels come from `translate()`, which a skipped render would leave in the old language.
@@ -313,6 +316,7 @@ function TabBarItemRow({
     <EditorFileTab
       {...fileTabProps}
       file={item.data}
+      labelDescription={labelDescription}
       onMakePermanent={() => actions.makePreviewFilePermanent(item.data.id, item.data.tabId)}
     />
   )

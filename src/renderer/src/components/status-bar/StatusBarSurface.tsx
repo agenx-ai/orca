@@ -19,6 +19,7 @@ import { StatusBarVisibilityMenu } from './composition/StatusBarVisibilityMenu'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { GitBlameStatusSegment } from './GitBlameStatusSegment'
 import { ScmRepoStatusSegment } from './ScmRepoStatusSegment'
+import { EditorStatusSegment } from './editor-status/EditorStatusSegment'
 
 const PetStatusSegment = lazyWithRetry(() =>
   import('./PetStatusSegment').then((module) => ({ default: module.PetStatusSegment }))
@@ -75,6 +76,7 @@ export function StatusBarSurface({
     showFloatingWorkspaceAttentionDot,
     showGitBlame,
     showSourceControl,
+    showEditorStatus,
     showPorts,
     showResourceUsage,
     showSsh
@@ -113,6 +115,7 @@ export function StatusBarSurface({
             </>
           ) : null}
           {showGitBlame ? <GitBlameStatusSegment /> : null}
+          {showEditorStatus ? <EditorStatusSegment /> : null}
           <React.Suspense fallback={null}>
             {petEnabled ? <PetStatusSegment /> : null}
             {showResourceUsage ? <ResourceUsageStatusSegment /> : null}

@@ -24537,6 +24537,35 @@
       "noChangesSelected": "所选范围不包含任何更改。",
       "needsNewerHost": "暂存所选范围需要此主机上更新版本的 Orca。请更新该主机上的 Orca。",
       "filtered": "该文件配置了 Git 过滤器或 textconv，不支持按块暂存。"
+    },
+    "status": {
+      "singleSelectionRange": "行 {{line}}，列 {{column}} (已选择 {{count}})",
+      "singleSelection": "行 {{line}}，列 {{column}}",
+      "multiSelectionRange": "{{selections}} 个选择(已选择 {{count}} 个字符)",
+      "multiSelection": "{{selections}} 个选择",
+      "tabSize": "制表符长度: {{size}}",
+      "spacesSize": "空格: {{size}}",
+      "spacesAndTabsSize": "空格: {{size}} (制表符长度: {{tabSize}})",
+      "goToLine": "转到行/列",
+      "selectIndentation": "选择缩进",
+      "selectEndOfLine": "选择行尾序列",
+      "readOnly": "活动代码编辑器为只读模式。",
+      "changeView": "更改视图",
+      "convertFile": "转换文件",
+      "indentUsingSpaces": "使用空格缩进",
+      "indentUsingTabs": "使用制表符缩进",
+      "changeTabDisplaySize": "更改制表符显示大小",
+      "detectIndentation": "从内容中检测缩进方式",
+      "indentationToSpaces": "将缩进转换为空格",
+      "indentationToTabs": "将缩进转换为制表符",
+      "selectLanguageMode": "选择语言模式",
+      "pickLanguage": "选择语言模式",
+      "noMatchingLanguage": "没有匹配的语言。",
+      "autoDetect": "自动检测",
+      "statusBarItem": "编辑器状态"
+    },
+    "goToSymbol": {
+      "unavailable": "此文件没有可用的符号。"
     }
   },
   "featureTips": {
@@ -27058,7 +27087,9 @@
       "5468defe61": "折叠/展开所有项目",
       "botItemPrevious": "上一个事项",
       "botItemNext": "下一个事项",
-      "pageSearch": "在此页面中搜索"
+      "pageSearch": "在此页面中搜索",
+      "showAllCommands": "显示所有命令",
+      "goToSymbolInEditor": "转到编辑器中的符号"
     },
     "group": {
       "global": "全局",
@@ -31815,5 +31846,14 @@
     "itemNeedsYou": "需要你",
     "accessContextExpires": "访问请求 · {{source}} · {{left}} 后过期",
     "toDo": "待办"
+  },
+  "commandPalette": {
+    "title": "显示所有命令",
+    "description": "搜索要运行的命令",
+    "placeholder": "键入要运行的命令名称。",
+    "noMatchingCommands": "没有匹配的命令",
+    "recentlyUsed": "最近使用",
+    "otherCommands": "其他命令",
+    "run": "运行"
   }
 }

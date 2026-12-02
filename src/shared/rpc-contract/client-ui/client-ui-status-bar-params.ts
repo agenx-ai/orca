@@ -16,7 +16,8 @@ export const StatusBarItem = lazyZodSchema(() =>
     'resource-usage',
     'ports',
     'git-blame',
-    'source-control'
+    'source-control',
+    'editor-status'
   ])
 )
 

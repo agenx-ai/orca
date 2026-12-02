@@ -32,6 +32,7 @@ import { installMonacoPeekReferencesPreviewOptions } from './monaco-peek-preview
 import { installMonacoContextMenuPaste } from '@/components/editor/monaco/install-monaco-context-menu-paste'
 import { installGitBlameHover } from '@/components/editor/blame/git-blame-hover'
 import { installMergeConflictCodeLens } from '@/components/editor/monaco/monaco-conflict-codelens'
+import { installMonacoGoToSymbolShortcut } from '@/components/editor/commands/editor-shortcuts'
 import { runMonacoSetupSteps } from './monaco-setup-steps'
 import { installMonacoTsWorkerIdleStop } from './monaco-ts-worker-idle-stop'
 import { onPluginFontLoadsChanged } from '@/store/plugins/appearance/plugin-fonts'
@@ -104,6 +105,17 @@ runMonacoSetupSteps([
   ['TS worker idle stop', () => installMonacoTsWorkerIdleStop(monaco)],
   ['git blame hover', () => installGitBlameHover(monaco)],
   ['merge conflict code lens', () => installMergeConflictCodeLens(monaco)],
+  // Orca's `editor.goToSymbol` binding owns Go to Symbol, so a remapped chord frees Monaco's default.
+  // File editors install it with their input bindings; diff editors get it on the modified side.
+  [
+    'quick outline default chord',
+    () => {
+      monaco.editor.addKeybindingRule({ keybinding: 0, command: '-editor.action.quickOutline' })
+      monaco.editor.onDidCreateDiffEditor((diffEditor) => {
+        diffEditor.onDidDispose(installMonacoGoToSymbolShortcut(diffEditor.getModifiedEditor()))
+      })
+    }
+  ],
   // Monaco caches glyph widths, so a plugin font that loads after first paint must re-measure.
   ['plugin font remeasure', () => onPluginFontLoadsChanged(() => monaco.editor.remeasureFonts())]
 ])

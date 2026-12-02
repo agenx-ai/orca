@@ -23,6 +23,7 @@ import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
+import { registerQuickOpenCommandPaletteSwitch } from '@/components/command-palette/use-command-palette-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   parseQuickOpenInstallRgGuidance,
@@ -61,6 +62,7 @@ export default function QuickOpen(): React.JSX.Element | null {
 function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element {
   const t = useTranslate()
   const closeModal = useAppStore((s) => s.closeModal)
+  const openModal = useAppStore((s) => s.openModal)
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeWorktree = useActiveWorktree()
 
@@ -81,7 +83,8 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   })
 
   // Restore the opening surface because Radix trigger restoration is suppressed.
-  const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible)
+  const { captureReturnFocus, capturedReturnElement, skipReturnFocus } =
+    useModalReturnFocus(visible)
 
   // Reset only on open; file-load/exclusion identity changes must not erase a typed query.
   const [previousVisible, setPreviousVisible] = useState(visible)
@@ -153,6 +156,22 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     [closeModal, invalidate]
   )
 
+  // VS Code's `>` prefix and Show All Commands both switch Go to File to the command palette,
+  // which acts on and returns to the surface Go to File opened from.
+  const switchToCommandPalette = useCallback(
+    (query: string) => {
+      const returnFocusElement = capturedReturnElement()
+      skipReturnFocus()
+      openModal('command-palette', { query, returnFocusElement })
+    },
+    [capturedReturnElement, skipReturnFocus, openModal]
+  )
+  useEffect(
+    () =>
+      visible ? registerQuickOpenCommandPaletteSwitch(() => switchToCommandPalette('')) : undefined,
+    [visible, switchToCommandPalette]
+  )
+
   const handleCloseAutoFocus = useCallback((e: Event) => {
     // Why: prevent Radix from stealing focus to the trigger element.
     e.preventDefault()
@@ -183,6 +202,10 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         value={query}
         onValueChange={(value) => {
           invalidate()
+          if (value.startsWith('>')) {
+            switchToCommandPalette(value.slice(1))
+            return
+          }
           setQuery(value)
           setSelectedPath('')
           setOpenError(null)

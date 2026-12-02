@@ -832,6 +832,35 @@
       "noChangesSelected": "The selection range does not contain any changes.",
       "needsNewerHost": "Staging selected ranges needs a newer Orca on this host. Update Orca on that host.",
       "filtered": "This file has a Git filter or textconv, so selected ranges cannot be staged."
+    },
+    "status": {
+      "singleSelectionRange": "Ln {{line}}, Col {{column}} ({{count}} selected)",
+      "singleSelection": "Ln {{line}}, Col {{column}}",
+      "multiSelectionRange": "{{selections}} selections ({{count}} characters selected)",
+      "multiSelection": "{{selections}} selections",
+      "tabSize": "Tab Size: {{size}}",
+      "spacesSize": "Spaces: {{size}}",
+      "spacesAndTabsSize": "Spaces: {{size}} (Tab Size: {{tabSize}})",
+      "goToLine": "Go to Line/Column",
+      "selectIndentation": "Select Indentation",
+      "selectEndOfLine": "Select End of Line Sequence",
+      "readOnly": "The active code editor is read-only.",
+      "changeView": "Change View",
+      "convertFile": "Convert File",
+      "indentUsingSpaces": "Indent Using Spaces",
+      "indentUsingTabs": "Indent Using Tabs",
+      "changeTabDisplaySize": "Change Tab Display Size",
+      "detectIndentation": "Detect Indentation from Content",
+      "indentationToSpaces": "Convert Indentation to Spaces",
+      "indentationToTabs": "Convert Indentation to Tabs",
+      "selectLanguageMode": "Select Language Mode",
+      "pickLanguage": "Select Language Mode",
+      "noMatchingLanguage": "No matching languages.",
+      "autoDetect": "Auto Detect",
+      "statusBarItem": "Editor Status"
+    },
+    "goToSymbol": {
+      "unavailable": "No symbols are available for this file."
     }
   },
   "githubChecks": {
@@ -27646,7 +27675,9 @@
       "botItemBack": "Back to items",
       "botItemPrevious": "Previous item",
       "botItemNext": "Next item",
-      "pageSearch": "Search this page"
+      "pageSearch": "Search this page",
+      "showAllCommands": "Show all commands",
+      "goToSymbolInEditor": "Go to symbol in editor"
     },
     "group": {
       "global": "Global",
@@ -32295,5 +32326,14 @@
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
     }
+  },
+  "commandPalette": {
+    "title": "Show All Commands",
+    "description": "Search for a command to run",
+    "placeholder": "Type the name of a command to run.",
+    "noMatchingCommands": "No matching commands",
+    "recentlyUsed": "recently used",
+    "otherCommands": "other commands",
+    "run": "Run"
   }
 }

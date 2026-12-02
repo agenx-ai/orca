@@ -96,6 +96,8 @@ export function forwardGuestShortcutInput(
     if (
       forwardsDictation ||
       matchesPlugins ||
+      // The palette toggles once per press, as in the main window.
+      action?.type === 'openCommandPalette' ||
       // Why: Orca claims a held tab chord on every repeat but acts once, so repeats never reach the page.
       matchesGuestTabShortcut(
         input,
@@ -210,6 +212,9 @@ export function forwardGuestShortcutInput(
     renderer.send('ui:toggleWorktreePalette')
   } else if (action?.type === 'openQuickOpen') {
     renderer.send('ui:openQuickOpen')
+  } else if (action?.type === 'openCommandPalette') {
+    // The palette acts on and returns focus to this page.
+    renderer.send('ui:openCommandPalette', page ? { browserPageId: browserTabId } : {})
   } else if (action?.type === 'toggleQuickCommandsMenu') {
     renderer.send('ui:toggleQuickCommandsMenu')
   } else if (action?.type === 'openNewWorkspace') {

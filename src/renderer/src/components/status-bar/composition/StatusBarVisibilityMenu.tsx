@@ -1,4 +1,12 @@
-import { Activity, Blocks, GitBranch, GitCommitHorizontal, Plug, Server } from 'lucide-react'
+import {
+  Activity,
+  Blocks,
+  GitBranch,
+  GitCommitHorizontal,
+  Plug,
+  Server,
+  TextCursor
+} from 'lucide-react'
 import React from 'react'
 import {
   DropdownMenu,
@@ -197,6 +205,13 @@ export function StatusBarVisibilityMenu({
         >
           <GitBranch className="size-3.5" />
           {t('auto.components.right.sidebar.index.0314901467', 'Source Control')}
+        </DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem
+          checked={statusBarItems.includes('editor-status')}
+          onCheckedChange={() => toggleStatusBarItem('editor-status')}
+        >
+          <TextCursor className="size-3.5" />
+          {t('editor.status.statusBarItem', 'Editor Status')}
         </DropdownMenuCheckboxItem>
         {showPlugins ? (
           <>
