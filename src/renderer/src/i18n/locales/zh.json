@@ -24442,6 +24442,11 @@
         "timedOut": "导出超时"
       }
     },
+    "mergeConflict": {
+      "acceptCurrent": "采用当前更改",
+      "acceptIncoming": "采用传入的更改",
+      "acceptBoth": "保留双方更改"
+    },
     "gitBlame": {
       "you": "你",
       "now": "现在",

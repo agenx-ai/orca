@@ -31,6 +31,7 @@ import { installMonacoDiffViewportTokenization } from './monaco-diff-viewport-to
 import { installMonacoPeekReferencesPreviewOptions } from './monaco-peek-preview-options'
 import { installMonacoContextMenuPaste } from '@/components/editor/monaco/install-monaco-context-menu-paste'
 import { installGitBlameHover } from '@/components/editor/blame/git-blame-hover'
+import { installMergeConflictCodeLens } from '@/components/editor/monaco/monaco-conflict-codelens'
 import { runMonacoSetupSteps } from './monaco-setup-steps'
 import { installMonacoTsWorkerIdleStop } from './monaco-ts-worker-idle-stop'
 import { onPluginFontLoadsChanged } from '@/store/plugins/appearance/plugin-fonts'
@@ -102,6 +103,7 @@ runMonacoSetupSteps([
   ['context-menu paste', () => installMonacoContextMenuPaste(monaco)],
   ['TS worker idle stop', () => installMonacoTsWorkerIdleStop(monaco)],
   ['git blame hover', () => installGitBlameHover(monaco)],
+  ['merge conflict code lens', () => installMergeConflictCodeLens(monaco)],
   // Monaco caches glyph widths, so a plugin font that loads after first paint must re-measure.
   ['plugin font remeasure', () => onPluginFontLoadsChanged(() => monaco.editor.remeasureFonts())]
 ])

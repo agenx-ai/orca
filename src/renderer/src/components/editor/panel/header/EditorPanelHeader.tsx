@@ -1,5 +1,5 @@
 import { useMemo, useRef } from 'react'
-import { ArrowDown, ArrowUp, Columns2, Eye, FileText, ListTree, Rows2 } from 'lucide-react'
+import { Eye, FileText, ListTree } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -22,8 +22,11 @@ import { EditorFileLocationMenuItems } from './EditorFileLocationMenuItems'
 import { useTranslate } from '@/i18n/use-translate'
 import { EditorPanelHeaderPath } from './EditorPanelHeaderPath'
 import { useDiffNavigation } from '../../diff/review/diff-navigation-context'
-import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
-import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
+import { EditorDiffNavigationControls } from './EditorDiffNavigationControls'
+import {
+  EditorDiffGitActions,
+  EditorOpenChangesButton
+} from '../../git-actions/EditorHeaderGitActions'
 import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { editorArtifactSourceKey } from '../editor-artifact-upload'
@@ -130,10 +133,7 @@ export function EditorPanelHeader({
   const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace === true)
   const editorWordWrap = useAppStore((s) => s.settings?.editorWordWrap !== false)
   const updateSettings = useAppStore((s) => s.updateSettings)
-  const { changeCount, goToPreviousDiff, goToNextDiff, getModifiedVisibleLine } =
-    useDiffNavigation()
-  const previousChangeShortcut = useShortcutKeyDetails('editor.previousChange')
-  const nextChangeShortcut = useShortcutKeyDetails('editor.nextChange')
+  const { getModifiedVisibleLine } = useDiffNavigation()
 
   // Why: Markdown edit tabs expose the default view on right-click; other files keep a plain switcher.
   const canSetMarkdownDefaultView = isMarkdown && activeFile.mode === 'edit'
@@ -244,77 +244,21 @@ export function EditorPanelHeader({
           </Tooltip>
         </TooltipProvider>
       )}
+      {isSingleDiff &&
+        (activeFile.diffSource === 'staged' || activeFile.diffSource === 'unstaged') && (
+          <EditorDiffGitActions file={activeFile} />
+        )}
+      {activeFile.mode === 'edit' &&
+        !isDiffSurface &&
+        !activeFile.gitRevision &&
+        !activeFile.isUntitled && (
+          <EditorOpenChangesButton file={activeFile} viewStateId={viewStateId} />
+        )}
       {isDiffSurface && (
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
-                onClick={onToggleSideBySide}
-              >
-                {sideBySide ? <Rows2 size={14} /> : <Columns2 size={14} />}
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {sideBySide
-                ? t('auto.components.editor.EditorPanelHeader.94756f08ba', 'Switch to inline diff')
-                : t(
-                    'auto.components.editor.EditorPanelHeader.e836faacfa',
-                    'Switch to side-by-side diff'
-                  )}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
-                onClick={goToPreviousDiff}
-                aria-label={t(
-                  'auto.components.editor.EditorPanelHeader.2076ecfc9c',
-                  'Previous change'
-                )}
-                disabled={changeCount === 0}
-              >
-                <ArrowUp size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {t('auto.components.editor.EditorPanelHeader.2076ecfc9c', 'Previous change')}
-              {previousChangeShortcut.keys.length > 0 && (
-                <ShortcutKeyCombo
-                  keys={previousChangeShortcut.keys}
-                  doubleTap={previousChangeShortcut.doubleTap}
-                  className="ml-1.5"
-                />
-              )}
-            </TooltipContent>
-          </Tooltip>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
-                onClick={goToNextDiff}
-                aria-label={t('auto.components.editor.EditorPanelHeader.631dab0df3', 'Next change')}
-                disabled={changeCount === 0}
-              >
-                <ArrowDown size={14} />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom" sideOffset={4}>
-              {t('auto.components.editor.EditorPanelHeader.631dab0df3', 'Next change')}
-              {nextChangeShortcut.keys.length > 0 && (
-                <ShortcutKeyCombo
-                  keys={nextChangeShortcut.keys}
-                  doubleTap={nextChangeShortcut.doubleTap}
-                  className="ml-1.5"
-                />
-              )}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        <EditorDiffNavigationControls
+          sideBySide={sideBySide}
+          onToggleSideBySide={onToggleSideBySide}
+        />
       )}
       {hasEditorToggle &&
         !activeFile.csvPreviewOnly &&

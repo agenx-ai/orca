@@ -742,6 +742,11 @@
         "timedOut": "Export timed out"
       }
     },
+    "mergeConflict": {
+      "acceptCurrent": "Accept Current Change",
+      "acceptIncoming": "Accept Incoming Change",
+      "acceptBoth": "Accept Both Changes"
+    },
     "gitBlame": {
       "you": "You",
       "now": "now",
