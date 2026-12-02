@@ -17,6 +17,9 @@ describe('quick diff status', () => {
     expect(key([row({ area: 'staged', added: 1 })])).not.toBe(
       key([row({ area: 'staged', added: 2 })])
     )
+    expect(key([row({ area: 'staged', added: 1, indexOid: '1111' })])).not.toBe(
+      key([row({ area: 'staged', added: 1, indexOid: '2222' })])
+    )
     expect(key([])).not.toBe(key([row({ area: 'untracked', status: 'untracked' })]))
     expect(quickDiffStatusKey(undefined, 'src/a.ts')).not.toBe(key([]))
   })

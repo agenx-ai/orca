@@ -86,7 +86,8 @@ function ScmPanelPanes({
     repos: model.repos,
     selectedKeys,
     folder: model.folder,
-    settings: model.refreshSettings
+    settings: model.refreshSettings,
+    rescanVersion: model.scan?.rescanVersion ?? 0
   })
   const repositories = useRepositoriesPaneSpec({ model, refreshRepo })
   const changes = useScmChangesPane({ repos: model.repos, refreshRepo })

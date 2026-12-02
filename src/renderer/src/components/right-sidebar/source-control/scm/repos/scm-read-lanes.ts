@@ -33,7 +33,9 @@ export type ScmLaneHost = {
 type Lane = {
   key: string
   running: boolean
+  runningFromPass: boolean
   pendingTier: ScmReadTier | null
+  passPendingTier: ScmReadTier | null
   waiters: Waiter[]
   // Serial passes waiting for the running read instead of asking for another.
   joiners: (() => void)[]
@@ -104,17 +106,25 @@ export class ScmReadLanes {
     if (running?.running) {
       return new Promise((resolve) => running.joiners.push(resolve))
     }
-    return new Promise((resolve) => this.enqueue(key, tier, 0, { resolve, keepOnPause: false }))
+    return new Promise((resolve) =>
+      this.enqueue(key, tier, 0, { resolve, keepOnPause: false }, true)
+    )
   }
 
-  /** Marks a read for the next pass without starting it. */
+  /** Marks a read for the next serial pass, or promotes one still waiting on its cooldown timer. */
   markPending(key: string, tier: ScmReadTier): void {
     const lane = this.lane(key)
-    lane.pendingTier = higherTier(lane.pendingTier, tier)
+    if (!lane.running && lane.pendingTier !== null) {
+      lane.pendingTier = higherTier(lane.pendingTier, tier)
+      this.schedule(lane, 0)
+      return
+    }
+    lane.passPendingTier = higherTier(lane.passPendingTier, tier)
   }
 
   hasPending(key: string): boolean {
-    return (this.lanes.get(key)?.pendingTier ?? null) !== null
+    const lane = this.lanes.get(key)
+    return (lane?.pendingTier ?? null) !== null || (lane?.passPendingTier ?? null) !== null
   }
 
   pause(): void {
@@ -122,6 +132,11 @@ export class ScmReadLanes {
       this.clearTimers(lane)
       if (!lane.running) {
         lane.waiters = settle(lane.waiters, false)
+        if (lane.runningFromPass && lane.waiters.length === 0 && lane.pendingTier !== null) {
+          lane.passPendingTier = higherTier(lane.passPendingTier, lane.pendingTier)
+          lane.pendingTier = null
+          lane.runningFromPass = false
+        }
       }
     }
   }
@@ -163,7 +178,9 @@ export class ScmReadLanes {
       lane = {
         key,
         running: false,
+        runningFromPass: false,
         pendingTier: null,
+        passPendingTier: null,
         waiters: [],
         joiners: [],
         timer: null,
@@ -178,9 +195,22 @@ export class ScmReadLanes {
     return lane
   }
 
-  private enqueue(key: string, tier: ScmReadTier, debounceMs: number, waiter: Waiter | null): void {
+  private enqueue(
+    key: string,
+    tier: ScmReadTier,
+    debounceMs: number,
+    waiter: Waiter | null,
+    fromPass = false
+  ): void {
     const lane = this.lane(key)
-    lane.pendingTier = higherTier(lane.pendingTier, tier)
+    const effectiveTier = higherTier(lane.passPendingTier, tier)
+    lane.passPendingTier = null
+    lane.pendingTier = higherTier(lane.pendingTier, effectiveTier)
+    if (!fromPass) {
+      lane.runningFromPass = false
+    } else if (!lane.running && lane.waiters.length === 0) {
+      lane.runningFromPass = true
+    }
     if (waiter) {
       lane.waiters.push(waiter)
     }
@@ -188,16 +218,20 @@ export class ScmReadLanes {
   }
 
   private clearTimers(lane: Lane): void {
-    if (lane.timer !== null) {
-      clearTimeout(lane.timer)
-      lane.timer = null
-      lane.timerAt = Infinity
-    }
-    if (lane.pollTimer !== null) {
-      clearTimeout(lane.pollTimer)
-      lane.pollTimer = null
-      lane.pollAt = Infinity
-    }
+    this.clearPendingTimer(lane)
+    this.clearPollTimer(lane)
+  }
+
+  private clearPendingTimer(lane: Lane): void {
+    clearTimeout(lane.timer ?? undefined)
+    lane.timer = null
+    lane.timerAt = Infinity
+  }
+
+  private clearPollTimer(lane: Lane): void {
+    clearTimeout(lane.pollTimer ?? undefined)
+    lane.pollTimer = null
+    lane.pollAt = Infinity
   }
 
   private schedule(lane: Lane, debounceMs: number): void {
@@ -215,13 +249,11 @@ export class ScmReadLanes {
       this.start(lane)
       return
     }
-    if (lane.timer !== null) {
-      // Earlier requests may pull a scheduled read forward; later ones never delay it.
-      if (at >= lane.timerAt) {
-        return
-      }
-      clearTimeout(lane.timer)
+    // Earlier requests may pull a scheduled read forward; later ones never delay it.
+    if (lane.timer !== null && at >= lane.timerAt) {
+      return
     }
+    clearTimeout(lane.timer ?? undefined)
     lane.timerAt = at
     lane.timer = setTimeout(() => {
       lane.timer = null
@@ -232,11 +264,7 @@ export class ScmReadLanes {
 
   private schedulePoll(lane: Lane): void {
     if (!this.host.isActive() || !this.host.polls(lane.key)) {
-      if (lane.pollTimer !== null) {
-        clearTimeout(lane.pollTimer)
-        lane.pollTimer = null
-        lane.pollAt = Infinity
-      }
+      this.clearPollTimer(lane)
       return
     }
     if (lane.running) {
@@ -248,12 +276,10 @@ export class ScmReadLanes {
       slowTaskRequiredIdleMs(lane.lastDurationMs, 1, 0, MAX_BACKOFF_MS)
     )
     const at = Number.isFinite(lane.lastEndedAt) ? lane.lastEndedAt + interval : now + interval
-    if (lane.pollTimer !== null) {
-      if (at >= lane.pollAt) {
-        return
-      }
-      clearTimeout(lane.pollTimer)
+    if (lane.pollTimer !== null && at >= lane.pollAt) {
+      return
     }
+    clearTimeout(lane.pollTimer ?? undefined)
     lane.pollAt = at
     lane.pollTimer = setTimeout(
       () => {
@@ -266,11 +292,7 @@ export class ScmReadLanes {
   }
 
   private start(lane: Lane): void {
-    if (lane.timer !== null) {
-      clearTimeout(lane.timer)
-      lane.timer = null
-      lane.timerAt = Infinity
-    }
+    this.clearPendingTimer(lane)
     const tier = lane.pendingTier
     if (!this.host.isActive() || tier === null) {
       return
@@ -296,7 +318,9 @@ export class ScmReadLanes {
     waiters: Waiter[]
   ): void {
     const aborted = read.aborted()
+    const fromPass = lane.runningFromPass
     lane.running = false
+    lane.runningFromPass = false
     for (const resolve of lane.joiners.splice(0)) {
       resolve()
     }
@@ -308,8 +332,14 @@ export class ScmReadLanes {
     }
     if (aborted) {
       // Hidden or rescoped mid-read: read again once visible; manual refreshes wait for that read.
-      lane.pendingTier = higherTier(lane.pendingTier, tier)
       lane.waiters = [...settle(waiters, false), ...lane.waiters]
+      if (fromPass && lane.waiters.length === 0 && lane.pendingTier === null) {
+        lane.passPendingTier = higherTier(lane.passPendingTier, tier)
+      } else {
+        lane.pendingTier = higherTier(lane.pendingTier, tier)
+        this.schedule(lane, 0)
+        this.schedulePoll(lane)
+      }
       return
     }
     settle(waiters, true)

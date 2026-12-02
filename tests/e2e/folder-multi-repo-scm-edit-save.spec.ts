@@ -351,6 +351,42 @@ test('a nested repository file opened from Source Control and Explorer shares on
   expect(readFileSync(renamedPath, 'utf8')).toContain('shared tab save')
 })
 
+test('saving from diff or edit tab refreshes the other clean peer tab for the same file', async ({
+  orcaPage,
+  registerPostElectronShutdownCleanup
+}) => {
+  // Why: folder scan, a diff tab and an edit tab, and saves from both sides need several round-trips.
+  test.setTimeout(180_000)
+  const paths = createFolderFixture('orca-scm-peer-refresh-')
+  registerPostElectronShutdownCleanup(async () =>
+    rmSync(paths.fixture, { recursive: true, force: true })
+  )
+  await openFolder(orcaPage, paths.folder, null)
+  await selectRepo(orcaPage, 'nested-repo', 'nested-repo')
+  const filePath = path.join(paths.nested, 'nested-unstaged.txt')
+  await openFileFromRow(orcaPage, 'unstaged', 'nested-unstaged.txt')
+  await expect(editTab(orcaPage).locator('.view-lines')).toContainText('nested unstaged edited', {
+    timeout: 30_000
+  })
+  await entry(orcaPage, 'unstaged', 'nested-unstaged.txt').click({ timeout: 60_000 })
+  const diffEditor = orcaPage.locator('.modified-in-monaco-diff-editor')
+  await appendLine(orcaPage, diffEditor, 'nested unstaged edited', ' from-diff')
+  await saveAndExpectOnDisk(orcaPage, filePath, 'from-diff')
+  await orcaPage.getByRole('button', { name: 'nested-unstaged.txt Close tab', exact: true }).click()
+  await expect(diffEditor).toHaveCount(0, { timeout: 15_000 })
+  await expect(editTab(orcaPage).locator('.view-lines')).toContainText('from-diff', {
+    timeout: 15_000
+  })
+  await appendLine(orcaPage, editTab(orcaPage), 'from-diff', ' from-edit')
+  await saveAndExpectOnDisk(orcaPage, filePath, 'from-edit')
+  await orcaPage
+    .getByRole('button', { name: 'nested-unstaged.txt (diff) Close tab', exact: true })
+    .click()
+  await expect(diffEditor.locator('.view-lines:not(.line-delete)')).toContainText('from-edit', {
+    timeout: 15_000
+  })
+})
+
 test('Source Control tabs of a paired runtime folder save edits through the runtime', async (// oxlint-disable-next-line no-empty-pattern -- this test owns its topology launch.
 {}, testInfo) => {
   // Why: a headless server, a paired client and real writes through the runtime.

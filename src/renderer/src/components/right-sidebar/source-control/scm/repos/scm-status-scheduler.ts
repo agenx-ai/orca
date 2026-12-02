@@ -115,13 +115,12 @@ export class ScmStatusScheduler {
         }
       }
     }
-    if (this.syncActive()) {
-      return
-    }
-    this.lanes.syncPolls(this.selected)
-    if (unread) {
-      this.statusPass.kick('missing')
-      this.refsPass.kick('missing')
+    if (!this.syncActive()) {
+      this.lanes.syncPolls(this.selected)
+      if (unread) {
+        this.statusPass.kick('missing')
+        this.refsPass.kick('missing')
+      }
     }
   }
 
@@ -163,10 +162,14 @@ export class ScmStatusScheduler {
       return Promise.resolve()
     }
     const delegate = this.delegate(repo)
-    if (delegate) {
-      return this.active ? delegate() : Promise.resolve()
+    return delegate ? (this.active ? delegate() : Promise.resolve()) : this.lanes.refresh(key)
+  }
+
+  /** Re-reads every listed repo after an explicit Rescan: selected now, the rest serially with interactive priority. */
+  refreshAll(): void {
+    if (!this.disposed) {
+      this.rereadWhere(() => true, 'interactive', 'interactive')
     }
-    return this.lanes.refresh(key)
   }
 
   dispose(): void {
@@ -244,8 +247,7 @@ export class ScmStatusScheduler {
   private pollsSelected(key: string): boolean {
     const repo = this.repos.get(key)
     return (
-      repo !== undefined &&
-      repo.origin === 'nested' &&
+      repo?.origin === 'nested' &&
       this.selected.has(key) &&
       this.autorefresh &&
       !this.deps.isHuge(repo)
@@ -269,7 +271,11 @@ export class ScmStatusScheduler {
   }
 
   /** Re-reads matching repos after an outside change: selected now, the rest via the serial pass. */
-  private rereadWhere(matches: (repo: ScmRepo) => boolean): void {
+  private rereadWhere(
+    matches: (repo: ScmRepo) => boolean,
+    selectedTier: ScmReadTier = 'status',
+    unselectedTier: ScmReadTier = 'background'
+  ): void {
     let unselected = false
     for (const repo of this.repos.values()) {
       if (!matches(repo) || repo.origin === 'workspace') {
@@ -281,9 +287,9 @@ export class ScmStatusScheduler {
           void delegate()
         }
       } else if (this.selected.has(repo.key)) {
-        this.lanes.request(repo.key, 'status')
+        this.lanes.request(repo.key, selectedTier)
       } else {
-        this.lanes.markPending(repo.key, 'background')
+        this.lanes.markPending(repo.key, unselectedTier)
         unselected = true
       }
     }
@@ -298,7 +304,7 @@ export class ScmStatusScheduler {
       // Host contact regained asks again.
       return null
     }
-    const generation = this.generation
+    const { generation } = this
     const identity = scmRepoIdentity(repo)
     const { signal } = this.controller
     const shouldApply = (): boolean =>
@@ -312,17 +318,13 @@ export class ScmStatusScheduler {
   }
 
   private wantsPassRead(repo: ScmRepo, mode: ScmPassMode): boolean {
-    if (
-      repo.origin === 'workspace' ||
-      this.selected.has(repo.key) ||
-      !this.deps.isReachable(repo)
-    ) {
-      return false
-    }
     return (
-      this.lanes.hasPending(repo.key) ||
-      (!scmReadAttempted(scmRepoIdentity(repo)) && !this.deps.hasStatus(repo)) ||
-      (mode === 'full' && this.polls(repo) && !this.deps.isHuge(repo))
+      repo.origin !== 'workspace' &&
+      !this.selected.has(repo.key) &&
+      this.deps.isReachable(repo) &&
+      (this.lanes.hasPending(repo.key) ||
+        (!scmReadAttempted(scmRepoIdentity(repo)) && !this.deps.hasStatus(repo)) ||
+        (mode === 'full' && this.polls(repo) && !this.deps.isHuge(repo)))
     )
   }
 

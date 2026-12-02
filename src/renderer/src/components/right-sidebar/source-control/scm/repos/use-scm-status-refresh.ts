@@ -113,11 +113,14 @@ export function useScmStatusRefresh(args: {
   folder: ScmFolderRoot | null
   /** Last verified folder settings; null until the scan confirmed them. */
   settings: ScmFolderRefreshSettings | null
+  /** Bumps after a manual folder rescan completes so unchanged repo identities still re-read status. */
+  rescanVersion?: number
 }): { refreshRepo: (key: string) => Promise<void> } {
-  const { scopeKey, repos, selectedKeys, folder, settings } = args
+  const { scopeKey, repos, selectedKeys, folder, settings, rescanVersion = 0 } = args
   const panelVisible = useAppStore(selectScmPanelVisible)
   const autorefresh = settings?.autorefresh ?? false
   const schedulerRef = useRef<ScmStatusScheduler | null>(null)
+  const lastRescanVersionRef = useRef(rescanVersion)
   const reposRef = useRef(repos)
   useEffect(() => {
     reposRef.current = repos
@@ -158,6 +161,14 @@ export function useScmStatusRefresh(args: {
   useEffect(() => {
     schedulerRef.current?.update({ scopeKey, repos, selectedKeys, autorefresh, panelVisible })
   }, [autorefresh, panelVisible, repos, scopeKey, selectedKeys])
+
+  useEffect(() => {
+    if (rescanVersion === lastRescanVersionRef.current) {
+      return
+    }
+    lastRescanVersionRef.current = rescanVersion
+    schedulerRef.current?.refreshAll()
+  }, [rescanVersion])
 
   // Runtime contact regained (new session, WSL ready): reread that host's repos.
   const environmentIds = [

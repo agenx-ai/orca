@@ -33,7 +33,7 @@ type Read = {
   reject: (error: Error) => void
 }
 
-function setup() {
+function setup(options: { pollSlowdown?: () => number; isHuge?: (repo: ScmRepo) => boolean } = {}) {
   const reads: Read[] = []
   const revisions = new Map<string, number>()
   let visible = true
@@ -46,11 +46,11 @@ function setup() {
     sampleRefs: async () => false,
     ownerRefresh: () => null,
     isReachable: () => true,
-    isHuge: () => false,
+    isHuge: options.isHuge ?? (() => false),
     hasStatus: () => false,
     refsRevision: (worktreeId) => revisions.get(worktreeId) ?? 0,
     windowVisible: () => visible,
-    pollSlowdown: () => 1,
+    pollSlowdown: options.pollSlowdown ?? (() => 1),
     subscribeWindow: (onVisibility) => {
       onVisibilityChange = onVisibility
       return () => {}
@@ -164,6 +164,191 @@ describe('ScmStatusScheduler', () => {
     bumpRevision(h)
     await vi.advanceTimersByTimeAsync(3000)
     expect(names()).toEqual(['rescan-g', 'rescan-h', 'rescan-h'])
+    scheduler.dispose()
+  })
+
+  it('refreshAll immediately rereads selected and unselected repos without waiting for the 60s cadence or unfocused gap', async () => {
+    const { scheduler, reads, names } = setup({ pollSlowdown: () => 4 })
+    const a = repo('rescan-all-a')
+    const b = repo('rescan-all-b')
+    scheduler.update(input('scope-rescan-all', [a, b], { selectedKeys: [a.key] }))
+    // Initial reads: selected a + unselected b
+    reads[0].resolve()
+    reads[1].resolve()
+    await settle()
+    expect(names()).toEqual(['rescan-all-a', 'rescan-all-b'])
+
+    // Rescan with unchanged repo identities: update alone would wait 60s; refreshAll reads immediately at interactive tier.
+    scheduler.update(input('scope-rescan-all', [a, b], { selectedKeys: [a.key] }))
+    scheduler.refreshAll()
+    await settle()
+    expect(reads.slice(2).map((read) => [read.name, read.tier])).toEqual([
+      ['rescan-all-a', 'interactive'],
+      ['rescan-all-b', 'interactive']
+    ])
+    reads[2].resolve()
+    reads[3].resolve()
+    await settle()
+    scheduler.dispose()
+  })
+
+  it('refreshAll schedules a follow-up interactive read when an unselected repo already has an in-flight read', async () => {
+    const { scheduler, reads } = setup()
+    const a = repo('inflight-a')
+    const b = repo('inflight-b')
+    scheduler.update(input('scope-rescan-inflight', [a, b], { selectedKeys: [a.key] }))
+    // Both a (selected) and b (unselected pass) have started and are still in flight.
+    expect(reads.map((read) => read.name)).toEqual(['inflight-a', 'inflight-b'])
+
+    scheduler.refreshAll()
+    // Finish the stale pre-rescan reads.
+    reads[0].resolve()
+    reads[1].resolve()
+    await settle()
+
+    // Both repos immediately start fresh post-rescan interactive reads.
+    expect(reads.slice(2).map((read) => [read.name, read.tier])).toEqual([
+      ['inflight-a', 'interactive'],
+      ['inflight-b', 'interactive']
+    ])
+    scheduler.dispose()
+  })
+
+  it('refreshAll still rereads repos when autorefresh is off or a repo is huge', async () => {
+    const a = repo('huge-a')
+    const b = repo('huge-b')
+    const { scheduler, reads } = setup({ isHuge: (target) => target.key === b.key })
+    scheduler.update(
+      input('scope-rescan-huge', [a, b], { selectedKeys: [a.key], autorefresh: false })
+    )
+    reads[0].resolve()
+    reads[1].resolve()
+    await settle()
+
+    scheduler.refreshAll()
+    await settle()
+    expect(reads.slice(2).map((read) => [read.name, read.tier])).toEqual([
+      ['huge-a', 'interactive'],
+      ['huge-b', 'interactive']
+    ])
+    scheduler.dispose()
+  })
+
+  it('keeps unselected repos serialized via the status pass when refreshAll completes while the window is hidden', async () => {
+    const { scheduler, reads, setVisible } = setup()
+    const a = repo('hidden-a')
+    const b = repo('hidden-b')
+    const c = repo('hidden-c')
+    scheduler.update(input('scope-rescan-hidden', [a, b, c], { selectedKeys: [a.key] }))
+    // Finish initial reads (a selected, then b and c serially).
+    reads[0].resolve()
+    reads[1].resolve()
+    await settle()
+    reads[2].resolve()
+    await settle()
+    expect(reads.map((read) => read.name)).toEqual(['hidden-a', 'hidden-b', 'hidden-c'])
+
+    // Window hides; Rescan finishes while hidden.
+    setVisible(false)
+    scheduler.refreshAll()
+    await settle()
+    expect(reads).toHaveLength(3)
+
+    // Window becomes visible: selected a starts immediately, and ONLY the first unselected repo b starts via serial pass.
+    setVisible(true)
+    await settle()
+    expect(reads.slice(3).map((read) => [read.name, read.tier])).toEqual([
+      ['hidden-a', 'interactive'],
+      ['hidden-b', 'interactive']
+    ])
+
+    // c starts only after b finishes.
+    reads[4].resolve()
+    await settle()
+    expect(reads.slice(3).map((read) => [read.name, read.tier])).toEqual([
+      ['hidden-a', 'interactive'],
+      ['hidden-b', 'interactive'],
+      ['hidden-c', 'interactive']
+    ])
+    reads[3].resolve()
+    reads[5].resolve()
+    await settle()
+    scheduler.dispose()
+  })
+
+  it('promotes a cooldown-waiting serial pass read immediately to interactive on refreshAll without blocking later repos', async () => {
+    const { scheduler, reads, bumpRevision } = setup({ pollSlowdown: () => 20 })
+    const a = repo('cool-a')
+    const b = repo('cool-b')
+    const c = repo('cool-c')
+    scheduler.update(input('scope-rescan-cooldown', [a, b, c], { selectedKeys: [a.key] }))
+    reads[0].resolve()
+    reads[1].resolve()
+    await settle()
+    reads[2].resolve()
+    await settle()
+    expect(reads).toHaveLength(3)
+
+    // Queue background pass reads while unfocused (60s cooldown): b is now sitting on its cooldown timer, not started yet.
+    bumpRevision(b)
+    bumpRevision(c)
+    await settle()
+    expect(reads).toHaveLength(3)
+
+    // Explicit Rescan promotes b's waiting pass read to interactive immediately (no 60s wait, no stale background read).
+    scheduler.refreshAll()
+    await settle()
+    expect(reads.slice(3).map((read) => [read.name, read.tier])).toEqual([
+      ['cool-a', 'interactive'],
+      ['cool-b', 'interactive']
+    ])
+
+    // Once b finishes, c runs at interactive and b is not reread a second time.
+    reads[4].resolve()
+    await settle()
+    expect(reads.slice(3).map((read) => [read.name, read.tier])).toEqual([
+      ['cool-a', 'interactive'],
+      ['cool-b', 'interactive'],
+      ['cool-c', 'interactive']
+    ])
+    reads[3].resolve()
+    reads[5].resolve()
+    await settle()
+    expect(reads).toHaveLength(6)
+    scheduler.dispose()
+  })
+
+  it('re-schedules an aborted selected interactive read when the window already became visible before abort settled', async () => {
+    const { scheduler, reads, setVisible } = setup()
+    const a = repo('reopen-a')
+    scheduler.update(
+      input('scope-rescan-reopen', [a], { selectedKeys: [a.key], autorefresh: false })
+    )
+    reads[0].resolve()
+    await settle()
+
+    // Rescan starts an interactive read on selected repo a.
+    scheduler.refreshAll()
+    await settle()
+    expect(reads.slice(1).map((read) => [read.name, read.tier])).toEqual([
+      ['reopen-a', 'interactive']
+    ])
+
+    // Window hides (aborting the in-flight read) and becomes visible again before the aborted promise settles.
+    setVisible(false)
+    expect(reads[1].request.signal.aborted).toBe(true)
+    setVisible(true)
+    await settle()
+    expect(reads).toHaveLength(2)
+
+    // Settling the aborted read while already visible immediately launches the replacement interactive read.
+    reads[1].resolve()
+    await settle()
+    expect(reads.slice(2).map((read) => [read.name, read.tier])).toEqual([
+      ['reopen-a', 'interactive']
+    ])
+    reads[2].resolve()
+    await settle()
     scheduler.dispose()
   })
 })

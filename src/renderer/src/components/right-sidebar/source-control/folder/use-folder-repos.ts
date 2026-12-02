@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { FolderNestedRepoScanResult } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
-import { getFolderReposSettings } from '@/runtime/source-control/folder-repos/folder-repos-client'
 import { useSourceControlWatchConsumer } from '@/components/editor/external-changes/watching/source-control-watch-consumers'
 import {
   folderReposScanResultToShow,
@@ -12,11 +11,10 @@ import {
   updateFolderRepoBranch
 } from './folder-repos-cache'
 import { useFolderReposScanProgress } from './use-folder-repos-scan-progress'
+import { useFolderReposSettingsRecheck } from './use-folder-repos-settings-recheck'
 import { useFolderReposWatch } from './use-folder-repos-watch'
 import { useFolderReposDisconnected, useFolderReposTransportReady } from './use-folder-repo-actions'
-import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 
-const SETTINGS_RECHECK_MS = 5_000
 // Roots whose cached scan went stale while hidden or unmounted; the next scan must bypass freshness.
 const staleFolderReposRoots = new Set<string>()
 
@@ -44,8 +42,10 @@ export function useFolderReposScan(args: {
   const [scanning, setScanning] = useState(false)
   const [stopped, setStopped] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [rescanVersion, setRescanVersion] = useState(0)
   const requestToken = useRef(0)
   const runningToken = useRef<number | null>(null)
+  const manualRescanPending = useRef(false)
   // A root change seen mid-scan reruns once the current one settles.
   const watchRescanPending = useRef(false)
   const watchMissedWhileHidden = useRef(false)
@@ -112,10 +112,9 @@ export function useFolderReposScan(args: {
           signal: preflight,
           scanId: createNonSecureContextUuid(),
           onScanId: (scanId) => {
-            if (token !== requestToken.current) {
-              return
+            if (token === requestToken.current) {
+              beginScan(scanId)
             }
-            beginScan(scanId)
           },
           onRootChecked: (sameRoot) => {
             if (token !== requestToken.current) {
@@ -142,12 +141,20 @@ export function useFolderReposScan(args: {
           }
           setSettingsVerified(shown.settingsFingerprint === next.settingsFingerprint)
           setRootVerified(true)
-          if (force && !isPartialFolderReposScan(next)) {
+          const partial = isPartialFolderReposScan(next)
+          if (force && !partial) {
             staleFolderReposRoots.delete(rootKey)
+          }
+          if (manualRescanPending.current) {
+            manualRescanPending.current = false
+            if (!partial) {
+              setRescanVersion((version) => version + 1)
+            }
           }
         }
       } catch (scanError) {
         if (token === requestToken.current) {
+          manualRescanPending.current = false
           const message = scanError instanceof Error ? scanError.message : 'Repository scan failed'
           const cancelled = preflight.aborted || message === 'request_aborted'
           setStopped(cancelled)
@@ -204,6 +211,7 @@ export function useFolderReposScan(args: {
     }
     setError(null)
     setLoading(false)
+    manualRescanPending.current = false
     reconnectRescanPending.current = false
     if (!enabled || !rootKey || !folderWorktree || !target) {
       return
@@ -213,6 +221,7 @@ export function useFolderReposScan(args: {
   }, [applyResult, enabled, folderWorktree, rootKey, target, run])
 
   const rescan = useCallback((): void => {
+    manualRescanPending.current = true
     void run(true)
   }, [run])
 
@@ -226,9 +235,7 @@ export function useFolderReposScan(args: {
         prev
           ? {
               ...prev,
-              repos: prev.repos.map((repo) =>
-                repo.relativePath === relativePath ? { ...repo, branch } : repo
-              )
+              repos: prev.repos.map((r) => (r.relativePath === relativePath ? { ...r, branch } : r))
             }
           : prev
       )
@@ -236,47 +243,15 @@ export function useFolderReposScan(args: {
     [resultRootKey, rootKey]
   )
 
-  useEffect(() => {
-    if (!enabled || !rootKey || !folderWorktree || !target) {
-      return
-    }
-    let closed = false
-    let checking = false
-    // Revalidate settings while the panel is open; a changed fingerprint rescans without Rescan.
-    const check = (): void => {
-      if (checking || runningToken.current !== null || document.visibilityState !== 'visible') {
-        return
-      }
-      checking = true
-      void getFolderReposSettings(target, folderWorktree)
-        .then((settings) => {
-          const baseline = settingsBaseline.current
-          // Older hosts omit the real root; their fingerprint alone decides.
-          const folderPath = settings.folderPath ?? baseline?.folderPath
-          if (
-            closed ||
-            (baseline?.fingerprint === settings.fingerprint && baseline.folderPath === folderPath)
-          ) {
-            return
-          }
-          settingsBaseline.current = {
-            fingerprint: settings.fingerprint,
-            ...(folderPath !== undefined ? { folderPath } : {})
-          }
-          // Also retries once after an initial scan failure, which leaves no baseline.
-          void run(false)
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          checking = false
-        })
-    }
-    const stop = installWindowVisibilityInterval({ run: check, intervalMs: SETTINGS_RECHECK_MS })
-    return () => {
-      closed = true
-      stop()
-    }
-  }, [enabled, folderWorktree, rootKey, run, target])
+  useFolderReposSettingsRecheck({
+    enabled,
+    rootKey,
+    folderWorktree,
+    target,
+    runningToken,
+    settingsBaseline,
+    run
+  })
 
   // A scan missed while the host was unreachable keeps the same fingerprint; rescan once it answers again.
   const disconnected = useFolderReposDisconnected(target, connectionId ?? null)
@@ -322,6 +297,7 @@ export function useFolderReposScan(args: {
     stopped,
     error,
     rescan,
+    rescanVersion,
     cancelScan: scanControl.cancel,
     updateRepoBranch
   }

@@ -30,8 +30,8 @@ import {
 } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
+import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { hasGitBlameIndexEntry } from './git-blame-index-rereads'
 
 const openFileIndexes = new WeakMap<readonly OpenFile[], Map<string, OpenFile>>()
 
@@ -216,9 +216,20 @@ export function sameBlameTarget(a: GitBlameTarget | null, b: GitBlameTarget | nu
   )
 }
 
+function gitBlameIndexEntries(
+  entries: readonly GitStatusEntry[] | undefined,
+  relativePath: string
+): GitStatusEntry[] {
+  return (entries ?? []).filter(
+    (entry) =>
+      entry.path === relativePath &&
+      (entry.area === 'staged' || entry.conflictStatus === 'unresolved')
+  )
+}
+
 export function didGitBlameIndexStatusChange(
-  state: AppState,
-  previous: AppState,
+  state: Pick<AppState, 'gitStatusByWorktree'>,
+  previous: Pick<AppState, 'gitStatusByWorktree'>,
   target: GitBlameTarget
 ): boolean {
   const {
@@ -230,10 +241,32 @@ export function didGitBlameIndexStatusChange(
   }
   const currentEntries = state.gitStatusByWorktree[worktreeId]
   const previousEntries = previous.gitStatusByWorktree[worktreeId]
-  return (
-    currentEntries !== previousEntries &&
-    [currentEntries, previousEntries].some((entries) =>
-      hasGitBlameIndexEntry(entries, relativePath)
+  if (currentEntries === previousEntries) {
+    return false
+  }
+  const currentIndex = gitBlameIndexEntries(currentEntries, relativePath)
+  const previousIndex = gitBlameIndexEntries(previousEntries, relativePath)
+  if (currentIndex.length === 0 && previousIndex.length === 0) {
+    return false
+  }
+  if (currentIndex.length !== previousIndex.length) {
+    return true
+  }
+  // Unresolved conflicts lack a single indexOid; older orcad hosts omit indexOid on staged rows.
+  if (
+    currentIndex.some(
+      (entry) => entry.conflictStatus === 'unresolved' || entry.indexOid === undefined
+    ) ||
+    previousIndex.some(
+      (entry) => entry.conflictStatus === 'unresolved' || entry.indexOid === undefined
     )
+  ) {
+    return true
+  }
+  return currentIndex.some(
+    (entry, index) =>
+      entry.indexOid !== previousIndex[index].indexOid ||
+      entry.status !== previousIndex[index].status ||
+      entry.oldPath !== previousIndex[index].oldPath
   )
 }

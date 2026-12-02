@@ -79,6 +79,8 @@ export type GitUncommittedEntry = {
   submodule?: GitSubmoduleStatus
   // Submodule-internal entries carry the parent-relative submodule root for diff routing and read-only gating; parent staging cannot modify them.
   submoduleRoot?: string
+  // Porcelain v2 index blob OID on staged entries; absent on unstaged rows and older orcad hosts.
+  indexOid?: string
   // Counts describe this staging area; untracked contents are additions. Undefined means binary or unavailable.
   added?: number
   removed?: number

@@ -62,6 +62,7 @@ export function quickDiffStatusKey(
               entry.status,
               entry.oldPath,
               entry.conflictStatus,
+              entry.indexOid,
               entry.added,
               entry.removed
             ]
