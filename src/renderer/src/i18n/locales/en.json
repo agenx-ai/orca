@@ -820,7 +820,18 @@
       "revert": "Revert Change",
       "previous": "Show Previous Change",
       "next": "Show Next Change",
-      "close": "Close"
+      "close": "Close",
+      "stage": "Stage Change"
+    },
+    "hunkStaging": {
+      "stageBlock": "Stage Block",
+      "stageSelection": "Stage Selection",
+      "stageSelectedRanges": "Stage Selected Ranges",
+      "unstageSelectedRanges": "Unstage Selected Ranges",
+      "revertSelectedRanges": "Revert Selected Ranges",
+      "noChangesSelected": "The selection range does not contain any changes.",
+      "needsNewerHost": "Staging selected ranges needs a newer Orca on this host. Update Orca on that host.",
+      "filtered": "This file has a Git filter or textconv, so selected ranges cannot be staged."
     }
   },
   "githubChecks": {

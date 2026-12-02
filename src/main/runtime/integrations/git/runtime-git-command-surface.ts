@@ -70,6 +70,7 @@ type RuntimeGitCommandName =
   | 'generateRuntimePullRequestFields'
   | 'cancelRuntimeGeneratePullRequestFields'
   | 'stageRuntimeGitPath'
+  | 'stageRuntimeGitPathContent'
   | 'resolveRuntimeGitConflict'
   | 'unstageRuntimeGitPath'
   | 'bulkStageRuntimeGitPaths'
@@ -159,6 +160,7 @@ export function installRuntimeGitCommandSurface(
     cancelRuntimeGeneratePullRequestFields:
       commands.cancelRuntimeGeneratePullRequestFields.bind(commands),
     stageRuntimeGitPath: commands.stageRuntimeGitPath.bind(commands),
+    stageRuntimeGitPathContent: commands.stageRuntimeGitPathContent.bind(commands),
     resolveRuntimeGitConflict: commands.resolveRuntimeGitConflict.bind(commands),
     unstageRuntimeGitPath: commands.unstageRuntimeGitPath.bind(commands),
     bulkStageRuntimeGitPaths: commands.bulkStageRuntimeGitPaths.bind(commands),

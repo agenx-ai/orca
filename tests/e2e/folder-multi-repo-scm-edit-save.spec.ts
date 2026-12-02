@@ -175,6 +175,11 @@ async function appendLine(
 ): Promise<void> {
   const lines = editor.locator('.view-lines:not(.line-delete)')
   await expect(lines).toContainText(loaded, { timeout: 30_000 })
+  // Why: Monaco paints its layout and diff on animation frames, which a background window gets
+  // rarely; text can show before them, and a click then lands on what the next frame moves.
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+  )
   // Why: Monaco's mouse layer covers its lines, so the click lands through it.
   await lines
     .locator('.view-line')

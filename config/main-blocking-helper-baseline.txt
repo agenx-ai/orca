@@ -595,7 +595,7 @@
 1 src/main/ipc/filesystem/source-control/filesystem-git-commit-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-diff-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-history-handlers.ts
-8 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts
+9 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts # +1: git:stageContent validates its file path like git:stage (validateGitRelativeFilePath)
 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
 6 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts

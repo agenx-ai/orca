@@ -16,6 +16,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useDiffTabGitActions } from '../../git-actions/use-editor-git-entry-actions'
 import { findDiffSectionStatusEntry } from '../../git-actions/editor-git-entry-route'
 import { EditorGitEntryButtons } from '../../git-actions/EditorGitEntryButtons'
+import { useDiffHunkIndexWriter } from '../../diff/hunk-staging/use-diff-hunk-staging'
 
 export function CombinedDiffSectionList({
   activeGroupId,
@@ -77,10 +78,10 @@ export function CombinedDiffSectionList({
   virtualizer: Virtualizer<HTMLDivElement, Element>
 }): React.JSX.Element {
   const t = useTranslate()
-  const git = useDiffTabGitActions(
-    file,
+  const uncommitted =
     file.diffSource === 'combined-uncommitted' || file.diffSource === 'combined-all'
-  )
+  const git = useDiffTabGitActions(file, uncommitted)
+  const hunkIndexWriter = useDiffHunkIndexWriter(file, uncommitted)
   // Index comments once by file instead of rescanning all worktree comments per visible row.
   const commentCountByFilePath = useMemo(() => {
     const counts = new Map<string, number>()
@@ -158,6 +159,7 @@ export function CombinedDiffSectionList({
                   setSections={setSections}
                   modifiedEditorsRef={modifiedEditorsRef}
                   handleSectionSaveRef={handleSectionSaveRef}
+                  hunkIndexWriter={hunkIndexWriter}
                   renderHeaderTrailingContent={(section) => {
                     const fileNoteCount = commentCountByFilePath.get(section.path) ?? 0
                     const statusEntry = findDiffSectionStatusEntry(git.entries, section)

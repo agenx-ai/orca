@@ -29,6 +29,7 @@ import { quickDiffStatusKey } from './quick-diff-status'
 import { createQuickDiffModel } from './quick-diff-model'
 import { createQuickDiffPeek, type QuickDiffPeekView } from './quick-diff-peek'
 import { QUICK_DIFF_ESCAPE_WHEN } from './quick-diff-peek-widget'
+import { canStageQuickDiff, stageQuickDiffContent } from './quick-diff-stage'
 
 export type { QuickDiffPeekView } from './quick-diff-peek'
 
@@ -60,8 +61,20 @@ export function installQuickDiff(params: {
     }
     peek.sync(change)
   })
-  const peek = createQuickDiffPeek({ editor: ed, model, fileName, readOnly, save, onPeekChange })
   let target: GitBlameTarget | null = null
+  let stageable = false
+  const peek = createQuickDiffPeek({
+    editor: ed,
+    model,
+    fileName,
+    readOnly,
+    save,
+    stager: () => {
+      const current = target
+      return stageable && current ? (content) => stageQuickDiffContent(current, content) : null
+    },
+    onPeekChange
+  })
   let symlink: Promise<boolean> | null = null
   let generation = 0
   let loadOwed = false
@@ -81,7 +94,12 @@ export function installQuickDiff(params: {
     if (disposed || current !== generation) {
       return
     }
+    if (!sameBlameTarget(target, nextTarget)) {
+      stageable = false
+    }
     target = nextTarget
+    // The host's capability is probed beside the baseline read, so marks don't wait on it.
+    const nextStageable = nextTarget ? canStageQuickDiff(nextTarget) : Promise.resolve(false)
     const text = nextTarget
       ? await loadQuickDiffBaseline(nextTarget, () =>
           quickDiffStatusEntries(useAppStore.getState(), nextTarget)
@@ -91,6 +109,10 @@ export function installQuickDiff(params: {
       return
     }
     model.setBaseline(text)
+    const canStage = await nextStageable
+    if (!disposed && current === generation) {
+      stageable = canStage
+    }
   }
 
   // Files no status read observes (a folder's repos with Source Control closed) reread on return.

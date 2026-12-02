@@ -30,6 +30,7 @@ import {
   stageWorktreeChanges,
   unstageFile
 } from '../../git/source-control/mutations/staging'
+import { stageFileContent } from '../../git/source-control/mutations/stage-content'
 import { commitChanges, completeMerge } from '../../git/source-control/mutations/commit-changes'
 import {
   mergeRef,
@@ -190,6 +191,8 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     getBlame: (worktreePath, filePath, knownHeadOid, includeWorkingTree, revision) =>
       getBlame(worktreePath, filePath, base, knownHeadOid, includeWorkingTree, revision),
     stageFile: (worktreePath, filePath) => stageFile(worktreePath, filePath, interactive),
+    stageFileContent: (worktreePath, filePath, content) =>
+      stageFileContent(worktreePath, filePath, content, interactive),
     resolveConflict: (worktreePath, filePath, resolution) =>
       resolveConflict(worktreePath, filePath, resolution, interactive),
     unstageFile: (worktreePath, filePath) => unstageFile(worktreePath, filePath, interactive),

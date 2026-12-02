@@ -92,10 +92,16 @@ export const GIT_COMMIT_AMEND_UPDATE_REQUIRED_MESSAGE =
 export const GIT_COMMIT_LINE_DIFF_RUNTIME_CAPABILITY = 'git.commitLineDiff.v1' as const
 // git.blame honors `revision`; older hosts strip it and blame HEAD instead.
 export const GIT_BLAME_REVISION_RUNTIME_CAPABILITY = 'git.blame.revision.v1' as const
+// git.stageContent writes given text as a path's index entry (partial staging); older hosts lack it.
+export const GIT_STAGE_CONTENT_RUNTIME_CAPABILITY = 'git.stageContent.v1' as const
+// git.stageContent refuses such paths: the diff shows filtered or textconv text, not the index blob.
+export const GIT_STAGE_CONTENT_FILTERED_MESSAGE =
+  'This file has a Git filter or textconv, so selected ranges cannot be staged.'
 
 export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GIT_COMMIT_LINE_DIFF_RUNTIME_CAPABILITY,
   GIT_BLAME_REVISION_RUNTIME_CAPABILITY,
+  GIT_STAGE_CONTENT_RUNTIME_CAPABILITY,
   GIT_HISTORY_REFS_CAPABILITY,
   GIT_GRAPH_TAB_CAPABILITY,
   GIT_COMMIT_ACTIONS_CAPABILITY,

@@ -24525,7 +24525,18 @@
       "revert": "还原更改",
       "previous": "显示上一个更改",
       "next": "显示下一个更改",
-      "close": "关闭"
+      "close": "关闭",
+      "stage": "暂存更改"
+    },
+    "hunkStaging": {
+      "stageBlock": "暂存块",
+      "stageSelection": "暂存所选内容",
+      "stageSelectedRanges": "暂存所选范围",
+      "unstageSelectedRanges": "取消暂存所选范围",
+      "revertSelectedRanges": "还原所选范围",
+      "noChangesSelected": "所选范围不包含任何更改。",
+      "needsNewerHost": "暂存所选范围需要此主机上更新版本的 Orca。请更新该主机上的 Orca。",
+      "filtered": "该文件配置了 Git 过滤器或 textconv，不支持按块暂存。"
     }
   },
   "featureTips": {

@@ -4,6 +4,7 @@ import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'reac
 import type { editor as monacoEditor } from 'monaco-editor'
 import type { DecoratedDiffComment } from '../../../diff-comments/decorated-diff-comment'
 import type { DiffSection } from './diff-section-types'
+import type { HunkIndexWriter } from '../hunk-staging/diff-hunk-staging'
 
 export type DiffSectionItemProps = {
   section: DiffSection
@@ -37,4 +38,6 @@ export type DiffSectionItemProps = {
   modifiedEditorsRef: MutableRefObject<Map<number, monacoEditor.IStandaloneCodeEditor>>
   /** `overwrite` comes only from the section's conflict bar. */
   handleSectionSaveRef: MutableRefObject<(index: number, mode?: 'overwrite') => Promise<void>>
+  /** Partial staging for uncommitted sections; null hides it. */
+  hunkIndexWriter?: HunkIndexWriter | null
 }

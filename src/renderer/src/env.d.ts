@@ -153,6 +153,39 @@ declare module 'monaco-editor/esm/vs/editor/browser/widget/diffEditor/utils/edit
   }
 }
 
+// The diff editor's hunk toolbar menus, where hunk staging adds its Stage buttons.
+declare module 'monaco-editor/esm/vs/platform/actions/common/actions.js' {
+  export const MenuId: {
+    readonly DiffEditorHunkToolbar: unknown
+    readonly DiffEditorSelectionToolbar: unknown
+  }
+  export const MenuRegistry: {
+    appendMenuItem(
+      menu: unknown,
+      item: {
+        command: { id: string; title: string; icon?: { id: string } }
+        when?: unknown
+        group?: string
+        order?: number
+      }
+    ): { dispose(): void }
+  }
+}
+
+declare module 'monaco-editor/esm/vs/platform/commands/common/commands.js' {
+  export const CommandsRegistry: {
+    registerCommand(
+      id: string,
+      handler: (accessor: unknown, ...args: unknown[]) => unknown
+    ): { dispose(): void }
+  }
+}
+
+declare module 'monaco-editor/esm/vs/platform/contextkey/common/contextkey.js' {
+  export const IContextKeyService: unknown
+  export const ContextKeyExpr: { deserialize(expression: string): unknown }
+}
+
 declare global {
   /** Full commit the build was made from, stamped by the renderer build. */
   const ORCA_BUILD_COMMIT: string

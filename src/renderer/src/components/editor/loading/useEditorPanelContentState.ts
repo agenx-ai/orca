@@ -12,6 +12,7 @@ import { useEditorPanelFileContentLoader } from './useEditorPanelFileContentLoad
 import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 import { useEditorPanelActiveTabContentLoad } from './useEditorPanelActiveTabContentLoad'
 import { useEditorPanelContentReloadTriggers } from './useEditorPanelContentReloadTriggers'
+import { useEditorPanelGitIndexChangeReload } from './useEditorPanelGitIndexChangeReload'
 
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']
 type EditorViewModeByFile = ReturnType<typeof useAppStore.getState>['editorViewMode']
@@ -226,6 +227,13 @@ export function useEditorPanelContentState({
     editorViewModeRef,
     setFileContents,
     setDiffContents
+  })
+  useEditorPanelGitIndexChangeReload({
+    activeContentFileIdRef,
+    isVisibleRef,
+    openFilesRef,
+    invalidateDiffContent,
+    loadDiffContent
   })
   usePruneClosedEditorContent(
     openFiles,

@@ -36,6 +36,7 @@ import { cn } from '@/lib/class-names'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
 import { syncKeptDiffModelsOnMount } from './diff-kept-model-content-sync'
 import { useDiffEditorOptions } from './useDiffEditorOptions'
+import { useDiffHunkStaging } from '../hunk-staging/use-diff-hunk-staging'
 
 export default function DiffViewer({
   modelKey,
@@ -59,7 +60,8 @@ export default function DiffViewer({
   onContentChange,
   onSave,
   largeDiffRenderLimit,
-  largeDiffSaveContentAvailable
+  largeDiffSaveContentAvailable,
+  hunkStaging
 }: DiffViewerProps): React.JSX.Element {
   const t = useTranslate()
   const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
@@ -225,6 +227,20 @@ export default function DiffViewer({
     onContentChangeRef.current = onContentChange
   })
 
+  const saveRevertedRanges = useCallback(() => {
+    const modified = diffEditorRef.current?.getModifiedEditor()
+    if (modified) {
+      onSaveRef.current?.(modified.getValue())
+    }
+  }, [])
+  useDiffHunkStaging(diffEditorRef, modifiedEditor, {
+    mode: hunkStaging?.mode ?? null,
+    relativePath,
+    write: hunkStaging?.write ?? null,
+    canRevert: Boolean(editable),
+    save: saveRevertedRanges
+  })
+
   const { setupCopy, toastNode } = useContextualCopySetup()
 
   const currentDiffModelPaths = useDiffViewerLargeDiffLifecycle({
@@ -241,6 +257,9 @@ export default function DiffViewer({
     (diffEditor, monaco) => {
       diffEditorRef.current = diffEditor
       registerDiffEditor(diffEditor)
+      // The editor was created in a hidden wrapper that is shown by now. Its resize observer reports
+      // only on a later frame, and one that ran while hidden leaves the panes 5px wide until then.
+      diffEditor.layout()
       // Monaco applies its inline wrap override after mount when width is known.
       wordWrapMountFrameRef.current = requestAnimationFrame(() => {
         if (diffEditorRef.current !== diffEditor) {

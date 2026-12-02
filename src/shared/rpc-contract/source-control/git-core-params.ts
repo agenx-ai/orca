@@ -71,6 +71,13 @@ export const GitFilePath = lazyZodSchema(() =>
   })
 )
 
+/** The path's whole new index content, as computed by the client from the selected ranges. */
+export const GitStageContent = lazyZodSchema(() =>
+  GitFilePath.extend({
+    content: z.string()
+  })
+)
+
 export const GitResolveConflict = lazyZodSchema(() =>
   GitFilePath.extend({
     resolution: z.enum(CONFLICT_RESOLUTIONS)

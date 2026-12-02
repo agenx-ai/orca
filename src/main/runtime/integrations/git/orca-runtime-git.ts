@@ -98,6 +98,7 @@ export class RuntimeGitCommands {
   readonly cancelRuntimeGeneratePullRequestFields: RuntimeGitGenerationCommands['cancelRuntimeGeneratePullRequestFields']
   readonly discoverRuntimeCommitMessageModels: RuntimeGitGenerationCommands['discoverRuntimeCommitMessageModels']
   readonly stageRuntimeGitPath: RuntimeGitStagingCommands['stageRuntimeGitPath']
+  readonly stageRuntimeGitPathContent: RuntimeGitStagingCommands['stageRuntimeGitPathContent']
   readonly resolveRuntimeGitConflict: RuntimeGitStagingCommands['resolveRuntimeGitConflict']
   readonly unstageRuntimeGitPath: RuntimeGitStagingCommands['unstageRuntimeGitPath']
   readonly bulkStageRuntimeGitPaths: RuntimeGitStagingCommands['bulkStageRuntimeGitPaths']
@@ -286,6 +287,8 @@ export class RuntimeGitCommands {
       (await getGeneration()).discoverRuntimeCommitMessageModels(...args)
 
     this.stageRuntimeGitPath = async (...args) => (await getStaging()).stageRuntimeGitPath(...args)
+    this.stageRuntimeGitPathContent = async (...args) =>
+      (await getStaging()).stageRuntimeGitPathContent(...args)
     this.resolveRuntimeGitConflict = async (...args) =>
       (await getStaging()).resolveRuntimeGitConflict(...args)
     this.unstageRuntimeGitPath = async (...args) =>

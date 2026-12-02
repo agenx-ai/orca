@@ -12,6 +12,7 @@ import {
 } from './quick-diff-changes'
 import type { QuickDiffModel, QuickDiffModelChange } from './quick-diff-model'
 import { createQuickDiffPeekWidget, type QuickDiffPeekWidget } from './quick-diff-peek-widget'
+import { applyLineChanges, withModelBom } from '../diff/hunk-staging/selected-ranges-content'
 
 export type QuickDiffPeekView = {
   headerNode: HTMLElement
@@ -19,6 +20,8 @@ export type QuickDiffPeekView = {
   index: number
   count: number
   readOnly: boolean
+  /** Absent while the file's host can't stage part of a file. */
+  stage?: () => void
   revert: () => void
   previous: () => void
   next: () => void
@@ -32,6 +35,7 @@ type PeekSession = {
   /** Follows the shown hunk's lines through edits, so a recompute finds the same hunk again. */
   anchor: editor.IEditorDecorationsCollection
   reverting: boolean
+  staging: boolean
 }
 
 export type QuickDiffPeek = {
@@ -57,9 +61,11 @@ export function createQuickDiffPeek(params: {
   fileName: string
   readOnly: boolean
   save: () => void
+  /** Writes the new index text; null while staging is unavailable. */
+  stager: () => ((content: string) => Promise<boolean>) | null
   onPeekChange: (view: QuickDiffPeekView | null) => void
 }): QuickDiffPeek {
-  const { editor: ed, model, fileName, readOnly, save, onPeekChange } = params
+  const { editor: ed, model, fileName, readOnly, save, stager, onPeekChange } = params
   const visibleKey = ed.createContextKey<boolean>('orcaQuickDiffPeekVisible', false)
   let peek: PeekSession | null = null
 
@@ -84,6 +90,7 @@ export function createQuickDiffPeek(params: {
       index: session.index,
       count: model.changes().length,
       readOnly,
+      ...(stager() ? { stage: () => void stage() } : {}),
       revert: () => void revert(),
       previous: () => showAdjacent(-1),
       next: () => showAdjacent(1),
@@ -107,7 +114,8 @@ export function createQuickDiffPeek(params: {
       index,
       change,
       anchor: ed.createDecorationsCollection(),
-      reverting: false
+      reverting: false,
+      staging: false
     }
     peek = session
     visibleKey.set(true)
@@ -217,6 +225,35 @@ export function createQuickDiffPeek(params: {
       if (peek === session) {
         sync({ listChanged: true, baselineChanged: false })
       }
+    }
+  }
+
+  // VS Code's git.stageChange: the index takes this hunk of the buffer, then the peek closes.
+  async function stage(): Promise<void> {
+    const session = peek
+    const outerModel = ed.getModel()
+    const write = stager()
+    if (!write || !session || session.staging || !outerModel) {
+      return
+    }
+    session.staging = true
+    try {
+      const current = await model.flush()
+      const index = current && peek === session ? locate(session) : -1
+      const change = index === -1 ? null : model.changes()[index]
+      if (!change || ed.getModel() !== outerModel) {
+        return
+      }
+      const content = withModelBom(
+        model.baseline,
+        applyLineChanges(model.baseline.getValue(), outerModel.getValue(), [change])
+      )
+      if ((await write(content)) && peek === session) {
+        model.setBaseline(content)
+        close()
+      }
+    } finally {
+      session.staging = false
     }
   }
 

@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { editor } from 'monaco-editor'
-import { ArrowDown, ArrowUp, Undo2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, Undo2, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { useShortcutKeyDetails } from '@/lib/keyboard/useShortcutLabel'
@@ -64,6 +64,11 @@ function QuickDiffPeekHeader({ peek }: { peek: QuickDiffPeekView }): React.JSX.E
       </span>
       <TooltipProvider>
         <div className="ml-auto flex items-center gap-0.5">
+          {peek.stage && (
+            <PeekButton label={t('editor.quickDiff.stage', 'Stage Change')} onClick={peek.stage}>
+              <Plus size={14} />
+            </PeekButton>
+          )}
           {!peek.readOnly && (
             <PeekButton label={t('editor.quickDiff.revert', 'Revert Change')} onClick={peek.revert}>
               <Undo2 size={14} />

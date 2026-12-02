@@ -8,6 +8,7 @@ import { DiffViewer, ImageDiffViewer, MarkdownPreview } from '../editor-lazy-vie
 import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
 import { MarkdownPreviewSizeGate } from '../markdown-preview/render-tree/MarkdownPreviewSizeGate'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
+import { useDiffHunkIndexWriter } from '../diff/hunk-staging/use-diff-hunk-staging'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 
@@ -47,6 +48,11 @@ export function EditorDiffFileSurface({
   reloadContent: (file: OpenFile) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const hunkStageMode =
+    activeFile.diffSource === 'unstaged' || activeFile.diffSource === 'staged'
+      ? activeFile.diffSource
+      : null
+  const hunkIndexWriter = useDiffHunkIndexWriter(activeFile, hunkStageMode !== null)
   if (!diffContent) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
@@ -172,6 +178,9 @@ export function EditorDiffFileSurface({
       noteSource={activeFile}
       onContentChange={isEditable ? onContentChange : undefined}
       onSave={isEditable ? (isMarkdown ? markdownDocuments.mdSave : onSave) : undefined}
+      hunkStaging={
+        hunkStageMode && hunkIndexWriter ? { mode: hunkStageMode, write: hunkIndexWriter } : null
+      }
     />
   )
   if (activeFile.externalMutation !== 'changed') {

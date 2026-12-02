@@ -3437,6 +3437,9 @@
     }
   },
   "editor": {
+    "hunkStaging": {
+      "filtered": "This file has a Git filter or textconv, so selected ranges cannot be staged."
+    },
     "pdfExport": {
       "errors": {
         "noContent": "No content to export",

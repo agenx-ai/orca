@@ -160,6 +160,8 @@ export type IGitProvider = {
     revision?: string
   ): Promise<GitBlameResult>
   stageFile(worktreePath: string, filePath: string): Promise<void>
+  /** Writes `content` as the path's index entry (partial staging). */
+  stageFileContent(worktreePath: string, filePath: string, content: string): Promise<void>
   resolveConflict(
     worktreePath: string,
     filePath: string,

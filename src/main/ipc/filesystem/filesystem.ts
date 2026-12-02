@@ -81,6 +81,7 @@ const FILESYSTEM_GIT_REMOTE_CHANNELS = [
 const FILESYSTEM_GIT_DIFF_CHANNELS = ['git:branchDiff', 'git:commitDiff'] as const
 const FILESYSTEM_GIT_INDEX_CHANNELS = [
   'git:stage',
+  'git:stageContent',
   'git:resolveConflict',
   'git:unstage',
   'git:discard',

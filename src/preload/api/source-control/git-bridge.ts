@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/git/commands/git-commit-action'
 import { ipcRenderer } from 'electron'
 import { gitAvatarApi } from './git-avatar-bridge'
+import { gitStageContentApi } from './git-stage-content-bridge'
 import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
@@ -33,6 +34,7 @@ type AbortArgs = { worktreePath: string; connectionId?: string } & GitAbortOpera
 
 export const gitApi = {
   ...gitAvatarApi,
+  ...gitStageContentApi,
   status: (args: {
     worktreePath: string
     connectionId?: string

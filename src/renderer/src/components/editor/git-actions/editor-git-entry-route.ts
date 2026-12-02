@@ -25,8 +25,20 @@ export type EditorGitRoute = {
   gitCopy: WorktreeGitCopy | null
 }
 
+/** The tab fields its Git route depends on. */
+export type DiffTabRouteFile = Pick<
+  OpenFile,
+  | 'worktreeId'
+  | 'filePath'
+  | 'relativePath'
+  | 'diffSource'
+  | 'runtimeEnvironmentId'
+  | 'externalSshTargetId'
+  | 'operationProvenance'
+>
+
 /** A combined diff names its repo root; a single-file diff names the file inside it. */
-function diffTabRepoRoot(file: OpenFile): string {
+function diffTabRepoRoot(file: DiffTabRouteFile): string {
   return file.diffSource?.startsWith('combined-')
     ? file.filePath
     : file.filePath.slice(0, file.filePath.length - file.relativePath.length - 1)
@@ -59,7 +71,7 @@ export function findDiffTabScmRepo<
  */
 export function resolveDiffTabGitRoute(
   state: AppState,
-  file: OpenFile,
+  file: DiffTabRouteFile,
   repos: readonly ScmRepo[]
 ): EditorGitRoute | null {
   const worktreePath = diffTabRepoRoot(file)

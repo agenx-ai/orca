@@ -8,6 +8,7 @@ import {
   bulkUnstageFiles,
   stageWorktreeChanges
 } from '../../../git/source-control/mutations/staging'
+import { stageFileContent } from '../../../git/source-control/mutations/stage-content'
 import {
   discardChanges,
   bulkDiscardChanges
@@ -48,6 +49,27 @@ export function registerFilesystemGitIndexHandlers(
         worktreePath
       )
       await stageFile(worktreePath, filePath, { ...gitOptions, admissionTier: 'interactive' })
+    }
+  )
+
+  ipc.handle(
+    'git:stageContent',
+    async (
+      _event,
+      args: { worktreePath: string; filePath: string; content: string; connectionId?: string }
+    ): Promise<void> => {
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      const worktreePath = await resolveRegisteredWorktreePath(args.worktreePath, store)
+      const filePath = validateGitRelativeFilePath(worktreePath, args.filePath)
+      const gitOptions = getLocalGitOptionsForRegisteredWorktree(
+        store,
+        args.worktreePath,
+        worktreePath
+      )
+      await stageFileContent(worktreePath, filePath, args.content, {
+        ...gitOptions,
+        admissionTier: 'interactive'
+      })
     }
   )
 

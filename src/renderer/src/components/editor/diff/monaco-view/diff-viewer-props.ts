@@ -1,4 +1,5 @@
 import type { WorkspaceResource } from '@/lib/workspace/ownership/workspace-copy-owner'
+import type { HunkIndexWriter } from '../hunk-staging/diff-hunk-staging'
 import type { LargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 
 export type DiffViewerProps = {
@@ -33,4 +34,6 @@ export type DiffViewerProps = {
   largeDiffRenderLimit?: LargeDiffRenderLimit
   // Render-limited IPC bodies are blank placeholders, never saveable drafts.
   largeDiffSaveContentAvailable?: boolean
+  /** Partial staging for an uncommitted diff of this path's repo. */
+  hunkStaging?: { mode: 'unstaged' | 'staged'; write: HunkIndexWriter } | null
 }

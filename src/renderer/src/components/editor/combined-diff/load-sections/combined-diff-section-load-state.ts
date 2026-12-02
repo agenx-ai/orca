@@ -2,7 +2,9 @@ import type {
   DiffLineCounts,
   LargeDiffRenderLimit
 } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { shouldPruneLargeDiffContent } from '../../diff/large-files/large-diff-section-content'
 
 // Null diff results already imply clean state: dirty can only come from a mounted, loaded editor.
 export function shouldRequestCombinedDiffSectionLoad(
@@ -73,4 +75,22 @@ export function isUnchangedDiffSectionReload(
     current.originalContent === next.originalContent &&
     current.modifiedContent === next.modifiedContent
   )
+}
+
+/**
+ * A dirty section with `result`'s original side (the index, for an unstaged diff), keeping its
+ * draft; the same section when that side is unchanged or not shown as text.
+ */
+export function withReloadedOriginalSide(section: DiffSection, result: GitDiffResult): DiffSection {
+  if (
+    result.kind !== 'text' ||
+    result.largeDiffRenderLimit?.limited ||
+    section.diffResult?.kind !== 'text' ||
+    shouldPruneLargeDiffContent(section.largeDiffRenderLimit) ||
+    result.originalContent === section.originalContent
+  ) {
+    return section
+  }
+  const { originalContent } = result
+  return { ...section, originalContent, diffResult: { ...section.diffResult, originalContent } }
 }

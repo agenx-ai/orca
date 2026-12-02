@@ -14,7 +14,10 @@ import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-
 import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
 import { getDiffSectionLoadErrorMessage } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
-import { isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
+import {
+  isUnchangedDiffSectionReload,
+  withReloadedOriginalSide
+} from './combined-diff-section-load-state'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
@@ -124,14 +127,21 @@ export function useCombinedDiffSectionLoader({
       if (invalidatedMidFlight && !supersededLoadIndicesRef.current.has(index)) {
         // Refetch once at settlement after mid-flight invalidation rather than racing a duplicate load.
         supersededLoadIndicesRef.current.add(index)
-        requestSectionReloadRef.current(index)
+        // A dirty section may owe a new index side (see below).
+        requestSectionReloadRef.current(index, { keepDraft: true })
         return
       }
       // Sustained writes can invalidate every fetch; commit after one discard and refetch again to avoid starving visible updates.
       supersededLoadIndicesRef.current.delete(index)
-      // User edits outrank incoming disk content.
-      if (sectionsRef.current[index]?.dirty) {
+      // User edits outrank incoming disk content; the original side (the index) still updates.
+      const dirtySection = sectionsRef.current[index]
+      if (dirtySection?.dirty) {
         loadedIndicesRef.current.add(index)
+        if (!error && withReloadedOriginalSide(dirtySection, result) !== dirtySection) {
+          setSections((prev) =>
+            prev.map((s, i) => (i === index && s.dirty ? withReloadedOriginalSide(s, result) : s))
+          )
+        }
         return
       }
       if (invalidatedMidFlight) {

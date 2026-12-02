@@ -12,6 +12,9 @@ import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { assertRuntimeGitCapability } from './runtime-git-commit-actions-client'
+import { GIT_STAGE_CONTENT_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export async function stageRuntimeGitPath(
   context: RuntimeGitContext,
@@ -31,6 +34,52 @@ export async function stageRuntimeGitPath(
     'git.stage',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePath },
     { timeoutMs: 15_000 }
+  )
+}
+
+const stageContentNeedsNewerHost = (): string =>
+  translate(
+    'editor.hunkStaging.needsNewerHost',
+    'Staging selected ranges needs a newer Orca on this host. Update Orca on that host.'
+  )
+
+/** Whether `stageRuntimeGitContent` can reach the target: the proof its send asserts. */
+export function runtimeGitTargetCanStageContent(target: RuntimeClientTarget): Promise<boolean> {
+  return assertRuntimeGitCapability(
+    { target },
+    GIT_STAGE_CONTENT_RUNTIME_CAPABILITY,
+    stageContentNeedsNewerHost()
+  ).then(
+    () => true,
+    () => false
+  )
+}
+
+/** Writes `content` as the path's index entry: staging or unstaging selected ranges. */
+export async function stageRuntimeGitContent(
+  context: RuntimeGitContext,
+  filePath: string,
+  content: string
+): Promise<void> {
+  const pinned = await assertRuntimeGitCapability(
+    context,
+    GIT_STAGE_CONTENT_RUNTIME_CAPABILITY,
+    stageContentNeedsNewerHost()
+  )
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
+    await window.api.git.stageContent({
+      worktreePath: resolveLocalWorktreePath(context),
+      filePath,
+      content,
+      connectionId: context.connectionId
+    })
+    return
+  }
+  await callRuntimeRpc(
+    context.target,
+    'git.stageContent',
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePath, content },
+    { timeoutMs: 15_000, ...pinned }
   )
 }
 

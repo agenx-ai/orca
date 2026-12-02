@@ -23,6 +23,7 @@ import type { DiffSectionItemProps } from './diff-section-item-props'
 import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle'
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
+import { useDiffHunkStaging } from '../hunk-staging/use-diff-hunk-staging'
 
 export function DiffSectionItem({
   section,
@@ -50,7 +51,8 @@ export function DiffSectionItem({
   setSectionHeights,
   setSections,
   modifiedEditorsRef,
-  handleSectionSaveRef
+  handleSectionSaveRef,
+  hunkIndexWriter
 }: DiffSectionItemProps): React.JSX.Element {
   const diffTypography = useEditorTypography('diff')
   const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
@@ -165,6 +167,23 @@ export function DiffSectionItem({
       lineNumberOptionsSubRef.current = null
     }
   }, [sideBySide])
+
+  const saveRevertedRanges = useCallback(
+    () => void handleSectionSaveRef.current(index),
+    [handleSectionSaveRef, index]
+  )
+  useDiffHunkStaging(diffEditorRef, modifiedEditor, {
+    mode:
+      section.area === 'staged'
+        ? 'staged'
+        : section.area === 'unstaged' || section.area === 'untracked'
+          ? 'unstaged'
+          : null,
+    relativePath: section.path,
+    write: hunkIndexWriter ?? null,
+    canRevert: isEditable,
+    save: saveRevertedRanges
+  })
 
   useDiffSectionFallbackCleanup({
     disposeDiffModels,
