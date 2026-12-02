@@ -14941,7 +14941,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "圖示主題",
-            "description": "來自已啟用外掛的檔案與資料夾圖示。",
             "builtIn": "內建",
             "search": "搜尋圖示主題…"
           },

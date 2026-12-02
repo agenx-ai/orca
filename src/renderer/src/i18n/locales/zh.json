@@ -244,6 +244,17 @@
           "syntax": "语法"
         }
       },
+      "iconTheme": {
+        "description": "资源管理器、页签和源代码管理中的文件和文件夹图标",
+        "material": "Material 图标",
+        "monochrome": "单色",
+        "keyword": {
+          "plugin": "插件",
+          "icon": "图标",
+          "file": "文件",
+          "folder": "文件夹"
+        }
+      },
       "tilingWindowMode": {
         "title": "平铺式窗口管理器模式",
         "description": "隐藏最小化和最大化按钮，并将工作区标签页移到顶部边缘。使用你的窗口管理器移动窗口和调整窗口大小"
@@ -13985,7 +13996,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "图标主题",
-            "description": "来自已启用插件的文件和文件夹图标",
             "builtIn": "内置",
             "search": "搜索图标主题…"
           },

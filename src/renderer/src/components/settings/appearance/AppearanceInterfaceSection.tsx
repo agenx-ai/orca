@@ -13,6 +13,8 @@ import { ShortcutHintList } from './AppearanceShortcutHintList'
 import { FontAutocomplete } from './fonts/FontAutocomplete'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { DEFAULT_APP_FONT_FAMILY } from '../../../../../shared/app-lifecycle/appearance/app-font-family'
+import { MONOCHROME_ICON_THEME } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
+import { getIconThemeEntries } from './appearance-icon-theme-search'
 import {
   APPEARANCE_EDITOR_THEME_SETTING_ID,
   getCodeEditorThemeEntries,
@@ -88,10 +90,15 @@ export function AppearanceInterfaceSection({
       )
     }
   ]
+  const iconThemeEntry = getIconThemeEntries()[0]
   const iconThemeTitle = t(
     'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.title',
     'Icon theme'
   )
+  const iconThemeValue =
+    settings.pluginIconTheme === MONOCHROME_ICON_THEME
+      ? MONOCHROME_ICON_THEME
+      : (pluginIconThemes.find((theme) => theme.id === settings.pluginIconTheme)?.id ?? 'built-in')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const zoomInKeyCombos = useShortcutKeyComboDetails('zoom.in')
   const zoomOutKeyCombos = useShortcutKeyComboDetails('zoom.out')
@@ -193,52 +200,55 @@ export function AppearanceInterfaceSection({
         </SearchableSetting>
       ))}
 
-      {pluginIconThemes.length > 0 ? (
-        <SearchableSetting
-          title={iconThemeTitle}
-          description={t(
-            'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.description',
-            'File and folder icons from an enabled plugin.'
-          )}
-          keywords={['plugin', 'icon', 'file', 'folder']}
-          forceVisible={forceVisiblePrimary}
-        >
-          <SettingsRow
-            label={iconThemeTitle}
-            control={
-              <SettingsSearchableSelect
-                ariaLabel={iconThemeTitle}
-                value={
-                  pluginIconThemes.find((theme) => theme.id === settings.pluginIconTheme)?.id ??
-                  'built-in'
+      <SearchableSetting
+        title={iconThemeTitle}
+        description={
+          iconThemeEntry?.description ??
+          t(
+            'settings.appearance.iconTheme.description',
+            'File and folder icons in the explorer, tabs, and source control.'
+          )
+        }
+        keywords={
+          iconThemeEntry?.keywords ?? ['plugin', 'icon', 'file', 'folder', 'monochrome', 'material']
+        }
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsRow
+          label={iconThemeTitle}
+          control={
+            <SettingsSearchableSelect
+              ariaLabel={iconThemeTitle}
+              value={iconThemeValue}
+              onValueChange={(value) =>
+                updateSettings({
+                  pluginIconTheme:
+                    value === MONOCHROME_ICON_THEME
+                      ? MONOCHROME_ICON_THEME
+                      : (pluginIconThemes.find((theme) => theme.id === value)?.id ?? null)
+                })
+              }
+              searchPlaceholder={t(
+                'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.search',
+                'Search icon themes…'
+              )}
+              groups={[
+                {
+                  key: 'icon-themes',
+                  options: [
+                    { value: 'built-in', label: iconThemes.material },
+                    { value: MONOCHROME_ICON_THEME, label: iconThemes.monochrome },
+                    ...pluginIconThemes.map((theme) => ({
+                      value: theme.id,
+                      label: iconThemes.labels.get(theme.id) ?? theme.label
+                    }))
+                  ]
                 }
-                onValueChange={(value) =>
-                  updateSettings({
-                    pluginIconTheme:
-                      pluginIconThemes.find((theme) => theme.id === value)?.id ?? null
-                  })
-                }
-                searchPlaceholder={t(
-                  'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.search',
-                  'Search icon themes…'
-                )}
-                groups={[
-                  {
-                    key: 'icon-themes',
-                    options: [
-                      { value: 'built-in', label: iconThemes.builtIn },
-                      ...pluginIconThemes.map((theme) => ({
-                        value: theme.id,
-                        label: iconThemes.labels.get(theme.id) ?? theme.label
-                      }))
-                    ]
-                  }
-                ]}
-              />
-            }
-          />
-        </SearchableSetting>
-      ) : null}
+              ]}
+            />
+          }
+        />
+      </SearchableSetting>
 
       {SHOW_UI_LANGUAGE_SETTING ? (
         <AppearanceLanguageSetting

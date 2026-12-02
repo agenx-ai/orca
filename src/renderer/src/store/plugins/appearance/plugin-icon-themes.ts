@@ -6,6 +6,12 @@ import {
   type PluginIconThemeMetadata,
   type PluginIconThemeRegistration
 } from '../../../../../shared/plugins/artifacts/plugin-icon-theme-artifact'
+import type { IconThemeSelection } from '../../../../../shared/plugins/appearance/plugin-appearance-settings-types'
+import { MONOCHROME_ICON_THEME } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
+import {
+  BUILT_IN_MATERIAL_ICON_THEME,
+  getBuiltInMaterialIconThemeCss
+} from '../../../lib/file-icons/built-in-material-icon-theme'
 import { sanitizePluginIconSvg } from '../../../lib/plugin-icons/plugin-icon-svg'
 import { createPluginContentListStore } from '../catalog/plugin-content-list-store'
 
@@ -18,11 +24,14 @@ const iconThemes = createPluginContentListStore<PluginIconThemeMetadata>({
 export const usePluginIconThemeStore = iconThemes.useStore
 export const usePluginIconThemes = iconThemes.useEntries
 
-/** The selected icon theme as indexes into its registered icons; null means built-in icons. */
+/** The active icon theme as indexes into its registered icons; null means monochrome Lucide icons. */
 export type ActivePluginIconTheme = Pick<
   PluginIconThemeRegistration,
   'icons' | 'fileNames' | 'fileExtensions' | 'folderNames' | 'folderNamesExpanded'
->
+> & {
+  /** Only the built-in Material theme applies filename prefix fallbacks (e.g. `.env.*`, `tsconfig.*.json`). */
+  readonly builtInPrefixFallback?: boolean
+}
 
 export const useActivePluginIconTheme = create<{ theme: ActivePluginIconTheme | null }>()(() => ({
   theme: null
@@ -32,6 +41,7 @@ export const useActivePluginIconTheme = create<{ theme: ActivePluginIconTheme | 
 export const PLUGIN_ICON_ATTRIBUTE = 'data-plugin-icon'
 const STYLE_ELEMENT_ID = 'orca-plugin-icon-theme'
 let registeredUrls: string[] = []
+let activeBuiltIn = false
 let loadGeneration = 0
 
 function clearRegisteredIcons(): void {
@@ -40,6 +50,27 @@ function clearRegisteredIcons(): void {
     URL.revokeObjectURL(url)
   }
   registeredUrls = []
+  activeBuiltIn = false
+}
+
+// Why one stylesheet: each SVG becomes one rule, so a long file tree does not repeat image data
+// per row. Built-in SVGs are static curated assets, so they skip runtime XML sanitization.
+export function activateBuiltInIconTheme(): ActivePluginIconTheme {
+  if (!activeBuiltIn || !document.getElementById(STYLE_ELEMENT_ID)) {
+    clearRegisteredIcons()
+    const style = document.createElement('style')
+    style.id = STYLE_ELEMENT_ID
+    style.textContent = getBuiltInMaterialIconThemeCss(PLUGIN_ICON_ATTRIBUTE)
+    document.head.append(style)
+    activeBuiltIn = true
+  }
+  useActivePluginIconTheme.setState({ theme: BUILT_IN_MATERIAL_ICON_THEME })
+  return BUILT_IN_MATERIAL_ICON_THEME
+}
+
+export function activateMonochromeIconTheme(): void {
+  clearRegisteredIcons()
+  useActivePluginIconTheme.setState({ theme: null })
 }
 
 // Why one stylesheet: each SVG becomes one blob URL and one rule, so a long file tree does
@@ -78,18 +109,25 @@ function registerIcons(theme: PluginIconThemeRegistration): ActivePluginIconThem
 }
 
 /** Loads the selected icon theme whenever the selection or its content changes. */
-export function usePluginIconThemeActivation(selectedId: string | null | undefined): void {
+export function usePluginIconThemeActivation(
+  selectedId: IconThemeSelection | null | undefined
+): void {
   const available = usePluginIconThemes()
-  const selectedTheme = available.find((theme) => theme.id === selectedId)
+  const isMonochrome = selectedId === MONOCHROME_ICON_THEME
+  const selectedTheme =
+    !isMonochrome && selectedId ? available.find((theme) => theme.id === selectedId) : undefined
   const selected = selectedTheme?.id ?? null
   const revision = selectedTheme?.revision
   // Why `revision`, not the list: reload on this theme's content change, not on other themes'.
   useEffect(() => {
     const generation = ++loadGeneration
+    if (isMonochrome) {
+      activateMonochromeIconTheme()
+      return
+    }
     const load = window.api?.plugins?.loadIconTheme
     if (!selected || !load) {
-      clearRegisteredIcons()
-      useActivePluginIconTheme.setState({ theme: null })
+      activateBuiltInIconTheme()
       return
     }
     void load(selected)
@@ -97,11 +135,12 @@ export function usePluginIconThemeActivation(selectedId: string | null | undefin
       .catch(() => null)
       .then((theme) => {
         if (generation === loadGeneration) {
-          if (!theme) {
-            clearRegisteredIcons()
+          if (theme) {
+            useActivePluginIconTheme.setState({ theme: registerIcons(theme) })
+          } else {
+            activateBuiltInIconTheme()
           }
-          useActivePluginIconTheme.setState({ theme: theme ? registerIcons(theme) : null })
         }
       })
-  }, [selected, revision])
+  }, [isMonochrome, selected, revision])
 }

@@ -15055,7 +15055,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "Simge teması",
-            "description": "Etkin bir eklentiden gelen dosya ve klasör simgeleri.",
             "builtIn": "Yerleşik",
             "search": "Simge temalarında ara…"
           },

@@ -13904,7 +13904,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "アイコンテーマ",
-            "description": "有効なプラグインのファイルとフォルダーのアイコンです。",
             "builtIn": "組み込み",
             "search": "アイコンテーマを検索…"
           },

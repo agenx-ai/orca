@@ -14028,7 +14028,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "아이콘 테마",
-            "description": "활성화된 플러그인의 파일 및 폴더 아이콘입니다.",
             "builtIn": "기본 제공",
             "search": "아이콘 테마 검색…"
           },

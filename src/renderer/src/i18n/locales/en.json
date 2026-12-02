@@ -1081,6 +1081,17 @@
           "syntax": "syntax"
         }
       },
+      "iconTheme": {
+        "description": "File and folder icons in the explorer, tabs, and source control.",
+        "material": "Material Icons",
+        "monochrome": "Monochrome",
+        "keyword": {
+          "plugin": "plugin",
+          "icon": "icon",
+          "file": "file",
+          "folder": "folder"
+        }
+      },
       "tilingWindowMode": {
         "title": "Tiling window manager mode",
         "description": "Hide the minimize and maximize buttons and bring workspace tabs to the top edge. Move and resize the window with your window manager."
@@ -14935,7 +14946,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "Icon theme",
-            "description": "File and folder icons from an enabled plugin.",
             "builtIn": "Built-in",
             "search": "Search icon themes…"
           },

@@ -11231,7 +11231,6 @@
           },
           "pluginIconTheme": {
             "title": "Tema de ícones",
-            "description": "Ícones de arquivos e pastas de um plugin ativado.",
             "builtIn": "Integrado",
             "search": "Buscar temas de ícones…"
           }

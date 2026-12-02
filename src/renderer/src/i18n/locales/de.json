@@ -15097,7 +15097,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "Symboldesign",
-            "description": "Datei- und Ordnersymbole aus einem aktivierten Plugin.",
             "builtIn": "Integriert",
             "search": "Icon-Themes suchen…"
           },

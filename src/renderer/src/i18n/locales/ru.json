@@ -15430,7 +15430,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "Тема значков",
-            "description": "Значки файлов и папок из включённого плагина.",
             "builtIn": "Встроенная",
             "search": "Поиск тем значков…"
           },

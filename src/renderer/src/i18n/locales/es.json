@@ -14204,7 +14204,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "Tema de iconos",
-            "description": "Iconos de archivos y carpetas de un plugin habilitado.",
             "builtIn": "Integrado",
             "search": "Buscar temas de iconos…"
           },
