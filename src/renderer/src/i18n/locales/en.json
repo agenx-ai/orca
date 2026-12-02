@@ -26238,6 +26238,20 @@
       "titleRecycleBin": "Couldn't move '{{name}}' to the Recycle Bin. Delete it permanently?",
       "titleTrash": "Couldn't move '{{name}}' to the Trash. Delete it permanently?",
       "description": "This cannot be undone."
+    },
+    "clipboard": {
+      "cut": "Cut",
+      "paste": "Paste",
+      "pasteFailed": "Failed to paste '{{name}}'.",
+      "incompleteCopy": "Failed to paste '{{name}}'. The partial copy '{{path}}' could not be removed and is incomplete.",
+      "pasteIntoSource": "File to paste is an ancestor of the destination folder",
+      "skippedSymlinks_one": "Skipped {{count}} symlink.",
+      "skippedSymlinks_other": "Skipped {{count}} symlinks.",
+      "undoPasteTitle": "Undo Paste",
+      "undoPasteOne": "Undo pasting '{{name}}'? The pasted copy will be deleted.",
+      "undoPasteMany_one": "Undo pasting {{count}} item? The pasted copy will be deleted.",
+      "undoPasteMany_other": "Undo pasting {{count}} items? The pasted copies will be deleted.",
+      "undoPasteConfirm": "Undo"
     }
   },
   "sparsePreset": {
@@ -27533,6 +27547,9 @@
       "fileExplorerCopyRelativePath": "Copy relative file path",
       "fileExplorerDelete": "Delete file",
       "fileExplorerToggleDotfiles": "Toggle dotfiles",
+      "fileExplorerCut": "Cut files",
+      "fileExplorerCopy": "Copy files",
+      "fileExplorerPaste": "Paste files",
       "terminalCopySelection": "Copy terminal selection",
       "terminalSelectAll": "Select all terminal text",
       "terminalPaste": "Paste into terminal",

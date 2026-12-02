@@ -35,6 +35,7 @@ import {
 } from '../tree/file-explorer-name-filter-projection'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
 import { useFileExplorerTree } from '../tree/useFileExplorerTree'
+import { useFileExplorerExpandedPersistence } from '../tree/use-file-explorer-expanded-persistence'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisibleRowProjection'
@@ -109,6 +110,14 @@ function FileExplorerFiles(): React.JSX.Element {
     [expanded, visibleFilesWorktreePath, displayRootPath, worktreePath]
   )
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
+  useFileExplorerExpandedPersistence({
+    activeWorktreeId,
+    visibleWorktreePath: visibleFilesWorktreePath,
+    displayRootPath,
+    expanded,
+    dirCache: tree.dirCache,
+    loadingDirPaths: tree.loadingDirPaths
+  })
   const {
     nameFilterQuery,
     setNameFilterQuery,
@@ -363,6 +372,8 @@ function FileExplorerFiles(): React.JSX.Element {
         worktreePath={displayRootPath ?? worktreePath}
         displayDepth={displayDepth}
         onStartNew={inlineInputState.startNew}
+        canPaste={paneState.nodeCommands.clipboard.canPaste}
+        onPaste={() => paneState.nodeCommands.clipboard.paste(null)}
       />
     </>
   )

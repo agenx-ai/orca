@@ -40,7 +40,12 @@ export function createFileExplorerRowProjectionFromParts(
     // Defer path-to-index construction until reveal/create/selection; normal refresh needs only path lookup.
     const nextIndexByPath = new Map<string, number>()
     for (let index = 0; index < visibleFlatRows.length; index += 1) {
-      nextIndexByPath.set(visibleFlatRows[index].path, index)
+      const row = visibleFlatRows[index]
+      // Every folder merged into a compact row resolves to that row.
+      for (const segment of row.compactSegments ?? []) {
+        nextIndexByPath.set(segment.path, index)
+      }
+      nextIndexByPath.set(row.path, index)
     }
     indexByPath = nextIndexByPath
     return nextIndexByPath
@@ -59,13 +64,22 @@ export function createFileExplorerRowProjectionFromParts(
     hasPath: (path) => rowsByPath.has(path),
     getOrderedPaths: () => visibleFlatRows.map((row) => row.path),
     getRowsByPaths: (paths) =>
-      getRowsByPathsInProjectionOrder(visibleFlatRows, rowsByPath, getIndexByPathMap, paths),
+      getRowsByPathsInProjectionOrder(rowsByPath, getIndexByPathMap, paths),
     countVisiblePaths: (paths) => countVisiblePaths(rowsByPath, paths),
     getInsertIndexAfterSubtree: (parentPath, worktreePath) =>
       getInsertIndexAfterSubtree(visibleFlatRows, getIndexByPathMap, parentPath, worktreePath),
     getParentIndex: (index) => getParentIndex(visibleFlatRows, index),
     getFirstChildIndex: (index) => getFirstChildIndex(visibleFlatRows, index)
   }
+}
+
+/** The visual row showing `path`: every segment of a compact row resolves to that row's path. */
+export function getFileExplorerVisualRowPath(
+  rowProjection: Pick<FileExplorerRowProjection, 'getIndexByPath' | 'getRowAtIndex'>,
+  path: string
+): string {
+  const index = rowProjection.getIndexByPath(path)
+  return (index === null ? null : rowProjection.getRowAtIndex(index)?.path) ?? path
 }
 
 function getParentIndex(visibleFlatRows: readonly TreeNode[], index: number): number | null {
@@ -98,7 +112,6 @@ function getFirstChildIndex(visibleFlatRows: readonly TreeNode[], index: number)
 }
 
 function getRowsByPathsInProjectionOrder(
-  visibleFlatRows: readonly TreeNode[],
   rowsByPath: ReadonlyMap<string, TreeNode>,
   getIndexByPathMap: () => ReadonlyMap<string, number>,
   paths: Set<string>
@@ -112,17 +125,18 @@ function getRowsByPathsInProjectionOrder(
     return row ? [row] : []
   }
 
-  const visibleIndexes: number[] = []
+  const visible: { index: number; row: TreeNode }[] = []
   const indexByPath = getIndexByPathMap()
   for (const path of paths) {
     const index = indexByPath.get(path)
-    if (index !== undefined) {
-      visibleIndexes.push(index)
+    const row = rowsByPath.get(path)
+    if (index !== undefined && row) {
+      visible.push({ index, row })
     }
   }
 
-  visibleIndexes.sort((a, b) => a - b)
-  return visibleIndexes.map((index) => visibleFlatRows[index])
+  visible.sort((a, b) => a.index - b.index)
+  return visible.map(({ row }) => row)
 }
 
 function countVisiblePaths(rowsByPath: ReadonlyMap<string, TreeNode>, paths: Set<string>): number {

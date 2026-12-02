@@ -5,6 +5,30 @@ const WINDOWS_LINUX_TOGGLE_BINDINGS = ['Mod+Shift+F11', 'Mod+Shift+J']
 
 export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
   {
+    id: 'fileExplorer.cut',
+    title: 'Cut files',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: ['shortcut', 'file explorer', 'cut', 'move', 'clipboard'],
+    defaultBindings: platformBindings(['Mod+X'])
+  },
+  {
+    id: 'fileExplorer.copy',
+    title: 'Copy files',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: ['shortcut', 'file explorer', 'copy', 'clipboard'],
+    defaultBindings: platformBindings(['Mod+C'])
+  },
+  {
+    id: 'fileExplorer.paste',
+    title: 'Paste files',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: ['shortcut', 'file explorer', 'paste', 'clipboard'],
+    defaultBindings: platformBindings(['Mod+V'])
+  },
+  {
     id: 'terminal.focusPreviousPane',
     title: 'Focus previous pane',
     group: 'Terminal Panes',

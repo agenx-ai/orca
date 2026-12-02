@@ -3504,6 +3504,14 @@
       "suspendExitedWithoutCode": "Suspend exited with code unknown."
     }
   },
+  "fileExplorer": {
+    "clipboard": {
+      "skippedSymlinks_one": "Skipped {{count}} symlink.",
+      "skippedSymlinks_other": "Skipped {{count}} symlinks.",
+      "undoPasteMany_one": "Undo pasting {{count}} item? The pasted copy will be deleted.",
+      "undoPasteMany_other": "Undo pasting {{count}} items? The pasted copies will be deleted."
+    }
+  },
   "jira": {
     "workspace": {
       "linkedCount_one": "{{count}} workspace linked to {{key}}",

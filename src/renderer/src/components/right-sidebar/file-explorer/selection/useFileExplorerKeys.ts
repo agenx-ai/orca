@@ -23,6 +23,12 @@ import { translate } from '@/i18n/i18n'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
+import {
+  fileExplorerKeyTarget,
+  findFileExplorerFocusedIndex,
+  tryHandleFileExplorerTreeKeys,
+  type FileExplorerKeyClipboard
+} from './file-explorer-key-commands'
 
 export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): boolean {
   return (
@@ -35,6 +41,8 @@ export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): b
 /** Scope all explorer shortcuts to its focused container so editor/terminal input remains untouched. */
 export function useFileExplorerKeys(opts: {
   containerRef: React.RefObject<HTMLDivElement | null>
+  /** The tree viewport holding the rows; type navigation answers only here. */
+  treeRef: React.RefObject<HTMLDivElement | null>
   rowProjection: FileExplorerRowProjection
   expandedPaths: Set<string>
   canToggleDirectories: boolean
@@ -50,6 +58,7 @@ export function useFileExplorerKeys(opts: {
   scrollToIndex: (index: number) => void
   activeWorktreeId: string | null
   pathOwner: LocalPathOpenOwner
+  clipboard?: FileExplorerKeyClipboard
 }): void {
   const rightSidebarOpen = useAppStore((s) => s.rightSidebarOpen)
   const rightSidebarTab = useAppStore((s) => s.rightSidebarTab)
@@ -88,28 +97,14 @@ export function useFileExplorerKeys(opts: {
   scrollToIndexRef.current = opts.scrollToIndex
   const activeWorktreeIdRef = useRef(opts.activeWorktreeId)
   activeWorktreeIdRef.current = opts.activeWorktreeId
+  const clipboardRef = useRef(opts.clipboard)
+  useLayoutEffect(() => {
+    clipboardRef.current = opts.clipboard
+  }, [opts.clipboard])
 
   useEffect(() => {
-    // Use virtual-row data-index; inline rename has no TreeNode and falls back to the row above.
-    const findFocusedIndex = (): number | null => {
-      const el = document.activeElement as HTMLElement | null
-      if (!el || !opts.containerRef.current?.contains(el)) {
-        return null
-      }
-      const wrapper = el.closest<HTMLElement>('[data-index]')
-      if (!wrapper) {
-        return null
-      }
-      const raw = wrapper.dataset.index
-      if (raw === undefined) {
-        return null
-      }
-      const idx = Number(raw)
-      if (rowProjectionRef.current.getRowAtIndex(idx) === null) {
-        return idx > 0 ? idx - 1 : null
-      }
-      return idx
-    }
+    const findFocusedIndex = (): number | null =>
+      findFileExplorerFocusedIndex(opts.containerRef.current, rowProjectionRef.current)
 
     const focusInExplorer = (): boolean => {
       const el = document.activeElement
@@ -131,12 +126,20 @@ export function useFileExplorerKeys(opts: {
         `[data-index="${index}"]`
       )
       const button = wrapper?.querySelector<HTMLButtonElement>('button')
-      button?.focus()
+      if (button) {
+        button.focus()
+      } else {
+        // Not mounted yet: keep focus on the tree so the next keys still reach it.
+        opts.treeRef.current?.focus({ preventScroll: true })
+      }
     }
 
     const isDirExpanded = (path: string): boolean => {
       return expandedPathsRef.current.has(path)
     }
+
+    const resolveKeyTarget = (): TreeNode | null =>
+      fileExplorerKeyTarget(rowProjectionRef.current, findFocusedIndex(), selectedNodeRef.current)
 
     const onKeyDown = (e: KeyboardEvent): void => {
       if (
@@ -214,10 +217,7 @@ export function useFileExplorerKeys(opts: {
         }
 
         if (e.key === ' ' && !e.shiftKey) {
-          const focused = findFocusedIndex()
-          const node =
-            (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
-            selectedNodeRef.current
+          const node = resolveKeyTarget()
           if (node) {
             e.preventDefault()
             activateNodeRef.current(node)
@@ -225,10 +225,7 @@ export function useFileExplorerKeys(opts: {
           }
         }
 
-        const focused = findFocusedIndex()
-        const node =
-          (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
-          selectedNodeRef.current
+        const node = resolveKeyTarget()
         // Rows listed through an outside folder link are browse-only; main refuses their writes.
         if (node && !node.outsideProject) {
           if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
@@ -251,6 +248,22 @@ export function useFileExplorerKeys(opts: {
             return
           }
         }
+
+        if (
+          tryHandleFileExplorerTreeKeys(e, {
+            inTree: opts.treeRef.current?.contains(document.activeElement) === true,
+            platform,
+            keybindings,
+            clipboard: clipboardRef.current,
+            target: node,
+            rowProjection: rowProjectionRef.current,
+            moveSelection: moveSelectionRef.current,
+            focusRowAtIndex,
+            scrollToIndex: scrollToIndexRef.current
+          })
+        ) {
+          return
+        }
       }
 
       if (!focusInExplorer()) {
@@ -272,10 +285,7 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
-      const focused = findFocusedIndex()
-      const node =
-        (focused !== null ? rowProjectionRef.current.getRowAtIndex(focused) : null) ??
-        selectedNodeRef.current
+      const node = resolveKeyTarget()
       const selectedNodes = rowProjectionRef.current.getRowsByPaths(selectedPathsRef.current)
       const fallbackNodes = selectedNodes.length > 0 ? selectedNodes : node ? [node] : []
       if (fallbackNodes.length === 0) {
@@ -298,5 +308,12 @@ export function useFileExplorerKeys(opts: {
 
     addAppKeyListener('keydown', onKeyDown)
     return () => removeAppKeyListener('keydown', onKeyDown)
-  }, [keybindings, rightSidebarExplorerView, rightSidebarOpen, rightSidebarTab, opts.containerRef])
+  }, [
+    keybindings,
+    rightSidebarExplorerView,
+    rightSidebarOpen,
+    rightSidebarTab,
+    opts.containerRef,
+    opts.treeRef
+  ])
 }

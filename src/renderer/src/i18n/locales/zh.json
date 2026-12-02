@@ -25653,6 +25653,18 @@
       "titleRecycleBin": "无法将“{{name}}”移到回收站。是否永久删除？",
       "titleTrash": "无法将“{{name}}”移到废纸篓。是否永久删除？",
       "description": "此操作无法撤销"
+    },
+    "clipboard": {
+      "cut": "剪切",
+      "paste": "粘贴",
+      "pasteFailed": "无法粘贴“{{name}}”",
+      "incompleteCopy": "无法粘贴“{{name}}”，未完成的副本“{{path}}”无法删除，内容不完整",
+      "pasteIntoSource": "要粘贴的文件是目标文件夹的上级",
+      "skippedSymlinks_other": "已跳过 {{count}} 个符号链接",
+      "undoPasteTitle": "撤销粘贴",
+      "undoPasteOne": "撤销粘贴“{{name}}”？粘贴的副本将被删除",
+      "undoPasteMany_other": "撤销粘贴 {{count}} 项内容？粘贴的副本将被删除",
+      "undoPasteConfirm": "撤销"
     }
   },
   "sparsePreset": {
@@ -26947,6 +26959,9 @@
       "fileExplorerCopyRelativePath": "复制文件相对路径",
       "fileExplorerDelete": "删除文件",
       "fileExplorerToggleDotfiles": "显示/隐藏点文件",
+      "fileExplorerCut": "剪切文件",
+      "fileExplorerCopy": "复制文件",
+      "fileExplorerPaste": "粘贴文件",
       "terminalCopySelection": "复制终端选中内容",
       "terminalSelectAll": "全选终端文本",
       "terminalPaste": "粘贴到终端",

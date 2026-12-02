@@ -21,6 +21,7 @@ import { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineIn
 import { useFileExplorerNodeCommands } from '../mutations/use-file-explorer-node-commands'
 import { useFileExplorerRowScrolling } from '../selection/use-file-explorer-row-scrolling'
 import { useFileExplorerLoadMore } from './use-file-explorer-load-more'
+import { useFileExplorerCompactExpansion } from './use-file-explorer-compact-expansion'
 import { useFileExplorerTreeLoadEffects } from './use-file-explorer-tree-load-effects'
 import { useFileExplorerWatch } from '../watching/useFileExplorerWatch'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
@@ -261,12 +262,19 @@ export function useFileExplorerTreePaneState({
     loadMoreDir
   })
 
+  const rowToggleDir = useFileExplorerCompactExpansion(
+    activeWorktreeId,
+    rowProjection,
+    expanded,
+    hasNameFilter ? handleToggleNameFilterDir : null
+  )
+
   const handlers = useFileExplorerHandlers({
     activeWorktreeId,
     runtimeEnvironmentId: ownerRuntimeEnvironmentId,
     openFile,
     makePreviewFilePermanent,
-    toggleDir: hasNameFilter ? handleToggleNameFilterDir : toggleDir,
+    toggleDir: rowToggleDir,
     loadDir,
     statPath,
     markPathAsDirectory,
@@ -278,7 +286,7 @@ export function useFileExplorerTreePaneState({
     activeWorktreeId,
     worktreePath,
     activeRepo,
-    containerRef: rowScrolling.explorerShellRef,
+    refs: { shell: rowScrolling.explorerShellRef, tree: scrollRef },
     rowProjection,
     rowExpandedPaths,
     selectedPaths,
@@ -291,9 +299,10 @@ export function useFileExplorerTreePaneState({
     requestDeleteAll: deletion.requestDeleteAll,
     refreshDir,
     handleClick: handlers.handleClick,
-    toggleDir: hasNameFilter ? handleToggleNameFilterDir : toggleDir,
+    toggleDir: rowToggleDir,
     scrollToIndex: rowScrolling.scrollToIndex,
-    pathOwner
+    pathOwner,
+    paste: { displayRootPath, moveDrop: dragDrop.handleMoveDrop }
   })
 
   return {

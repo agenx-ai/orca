@@ -8,7 +8,7 @@ import {
 } from '@/lib/files/drop/workspace-file-drag'
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
 import { useFileExplorerDragEdgeScroll } from './useFileExplorerDragEdgeScroll'
-import { useFileExplorerMoveDrop } from './useFileExplorerMoveDrop'
+import { useFileExplorerMoveDrop, type FileExplorerMoveDrop } from './useFileExplorerMoveDrop'
 import { useFileExplorerDragExpand } from './useFileExplorerDragExpand'
 
 type UseFileExplorerDragDropParams = {
@@ -23,7 +23,7 @@ type UseFileExplorerDragDropParams = {
 }
 
 type UseFileExplorerDragDropResult = {
-  handleMoveDrop: (sourcePath: string, destDir: string) => void
+  handleMoveDrop: FileExplorerMoveDrop
   handleDragExpandDir: (dirPath: string) => void
   dropTargetDir: string | null
   setDropTargetDir: (dir: string | null) => void
@@ -184,7 +184,7 @@ export function useFileExplorerDragDrop({
             return
           }
           for (const sourcePath of dragPaths.paths) {
-            handleMoveDrop(sourcePath, displayRootPath)
+            void handleMoveDrop(sourcePath, displayRootPath)
           }
         }
       },

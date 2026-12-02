@@ -70,6 +70,7 @@ function renderExplorerKeys(
     (props: Partial<Parameters<typeof useFileExplorerKeys>[0]>) =>
       useFileExplorerKeys({
         containerRef: { current: container },
+        treeRef: { current: null },
         rowProjection: createFileExplorerRowProjection([]),
         expandedPaths: new Set(),
         canToggleDirectories: true,

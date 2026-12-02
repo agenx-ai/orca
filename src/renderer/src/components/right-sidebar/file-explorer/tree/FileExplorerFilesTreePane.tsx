@@ -67,7 +67,13 @@ export function FileExplorerFilesTreePane({
   const t = useTranslate()
   const { loadingDirPaths, rootError } = tree
   const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
-  const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
+  const {
+    selectedPaths,
+    selectedPath,
+    setSingleSelectedPath,
+    preserveSelectionForContextMenu,
+    copyPathsForNode
+  } = selection
   const {
     scrollRef,
     runtimeDownloadContext,
@@ -109,7 +115,8 @@ export function FileExplorerFilesTreePane({
     handleCollapseFolderSubtree,
     handleFindInFolder,
     handleAddFolderAsProject,
-    handleOpenInTerminal
+    handleOpenInTerminal,
+    clipboard
   } = nodeCommands
 
   // Keep the root mounted in loading/error/empty states so it can always own OS file drops.
@@ -212,6 +219,8 @@ export function FileExplorerFilesTreePane({
           canCollapseFolderSubtree={!hasNameFilter}
           loadingDirPaths={loadingDirPaths}
           selectedPaths={selectedPaths}
+          activePath={selectedPath}
+          cutPaths={clipboard.cutPaths}
           activeFileId={activeFileId}
           flashingPath={flashingPath}
           deleteShortcutLabel={deletion.deleteShortcutLabel}
@@ -224,7 +233,12 @@ export function FileExplorerFilesTreePane({
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}
           onContextMenuSelect={preserveSelectionForContextMenu}
+          onSelectPath={setSingleSelectedPath}
           onCopyPaths={copyPathsForNode}
+          onCut={clipboard.cut}
+          onCopy={clipboard.copy}
+          onPaste={clipboard.paste}
+          canPaste={clipboard.canPaste}
           onStartNew={startNew}
           onStartRename={handleStartRename}
           onDuplicate={handleDuplicate}

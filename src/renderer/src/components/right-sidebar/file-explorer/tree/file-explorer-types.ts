@@ -22,6 +22,8 @@ export type TreeNode = {
   outsideProject?: true
   /** Host snapshot that produced this node. Destructive actions fail closed without it. */
   operationOwner?: FileExplorerOperationOwner
+  /** Single-child folder chain shown as one row (explorer.compactFolders); the row's own node is the last segment. */
+  compactSegments?: TreeNode[]
 }
 
 /** Keep loading outside dirCache to avoid rebuilding the tree; see file-explorer-dir-load-state.ts. */
