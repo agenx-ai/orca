@@ -20,6 +20,8 @@ jobs:
     uses: ./.github/workflows/qualified-orcad-template.yml
     with:
       ref: ${{ github.sha }}
+      # GitHub has not allocated a macos-15 runner for this fork's releases; ship without darwin-arm64.
+      skip_darwin_arm64: true
 
   # electron-builder opens one GitHub publisher per artifact. Several artifacts publishing at
   # once would each POST /releases when the release is missing, and the losers abort with
@@ -49,7 +51,8 @@ jobs:
     permissions:
       contents: write
     env:
-      ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
+      # The template ships every target but darwin-arm64 (see skip_darwin_arm64 above).
+      ORCA_ORCAD_TEMPLATE_TARGETS: linux-x64-glibc,linux-arm64-glibc,linux-x64-musl,linux-arm64-musl,darwin-x64,win32-x64,win32-arm64
 
     steps:
       - name: Checkout
@@ -137,6 +140,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (-not (Test-Path 'dist/win-unpacked/Orca.exe')) {
             throw 'electron-builder --win did not produce dist/win-unpacked/Orca.exe'
+          }
+          if (-not (Test-Path 'dist/win-unpacked/resources/orcad-template/orcad-template.json')) {
+            throw 'The packaged app is missing the orcad deployment template'
           }
 
   release-publish:
