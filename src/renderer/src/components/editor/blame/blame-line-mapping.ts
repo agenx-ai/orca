@@ -69,7 +69,8 @@ export function blameForMappedHeadLine(
   if (!blame || headLine === undefined) {
     return null
   }
-  if (headLine === UNCOMMITTED_LINE) {
+  // Below UNCOMMITTED_LINE: a line edited from a HEAD line (blame-line-edits).
+  if (headLine <= UNCOMMITTED_LINE) {
     return { kind: 'uncommitted' }
   }
   const range = rangeIndexForHeadLine(blame.ranges, headLine)

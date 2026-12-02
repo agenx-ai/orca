@@ -30,18 +30,16 @@ function readOnTargetHost(git: GitBlameTarget['git'], host: GitStatusReadHost): 
 }
 
 /**
- * Reloads inline blame after a status read that kept the file's staged or conflicted row: an
- * outside tool can rewrite the index under the same row, and the store then keeps its arrays.
- * One reload runs at a time; reads arriving meanwhile queue a single follow-up.
+ * Reloads blame that maps against the index (while `enabled()`) after a status read that kept the
+ * file's staged or conflicted row: an outside tool can rewrite the index under the same row, and
+ * the store then keeps its arrays. One reload runs at a time; reads arriving meanwhile queue a
+ * single follow-up.
  */
 export function subscribeGitBlameIndexRereads(
-  enabled: boolean,
+  enabled: () => boolean,
   editor: () => { target: GitBlameTarget | null; loadOwed: boolean },
   load: (reason: 'focus' | 'status') => Promise<void>
 ): () => void {
-  if (!enabled) {
-    return () => {}
-  }
   let stopped = false
   let running = false
   let queued: [string, GitStatusReadHost] | null = null
@@ -49,6 +47,7 @@ export function subscribeGitBlameIndexRereads(
     const current = editor().target
     if (
       stopped ||
+      !enabled() ||
       current?.git.worktreeId !== worktreeId ||
       !readOnTargetHost(current.git, host) ||
       !hasGitBlameIndexEntry(

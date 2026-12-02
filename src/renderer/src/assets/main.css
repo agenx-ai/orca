@@ -611,6 +611,9 @@
   --quick-diff-added: #48985d;
   --quick-diff-modified: #2090d3;
   --quick-diff-deleted: #e51400;
+  /* GitLens's gitlens.gutter* colors for whole-file blame. */
+  --git-blame-file-background: #0000000c;
+  --git-blame-file-foreground: #747474;
   --diff-added: var(--git-decoration-added);
   --diff-removed: var(--git-decoration-deleted);
   --diff-added-background: color-mix(in srgb, var(--diff-added) 13%, transparent);
@@ -654,6 +657,8 @@
   --quick-diff-added: #487e02;
   --quick-diff-modified: #1b81a8;
   --quick-diff-deleted: #f14c4c;
+  --git-blame-file-background: #ffffff13;
+  --git-blame-file-foreground: #bebebe;
   --diff-added: var(--git-decoration-added);
   --diff-removed: var(--git-decoration-deleted);
   --diff-added-background: color-mix(in srgb, var(--diff-added) 16%, transparent);
@@ -2003,8 +2008,9 @@ html.native-shell .app-layout {
   flex: 0 1 auto;
 }
 
-/* The send button sits right after the path, so the hidden copy toast must not hold space before it. */
-.editor-header-text:has(+ [data-send-notes-slot]) .editor-header-copy-toast:not(.is-visible) {
+/* The hidden copy toast must not hold space: a crowded header would squeeze the path to nothing,
+   and a send button sitting right after the path would be pushed away from it. */
+.editor-header-copy-toast:not(.is-visible) {
   display: none;
 }
 
@@ -3721,6 +3727,39 @@ html.native-shell .app-layout {
 
 .monaco-editor:is(.hc-black, .hc-light) .orca-git-blame-inline::after {
   color: #99999999;
+}
+
+/* Whole-file blame: Monaco injected text before each line (git-file-blame-decorations), fixed-width
+   no-break text whose width word wrap counts. Nothing here may change its width: the avatar fills
+   its three leading blank columns, the heatmap bar sits before the trailing gap, and the background
+   stops there. Per-editor rules set each run's avatar and heat color. */
+.monaco-editor .orca-git-blame-file {
+  --orca-git-blame-avatar: none;
+  --orca-git-blame-heat: transparent;
+  background-image:
+    var(--orca-git-blame-avatar),
+    linear-gradient(var(--orca-git-blame-heat), var(--orca-git-blame-heat)),
+    linear-gradient(var(--git-blame-file-background), var(--git-blame-file-background));
+  background-repeat: no-repeat;
+  background-position:
+    0.2em center,
+    calc(100% - 1ch) 0,
+    0 0;
+  background-size:
+    1.1em 1.1em,
+    2px 100%,
+    calc(100% - 1ch) 100%;
+  color: var(--git-blame-file-foreground);
+  font-style: normal;
+  font-weight: normal;
+}
+
+.monaco-editor .orca-git-blame-file-lead {
+  text-decoration: overline solid rgba(0, 0, 0, 0.2);
+}
+
+.monaco-editor .orca-git-blame-file-uncommitted {
+  color: #00bcf299;
 }
 
 /* Blame hover Markdown may only color spans with --vscode-* variables. */

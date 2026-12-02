@@ -23,10 +23,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { EditorPanelHeaderPath } from './EditorPanelHeaderPath'
 import { useDiffNavigation } from '../../diff/review/diff-navigation-context'
 import { EditorDiffNavigationControls } from './EditorDiffNavigationControls'
+import { EditorDiffGitActions } from '../../git-actions/EditorHeaderGitActions'
 import {
-  EditorDiffGitActions,
-  EditorOpenChangesButton
-} from '../../git-actions/EditorHeaderGitActions'
+  EditorDiffRevisionControls,
+  EditorEditGitActions
+} from '../../revision-history/EditorRevisionNavigation'
 import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { editorArtifactSourceKey } from '../editor-artifact-upload'
@@ -74,6 +75,8 @@ type EditorPanelHeaderProps = {
   createArtifactRequest?: () => Promise<ArtifactWriteRequest>
   /** Reload from Disk; absent where the panel can't reload (e.g. fixtures without a panel). */
   onReloadFromDisk?: (ui?: EditorReloadUi) => void
+  /** Monaco shows the file's source (see `isMonacoSourceView`). */
+  monacoSourceView?: boolean
 }
 
 export function EditorPanelHeader({
@@ -111,7 +114,8 @@ export function EditorPanelHeader({
   onToggleMarkdownFrontmatter,
   onExportMarkdownToPdf,
   createArtifactRequest,
-  onReloadFromDisk
+  onReloadFromDisk,
+  monacoSourceView = false
 }: EditorPanelHeaderProps): React.JSX.Element {
   const t = useTranslate()
   const headerRef = useRef<HTMLDivElement>(null)
@@ -248,11 +252,18 @@ export function EditorPanelHeader({
         (activeFile.diffSource === 'staged' || activeFile.diffSource === 'unstaged') && (
           <EditorDiffGitActions file={activeFile} />
         )}
-      {activeFile.mode === 'edit' &&
-        !isDiffSurface &&
-        !activeFile.gitRevision &&
-        !activeFile.isUntitled && (
-          <EditorOpenChangesButton file={activeFile} viewStateId={viewStateId} />
+      {activeFile.mode === 'edit' && !isDiffSurface && !activeFile.isUntitled && (
+        <EditorEditGitActions
+          file={activeFile}
+          viewStateId={viewStateId}
+          sourceView={monacoSourceView}
+        />
+      )}
+      {isSingleDiff &&
+        (activeFile.diffSource === 'commit' ||
+          activeFile.diffSource === 'staged' ||
+          activeFile.diffSource === 'unstaged') && (
+          <EditorDiffRevisionControls file={activeFile} viewStateId={viewStateId} />
         )}
       {isDiffSurface && (
         <EditorDiffNavigationControls

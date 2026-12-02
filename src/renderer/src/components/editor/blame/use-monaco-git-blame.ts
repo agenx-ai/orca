@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 import type { editor } from 'monaco-editor'
-import { useScmViewStore } from '@/lib/source-control/scm-view/scm-view-store'
 import { subscribeTranslationScope } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { getRuntimeGitBlame } from '@/runtime/source-control/git/runtime-git-blame-client'
@@ -8,19 +7,22 @@ import type {
   GitBlameResult,
   GitBlameWorkingTree
 } from '../../../../../shared/git/blame/git-blame-types'
+import type { GitUserIdentity } from '../../../../../shared/git/git-user-identity'
 import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
-import {
-  blameForMappedHeadLine,
-  updateBlameBufferMapping,
-  splitBlameLines,
-  type BlameBufferMapping
-} from './blame-line-mapping'
+import { blameForMappedHeadLine, splitBlameLines } from './blame-line-mapping'
 import {
   releaseFocusedLineBlame,
-  getFocusedLineBlame,
   publishEditorLineBlame,
   type LineBlame
 } from './git-blame-line-store'
+import { createBlameLineTracker } from './blame-line-edits'
+import { isActiveBlamePane, isBlameFrontFile } from './git-blame-active-pane'
+import {
+  attachFileBlameLoader,
+  fileBlameDrawer,
+  useFileBlameDecorations
+} from './git-file-blame-channel'
+import { isFileBlameAnnotated } from './git-file-blame-toggle'
 import {
   editedCursorLines,
   getCursorLines,
@@ -31,10 +33,10 @@ import {
   loadUnpublishedFolderBlameTarget,
   resolveGitBlameTarget,
   sameBlameTarget,
-  didGitBlameIndexStatusChange,
   type GitBlameTarget
 } from './git-blame-target'
 import { subscribeGitBlameIndexRereads } from './git-blame-index-rereads'
+import { subscribeGitBlameReloads } from './git-blame-reloads'
 
 type ReadyBlame = Extract<GitBlameResult, { kind: 'ready' }>
 type LoadedBlame = { blame: ReadyBlame; headLines: string[]; target: GitBlameTarget }
@@ -53,8 +55,10 @@ export function useMonacoGitBlame(params: {
   viewStateId?: string
   passiveMirror: boolean | undefined
   inlineEnabled: boolean
+  /** Whole-file blame (GitLens toggleFileBlame), kept while editing; toggling it doesn't reload. */
+  fileBlame: boolean
 }): void {
-  const { mountedEditor, fileId, viewStateId, passiveMirror, inlineEnabled } = params
+  const { mountedEditor, fileId, viewStateId, passiveMirror, inlineEnabled, fileBlame } = params
   const eligible = useAppStore((state) => {
     const file = openFileById(state.openFiles, fileId)
     return !!file && canUseChangesModeForFile(file)
@@ -62,7 +66,7 @@ export function useMonacoGitBlame(params: {
   const statusBarEnabled = useAppStore(
     (state) => state.statusBarVisible && state.statusBarItems.includes('git-blame')
   )
-  const enabled = eligible && !passiveMirror && (inlineEnabled || statusBarEnabled)
+  const enabled = eligible && !passiveMirror && (inlineEnabled || statusBarEnabled || fileBlame)
 
   // Survives inline-toggle reruns; a different file or HEAD replaces it on the next load.
   const loadedRef = useRef<LoadedBlame | null>(null)
@@ -75,11 +79,18 @@ export function useMonacoGitBlame(params: {
     }
     const ownerId = ed.getId()
     const decorations = createInlineBlameDecorations(ed)
-    let mapping: BlameBufferMapping | null = null
     let target = loadedRef.current?.target ?? null
     let worktree: GitBlameWorkingTree = {}
     let indexLines: string[] | undefined
+    const lines = createBlameLineTracker(() => ({
+      headLines: loadedRef.current?.headLines,
+      indexLines
+    }))
     let stagedAddition = false
+    // The repository's user from the last reply, for a staged new file that has no blame.
+    let currentUser: GitUserIdentity | null | undefined
+    // Whether the last load asked for the working tree, which file blame needs.
+    let workingTreeRequested = false
     let metadataRefreshAttempted = false
     let cursorLines = new Set<number>()
     const hiddenInlineLines = new Set<number>()
@@ -89,34 +100,19 @@ export function useMonacoGitBlame(params: {
     // Blame owed while inactive; the pane loads it once it becomes active.
     let loadOwed = false
 
-    const mapLines = (model: editor.ITextModel, includeIndex = false): void => {
-      mapping = updateBlameBufferMapping(
-        mapping,
-        model,
-        loadedRef.current?.headLines,
-        includeIndex ? indexLines : undefined
-      )
-    }
-
     const lineBlameAt = (lineNumber: number): LineBlame | null =>
-      blameForMappedHeadLine(loadedRef.current?.blame, mapping?.lines?.[lineNumber - 1])
+      blameForMappedHeadLine(loadedRef.current?.blame, lines.headLineAt(lineNumber))
+    // A new file staged in the index is all `Not Committed Yet` in git blame.
+    const workingLineBlameAt = (line: number): LineBlame | null =>
+      lineBlameAt(line) ?? (stagedAddition ? { kind: 'uncommitted' } : null)
 
-    // The status bar shows blame only for the front editor tab; a terminal or browser in front keeps
-    // the remembered file id.
-    const isFrontFile = (state: { activeTabType: string; activeFileId: string | null }): boolean =>
-      state.activeTabType === 'editor' && state.activeFileId === fileId
-
-    // The focused pane is active; the active file also takes over from another file or a closed
-    // tab, but never from a live split pane of itself.
-    const isActivePane = (): boolean => {
-      const current = getFocusedLineBlame()
-      return (
-        ed.hasTextFocus() ||
-        current?.ownerId === ownerId ||
-        (useAppStore.getState().activeFileId === fileId &&
-          (!current || current.fileId !== fileId || current.released))
-      )
-    }
+    const isFrontFile = (state: Parameters<typeof isBlameFrontFile>[0]): boolean =>
+      isBlameFrontFile(state, fileId)
+    const isActivePane = (): boolean => isActiveBlamePane(ed, fileId)
+    // An annotated pane draws every line, so it loads and maps like the active one.
+    const annotated = (): boolean => fileBlameDrawer(ed) !== null || isFileBlameAnnotated(fileId)
+    // Inline and file blame read the index side, so index changes reload them.
+    const indexTracked = (): boolean => inlineEnabled || isFileBlameAnnotated(fileId)
 
     const publish = (line: LineBlame | null): void =>
       publishEditorLineBlame(
@@ -128,20 +124,28 @@ export function useMonacoGitBlame(params: {
       )
 
     const update = (): void => {
-      // Inactive panes do no work: a split of the same file would otherwise remap per keystroke.
-      if (!isActivePane()) {
-        decorations.clear()
-        return
-      }
       const model = ed.getModel()
-      const position = ed.getPosition()
-      if (!model || !position) {
-        decorations.clear()
-        publish(null)
-        return
+      const active = isActivePane()
+      const draw = fileBlameDrawer(ed)
+      // Inactive panes do no work, unless annotated: a split of one file would remap per keystroke.
+      if (model && (active || draw) && (loadedRef.current || indexLines)) {
+        lines.map(model)
       }
-      if (loadedRef.current || indexLines) {
-        mapLines(model)
+      const blame = loadedRef.current?.blame ?? null
+      const hover = target && { fileId, viewStateId, target }
+      const user = blame?.currentUser ?? currentUser
+      draw?.(
+        model && (blame || stagedAddition)
+          ? { model, blame, currentUser: user, worktree, hover, lineBlameAt: workingLineBlameAt }
+          : null
+      )
+      const position = ed.getPosition()
+      if (!active || !model || !position) {
+        decorations.clear()
+        if (active) {
+          publish(null)
+        }
+        return
       }
       if (inlineEnabled) {
         cursorLines = getCursorLines(ed)
@@ -149,15 +153,14 @@ export function useMonacoGitBlame(params: {
           model,
           cursorLines,
           hiddenLines: hiddenInlineLines,
-          hover: target && { fileId, viewStateId, target },
-          currentUser: loadedRef.current?.blame.currentUser,
+          hover,
+          currentUser: blame?.currentUser,
           worktreeMtime: worktree.worktreeMtime,
           conflicted: worktree.workingTreeState === 'conflict',
-          lineBlameAt: (line) =>
-            lineBlameAt(line) ?? (stagedAddition ? { kind: 'uncommitted' } : null),
+          lineBlameAt: workingLineBlameAt,
           indexLineAt: (line) => {
-            mapLines(model, true)
-            return mapping?.index?.[line - 1]
+            lines.map(model, true)
+            return lines.indexLineAt(line)
           }
         })
       }
@@ -175,7 +178,7 @@ export function useMonacoGitBlame(params: {
       loadGeneration = generation
       const state = useAppStore.getState()
       const file = openFileById(state.openFiles, fileId)
-      const active = ed.hasTextFocus() || (isFrontFile(state) && isActivePane())
+      const active = ed.hasTextFocus() || (isFrontFile(state) && isActivePane()) || annotated()
       const scanning = file && active ? loadUnpublishedFolderBlameTarget(state, file) : null
       const nextTarget =
         (scanning && (await scanning)) ?? (file ? resolveGitBlameTarget(state, file) : null)
@@ -187,7 +190,7 @@ export function useMonacoGitBlame(params: {
       if (!nextTarget || reason === 'headMoved' || targetChanged) {
         loading = nextTarget !== null
         loadedRef.current = null
-        mapping = null
+        lines.reset('head')
         worktree = {}
         indexLines = undefined
         metadataRefreshAttempted = false
@@ -199,9 +202,13 @@ export function useMonacoGitBlame(params: {
         loadOwed = !active
         return
       }
-      // Only the focused or front editor runs git: hidden worktrees and other splits stay mounted.
-      // `headKey` is set above so a deferred editor still sees HEAD move.
-      if (!ed.hasTextFocus() && !(isFrontFile(useAppStore.getState()) && isActivePane())) {
+      // Only the focused or front editor runs git, and annotated panes: hidden worktrees and other
+      // splits stay mounted. `headKey` is set above so a deferred editor still sees HEAD move.
+      if (
+        !ed.hasTextFocus() &&
+        !(isFrontFile(useAppStore.getState()) && isActivePane()) &&
+        !annotated()
+      ) {
         loadOwed = true
         return
       }
@@ -213,11 +220,12 @@ export function useMonacoGitBlame(params: {
         sameFile &&
         (known.blame.currentUser === undefined || known.blame.origins === undefined)
       metadataRefreshAttempted = metadataRefreshAttempted || refreshMetadata
+      workingTreeRequested = inlineEnabled || annotated()
       const result = await getRuntimeGitBlame(
         nextTarget.git,
         nextTarget.relativePath,
         sameFile && !refreshMetadata ? known.blame.headOid : undefined,
-        inlineEnabled,
+        workingTreeRequested,
         nextTarget.revision
       )
       if (disposed || generation !== loadGeneration) {
@@ -233,13 +241,14 @@ export function useMonacoGitBlame(params: {
         if (worktree.indexText !== result.indexText) {
           indexLines =
             result.indexText === undefined ? undefined : splitBlameLines(result.indexText)
-          mapping = null
+          lines.reset('index')
           hiddenInlineLines.clear()
         } else if (worktree.workingTreeState !== result.workingTreeState) {
           hiddenInlineLines.clear()
         }
         stagedAddition = result.kind === 'untracked' && result.indexText !== undefined
         worktree = result
+        currentUser = result.currentUser ?? currentUser
       }
       if (keep && result.currentUser !== undefined) {
         previous.blame = { ...previous.blame, currentUser: result.currentUser }
@@ -250,13 +259,18 @@ export function useMonacoGitBlame(params: {
             ? { blame: result, headLines: splitBlameLines(result.headText), target: nextTarget }
             : null
         hiddenInlineLines.clear()
-        mapping = null
+        lines.reset('head')
       }
       update()
     }
 
     const disposables = [
       ed.onDidChangeModelContent((event) => {
+        // Edits move the mapping line by line; only a whole-text replacement diffs again.
+        const changed = ed.getModel()
+        if (changed) {
+          lines.applyChange(event, changed)
+        }
         // Only the user's own typing hides blame; agent writes and format-on-save don't. Undo and
         // redo restore known text and move the cursor with no explicit reason, so show it at once.
         typing = !event.isUndoing && !event.isRedoing && (ed.hasTextFocus() || typing)
@@ -264,7 +278,7 @@ export function useMonacoGitBlame(params: {
           for (const line of editedCursorLines(cursorLines, getCursorLines(ed), event.changes)) {
             const model = ed.getModel()
             if (event.isUndoing && model) {
-              mapLines(model)
+              lines.map(model)
               if (lineBlameAt(line)?.kind === 'commit') {
                 hiddenInlineLines.delete(line)
                 continue
@@ -287,38 +301,24 @@ export function useMonacoGitBlame(params: {
         void load(loadOwed ? 'status' : 'focus')
       }),
       // An outside restage can keep the file's status row; status reads then reread the index.
-      { dispose: subscribeGitBlameIndexRereads(inlineEnabled, () => ({ target, loadOwed }), load) }
+      { dispose: subscribeGitBlameIndexRereads(indexTracked, () => ({ target, loadOwed }), load) },
+      // File blame turned on: load if owed or without the working tree, else draw what is loaded.
+      {
+        dispose: attachFileBlameLoader(ed, () => {
+          if (loadOwed || !workingTreeRequested) {
+            void load(loadOwed ? 'status' : 'focus')
+            return
+          }
+          update()
+        })
+      }
     ]
-    const unsubscribeHead = useAppStore.subscribe((state, previous) => {
-      if (isFrontFile(state) && !isFrontFile(previous)) {
-        if (loadOwed) {
-          void load('status')
-          return
-        }
-        // Back to an already-loaded split: show its blame without waiting for a cursor move.
-        update()
-      }
-      const headKey = target?.git.worktreeId
-      const before = headKey ? previous.gitStatusHeadByWorktree[headKey] : undefined
-      const after = headKey ? state.gitStatusHeadByWorktree[headKey] : undefined
-      if (before === after) {
-        if (inlineEnabled && target && didGitBlameIndexStatusChange(state, previous, target)) {
-          void load('status')
-        }
-        return
-      }
-      // The first status after launch, or a failed status read, isn't HEAD moving: no flicker.
-      void load(before !== undefined && after !== undefined ? 'headMoved' : 'status')
-    })
-    const unsubscribeRepos = useScmViewStore.subscribe((state, previous) => {
-      if (state.scopeKey === previous.scopeKey && state.repos === previous.repos) {
-        return
-      }
-      const app = useAppStore.getState()
-      const file = openFileById(app.openFiles, fileId)
-      if (file && !sameBlameTarget(target, resolveGitBlameTarget(app, file))) {
-        void load('status')
-      }
+    const unsubscribeReloads = subscribeGitBlameReloads({
+      fileId,
+      indexTracked,
+      current: () => ({ target, loadOwed }),
+      load,
+      update
     })
     const unsubscribeLanguage = inlineEnabled ? subscribeTranslationScope(update) : undefined
     update()
@@ -328,12 +328,12 @@ export function useMonacoGitBlame(params: {
       for (const disposable of disposables) {
         disposable.dispose()
       }
-      unsubscribeHead()
-      unsubscribeRepos()
+      unsubscribeReloads()
       unsubscribeLanguage?.()
       decorations.dispose()
       // Dimmed, not cleared: the next active editor takes it over without the status bar shifting.
       releaseFocusedLineBlame(ownerId)
     }
   }, [mountedEditor, enabled, fileId, viewStateId, inlineEnabled])
+  useFileBlameDecorations(mountedEditor, enabled && fileBlame)
 }

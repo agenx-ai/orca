@@ -110,6 +110,17 @@ export async function assertRuntimeGitCapability(
   return {}
 }
 
+/** Whether a send to `target` would pass `assertRuntimeGitCapability`, to gate its entry points. */
+export function runtimeGitTargetSupports(
+  target: RuntimeGitContext['target'],
+  capability: RuntimeCapability
+): Promise<boolean> {
+  return assertRuntimeGitCapability({ target }, capability, '').then(
+    () => true,
+    () => false
+  )
+}
+
 export async function sequencerAbortRuntimeGit(
   context: RuntimeGitContext,
   operation: GitCommitAction,

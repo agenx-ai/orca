@@ -49,7 +49,13 @@ store.gitStatusByWorktree = {
 
 it('reloads only for a read on the target host, one at a time with one queued follow-up', async () => {
   const { load, finishNext } = deferredLoads()
-  stops.push(subscribeGitBlameIndexRereads(true, () => ({ target: TARGET, loadOwed: false }), load))
+  stops.push(
+    subscribeGitBlameIndexRereads(
+      () => true,
+      () => ({ target: TARGET, loadOwed: false }),
+      load
+    )
+  )
 
   publishUnchangedGitStatusRead('wt', HOST_B)
   expect(load).not.toHaveBeenCalled()
@@ -70,13 +76,25 @@ it('reloads only for a read on the target host, one at a time with one queued fo
 it('asks for an owed load the way a focus return does', () => {
   const { load } = deferredLoads()
   let loadOwed = true
-  stops.push(subscribeGitBlameIndexRereads(true, () => ({ target: TARGET, loadOwed }), load))
+  stops.push(
+    subscribeGitBlameIndexRereads(
+      () => true,
+      () => ({ target: TARGET, loadOwed }),
+      load
+    )
+  )
   publishUnchangedGitStatusRead('wt', HOST_A)
   expect(load).toHaveBeenLastCalledWith('status')
 
   loadOwed = false
   stops.splice(0).forEach((stop) => stop())
-  stops.push(subscribeGitBlameIndexRereads(true, () => ({ target: TARGET, loadOwed }), load))
+  stops.push(
+    subscribeGitBlameIndexRereads(
+      () => true,
+      () => ({ target: TARGET, loadOwed }),
+      load
+    )
+  )
   publishUnchangedGitStatusRead('wt', HOST_A)
   expect(load).toHaveBeenLastCalledWith('focus')
 })

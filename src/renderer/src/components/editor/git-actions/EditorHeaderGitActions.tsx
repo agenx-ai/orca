@@ -11,7 +11,7 @@ import { openUncommittedEntry } from '@/components/right-sidebar/source-control/
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import { findDiffTabStatusEntry, findOpenChangesEntry } from './editor-git-entry-route'
-import { useOpenChangesTarget } from './use-open-changes-target'
+import type { GitBlameTarget } from '../blame/git-blame-target'
 import { useDiffTabGitActions } from './use-editor-git-entry-actions'
 import { EditorGitEntryButtons } from './EditorGitEntryButtons'
 
@@ -31,7 +31,7 @@ export function EditorDiffGitActions({ file }: { file: OpenFile }): React.JSX.El
  * Source Control's row open, except that a new Markdown file opens its working diff too: the
  * editor already shows the file itself.
  */
-function openEntryChanges(
+export function openEntryChanges(
   state: AppState,
   worktreeId: string,
   worktreePath: string,
@@ -56,13 +56,15 @@ function openEntryChanges(
 /** VS Code's git.openChange in an editor title: open this file's uncommitted diff. */
 export function EditorOpenChangesButton({
   file,
-  viewStateId
+  viewStateId,
+  target
 }: {
   file: OpenFile
   viewStateId: string
+  /** From `useOpenChangesTarget`. */
+  target: GitBlameTarget | null
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const target = useOpenChangesTarget(file)
   const git = target?.git
   const worktreeId = git?.worktreeId ?? null
   const entry = useAppStore((s) =>

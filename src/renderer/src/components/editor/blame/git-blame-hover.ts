@@ -28,6 +28,7 @@ import {
 import { runGitBlameHoverCommand } from './git-blame-hover-actions'
 import { isBlameCurrentUser, workingLineSubject } from './git-inline-blame-format'
 import { inlineBlameHoverData } from './git-inline-blame-decorations'
+import { fileBlameHoverData } from './git-file-blame-decorations'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 
 // monaco.editor.MouseTargetType.CONTENT_TEXT / CONTENT_EMPTY
@@ -81,7 +82,7 @@ function sameAnnotation(a: HoveredAnnotation, b: HoveredAnnotation): boolean {
   )
 }
 
-/** Arms the hover providers while the mouse is over an inline blame annotation in `ed`. */
+/** Arms the hover providers while the mouse is over an inline or file blame annotation in `ed`. */
 function trackAnnotationHover(ed: editor.ICodeEditor): void {
   const clear = (): void => {
     if (hovered?.editor === ed) {
@@ -90,7 +91,9 @@ function trackAnnotationHover(ed: editor.ICodeEditor): void {
   }
   ed.onMouseMove(({ target }) => {
     const lineNumber = target.position?.lineNumber
-    const data = inlineBlameHoverData(target.element, lineNumber)
+    const data =
+      inlineBlameHoverData(target.element, lineNumber) ??
+      fileBlameHoverData(target.element, lineNumber)
     const model = ed.getModel()
     const previous = hovered?.editor === ed ? hovered : null
     if (data && model && lineNumber !== undefined) {

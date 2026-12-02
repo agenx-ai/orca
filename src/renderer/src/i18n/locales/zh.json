@@ -24475,6 +24475,17 @@
         "openBlamePriorFailed": "无法打开该修订"
       }
     },
+    "revisionHistory": {
+      "previous": "打开与上一修订版本的更改",
+      "next": "打开与下一修订版本的更改",
+      "noPrevious": "没有上一修订版本",
+      "noNext": "没有下一修订版本",
+      "openFailed": "无法打开该修订版本的更改",
+      "toggleFileBlame": "切换文件追溯",
+      "historyLimit": "无法确定：文件历史过长，超出搜索范围",
+      "notOnBranch": "该提交不在当前分支的历史中",
+      "historyFailed": "无法读取文件历史"
+    },
     "diffTooLarge": {
       "title": "文件过大，无法显示差异",
       "detail": "此文件的某个版本超过 10 MB，因此 Orca 不会加载它来显示文本差异",

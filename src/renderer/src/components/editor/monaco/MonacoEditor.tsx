@@ -27,6 +27,7 @@ import { useMonacoContentSyncBridge } from '../model-lifetime/buffer-text/use-mo
 import { useMonacoMarkdownAnnotations } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import { useMonacoEditorDecorations } from './use-monaco-editor-decorations'
 import { useMonacoGitBlame } from '../blame/use-monaco-git-blame'
+import { useFileBlameAnnotated } from '../blame/git-file-blame-toggle'
 import { MonacoQuickDiff } from '../quick-diff/MonacoQuickDiff'
 import { useMonacoEditorMount } from './use-monaco-editor-mount'
 import { snapshotMonacoViewState } from './monaco-view-state-persistence'
@@ -207,12 +208,14 @@ export default function MonacoEditor({
     })
   }, [typographyOptions, editorWordWrap, readOnly])
 
+  const fileBlame = useFileBlameAnnotated(fileId)
   useMonacoGitBlame({
     mountedEditor,
     fileId,
     viewStateId,
     passiveMirror,
-    inlineEnabled: settings?.editorInlineBlame === true
+    inlineEnabled: settings?.editorInlineBlame === true,
+    fileBlame
   })
 
   const decorations = useMonacoEditorDecorations({

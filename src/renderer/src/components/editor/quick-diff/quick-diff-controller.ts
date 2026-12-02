@@ -192,7 +192,13 @@ export function installQuickDiff(params: {
       }
     }),
     // An outside restage can keep the file's staged row; status reads then reread the index.
-    { dispose: subscribeGitBlameIndexRereads(true, () => ({ target, loadOwed }), load) }
+    {
+      dispose: subscribeGitBlameIndexRereads(
+        () => true,
+        () => ({ target, loadOwed }),
+        load
+      )
+    }
   ]
 
   const unsubscribeApp = useAppStore.subscribe((state: AppState, previous: AppState) => {

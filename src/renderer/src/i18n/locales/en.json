@@ -775,6 +775,17 @@
         "openBlamePriorFailed": "Failed to open the revision"
       }
     },
+    "revisionHistory": {
+      "previous": "Open Changes with Previous Revision",
+      "next": "Open Changes with Next Revision",
+      "noPrevious": "No previous revision",
+      "noNext": "No next revision",
+      "openFailed": "Failed to open the revision changes",
+      "toggleFileBlame": "Toggle File Blame",
+      "historyLimit": "Can't tell: the file's history is too long to search",
+      "notOnBranch": "This commit isn't in the current branch's history",
+      "historyFailed": "Couldn't read the file's history"
+    },
     "reloadFromDisk": {
       "tooltipPaused": "Reload from Disk · auto-reload paused",
       "ariaLabelPaused": "Reload from Disk, auto-reload paused",
