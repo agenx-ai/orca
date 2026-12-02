@@ -11,15 +11,31 @@ import {
   RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS
 } from '../../../../shared/file-watch/runtime-file-watch-limits'
 import { PromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
+import {
+  notifyRuntimeWatcherEvents,
+  notifyRuntimeWatcherInterrupted,
+  registerRuntimeWatchedRoot,
+  unregisterRuntimeWatchedRoot
+} from './runtime-watcher-event-observers'
 
 const RUNTIME_FILE_WATCH_EVENT_LIMIT = 200
 
 // Share each root across clients; distribute roots over the crash-isolated child pool.
 const runtimeRootWatches = new Map<string, RuntimeRootWatch>()
+const unregisteredRootObservers = new WeakSet<RuntimeRootWatch>()
 const {
   release: releaseRuntimeRootOwnership,
   releaseAfterFailure: releaseRuntimeRootAfterFailure
 } = createRuntimeRootOwnershipReleaser(runtimeRootWatches, forgetRuntimeWatcherProcessRoot)
+
+function unregisterRootObserverOnce(root: RuntimeRootWatch): void {
+  if (unregisteredRootObservers.has(root)) {
+    return
+  }
+  unregisteredRootObservers.add(root)
+  unregisterRuntimeWatchedRoot(root.rootPath)
+  notifyRuntimeWatcherInterrupted(root.rootPath)
+}
 
 function overflowEvent(rootPath: string): FsChangeEvent[] {
   return [{ kind: 'overflow', absolutePath: rootPath }]
@@ -37,6 +53,7 @@ function emitToSubscribers(root: RuntimeRootWatch, events: FsChangeEvent[]): voi
   if (root.closed) {
     return
   }
+  notifyRuntimeWatcherEvents(root.rootPath, events)
   for (const subscriber of root.subscribers) {
     subscriber.onEvents(events)
   }
@@ -49,6 +66,7 @@ function terminateRootWatch(root: RuntimeRootWatch, error: Error): void {
   root.closed = true
   root.generation++
   root.abortController.abort()
+  unregisterRootObserverOnce(root)
   releaseRuntimeRootAfterFailure(root, error)
   const subscribers = Array.from(root.subscribers)
   root.subscribers.clear()
@@ -61,6 +79,7 @@ function closeInitialRootWatch(root: RuntimeRootWatch, error: unknown): void {
   root.closed = true
   root.generation++
   root.abortController.abort()
+  unregisterRootObserverOnce(root)
   releaseRuntimeRootAfterFailure(
     root,
     error instanceof Error ? error : new Error('file watcher setup failed')
@@ -176,6 +195,7 @@ function createRuntimeRootWatch(rootPath: string): RuntimeRootWatch {
     terminalReleaseError: null
   }
   runtimeRootWatches.set(rootPath, root)
+  registerRuntimeWatchedRoot(rootPath)
   root.startWaiters = new PromiseSettlementWaiters(startInitialRuntimeRootWatch(root))
   return root
 }
@@ -201,6 +221,9 @@ async function releaseRuntimeRootWatch(
 }
 
 function closeRuntimeRootWatchOnce(root: RuntimeRootWatch): Promise<void> {
+  if (!root.closePromise) {
+    unregisterRootObserverOnce(root)
+  }
   root.closePromise ??= closeRuntimeRootWatch(
     root,
     root.startWaiters.promise,

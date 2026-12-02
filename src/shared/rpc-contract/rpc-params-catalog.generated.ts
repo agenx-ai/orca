@@ -448,7 +448,7 @@ import {
   FilePathsExist,
   FileReadChunk,
   FileSearch,
-  FileTreePath,
+  FileStat,
   FileUnwatch,
   ResolveTerminalPath,
   ServerDirectoryBrowse
@@ -1703,7 +1703,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.saveCommit': FileSaveCommit,
   'files.search': FileSearch,
   'files.searchPaths': FilePathSearch,
-  'files.stat': FileTreePath,
+  'files.stat': FileStat,
   'files.statTerminalArtifact': TerminalArtifactFile,
   'files.unwatch': FileUnwatch,
   'files.uploadBegin': FileSaveBegin,

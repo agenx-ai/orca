@@ -79,6 +79,7 @@ export function installRuntimeFileCommandSurface(
     deleteFileExplorerPath: fileMutations.deleteFileExplorerPath.bind(fileMutations),
     searchRuntimeFiles: fileSearch.searchRuntimeFiles.bind(fileSearch),
     listRuntimeFiles: fileSearch.listRuntimeFiles.bind(fileSearch),
+    disposeFileSearch: fileSearch.disposeFileSearch.bind(fileSearch),
     listRuntimeMarkdownDocuments: fileAccess.listRuntimeMarkdownDocuments.bind(fileAccess),
     pathsExistRuntimeFiles: fileAccess.pathsExistRuntimeFiles.bind(fileAccess),
     statRuntimeFile: fileAccess.statRuntimeFile.bind(fileAccess),

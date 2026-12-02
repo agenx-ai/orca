@@ -36,6 +36,7 @@ import { useFloatingWorkspacePanel } from './components/floating-terminal/worksp
 import { useGlobalKeybindings } from './hooks/app-commands/use-global-keybindings'
 import { useFileSearchStepShortcuts } from './components/right-sidebar/file-explorer/content-search/use-file-search-step-shortcuts'
 import { useCommandPaletteShortcut } from './components/command-palette/use-command-palette-shortcut'
+import { useQuickOpenShortcut } from './components/file-actions/quick-open/use-quick-open-shortcut'
 import { CommandPaletteHost } from './components/command-palette/CommandPaletteHost'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
@@ -81,6 +82,7 @@ function App(): React.JSX.Element {
   useGlobalKeybindings({ layout, floatingWorkspace })
   useFileSearchStepShortcuts()
   useCommandPaletteShortcut()
+  useQuickOpenShortcut()
   // App owns active-selection removal; the Space window only mirrors selection.
   useEffect(() => installActiveWorktreeRemovalSuccessor(), [])
 

@@ -125,4 +125,6 @@ export function registerOrcadRuntimeShutdownSteps(
   registerCleanup(() => runtime.closeNotificationDismissals())
   // Stop recovery retries before final profile flush.
   registerCleanup(() => runtime.stopLegacyWorkerTerminalRecovery())
+  // Release Quick Open watcher observers and clear cached file inventories.
+  registerCleanup(() => runtime.disposeFileSearch())
 }

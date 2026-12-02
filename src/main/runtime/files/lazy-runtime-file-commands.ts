@@ -1,5 +1,5 @@
 import type { RuntimeFileCommandHost } from './file-command-host'
-import type { RuntimeFileSearch } from './search/file-search'
+import type { RuntimeFileSearch, RuntimeFileSearchHost } from './search/file-search'
 import type { RuntimeFileAccess } from './file-access'
 import type { RuntimeFileReads } from './file-reads'
 import type { RuntimeFileMutations } from './file-mutations'
@@ -11,7 +11,9 @@ export type RuntimeFileSearchSurface = Pick<
   | 'searchQuickOpenFilePaths'
   | 'searchRuntimeFiles'
   | 'listRuntimeFiles'
->
+> & {
+  disposeFileSearch: () => void
+}
 
 export type RuntimeFileAccessSurface = Pick<
   RuntimeFileAccess,
@@ -51,16 +53,41 @@ export type RuntimeFileMutationsSurface = Pick<
 
 export class LazyRuntimeFileSearch implements RuntimeFileSearchSurface {
   private instancePromise: Promise<RuntimeFileSearch> | null = null
+  private disposed = false
 
-  constructor(private readonly host: RuntimeFileCommandHost) {}
+  constructor(private readonly host: RuntimeFileSearchHost) {}
 
   private load(): Promise<RuntimeFileSearch> {
+    if (this.disposed) {
+      return Promise.reject(new Error('Runtime file search has been disposed'))
+    }
     return (this.instancePromise ??= import('./search/file-search')
-      .then(({ RuntimeFileSearch: Ctor }) => new Ctor(this.host))
+      .then(({ RuntimeFileSearch: Ctor }) => {
+        const instance = new Ctor(this.host)
+        if (this.disposed) {
+          instance.dispose()
+          throw new Error('Runtime file search has been disposed')
+        }
+        return instance
+      })
       .catch((error: unknown) => {
         this.instancePromise = null
         throw error
       }))
+  }
+
+  disposeFileSearch: RuntimeFileSearchSurface['disposeFileSearch'] = () => {
+    this.disposed = true
+    const pending = this.instancePromise
+    this.instancePromise = null
+    if (!pending) {
+      return
+    }
+    void pending
+      .then((instance) => {
+        instance.dispose()
+      })
+      .catch(() => undefined)
   }
 
   listMobileFiles: RuntimeFileSearchSurface['listMobileFiles'] = async (...args) =>
