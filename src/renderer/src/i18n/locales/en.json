@@ -799,6 +799,17 @@
       "label": "{{name}} ({{sha}})",
       "tooLarge": "This revision is too large to open",
       "readFailed": "Could not read the file at this revision"
+    },
+    "quickDiff": {
+      "addedLines": "Added lines",
+      "changedLines": "Changed lines",
+      "removedLines": "Removed lines",
+      "changeOfOne": "{{index}} of {{count}} change",
+      "changeOfCount": "{{index}} of {{count}} changes",
+      "revert": "Revert Change",
+      "previous": "Show Previous Change",
+      "next": "Show Next Change",
+      "close": "Close"
     }
   },
   "githubChecks": {
@@ -27507,6 +27518,10 @@
       "e25a3e5f9a": "Show Markdown preview",
       "92fad2c21f": "Show browser history",
       "7055c70bdb": "Go to next change",
+      "quickDiffGoToPreviousChange": "Go to previous change (quick diff)",
+      "quickDiffGoToNextChange": "Go to next change (quick diff)",
+      "quickDiffShowPreviousChange": "Show previous change",
+      "quickDiffShowNextChange": "Show next change",
       "e37b19864c": "Show checks",
       "6bd12f3071": "Hard reload browser page",
       "8788e3be3a": "Toggle child workspaces",

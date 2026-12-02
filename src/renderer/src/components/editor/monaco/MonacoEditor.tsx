@@ -27,6 +27,7 @@ import { useMonacoContentSyncBridge } from '../model-lifetime/buffer-text/use-mo
 import { useMonacoMarkdownAnnotations } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import { useMonacoEditorDecorations } from './use-monaco-editor-decorations'
 import { useMonacoGitBlame } from '../blame/use-monaco-git-blame'
+import { MonacoQuickDiff } from '../quick-diff/MonacoQuickDiff'
 import { useMonacoEditorMount } from './use-monaco-editor-mount'
 import { snapshotMonacoViewState } from './monaco-view-state-persistence'
 import { MonacoMarkdownAnnotationOverlay } from '../markdown-source-tools/monaco/MonacoMarkdownAnnotationOverlay'
@@ -350,6 +351,14 @@ export default function MonacoEditor({
       />
 
       {toastNode}
+      <MonacoQuickDiff
+        mountedEditor={mountedEditor}
+        fileId={fileId}
+        filePath={filePath}
+        enabled={!passiveMirror}
+        readOnly={readOnly}
+        onSave={onSave}
+      />
       <MonacoGutterContextMenu
         open={gutterMenuOpen}
         onOpenChange={setGutterMenuOpen}

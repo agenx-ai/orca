@@ -24504,6 +24504,17 @@
       "label": "{{name}} ({{sha}})",
       "tooLarge": "此修订过大，无法打开",
       "readFailed": "无法读取该文件在此修订中的内容"
+    },
+    "quickDiff": {
+      "addedLines": "新增的行",
+      "changedLines": "更改的行",
+      "removedLines": "删除的行",
+      "changeOfOne": "第 {{index}} 个更改，共 {{count}} 个",
+      "changeOfCount": "第 {{index}} 个更改，共 {{count}} 个",
+      "revert": "还原更改",
+      "previous": "显示上一个更改",
+      "next": "显示下一个更改",
+      "close": "关闭"
     }
   },
   "featureTips": {
@@ -26920,6 +26931,10 @@
       "e25a3e5f9a": "显示 Markdown 预览",
       "92fad2c21f": "显示浏览器历史记录",
       "7055c70bdb": "转到下一个更改",
+      "quickDiffGoToPreviousChange": "转到上一个更改（快速差异）",
+      "quickDiffGoToNextChange": "转到下一个更改（快速差异）",
+      "quickDiffShowPreviousChange": "显示上一个更改",
+      "quickDiffShowNextChange": "显示下一个更改",
       "e37b19864c": "显示检查项",
       "6bd12f3071": "硬刷新浏览器页面",
       "8788e3be3a": "切换子工作区",

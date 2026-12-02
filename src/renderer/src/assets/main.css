@@ -607,6 +607,10 @@
   --git-decoration-untracked: #007100;
   --git-decoration-copied: #007acc;
   --git-decoration-ignored: #737373;
+  /* VS Code's editorGutter.* quick diff colors; keep in step with quick-diff-decorations.ts. */
+  --quick-diff-added: #48985d;
+  --quick-diff-modified: #2090d3;
+  --quick-diff-deleted: #e51400;
   --diff-added: var(--git-decoration-added);
   --diff-removed: var(--git-decoration-deleted);
   --diff-added-background: color-mix(in srgb, var(--diff-added) 13%, transparent);
@@ -647,6 +651,9 @@
   --git-decoration-untracked: #73c991;
   --git-decoration-copied: #73c991;
   --git-decoration-ignored: #808080;
+  --quick-diff-added: #487e02;
+  --quick-diff-modified: #1b81a8;
+  --quick-diff-deleted: #f14c4c;
   --diff-added: var(--git-decoration-added);
   --diff-removed: var(--git-decoration-deleted);
   --diff-added-background: color-mix(in srgb, var(--diff-added) 16%, transparent);
@@ -3611,6 +3618,93 @@ html.native-shell .app-layout {
 
 .monaco-editor .orca-conflict-margin {
   background: color-mix(in srgb, var(--destructive) 8%, transparent);
+}
+
+/* Quick diff gutter marks and peek, after VS Code's dirtydiffDecorator.css with the gutter action on. */
+.monaco-editor .orca-quick-diff-glyph {
+  margin-left: 5px;
+  z-index: 5;
+  cursor: pointer;
+}
+
+.monaco-editor .orca-quick-diff-glyph::before {
+  position: absolute;
+  content: '';
+  height: 100%;
+  width: 0;
+  left: -2px;
+}
+
+.monaco-editor .margin-view-overlays .orca-quick-diff-glyph:hover::before {
+  height: 100%;
+  width: 6px;
+  left: -6px;
+}
+
+.monaco-editor .orca-quick-diff-add {
+  border-left: 3px solid var(--quick-diff-added);
+}
+
+.monaco-editor .orca-quick-diff-add::before {
+  background: var(--quick-diff-added);
+}
+
+.monaco-editor .orca-quick-diff-modify {
+  border-left: 3px solid var(--quick-diff-modified);
+}
+
+.monaco-editor .orca-quick-diff-modify::before {
+  background: var(--quick-diff-modified);
+}
+
+.monaco-editor .orca-quick-diff-delete::before {
+  background: var(--quick-diff-deleted);
+  margin-left: 3px;
+  height: 0;
+  bottom: 0;
+}
+
+.monaco-editor .orca-quick-diff-delete::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  box-sizing: border-box;
+  width: 4px;
+  height: 0;
+  z-index: 9;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 4px solid var(--quick-diff-deleted);
+  pointer-events: none;
+}
+
+.monaco-editor .margin-view-overlays .orca-quick-diff-delete:hover::after {
+  bottom: 0;
+  border-top-width: 0;
+  border-bottom-width: 0;
+}
+
+.monaco-editor .orca-quick-diff-peek {
+  position: absolute;
+  left: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--background);
+  border-top: 1px solid var(--quick-diff-frame, var(--border));
+  border-bottom: 1px solid var(--quick-diff-frame, var(--border));
+}
+
+.monaco-editor .orca-quick-diff-peek[data-change-type='add'] {
+  --quick-diff-frame: var(--quick-diff-added);
+}
+
+.monaco-editor .orca-quick-diff-peek[data-change-type='modify'] {
+  --quick-diff-frame: var(--quick-diff-modified);
+}
+
+.monaco-editor .orca-quick-diff-peek[data-change-type='delete'] {
+  --quick-diff-frame: var(--quick-diff-deleted);
 }
 
 /* Inline git blame after the cursor line, styled as GitLens's current line annotation. Its text

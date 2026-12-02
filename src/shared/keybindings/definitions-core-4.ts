@@ -217,5 +217,38 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     conflictGroups: ['global', 'tabs', 'botItem'],
     searchKeywords: ['shortcut', 'bot', 'item', 'items', 'next', 'down'],
     defaultBindings: platformBindings(['Mod+Alt+ArrowDown'])
+  },
+  // Why: VS Code's quick diff chords for the working copy's Git changes in a plain editor.
+  {
+    id: 'editor.quickDiff.goToPreviousChange',
+    title: 'Go to Previous Change (Quick Diff)',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'quick diff', 'git', 'change', 'gutter', 'previous'],
+    defaultBindings: platformBindings(['Alt+Shift+F5'])
+  },
+  {
+    id: 'editor.quickDiff.goToNextChange',
+    title: 'Go to Next Change (Quick Diff)',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'quick diff', 'git', 'change', 'gutter', 'next'],
+    defaultBindings: platformBindings(['Alt+F5'])
+  },
+  {
+    id: 'editor.quickDiff.showPreviousChange',
+    title: 'Show Previous Change',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'quick diff', 'git', 'change', 'peek', 'previous'],
+    defaultBindings: platformBindings(['Alt+Shift+F3'])
+  },
+  {
+    id: 'editor.quickDiff.showNextChange',
+    title: 'Show Next Change',
+    group: 'Editors',
+    scope: 'editor',
+    searchKeywords: ['shortcut', 'editor', 'quick diff', 'git', 'change', 'peek', 'next'],
+    defaultBindings: platformBindings(['Alt+F3'])
   }
 ]

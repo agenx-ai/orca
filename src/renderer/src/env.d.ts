@@ -89,6 +89,11 @@ declare module 'monaco-editor/esm/vs/base/common/async.js' {
   }
 }
 
+// The editor worker's line diff, which quick diff shares with Monaco's diff editor.
+declare module 'monaco-editor/esm/vs/editor/common/services/editorWorker.js' {
+  export const IEditorWorkerService: unknown
+}
+
 declare module 'monaco-editor/esm/vs/base/common/lifecycle.js' {
   type Disposable = {
     dispose(): void
