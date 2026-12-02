@@ -114,6 +114,15 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
       conflictResolutions={conflictResolutions}
       onResolveConflict={(resolution) => void onResolveConflict(entry, resolution)}
       onRevealInExplorer={onRevealInExplorer}
+      menuTarget={{
+        entry,
+        selected: selected === true,
+        onOpen,
+        onOpenFile,
+        onStage,
+        onUnstage,
+        onDiscard
+      }}
       onOpenChange={(open) => {
         if (open && onContextMenu) {
           onContextMenu(entryKey)

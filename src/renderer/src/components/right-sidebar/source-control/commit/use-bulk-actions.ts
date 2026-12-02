@@ -20,6 +20,7 @@ import type {
   SourceControlEntryGroups
 } from '../../../../../../shared/source-control/listing/source-control-section-order'
 import type { FlatEntry } from '../listing/use-selection'
+import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { GitStageWorktreeScope } from '../../../../../../shared/git/paths/git-stage-worktree-scope'
 import { runWithFinally } from '@/lib/run-with-finally'
 
@@ -33,6 +34,10 @@ function reportBulkMutationFailure(error: unknown): void {
     ),
     { description: readGitCommandFailureMessage(error) }
   )
+}
+
+function getBulkStagePaths(entries: readonly GitStatusEntry[]): string[] {
+  return entries.filter(isStageableStatusEntry).map((entry) => entry.path)
 }
 
 export function useSourceControlBulkActions({
@@ -67,112 +72,18 @@ export function useSourceControlBulkActions({
   }
   const selectedEntries = useMemo(
     () =>
-      Array.from(selectedKeys)
-        .map((key) => flatEntriesByKey.get(key))
-        .filter((entry): entry is FlatEntry => Boolean(entry)),
+      Array.from(selectedKeys).flatMap((key) => {
+        const flat = flatEntriesByKey.get(key)
+        return flat ? [flat.entry] : []
+      }),
     [selectedKeys, flatEntriesByKey]
   )
 
-  const bulkStagePaths = useMemo(
-    () =>
-      selectedEntries
-        .filter((entry) => isStageableStatusEntry(entry.entry))
-        .map((entry) => entry.entry.path),
-    [selectedEntries]
-  )
+  const bulkStagePaths = useMemo(() => getBulkStagePaths(selectedEntries), [selectedEntries])
 
-  const bulkUnstagePaths = useMemo(
-    () => getUnstageAllPaths(selectedEntries.map((entry) => entry.entry)),
-    [selectedEntries]
-  )
+  const bulkUnstagePaths = useMemo(() => getUnstageAllPaths(selectedEntries), [selectedEntries])
 
   const selectedKeySet = selectedKeys
-
-  const handleBulkStage = useCallback(async () => {
-    if (!worktreePath || isExecutingBulk || bulkStagePaths.length === 0) {
-      return
-    }
-    setIsExecutingBulk(true)
-    await runWithFinally(
-      async () => {
-        try {
-          const connectionId = sourceControlConnectionId(
-            sourceControlScope,
-            activeWorktreeId ?? null
-          )
-          await bulkStageRuntimeGitPaths(
-            {
-              // Route staging through workspace ownership rather than focused runtime.
-              target: requireGitOwnerTarget(activeRepoTarget),
-              worktreeId: activeWorktreeId,
-              worktreePath,
-              connectionId
-            },
-            bulkStagePaths
-          )
-          await refreshActiveGitStatusAfterMutation()
-          clearSelection()
-        } catch (error) {
-          reportBulkMutationFailure(error)
-        }
-      },
-      () => {
-        setIsExecutingBulk(false)
-      }
-    )
-  }, [
-    activeRepoTarget,
-    worktreePath,
-    bulkStagePaths,
-    clearSelection,
-    activeWorktreeId,
-    isExecutingBulk,
-    refreshActiveGitStatusAfterMutation,
-    sourceControlScope
-  ])
-
-  const handleBulkUnstage = useCallback(async () => {
-    if (!worktreePath || isExecutingBulk || bulkUnstagePaths.length === 0) {
-      return
-    }
-    setIsExecutingBulk(true)
-    await runWithFinally(
-      async () => {
-        try {
-          const connectionId = sourceControlConnectionId(
-            sourceControlScope,
-            activeWorktreeId ?? null
-          )
-          await bulkUnstageRuntimeGitPaths(
-            {
-              // Route unstaging through workspace ownership rather than focused runtime.
-              target: requireGitOwnerTarget(activeRepoTarget),
-              worktreeId: activeWorktreeId,
-              worktreePath,
-              connectionId
-            },
-            bulkUnstagePaths
-          )
-          await refreshActiveGitStatusAfterMutation()
-          clearSelection()
-        } catch (error) {
-          reportBulkMutationFailure(error)
-        }
-      },
-      () => {
-        setIsExecutingBulk(false)
-      }
-    )
-  }, [
-    activeRepoTarget,
-    worktreePath,
-    bulkUnstagePaths,
-    clearSelection,
-    activeWorktreeId,
-    isExecutingBulk,
-    refreshActiveGitStatusAfterMutation,
-    sourceControlScope
-  ])
 
   // Scopes replace explicit paths; only the host can enumerate changes beyond the listing cap.
   const stagePaths = useCallback(
@@ -278,6 +189,31 @@ export function useSourceControlBulkActions({
     ]
   )
 
+  // The Changes context menu passes the rows it opened on; the bulk bar passes the live selection.
+  const stageEntries = useCallback(
+    async (entries: readonly GitStatusEntry[]) => {
+      await stagePaths(getBulkStagePaths(entries))
+    },
+    [stagePaths]
+  )
+
+  const unstageEntries = useCallback(
+    async (entries: readonly GitStatusEntry[]) => {
+      await handleUnstagePaths(getUnstageAllPaths(entries))
+    },
+    [handleUnstagePaths]
+  )
+
+  const handleBulkStage = useCallback(
+    () => stageEntries(selectedEntries),
+    [selectedEntries, stageEntries]
+  )
+
+  const handleBulkUnstage = useCallback(
+    () => unstageEntries(selectedEntries),
+    [selectedEntries, unstageEntries]
+  )
+
   // Stage is deliberately absent from DropdownActionKind, so it bypasses that dispatcher.
   // True only when this call staged: smart commit commits nothing it did not stage.
   const handleStageAllPrimary = useCallback(async (): Promise<boolean> => {
@@ -299,6 +235,9 @@ export function useSourceControlBulkActions({
     bulkStagePaths,
     bulkUnstagePaths,
     selectedKeySet,
+    selectedEntries,
+    stageEntries,
+    unstageEntries,
     handleBulkStage,
     handleBulkUnstage,
     handleStageAllPaths,

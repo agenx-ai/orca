@@ -4025,6 +4025,10 @@
       }
     },
     "views": {
+      "commits": {
+        "incomingDescription_one": "{{count}} commit to pull from {{remote}}",
+        "incomingDescription_other": "{{count}} commits to pull from {{remote}}"
+      },
       "contributors": {
         "commitCount_one": "{{count}} commit",
         "commitCount_other": "{{count}} commits"

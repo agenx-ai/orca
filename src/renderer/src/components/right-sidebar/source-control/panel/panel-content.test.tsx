@@ -27,6 +27,10 @@ vi.mock('./commit-surface', () => ({
   SourceControlCommitSurface: () => <div data-testid="commit-surface" />
 }))
 vi.mock('./fork-push-notice', () => ({ SourceControlForkPushNotice: () => null }))
+vi.mock('../listing/entry-batch-actions', () => ({
+  SourceControlEntryBatchActionsProvider: ({ children }: { children: React.ReactNode }) => children,
+  useSourceControlEntryBatchActionsValue: () => null
+}))
 vi.mock('../listing/uncommitted-sections', () => ({
   SourceControlUncommittedSections: () => <div data-testid="uncommitted-sections" />
 }))

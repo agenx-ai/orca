@@ -11,6 +11,7 @@ import { useScmViewRowOpening } from '../use-scm-view-row-opening'
 import { ScmCommitList } from './scm-commit-list'
 import { ScmCommitGraphContinuation, scmCommitGraphStart } from './scm-commit-graph'
 import { CommitsCompareNode } from './commits-compare-node'
+import { CommitsIncomingNode } from './commits-incoming-node'
 import { useScmUnpushedCommits } from './use-scm-unpushed-commits'
 import { useCommitsHistory } from './use-commits-history'
 
@@ -79,6 +80,15 @@ export function CommitsView({
         depth={depth}
         graphLanes={firstGraphRow && scmCommitGraphStart(firstGraphRow)}
         refreshRevision={refreshRevision}
+      />
+      <CommitsIncomingNode
+        repo={repo}
+        result={result}
+        historySettled={!history.loading && history.error === null}
+        depth={depth}
+        graphLanes={firstGraphRow && scmCommitGraphStart(firstGraphRow)}
+        refreshRevision={refreshRevision}
+        actions={actions}
       />
       {result.items.length === 0
         ? note(t('sourceControl.views.noCommits', 'No commits yet'))

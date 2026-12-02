@@ -25172,7 +25172,15 @@
       "smartCommitConfirm": "Stage All and Commit",
       "syncChanges": "Sync Changes {{behind}}↓ {{ahead}}↑",
       "syncTitle": "Pull and push commits",
-      "commitRequestExpired": "Changes did not open this repository in time, so nothing was committed. Try again."
+      "commitRequestExpired": "Changes did not open this repository in time, so nothing was committed. Try again.",
+      "openFileHead": "Open File (HEAD)",
+      "stageChanges": "Stage Changes",
+      "unstageChanges": "Unstage Changes",
+      "discardChanges": "Discard Changes",
+      "addToGitignore": "Add to .gitignore",
+      "addToGitignoreFailed": "Could not add to .gitignore",
+      "gitignoreSymlink": "The repository .gitignore is a symbolic link, so it was left unchanged.",
+      "gitignoreNotUtf8": "The repository .gitignore is not UTF-8 text, so it was left unchanged."
     },
     "statusBar": {
       "syncWithCounts": "{{action}} {{counts}}"
@@ -25229,6 +25237,19 @@
       "overThreeMonthsAgo": "Over 3 months ago",
       "fileHistoryUncommitted": "Uncommitted Changes",
       "commitNotPushed": "Not yet pushed",
+      "commitFiles": {
+        "compareWorking": "Open Changes with Working File",
+        "openRevision": "Open File at Revision",
+        "restore": "Restore This Version…",
+        "restoreConfirm": "Restore",
+        "restoreDescription": "{{path}} in the working tree is replaced with its version at {{revision}}. Uncommitted changes to it are lost.",
+        "restoreFailed": "Could not restore the file.",
+        "restoreTitle": "Restore this version?",
+        "restoreBeforeDeletion": "Restore Version Before Deletion…",
+        "restoreNotUtf8": "This version is not UTF-8 text, so Orca cannot restore it.",
+        "restoreLfs": "This version is stored in Git LFS, so Orca cannot restore it.",
+        "restoreSymlink": "The working tree has a symbolic link at this path, so Orca left it unchanged."
+      },
       "commits": {
         "actionFailed": "Commit action failed.",
         "branchCreated": "Branch {{name}} created at {{commit}}.",
@@ -25257,7 +25278,11 @@
         "tagName": "Tag name",
         "title": "Commits",
         "undo": "Undo Commit",
-        "undone": "Commit {{commit}} undone."
+        "undone": "Commit {{commit}} undone.",
+        "incoming": "Incoming",
+        "incomingDescription_one": "{{count}} commit to pull from {{remote}}",
+        "incomingDescription_other": "{{count}} commits to pull from {{remote}}",
+        "incomingUpgrade": "Update Orca on {{host}} to list them"
       },
       "compareChange": "Compare with Another Ref",
       "compareClear": "Clear Comparison",

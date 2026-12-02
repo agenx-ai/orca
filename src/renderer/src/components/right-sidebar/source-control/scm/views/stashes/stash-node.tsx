@@ -7,11 +7,11 @@ import type { GitHistoryItem } from '../../../../../../../../shared/git/history/
 import type { GitStashEntry } from '../../../../../../../../shared/git/stash/git-stash'
 import type { GitBranchChangeEntry } from '../../../../../../../../shared/git/diff/git-diff-compare-types'
 import type { SourceControlRowOpenEvent } from '../../../listing/split-open'
-import {
-  GitHistoryCommitFiles,
-  type GitHistoryCommitFilesState
-} from '../../../sync/git-history-commit-files'
+import type { GitHistoryCommitFilesState } from '../../../sync/git-history-commit-files'
 import type { CommitNodeActions } from '../commits/commit-node-menu'
+import { ScmCommitFiles } from '../commits/commit-file-actions'
+import type { CommitFileRevision } from '../commits/use-commit-file-actions'
+import type { ScmRepo } from '../../repos/scm-repo-types'
 import { ScmViewRowAction } from '../scm-view-row-action'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
 import { StashNodeMenu } from './stash-node-menu'
@@ -28,9 +28,12 @@ export function StashNode({
   loadedAt,
   actions,
   commitActions,
+  repo,
   onToggle,
-  onOpenFile
+  onOpenFile,
+  revisionOf
 }: {
+  repo: ScmRepo
   entry: GitStashEntry
   /** The stash as a history item (stashHistoryItem). */
   item: GitHistoryItem
@@ -43,6 +46,8 @@ export function StashNode({
   onToggle: () => void
   /** Opens one of the stash's files, tracked or untracked. */
   onOpenFile: (file: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => void
+  /** The commit holding one of the stash's files: the stash, or its untracked-files commit. */
+  revisionOf: (file: GitBranchChangeEntry) => CommitFileRevision
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -109,9 +114,11 @@ export function StashNode({
       </ContextMenu>
       {expanded ? (
         <div style={{ paddingLeft: depth * SCM_VIEW_INDENT_PX }}>
-          <GitHistoryCommitFiles
+          <ScmCommitFiles
+            repo={repo}
             selectionPrefix={`stash:${entry.commit}`}
             state={files ?? { status: 'loading' }}
+            revisionOf={revisionOf}
             onOpenFile={onOpenFile}
           />
         </div>

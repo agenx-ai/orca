@@ -13,6 +13,7 @@ import { cn } from '@/lib/class-names'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useScmViewRowSelection } from '../scm/views/scm-view-row-selection'
 import { formatGitHistoryTimestamp } from './git-history-format'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
 
@@ -24,13 +25,21 @@ export type GitHistoryCommitFilesState<E extends CommitFileEntry = GitBranchChan
   | { status: 'error'; error: string }
   | { status: 'ready'; entries: E[] }
 
+/** A file row's inline actions (on hover, focus or selection) and its context menu items. */
+export type GitHistoryCommitFileActions<E> = {
+  inline: (entry: E) => React.ReactNode
+  menu: (entry: E) => React.ReactNode
+}
+
 function CommitFileRow<E extends CommitFileEntry>({
   entry,
   selectionPrefix,
+  fileActions,
   onOpen
 }: {
   entry: E
   selectionPrefix?: string
+  fileActions?: GitHistoryCommitFileActions<E>
   onOpen: (entry: E, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const { selected, select } = useScmViewRowSelection(
@@ -41,7 +50,7 @@ function CommitFileRow<E extends CommitFileEntry>({
   const parentDir = dirname(entry.path)
   const dirPath = parentDir === '.' ? '' : parentDir
 
-  return (
+  const row = (
     <button
       type="button"
       className={cn(
@@ -90,15 +99,38 @@ function CommitFileRow<E extends CommitFileEntry>({
       </span>
     </button>
   )
+  if (!fileActions) {
+    return row
+  }
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <div className="group/scm-file relative min-w-0">
+          {row}
+          <div
+            className={cn(
+              'absolute inset-y-0 right-0 hidden items-center gap-0.5 bg-accent pr-1 pl-1 group-focus-within/scm-file:flex group-hover/scm-file:flex',
+              selected && 'flex'
+            )}
+          >
+            {fileActions.inline(entry)}
+          </div>
+        </div>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="w-60">{fileActions.menu(entry)}</ContextMenuContent>
+    </ContextMenu>
+  )
 }
 
 function CommitFilesBody<E extends CommitFileEntry>({
   state,
   selectionPrefix,
+  fileActions,
   onOpenFile
 }: {
   state: GitHistoryCommitFilesState<E>
   selectionPrefix?: string
+  fileActions?: GitHistoryCommitFileActions<E>
   onOpenFile: (entry: E, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -132,6 +164,7 @@ function CommitFilesBody<E extends CommitFileEntry>({
           key={entry.path}
           entry={entry}
           selectionPrefix={selectionPrefix}
+          fileActions={fileActions}
           onOpen={onOpenFile}
         />
       ))}
@@ -144,12 +177,14 @@ export function GitHistoryCommitFiles<E extends CommitFileEntry = GitBranchChang
   selectionPrefix,
   author,
   timestamp,
+  fileActions,
   onOpenFile
 }: {
   state: GitHistoryCommitFilesState<E>
   selectionPrefix?: string
   author?: string
   timestamp?: number
+  fileActions?: GitHistoryCommitFileActions<E>
   onOpenFile: (entry: E, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
@@ -159,7 +194,12 @@ export function GitHistoryCommitFiles<E extends CommitFileEntry = GitBranchChang
   return (
     <div className="border-l border-border/60 bg-muted/20">
       {meta && <div className="py-1 pl-9 pr-3 text-[11px] text-muted-foreground">{meta}</div>}
-      <CommitFilesBody state={state} selectionPrefix={selectionPrefix} onOpenFile={onOpenFile} />
+      <CommitFilesBody
+        state={state}
+        selectionPrefix={selectionPrefix}
+        fileActions={fileActions}
+        onOpenFile={onOpenFile}
+      />
     </div>
   )
 }

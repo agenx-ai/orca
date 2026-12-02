@@ -22,6 +22,10 @@ import type { ConflictResolution } from '../../../../../../shared/source-control
 import { CONFLICT_RESOLUTION_ICONS, getLocalizedConflictResolutionLabel } from './conflict-label'
 import { OpenInContextSubmenu } from '@/components/file-actions/OpenInContextSubmenu'
 import { useScmWriteGate } from '../scm/repos/scm-write-gate'
+import {
+  SourceControlEntryMenuItems,
+  type SourceControlEntryMenuTarget
+} from './entry-batch-menu-items'
 
 type SourceControlEntryContextMenuProps = {
   currentWorktreeId: string
@@ -35,6 +39,8 @@ type SourceControlEntryContextMenuProps = {
   onResolveConflict?: (resolution: ConflictResolution) => void
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
   onOpenChange?: (open: boolean) => void
+  /** An uncommitted row: VS Code's open, stage, discard and ignore items replace View. */
+  menuTarget?: SourceControlEntryMenuTarget
   children: React.ReactNode
 }
 
@@ -49,6 +55,7 @@ export function SourceControlEntryContextMenu({
   onResolveConflict,
   onRevealInExplorer,
   onOpenChange,
+  menuTarget,
   children
 }: SourceControlEntryContextMenuProps): React.JSX.Element {
   const t = useTranslate()
@@ -98,10 +105,14 @@ export function SourceControlEntryContextMenu({
     <ContextMenu onOpenChange={onOpenChange}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-52">
-        <ContextMenuItem onSelect={onView} disabled={!onView}>
-          <Eye className="size-3.5" />
-          {t('auto.components.right.sidebar.SourceControlEntryContextMenu.a1f2c8d901', 'View')}
-        </ContextMenuItem>
+        {menuTarget ? (
+          <SourceControlEntryMenuItems target={menuTarget} />
+        ) : (
+          <ContextMenuItem onSelect={onView} disabled={!onView}>
+            <Eye className="size-3.5" />
+            {t('auto.components.right.sidebar.SourceControlEntryContextMenu.a1f2c8d901', 'View')}
+          </ContextMenuItem>
+        )}
         {onResolveConflict && conflictResolutions && conflictResolutions.length > 0 ? (
           <>
             <ContextMenuSeparator />

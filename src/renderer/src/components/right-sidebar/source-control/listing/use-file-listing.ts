@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { deriveSourceControlPushRecovery } from '../sync/push-recovery'
-import { isSourceControlSplitOpenModifier, type SourceControlRowOpenEvent } from './split-open'
+import type { SourceControlRowOpenEvent } from './split-open'
 import { useSourceControlSelection } from './use-selection'
 import { useSourceControlSubmoduleStatus } from './use-submodule-status'
 import type { SourceControlActionError } from '../sync/action-error'
@@ -16,6 +16,11 @@ import {
   type SourceControlChangeScope,
   type SourceControlCommitScopeFiles
 } from '../panel/change-scope'
+
+// As in VS Code lists, Ctrl/Cmd+click and Shift+click select rows; Alt+click opens to the side.
+function openRowToSide(event: SourceControlRowOpenEvent): boolean {
+  return event.altKey
+}
 
 export function useSourceControlFileListing({
   activeRemoteActionSequence,
@@ -166,15 +171,11 @@ export function useSourceControlFileListing({
     branchSummary
   })
 
-  const shouldOpenAsSplit = useCallback(
-    (event: SourceControlRowOpenEvent) => isSourceControlSplitOpenModifier(event, isMac),
-    [isMac]
-  )
   const { selectedKeys, handleSelect, handleContextMenu, clearSelection } =
     useSourceControlSelection({
       flatEntries: visibleSelectionEntries,
       onOpenDiff: handleOpenDiff,
-      shouldOpenAsSplit,
+      shouldOpenAsSplit: openRowToSide,
       containerRef: sourceControlRef
     })
 
@@ -202,6 +203,9 @@ export function useSourceControlFileListing({
     bulkStagePaths,
     bulkUnstagePaths,
     selectedKeySet,
+    selectedEntries,
+    stageEntries,
+    unstageEntries,
     handleBulkStage,
     handleBulkUnstage,
     handleStageAllPaths,
@@ -274,14 +278,17 @@ export function useSourceControlFileListing({
     refreshGitHistory,
     refreshGitHistoryRef,
     resolveSplitTargetGroupId,
+    selectedEntries,
     selectedKeySet,
     selectedKeys,
     setIsExecutingBulk,
+    stageEntries,
     submoduleStatusByKey,
     toggleSubmodule,
     unfilteredDisplaySectionsById,
     unresolvedConflictReviewEntries,
     unresolvedConflicts,
+    unstageEntries,
     visibleBranchTreeRows,
     visibleListRowsBySection,
     visibleSelectionEntries,

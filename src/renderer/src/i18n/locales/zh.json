@@ -24769,7 +24769,15 @@
       "smartCommitConfirm": "全部暂存并提交",
       "syncChanges": "同步更改 {{behind}}↓ {{ahead}}↑",
       "syncTitle": "拉取并推送提交",
-      "commitRequestExpired": "“更改”未能及时打开此仓库，因此未提交任何内容。请重试。"
+      "commitRequestExpired": "“更改”未能及时打开此仓库，因此未提交任何内容。请重试。",
+      "openFileHead": "打开文件(HEAD)",
+      "stageChanges": "暂存更改",
+      "unstageChanges": "取消暂存更改",
+      "discardChanges": "放弃更改",
+      "addToGitignore": "添加到 .gitignore",
+      "addToGitignoreFailed": "无法添加到 .gitignore",
+      "gitignoreSymlink": "仓库的 .gitignore 是符号链接，未做修改。",
+      "gitignoreNotUtf8": "仓库的 .gitignore 不是 UTF-8 文本，未做修改。"
     },
     "statusBar": {
       "syncWithCounts": "{{action}} {{counts}}"
@@ -24826,6 +24834,19 @@
       "overThreeMonthsAgo": "超过 3 个月前",
       "fileHistoryUncommitted": "未提交的更改",
       "commitNotPushed": "尚未推送",
+      "commitFiles": {
+        "compareWorking": "打开与工作文件的更改",
+        "openRevision": "在修订版打开文件",
+        "restore": "恢复此版本…",
+        "restoreConfirm": "恢复",
+        "restoreDescription": "工作区中的 {{path}} 将替换为它在 {{revision}} 的版本，该文件未提交的更改会丢失。",
+        "restoreFailed": "无法恢复该文件。",
+        "restoreTitle": "恢复此版本？",
+        "restoreBeforeDeletion": "恢复删除前的版本…",
+        "restoreNotUtf8": "此版本不是 UTF-8 文本，Orca 无法恢复。",
+        "restoreLfs": "此版本存放在 Git LFS 中，Orca 无法恢复。",
+        "restoreSymlink": "工作区中该路径是符号链接，Orca 未做修改。"
+      },
       "commits": {
         "actionFailed": "提交操作失败。",
         "branchCreated": "已在 {{commit}} 创建分支 {{name}}。",
@@ -24854,7 +24875,10 @@
         "tagName": "标签名称",
         "title": "提交",
         "undo": "撤销提交",
-        "undone": "已撤销提交 {{commit}}。"
+        "undone": "已撤销提交 {{commit}}。",
+        "incoming": "传入",
+        "incomingDescription_other": "可从 {{remote}} 拉取 {{count}} 个提交",
+        "incomingUpgrade": "更新 {{host}} 上的 Orca 后可列出这些提交"
       },
       "compareChange": "与其他引用比较",
       "compareClear": "清除比较",

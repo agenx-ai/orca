@@ -11,10 +11,7 @@ import {
 import { dedupeRemoteTrackingRefs } from '../../../../../../../../shared/git/history/git-history-ref-display'
 import type { GitHistoryItemViewModel } from '../../../../../../../../shared/git/history/git-history-graph'
 import type { GitHistoryItem } from '../../../../../../../../shared/git/history/git-history-types'
-import {
-  GitHistoryCommitFiles,
-  type GitHistoryCommitFilesState
-} from '../../../sync/git-history-commit-files'
+import type { GitHistoryCommitFilesState } from '../../../sync/git-history-commit-files'
 import { GitHistoryRefBadge } from '../../../sync/git-history-row'
 import { GitAuthorAvatar } from '../git-author-avatar'
 import { SCM_VIEW_INDENT_PX, ScmViewTreeRow } from '../scm-view-tree-row'
@@ -23,6 +20,7 @@ import { CommitHoverCard, commitHoverKeyShortcuts } from './commit-hover-card'
 import { CommitNodeMenu, type CommitNodeActions } from './commit-node-menu'
 import { CommitInlineActions } from './commit-inline-actions'
 import { ScmCommitGraphBlock, ScmCommitGraphRow, scmCommitGraphStart } from './scm-commit-graph'
+import { ScmCommitFiles } from './commit-file-actions'
 
 const MAX_REF_BADGES = 2
 
@@ -183,9 +181,15 @@ export const CommitNode = memo(function CommitNode({
       {expanded ? (
         <ScmCommitGraphBlock depth={depth} lanes={graph?.outputSwimlanes}>
           <div style={{ paddingLeft: depth * SCM_VIEW_INDENT_PX }}>
-            <GitHistoryCommitFiles
+            <ScmCommitFiles
+              repo={repo}
               selectionPrefix={nodeId}
               state={files ?? { status: 'loading' }}
+              revisionOf={() => ({
+                oid: item.id,
+                label: item.displayId ?? item.id.slice(0, 7),
+                parentOid: item.parentIds[0]
+              })}
               onOpenFile={(entry, event) => actions.openCommitFile(item, entry, event)}
             />
           </div>

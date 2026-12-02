@@ -24,7 +24,12 @@ import { useTrackScmAlt } from './use-scm-alt-pressed'
 
 type InlineRemotes = ScmViewRepoReadState<GitRemoteEntry[]>
 
-type CurrentBranch = { name: string; upstream?: GitHistoryItemRef['upstream'] }
+type CurrentBranch = {
+  name: string
+  upstream?: GitHistoryItemRef['upstream']
+  /** The branch read answered for the latest refs, without error. */
+  settled?: boolean
+}
 
 export function useScmInlineRemotes(repo: ScmRepo, refreshRevision: number): InlineRemotes {
   const t = useTranslate()
@@ -180,6 +185,7 @@ function useScmInlineActionData(
   )
   const current = currentBranch?.name ?? null
   const upstream = currentBranch?.upstream
+  const upstreamSettled = currentBranch?.settled === true
   const fastForwardBlocked = directSsh ?? (fastForward === false ? upgrade : null)
   const pushToBlocked = directSsh ?? (pushTo === false ? upgrade : null)
   const compareWorkingBlocked = directSsh ?? (compareWorking === false ? upgrade : null)
@@ -191,6 +197,7 @@ function useScmInlineActionData(
       remotesPending,
       current,
       upstream,
+      upstreamSettled,
       head,
       hosted: hosted === true,
       branchCompareBlocked,
@@ -205,6 +212,7 @@ function useScmInlineActionData(
       remotesPending,
       current,
       upstream,
+      upstreamSettled,
       head,
       hosted,
       branchCompareBlocked,
@@ -229,7 +237,7 @@ export function ScmInlineActionReads({
 }: ProviderProps & { readCurrentBranch?: boolean }): React.JSX.Element {
   const t = useTranslate()
   const remotes = useScmInlineRemotes(repo, refreshRevision)
-  const { data } = useScmViewRepoRead(
+  const { data, loading, error } = useScmViewRepoRead(
     repo,
     refreshRevision,
     (context) => (readCurrentBranch ? listRuntimeGitBranches(context) : Promise.resolve(null)),
@@ -245,7 +253,9 @@ export function ScmInlineActionReads({
       repo={repo}
       refreshRevision={refreshRevision}
       remotes={remotes}
-      currentBranch={current ? { name: current, upstream } : undefined}
+      currentBranch={
+        current ? { name: current, upstream, settled: !loading && error === null } : undefined
+      }
     >
       {children}
     </ScmInlineActionProvider>

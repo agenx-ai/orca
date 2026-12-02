@@ -21,6 +21,7 @@ import { useScmViewRowOpening } from '../use-scm-view-row-opening'
 import { StashNode } from './stash-node'
 import { stashHistoryItem, stashUntrackedItem } from './stash-rows'
 import { useStashActions } from './use-stash-actions'
+import type { CommitFileRevision } from '../commits/use-commit-file-actions'
 
 const statusReadIds = new WeakMap<readonly GitStatusEntry[], number>()
 let lastStatusReadId = 0
@@ -106,6 +107,16 @@ export function StashesView({
     const untrackedItem = untrackedFiles.current.has(file) ? stashUntrackedItem(entry, item) : null
     openCommitFile(untrackedItem ?? item, file, event)
   }
+  const stashFileRevision = (
+    entry: GitStashEntry,
+    item: GitHistoryItem,
+    file: GitBranchChangeEntry
+  ): CommitFileRevision => ({
+    oid:
+      (untrackedFiles.current.has(file) ? stashUntrackedItem(entry, item)?.id : undefined) ??
+      item.id,
+    label: entry.selector
+  })
   const commitFiles = useGitHistoryCommitFiles(result, loadStashFiles)
   const note = (text: string, tone = 'text-muted-foreground'): React.JSX.Element => (
     <div
@@ -139,7 +150,9 @@ export function StashesView({
                   actions={actions}
                   commitActions={commitActions}
                   onToggle={() => commitFiles.handleToggleExpand(item)}
+                  repo={repo}
                   onOpenFile={(file, event) => openStashFile(entry, item, file, event)}
+                  revisionOf={(file) => stashFileRevision(entry, item, file)}
                 />
               )
             })}
