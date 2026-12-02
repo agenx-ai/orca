@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react'
-import { ChevronRight, Copy } from 'lucide-react'
+import { ChevronRight, Copy, Replace, ReplaceAll } from 'lucide-react'
 import { basename, dirname } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
@@ -26,7 +26,8 @@ export function ToggleButton({
   children,
   ariaExpanded,
   ariaControls,
-  highlighted
+  highlighted,
+  disabled
 }: {
   /** Pressed state; omit for a plain action, such as Clear. */
   active?: boolean
@@ -37,6 +38,7 @@ export function ToggleButton({
   ariaControls?: string
   /** Tints like pressed without toggle semantics, e.g. a disclosure whose filters are set. */
   highlighted?: boolean
+  disabled?: boolean
 }): React.JSX.Element {
   return (
     <Tooltip>
@@ -47,6 +49,7 @@ export function ToggleButton({
           size="icon-xs"
           className="shrink-0"
           onClick={onClick}
+          disabled={disabled}
           aria-label={title}
           aria-pressed={active}
           aria-expanded={ariaExpanded}
@@ -66,11 +69,16 @@ export function ToggleButton({
 export function FileResultRow({
   fileResult,
   onToggleCollapse,
-  collapsed
+  collapsed,
+  selected,
+  onReplace
 }: {
   fileResult: SearchFileResult
   onToggleCollapse: () => void
   collapsed: boolean
+  selected: boolean
+  /** Shown on hover in replace mode. */
+  onReplace?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const fileName = basename(fileResult.relativePath)
@@ -79,58 +87,76 @@ export function FileResultRow({
   const matchCount = normalizeSearchFileMatchCount(fileResult)
 
   return (
-    <div className="pt-1.5">
+    <div className="group/search-row relative pt-1.5">
       <TooltipProvider>
-        <Tooltip>
-          <ContextMenu>
-            <ContextMenuTrigger asChild>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="h-auto w-full justify-start gap-1 rounded-none px-2 py-0.5 text-left group"
-                  aria-expanded={!collapsed}
-                  onClick={onToggleCollapse}
-                >
-                  <ChevronRight
-                    className={cn(
-                      'size-3 flex-shrink-0 text-muted-foreground transition-transform',
-                      !collapsed && 'rotate-90',
-                      'motion-reduce:transition-none'
-                    )}
-                  />
-                  {React.createElement(FileTypeIcon, {
-                    filePath: fileResult.relativePath,
-                    className: 'size-3.5 flex-shrink-0 text-muted-foreground'
-                  })}
-                  <div className="min-w-0 flex-1 text-xs">
-                    <span className="min-w-0 block truncate">
-                      <span className="text-foreground">{fileName}</span>
-                      {dirPath && (
-                        <span className="ml-1.5 text-[11px] text-muted-foreground">{dirPath}</span>
+        <div className={cn('flex', selected && 'bg-accent text-accent-foreground')}>
+          <Tooltip>
+            <ContextMenu>
+              <ContextMenuTrigger asChild>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-auto w-full justify-start gap-1 rounded-none px-2 py-0.5 text-left group"
+                    data-selected={selected || undefined}
+                    aria-expanded={!collapsed}
+                    onClick={onToggleCollapse}
+                  >
+                    <ChevronRight
+                      className={cn(
+                        'size-3 flex-shrink-0 text-muted-foreground transition-transform',
+                        !collapsed && 'rotate-90',
+                        'motion-reduce:transition-none'
                       )}
+                    />
+                    {React.createElement(FileTypeIcon, {
+                      filePath: fileResult.relativePath,
+                      className: 'size-3.5 flex-shrink-0 text-muted-foreground'
+                    })}
+                    <div className="min-w-0 flex-1 text-xs">
+                      <span className="min-w-0 block truncate">
+                        <span className="text-foreground">{fileName}</span>
+                        {dirPath && (
+                          <span className="ml-1.5 text-[11px] text-muted-foreground">
+                            {dirPath}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <span
+                      className={cn(
+                        'text-[10px] text-muted-foreground flex-shrink-0 bg-muted/80 rounded-full px-1.5',
+                        onReplace && 'group-hover/search-row:invisible'
+                      )}
+                    >
+                      {matchCount}
                     </span>
-                  </div>
-                  <span className="text-[10px] text-muted-foreground flex-shrink-0 bg-muted/80 rounded-full px-1.5">
-                    {matchCount}
-                  </span>
-                </Button>
-              </TooltipTrigger>
-            </ContextMenuTrigger>
-            <ContextMenuContent>
-              <ContextMenuItem
-                onClick={() => window.api.ui.writeClipboardText(fileResult.relativePath)}
-              >
-                <Copy className="size-3.5" />
-                {t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')}
-              </ContextMenuItem>
-            </ContextMenuContent>
-          </ContextMenu>
-          {/* Preserve the full path in a tooltip because the row label truncates. */}
-          <TooltipContent side="top" sideOffset={6}>
-            {fileResult.relativePath}
-          </TooltipContent>
-        </Tooltip>
+                  </Button>
+                </TooltipTrigger>
+              </ContextMenuTrigger>
+              <ContextMenuContent>
+                <ContextMenuItem
+                  onClick={() => window.api.ui.writeClipboardText(fileResult.relativePath)}
+                >
+                  <Copy className="size-3.5" />
+                  {t('auto.components.right.sidebar.SearchResultItems.3596b9668d', 'Copy Path')}
+                </ContextMenuItem>
+              </ContextMenuContent>
+            </ContextMenu>
+            {/* Preserve the full path in a tooltip because the row label truncates. */}
+            <TooltipContent side="top" sideOffset={6}>
+              {fileResult.relativePath}
+            </TooltipContent>
+          </Tooltip>
+        </div>
+        {onReplace ? (
+          <RowReplaceAction
+            title={t('fileSearch.replace.file', 'Replace All in File')}
+            onClick={onReplace}
+          >
+            <ReplaceAll className="size-3.5" />
+          </RowReplaceAction>
+        ) : null}
       </TooltipProvider>
     </div>
   )
@@ -139,11 +165,18 @@ export function FileResultRow({
 export function MatchResultRow({
   match,
   relativePath,
-  onClick
+  onClick,
+  selected,
+  replacement,
+  onReplace
 }: {
   match: SearchMatch
   relativePath: string
   onClick: () => void
+  selected: boolean
+  /** In replace mode, what the match becomes; null shows the plain match. */
+  replacement: string | null
+  onReplace?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { lineContent, column, matchLength, displayColumn, displayMatchLength } = match
@@ -160,42 +193,84 @@ export function MatchResultRow({
   )
 
   return (
-    <ContextMenu>
-      <ContextMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="ghost"
-          className="min-h-[18px] h-auto w-full justify-start gap-1 rounded-none py-px pr-2 pl-7 text-left"
-          onMouseDown={(event) => {
-            // Prevent sidebar focus so the browser cannot restore it after the editor opens.
-            if (event.button === 0) {
-              event.preventDefault()
-            }
-          }}
-          onClick={onClick}
-        >
-          <span className="text-3xs text-muted-foreground flex-shrink-0 tabular-nums mt-px">
-            {match.line}
-          </span>
-          <span className="text-xs flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-pre">
-            <span className="text-muted-foreground min-w-0 truncate">{parts.before}</span>
-            {parts.match && (
-              <span className="bg-annotation-highlight/30 text-foreground rounded-sm max-w-full flex-shrink-0 truncate">
-                {parts.match}
-              </span>
-            )}
-            <span className="text-muted-foreground min-w-0 truncate">{parts.after}</span>
-          </span>
-        </Button>
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem
-          onClick={() => window.api.ui.writeClipboardText(`${relativePath}#L${match.line}`)}
-        >
-          <Copy className="size-3.5" />
-          {t('auto.components.right.sidebar.SearchResultItems.cc06595a3b', 'Copy Line Path')}
-        </ContextMenuItem>
-      </ContextMenuContent>
-    </ContextMenu>
+    <div
+      className={cn(
+        'group/search-row relative flex',
+        selected && 'bg-accent text-accent-foreground'
+      )}
+    >
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            className="min-h-[18px] h-auto w-full justify-start gap-1 rounded-none py-px pr-2 pl-7 text-left"
+            data-selected={selected || undefined}
+            onMouseDown={(event) => {
+              // Prevent sidebar focus so the browser cannot restore it after the editor opens.
+              if (event.button === 0) {
+                event.preventDefault()
+              }
+            }}
+            onClick={onClick}
+          >
+            <span className="text-3xs text-muted-foreground flex-shrink-0 tabular-nums mt-px">
+              {match.line}
+            </span>
+            <span className="text-xs flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-pre">
+              <span className="text-muted-foreground min-w-0 truncate">{parts.before}</span>
+              {parts.match && replacement === null && (
+                <span className="bg-annotation-highlight/30 text-foreground rounded-sm max-w-full flex-shrink-0 truncate">
+                  {parts.match}
+                </span>
+              )}
+              {replacement !== null && (
+                <>
+                  <span className="bg-destructive/20 text-foreground line-through rounded-sm max-w-full flex-shrink-0 truncate">
+                    {parts.match}
+                  </span>
+                  <span className="bg-workspace-status-review/20 text-foreground rounded-sm max-w-full flex-shrink-0 truncate">
+                    {replacement}
+                  </span>
+                </>
+              )}
+              <span className="text-muted-foreground min-w-0 truncate">{parts.after}</span>
+            </span>
+          </Button>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem
+            onClick={() => window.api.ui.writeClipboardText(`${relativePath}#L${match.line}`)}
+          >
+            <Copy className="size-3.5" />
+            {t('auto.components.right.sidebar.SearchResultItems.cc06595a3b', 'Copy Line Path')}
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
+      {onReplace ? (
+        <RowReplaceAction title={t('fileSearch.replace.match', 'Replace')} onClick={onReplace}>
+          <Replace className="size-3.5" />
+        </RowReplaceAction>
+      ) : null}
+    </div>
+  )
+}
+
+/** A row's hover action, beside the row button rather than inside it. */
+function RowReplaceAction({
+  title,
+  onClick,
+  children
+}: {
+  title: string
+  onClick: () => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <span className="absolute inset-y-0 right-1 hidden items-center group-hover/search-row:flex group-focus-within/search-row:flex">
+      <ToggleButton title={title} onClick={onClick}>
+        {children}
+      </ToggleButton>
+    </span>
   )
 }

@@ -127,6 +127,10 @@ const STATIC_TITLE_COPY = {
   'editor.quickDiff.showNextChange': () =>
     translate('keybindings.title.quickDiffShowNextChange', 'Show next change'),
   'editor.addReviewNote': () => translate('keybindings.title.9cb1023d40', 'Add review note'),
+  'search.nextResult': () =>
+    translate('keybindings.title.searchNextResult', 'Go to next search result'),
+  'search.previousResult': () =>
+    translate('keybindings.title.searchPreviousResult', 'Go to previous search result'),
   'sourceControl.sendReviewNotes': () =>
     translate('keybindings.title.e9da9f872a', 'Send review notes to agent'),
   'fileExplorer.undo': () => translate('keybindings.title.fileExplorerUndo', 'Undo file operation'),

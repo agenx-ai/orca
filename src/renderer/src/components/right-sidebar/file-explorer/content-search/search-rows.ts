@@ -3,6 +3,7 @@ import type {
   SearchMatch,
   SearchResult
 } from '../../../../../../shared/file-search/code-search-types'
+import type { FileSearchActiveRow } from '@/store/slices/editor/types/file-search-worktree-state'
 
 export type SearchRow =
   | {
@@ -48,4 +49,19 @@ export function buildSearchRows(
   }
 
   return rows
+}
+
+export function searchRowActive(row: SearchRow): FileSearchActiveRow {
+  return {
+    filePath: row.fileResult.filePath,
+    matchIndex: row.type === 'match' ? row.matchIndex : null
+  }
+}
+
+export function isSearchRowActive(row: SearchRow, active: FileSearchActiveRow | null): boolean {
+  return (
+    active !== null &&
+    active.filePath === row.fileResult.filePath &&
+    active.matchIndex === (row.type === 'match' ? row.matchIndex : null)
+  )
 }

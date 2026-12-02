@@ -123,7 +123,12 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
 
         const query = payload?.query?.trim() ? payload.query : null
         const includePattern = payload?.includePattern?.trim() ? payload.includePattern : null
-        const current = s.fileSearchStateByWorktree[s.activeWorktreeId] || defaultFileSearchState()
+        const current =
+          s.fileSearchStateByWorktree[s.activeWorktreeId] ||
+          defaultFileSearchState({
+            profileId: s.activeOrcaProfileId,
+            worktreeId: s.activeWorktreeId
+          })
         const shouldSeed = Boolean(query || (includePattern && current.query.trim()))
         const shouldFocus = !shouldSeed
         const nextSearchState = {
@@ -136,6 +141,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
                 resultOwner: null,
                 loading: false,
                 collapsedFiles: new Set<string>(),
+                activeRow: null,
                 seedRequestId: (current.seedRequestId ?? 0) + 1
               }
             : {}),

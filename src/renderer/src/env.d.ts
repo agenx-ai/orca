@@ -89,6 +89,15 @@ declare module 'monaco-editor/esm/vs/base/common/async.js' {
   }
 }
 
+// The find widget's replace-string parser ($n groups, \u\l case ops, preserve case), reused by search replace.
+declare module 'monaco-editor/esm/vs/editor/contrib/find/browser/replacePattern.js' {
+  export class ReplacePattern {
+    static fromStaticValue(value: string): ReplacePattern
+    buildReplaceString(matches: string[] | null, preserveCase?: boolean): string
+  }
+  export function parseReplaceString(replaceString: string): ReplacePattern
+}
+
 // The editor worker's line diff, which quick diff shares with Monaco's diff editor.
 declare module 'monaco-editor/esm/vs/editor/common/services/editorWorker.js' {
   export const IEditorWorkerService: unknown

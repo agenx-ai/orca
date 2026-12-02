@@ -250,5 +250,24 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     scope: 'editor',
     searchKeywords: ['shortcut', 'editor', 'quick diff', 'git', 'change', 'peek', 'next'],
     defaultBindings: platformBindings(['Alt+F3'])
+  },
+  // Why: F4 / Shift+F4 mirror VS Code's search result navigation; function keys are safe bare.
+  {
+    id: 'search.nextResult',
+    title: 'Go to Next Search Result',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'search', 'find in files', 'result', 'match', 'next'],
+    defaultBindings: platformBindings(['F4']),
+    allowBareKeybindings: true
+  },
+  {
+    id: 'search.previousResult',
+    title: 'Go to Previous Search Result',
+    group: 'Global',
+    scope: 'global',
+    searchKeywords: ['shortcut', 'search', 'find in files', 'result', 'match', 'previous'],
+    defaultBindings: platformBindings(['Shift+F4']),
+    allowBareKeybindings: true
   }
 ]

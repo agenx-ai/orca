@@ -20,6 +20,11 @@ import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { runWithFinally } from '@/lib/run-with-finally'
+import type {
+  FileSearchActiveRow,
+  FileSearchBatchInputs
+} from '@/store/slices/editor/types/file-search-worktree-state'
+import { overlayDirtySearchBuffers } from './search-dirty-buffer-results'
 
 const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_MAX_RESULTS = 2000
@@ -29,7 +34,23 @@ type UpdateSearchState = (updates: {
   loading?: boolean
   results?: SearchResult | null
   resultOwner?: FileSearchResultOwner | null
+  resultInputs?: FileSearchBatchInputs | null
+  activeRow?: FileSearchActiveRow | null
 }) => void
+
+export function sameBatchInputs(
+  a: FileSearchBatchInputs | null | undefined,
+  b: FileSearchBatchInputs
+): boolean {
+  return (
+    a?.query === b.query &&
+    a.caseSensitive === b.caseSensitive &&
+    a.wholeWord === b.wholeWord &&
+    a.useRegex === b.useRegex &&
+    a.includePattern === b.includePattern &&
+    a.excludePattern === b.excludePattern
+  )
+}
 
 type UseFileSearchRunnerArgs = {
   activeWorktreeId: string | null
@@ -147,6 +168,14 @@ export function useFileSearchRunner({
                 }
                 return
               }
+              const inputs: FileSearchBatchInputs = {
+                query,
+                caseSensitive: activeSearchState?.caseSensitive ?? false,
+                wholeWord: activeSearchState?.wholeWord ?? false,
+                useRegex: activeSearchState?.useRegex ?? false,
+                includePattern: activeSearchState?.includePattern ?? '',
+                excludePattern: activeSearchState?.excludePattern ?? ''
+              }
               const results = await searchRuntimeFiles(
                 {
                   target: runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
@@ -157,17 +186,24 @@ export function useFileSearchRunner({
                 {
                   query,
                   rootPath: worktreePath,
-                  caseSensitive: activeSearchState?.caseSensitive ?? false,
-                  wholeWord: activeSearchState?.wholeWord ?? false,
-                  useRegex: activeSearchState?.useRegex ?? false,
-                  includePattern: activeSearchState?.includePattern || undefined,
-                  excludePattern: activeSearchState?.excludePattern || undefined,
+                  caseSensitive: inputs.caseSensitive,
+                  wholeWord: inputs.wholeWord,
+                  useRegex: inputs.useRegex,
+                  includePattern: inputs.includePattern || undefined,
+                  excludePattern: inputs.excludePattern || undefined,
                   maxResults: SEARCH_MAX_RESULTS
                 },
                 controller.signal
               )
               if (latestSearchIdRef.current === searchId) {
-                updateActiveSearchState({ results, resultOwner })
+                const previous = useAppStore.getState().fileSearchStateByWorktree[activeWorktreeId]
+                updateActiveSearchState({
+                  results: overlayDirtySearchBuffers(results, resultOwner, inputs),
+                  resultOwner,
+                  resultInputs: inputs,
+                  // A new query or option set starts F4 and the selection from the top.
+                  ...(sameBatchInputs(previous?.resultInputs, inputs) ? {} : { activeRow: null })
+                })
               }
             } catch (err) {
               if (controller.signal.aborted) {

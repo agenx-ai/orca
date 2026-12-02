@@ -26558,7 +26558,33 @@
       "includeSummary": "Include: {{patterns}}",
       "excludeSummary": "Exclude: {{patterns}}"
     },
-    "noResults": "No results. Try another search or adjust your filters."
+    "noResults": "No results. Try another search or adjust your filters.",
+    "replace": {
+      "toggle": "Toggle Replace",
+      "inputLabel": "Replace",
+      "placeholder": "Replace",
+      "preserveCase": "Preserve Case",
+      "match": "Replace",
+      "file": "Replace All in File",
+      "allTitle": "Replace All",
+      "confirm": "Replace",
+      "allConfirm": "Replace {{count}} occurrences across {{files}} files?",
+      "allConfirmWith": "Replace {{count}} occurrences across {{files}} files with '{{value}}'?",
+      "failed": "Replace failed: {{error}}",
+      "previewTitle": "{{name}} ↔ {{name}} (Replace Preview)",
+      "previewLoading": "Loading preview...",
+      "previewBinary": "Binary files have no preview.",
+      "previewClose": "Close",
+      "allTruncatedNote": "The results were truncated, so only the listed occurrences are replaced.",
+      "staleRoute": "The workspace host changed since the search. Search again.",
+      "staleDirty": "The file has unsaved changes since the search. Search again.",
+      "staleChanged": "The file changed since the search. Search again.",
+      "failedFiles": "Replace failed in {{count}} files.",
+      "invalidPattern": "Nothing was replaced: this regular expression can't be used for replacing.",
+      "nothing": "Nothing was replaced. The matches changed since the search; search again.",
+      "skipped": "Replaced {{count}} occurrences. {{skipped}} changed since the search and were skipped; search again.",
+      "previewStale": "The file changed since the preview. Review the refreshed preview and replace again."
+    }
   },
   "workspaceDeletion": {
     "preferenceSaveFailed": "Could not save deletion preference",
@@ -27547,6 +27573,8 @@
       "quickDiffGoToNextChange": "Go to next change (quick diff)",
       "quickDiffShowPreviousChange": "Show previous change",
       "quickDiffShowNextChange": "Show next change",
+      "searchNextResult": "Go to next search result",
+      "searchPreviousResult": "Go to previous search result",
       "e37b19864c": "Show checks",
       "6bd12f3071": "Hard reload browser page",
       "8788e3be3a": "Toggle child workspaces",

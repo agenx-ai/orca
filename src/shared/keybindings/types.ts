@@ -109,6 +109,8 @@ export type KeybindingActionId =
   | 'editor.quickDiff.showPreviousChange'
   | 'editor.quickDiff.showNextChange'
   | 'editor.addReviewNote'
+  | 'search.nextResult'
+  | 'search.previousResult'
   | 'sourceControl.sendReviewNotes'
   | 'fileExplorer.undo'
   | 'fileExplorer.redo'

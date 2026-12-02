@@ -26,6 +26,7 @@ import { FileExplorerQueryStrip } from './FileExplorerQueryStrip'
 import { FileExplorerToolbar } from './FileExplorerToolbar'
 import { SearchFilters } from '../content-search/SearchFilters'
 import { SearchQueryRow } from '../content-search/SearchQueryRow'
+import { SearchReplaceRow } from '../content-search/SearchReplaceRow'
 import { SearchResultsPane } from '../content-search/SearchResultsPane'
 import { useFileSearchPanel } from '../content-search/useFileSearchPanel'
 import {
@@ -302,6 +303,9 @@ function FileExplorerFiles(): React.JSX.Element {
             </div>
             <div hidden={explorerView !== 'search'}>
               <SearchQueryRow {...searchPanel.queryRowProps} />
+            </div>
+            <div hidden={explorerView !== 'search'}>
+              <SearchReplaceRow key={activeWorktreeId} {...searchPanel.replaceRowProps} />
             </div>
             <div hidden={explorerView !== 'search'}>
               <SearchFilters key={activeWorktreeId} {...searchPanel.filtersProps} />

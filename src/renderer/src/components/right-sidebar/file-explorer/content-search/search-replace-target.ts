@@ -1,0 +1,137 @@
+import type { editor } from 'monaco-editor'
+import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
+import { isFileSearchResultOwnerCurrent } from '@/lib/files/search/file-search-result-owner'
+import {
+  getExecutionHostIdForWorktree,
+  runtimeEnvironmentIdOrLocalUnlessTwin
+} from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
+import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
+import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { editorBufferIdentityOf } from '@/store/slices/editor/buffers/editor-buffer-identity'
+import { editorBufferIdentityKeyOf } from '@/store/slices/editor/buffers/editor-buffer-identity-cache'
+import {
+  editorModelDraftHolder,
+  editorTabModelUri,
+  isEditorModelDirty
+} from '@/components/editor/save/queue/editor-save-disk-precondition'
+import {
+  captureFileExplorerOperationGuard,
+  getFileExplorerOperationOwner,
+  type FileExplorerOperationGuard
+} from '../navigation/file-explorer-operation-owner'
+
+export type SearchReplaceFile = {
+  owner: FileSearchResultOwner
+  filePath: string
+  relativePath: string
+}
+
+/** A replace that must not land: the results or preview no longer describe what is there. */
+export class SearchReplaceStaleError extends Error {
+  constructor(readonly reason: 'route' | 'changed' | 'became-dirty') {
+    super(`Search replace refused: ${reason}`)
+    this.name = 'SearchReplaceStaleError'
+  }
+}
+
+/** The results' workspace still resolves to the root, host and runtime that searched it. */
+export function isSearchBatchRouteCurrent(owner: FileSearchResultOwner): boolean {
+  const state = useAppStore.getState()
+  const { worktreeId } = owner
+  if (isTwinWorkspace(state, worktreeId)) {
+    return false
+  }
+  const hostHint =
+    worktreeId === state.activeWorktreeId
+      ? (state.activeWorkspaceExecutionHostId ?? undefined)
+      : undefined
+  return isFileSearchResultOwnerCurrent(
+    owner,
+    worktreeId,
+    state.getKnownWorktreeById(worktreeId, hostHint)?.path ?? null,
+    runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
+    getExecutionHostIdForWorktree(state, worktreeId)
+  )
+}
+
+/** Pins the results' route; `assertCurrent` refuses once it changes instead of following a new owner. */
+export function captureSearchReplaceGuard(
+  owner: FileSearchResultOwner
+): FileExplorerOperationGuard {
+  if (!isSearchBatchRouteCurrent(owner)) {
+    throw new SearchReplaceStaleError('route')
+  }
+  const guard = captureFileExplorerOperationGuard(
+    owner.worktreeId,
+    getFileExplorerOperationOwner(owner.worktreeId)
+  )
+  return {
+    route: guard.route,
+    assertCurrent: () => {
+      if (!isSearchBatchRouteCurrent(owner)) {
+        throw new SearchReplaceStaleError('route')
+      }
+      return guard.assertCurrent()
+    }
+  }
+}
+
+/** Edit tabs showing this file in any workspace: same host, path key and buffer identity. */
+export function searchFileEditTabs(state: AppState, file: SearchReplaceFile): OpenFile[] {
+  const probe: OpenFile = {
+    id: `search-replace:${file.filePath}`,
+    filePath: file.filePath,
+    relativePath: file.relativePath,
+    worktreeId: file.owner.worktreeId,
+    runtimeEnvironmentId: file.owner.runtimeEnvironmentId,
+    language: '',
+    isDirty: false,
+    mode: 'edit',
+    // Opened tabs key by their captured authority (a paired server's own files are `local`), not by the route's `runtime:` id.
+    operationProvenance: captureEditorFileOperationProvenance(
+      state,
+      file.owner.worktreeId,
+      file.owner.runtimeEnvironmentId,
+      true,
+      normalizeExecutionHostId(file.owner.executionHostId) ?? undefined
+    )
+  }
+  const key = editorBufferIdentityOf(probe, state)?.key
+  if (!key) {
+    return []
+  }
+  return state.openFiles.filter(
+    (tab) => tab.mode === 'edit' && editorBufferIdentityKeyOf(tab, state) === key
+  )
+}
+
+/** The unsaved text of an open file: its model when one exists, else the tab's draft. */
+export type SearchDirtyBuffer =
+  | { kind: 'model'; content: string; model: editor.ITextModel; tab: OpenFile }
+  | { kind: 'draft'; content: string; holderId: string }
+
+/** Null when no open tab of the file has unsaved changes. */
+export function dirtySearchBuffer(file: SearchReplaceFile): SearchDirtyBuffer | null {
+  const state = useAppStore.getState()
+  const dirtyTab = searchFileEditTabs(state, file).find((tab) => isEditorModelDirty(state, tab))
+  if (!dirtyTab) {
+    return null
+  }
+  const registry = editorModelRegistry.get()
+  const model = registry?.editor.getModel(registry.Uri.parse(editorTabModelUri(state, dirtyTab)))
+  if (model && !model.isDisposed()) {
+    return { kind: 'model', content: model.getValue(), model, tab: dirtyTab }
+  }
+  const holder = editorModelDraftHolder(state, dirtyTab)
+  const draft = holder ? state.editorDrafts[holder.id] : undefined
+  if (holder && draft !== undefined) {
+    return { kind: 'draft', content: draft, holderId: holder.id }
+  }
+  // Unsaved but with no text to edit: writing the disk would bypass those edits.
+  throw new SearchReplaceStaleError('became-dirty')
+}

@@ -26090,7 +26090,33 @@
       "includeSummary": "包含：{{patterns}}",
       "excludeSummary": "排除：{{patterns}}"
     },
-    "noResults": "没有结果。请尝试其他搜索或调整筛选条件"
+    "noResults": "没有结果。请尝试其他搜索或调整筛选条件",
+    "replace": {
+      "toggle": "切换替换",
+      "inputLabel": "替换",
+      "placeholder": "替换",
+      "preserveCase": "保留大小写",
+      "match": "替换",
+      "file": "替换此文件中的全部",
+      "allTitle": "全部替换",
+      "confirm": "替换",
+      "allConfirm": "要替换 {{files}} 个文件中的 {{count}} 处匹配吗？",
+      "allConfirmWith": "要将 {{files}} 个文件中的 {{count}} 处匹配替换为“{{value}}”吗？",
+      "failed": "替换失败：{{error}}",
+      "previewTitle": "{{name}} ↔ {{name}}（替换预览）",
+      "previewLoading": "正在加载预览...",
+      "previewBinary": "二进制文件没有预览",
+      "previewClose": "关闭",
+      "allTruncatedNote": "结果已被截断，只替换列表中已列出的匹配。",
+      "staleRoute": "搜索后工作区所在主机已变化，请重新搜索。",
+      "staleDirty": "搜索后该文件有了未保存的修改，请重新搜索。",
+      "staleChanged": "搜索后该文件已变化，请重新搜索。",
+      "failedFiles": "{{count}} 个文件替换失败。",
+      "invalidPattern": "未替换任何内容：该正则表达式无法用于替换。",
+      "nothing": "未替换任何内容：匹配在搜索后已变化，请重新搜索。",
+      "skipped": "已替换 {{count}} 处；{{skipped}} 处在搜索后已变化，已跳过，请重新搜索。",
+      "previewStale": "预览后该文件已变化。请查看刷新后的预览，再次替换。"
+    }
   },
   "csv": {
     "detectingDelimiter": "正在检测分隔符…",
@@ -26959,6 +26985,8 @@
       "quickDiffGoToNextChange": "转到下一个更改（快速差异）",
       "quickDiffShowPreviousChange": "显示上一个更改",
       "quickDiffShowNextChange": "显示下一个更改",
+      "searchNextResult": "转到下一个搜索结果",
+      "searchPreviousResult": "转到上一个搜索结果",
       "e37b19864c": "显示检查项",
       "6bd12f3071": "硬刷新浏览器页面",
       "8788e3be3a": "切换子工作区",

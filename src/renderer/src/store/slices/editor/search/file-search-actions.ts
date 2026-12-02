@@ -21,7 +21,10 @@ export function createFileSearchActions(
     updateFileSearchState: (worktreeId, updates) =>
       set((s) => {
         const existing = s.fileSearchStateByWorktree[worktreeId]
-        const next = { ...(existing || defaultFileSearchState()), ...updates }
+        const next = {
+          ...(existing || defaultFileSearchState({ profileId: s.activeOrcaProfileId, worktreeId })),
+          ...updates
+        }
         // Switching workspaces cancels the outgoing idle search; a no-op write would re-notify every subscriber.
         if (existing && shallow(existing, next)) {
           return s
@@ -35,7 +38,9 @@ export function createFileSearchActions(
       }),
     seedFileSearchQuery: (worktreeId, query) =>
       set((s) => {
-        const current = s.fileSearchStateByWorktree[worktreeId] || defaultFileSearchState()
+        const current =
+          s.fileSearchStateByWorktree[worktreeId] ||
+          defaultFileSearchState({ profileId: s.activeOrcaProfileId, worktreeId })
         return {
           fileSearchStateByWorktree: {
             ...s.fileSearchStateByWorktree,
@@ -47,6 +52,7 @@ export function createFileSearchActions(
               loading: false,
               error: null,
               collapsedFiles: new Set(),
+              activeRow: null,
               seedRequestId: (current.seedRequestId ?? 0) + 1
             }
           }
@@ -54,7 +60,9 @@ export function createFileSearchActions(
       }),
     seedFileSearchIncludePattern: (worktreeId, includePattern) =>
       set((s) => {
-        const current = s.fileSearchStateByWorktree[worktreeId] || defaultFileSearchState()
+        const current =
+          s.fileSearchStateByWorktree[worktreeId] ||
+          defaultFileSearchState({ profileId: s.activeOrcaProfileId, worktreeId })
         return {
           fileSearchStateByWorktree: {
             ...s.fileSearchStateByWorktree,
@@ -66,6 +74,7 @@ export function createFileSearchActions(
               loading: false,
               error: null,
               collapsedFiles: new Set(),
+              activeRow: null,
               seedRequestId: (current.seedRequestId ?? 0) + 1
             }
           }
@@ -121,7 +130,8 @@ export function createFileSearchActions(
               resultOwner: null,
               loading: false,
               error: null,
-              collapsedFiles: new Set()
+              collapsedFiles: new Set(),
+              activeRow: null
             }
           }
         }
