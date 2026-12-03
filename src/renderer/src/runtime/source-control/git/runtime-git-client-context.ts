@@ -17,6 +17,7 @@ import { splitWorktreeIdForFilesystem } from '../../../../../shared/worktree/id'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { TextGenerationFailureFields } from '../../../../../shared/text-generation/text-generation-failure-copy'
 import { isFolderNestedGitSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
+import { isLinkedWorktreeGitSelector } from '../../../../../shared/git/worktrees/git-linked-worktree-selector'
 
 export type RuntimeGenerateCommitMessageResult =
   | { success: true; message: string; agentLabel?: string }
@@ -81,9 +82,14 @@ export function resolveLocalWorktreePath(context: RuntimeGitContext): string {
     : context.worktreePath
 }
 
-/** Nested repos bypass the local IPC path allowlist; their selector is only known to the runtime. */
+/** Nested and linked-worktree selectors bypass the local IPC path allowlist; only the runtime resolves them. */
 export function usesRuntimeGitRpc(context: RuntimeGitContext): boolean {
-  return context.target.kind !== 'local' || isFolderNestedGitSelector(context.worktreeId ?? '')
+  const worktreeId = context.worktreeId ?? ''
+  return (
+    context.target.kind !== 'local' ||
+    isFolderNestedGitSelector(worktreeId) ||
+    isLinkedWorktreeGitSelector(worktreeId)
+  )
 }
 
 export function getRuntimeGitScope(

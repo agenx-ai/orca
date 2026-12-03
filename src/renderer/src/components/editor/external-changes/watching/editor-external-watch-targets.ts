@@ -14,6 +14,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { isLinkedWorktreeGitSelector } from '../../../../../../shared/git/worktrees/git-linked-worktree-selector'
 import { editorWatchOwnerId, editorWatchPaths } from './editor-nested-watch-paths'
 import {
   canWatchLocalWindowsWslAliases,
@@ -194,8 +195,8 @@ export function selectEditorExternalWatchTargets(
   })
   // Key watchers by workspace and execution host, matching reads/saves: same id may be open locally, over SSH and in a runtime.
   for (const file of state.openFiles) {
-    // Why: a virtual tab (CI details, chat visual) has no file in the workspace to watch.
-    if (isVirtualEditorFile(file)) {
+    // Why: a virtual tab or an external linked-worktree read-only diff has no watched file in the workspace.
+    if (isVirtualEditorFile(file) || isLinkedWorktreeGitSelector(file.worktreeId)) {
       continue
     }
     // Why: background workspaces drop their native watch; switching back re-verifies their tabs against disk.

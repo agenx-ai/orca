@@ -11,7 +11,7 @@ export function editorPanelFileActions(
   model: Pick<ReturnType<typeof getEditorPanelRenderModel>, 'openFileState' | 'resolvedLanguage'>
 ) {
   const handleOpenDiffTargetFile = (
-    preferredMarkdownViewMode?: 'rich',
+    preferredMarkdownViewMode?: 'rich' | 'source',
     revealLine?: number
   ): void => {
     if (!model.openFileState.canOpen) {

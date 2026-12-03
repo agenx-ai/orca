@@ -56,7 +56,10 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   } | null>
   abstract resolveTerminalCwd(handle: string): Promise<string | null>
   abstract resolveTerminalFileUriHostname(handle: string): string | null
-  protected abstract resolveRuntimeGitTarget(worktreeSelector: string): Promise<{
+  protected abstract resolveRuntimeGitTarget(
+    worktreeSelector: string,
+    options?: { allowLinkedWorktree?: boolean }
+  ): Promise<{
     worktree: ResolvedWorktree
     repo?: Repo
     executionHostId: ExecutionHostId

@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/index'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { isFolderNestedGitSelector } from '../../../../../../../shared/folder-workspaces/folder-nested-git'
+import { isLinkedWorktreeGitSelector } from '../../../../../../../shared/git/worktrees/git-linked-worktree-selector'
 import {
   folderRepoStatusSignature,
   useFolderRepoRefsRevision,
@@ -35,9 +36,9 @@ export function scmRepoGitContext(repo: ScmRepo): RuntimeGitContext {
  */
 export function useScmRepoRefsSignature(repo: ScmRepo, failed = false): string {
   const id = repo.worktreeId
-  const nested = isFolderNestedGitSelector(id)
+  const synthetic = isFolderNestedGitSelector(id) || isLinkedWorktreeGitSelector(id)
   const status = useAppStore((state) =>
-    nested
+    synthetic
       ? ''
       : (folderRepoStatusSignature(
           state.gitStatusHeadByWorktree[id],

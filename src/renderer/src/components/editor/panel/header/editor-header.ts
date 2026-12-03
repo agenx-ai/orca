@@ -5,6 +5,7 @@ import { getEditorDisplayLabel } from './editor-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { isLinkedWorktreeGitSelector } from '../../../../../../shared/git/worktrees/git-linked-worktree-selector'
 
 export type EditorHeaderCopyState = {
   copyText: string | null
@@ -17,6 +18,8 @@ export type EditorHeaderOpenFileState = {
   canOpen: boolean
   /** A commit or ref diff opens the working-tree file, which is confirmed gone. */
   missingInWorktree?: boolean
+  /** Diffs of linked worktrees outside the workspace are read-only and cannot open an edit tab. */
+  externalWorktreeReadOnly?: boolean
 }
 
 /** Whether the panel shows its own path header; virtual tabs name the document themselves. */
@@ -111,6 +114,9 @@ export function getEditorHeaderOpenFileState(
 
   if (!isSingleDiff) {
     return { canOpen: false }
+  }
+  if (isLinkedWorktreeGitSelector(file.worktreeId)) {
+    return { canOpen: false, externalWorktreeReadOnly: true }
   }
 
   if (file.diffSource === 'branch') {

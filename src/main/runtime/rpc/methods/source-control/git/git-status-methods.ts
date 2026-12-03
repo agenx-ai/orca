@@ -1,6 +1,7 @@
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../../../../../shared/git/commands/git-commit-action'
 import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
 import { parseFolderNestedGitSelector } from '../../../../../../shared/folder-workspaces/folder-nested-git'
+import { unwrapLinkedWorktreeGitSelector } from '../../../../../../shared/git/worktrees/git-linked-worktree-selector'
 import {
   GitStatusParams,
   GitSubmoduleStatus,
@@ -16,7 +17,7 @@ async function nestedIgnoreSubmodules(
   },
   worktreeSelector: string
 ): Promise<'all' | 'dirty' | 'untracked' | undefined> {
-  const parsed = parseFolderNestedGitSelector(worktreeSelector)
+  const parsed = parseFolderNestedGitSelector(unwrapLinkedWorktreeGitSelector(worktreeSelector))
   if (!parsed) {
     return undefined
   }

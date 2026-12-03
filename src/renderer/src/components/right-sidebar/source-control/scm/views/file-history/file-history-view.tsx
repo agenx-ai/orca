@@ -122,6 +122,7 @@ function FileHistoryTree({
           actions={actions}
           loadedAt={history.loadedAt}
           unpushed={unpushed}
+          menuUnpushed={result.remoteRef ? (unpushed ?? undefined) : undefined}
           inHeadHistory
         />
         {result.hasMore ? (

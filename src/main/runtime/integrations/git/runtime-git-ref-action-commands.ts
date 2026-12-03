@@ -56,7 +56,7 @@ export class RuntimeGitRefActionCommands {
       name,
       newName
     )
-    // Same bookkeeping as an in-app switch; synthetic nested selectors own no metadata row.
+    // Same bookkeeping as an in-app switch; synthetic selectors own no metadata row.
     if (renamedCurrent && !isFolderNestedGitSelector(worktreeSelector)) {
       this.host.recordBranchSwitched?.(target.worktree)
     }

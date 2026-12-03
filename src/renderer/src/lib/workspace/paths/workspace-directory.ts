@@ -10,6 +10,7 @@ import {
   folderNestedRepoPath,
   parseFolderNestedGitSelector
 } from '../../../../../shared/folder-workspaces/folder-nested-git'
+import { parseLinkedWorktreeGitSelector } from '../../../../../shared/git/worktrees/git-linked-worktree-selector'
 
 // Skill discovery omits detected rows, so detected-only workspaces have no directory there.
 export type WorkspaceDirectoryState = WorkspaceRecordState &
@@ -27,6 +28,12 @@ export function resolveWorkspaceDirectory(
   worktreeId: string,
   executionHostId?: ExecutionHostId | null
 ): string | null {
+  const linked = parseLinkedWorktreeGitSelector(worktreeId)
+  if (linked) {
+    return resolveWorkspaceDirectory(state, linked.parentSelector, executionHostId)
+      ? linked.worktreePath
+      : null
+  }
   const nested = parseFolderNestedGitSelector(worktreeId)
   if (nested) {
     const folderPath = resolveWorkspaceDirectory(state, nested.folderSelector, executionHostId)

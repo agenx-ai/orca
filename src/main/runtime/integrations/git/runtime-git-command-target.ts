@@ -32,8 +32,16 @@ export type RuntimeGitTarget = {
   localGitOptions?: GitRuntimeOptions
 }
 
+export type ResolveRuntimeGitTargetOptions = {
+  /** Only read-only worktree inspection commands opt in to linked-worktree selectors. */
+  allowLinkedWorktree?: boolean
+}
+
 export type RuntimeGitCommandHost = {
-  resolveRuntimeGitTarget(selector: string): Promise<RuntimeGitTarget>
+  resolveRuntimeGitTarget(
+    selector: string,
+    options?: ResolveRuntimeGitTargetOptions
+  ): Promise<RuntimeGitTarget>
   getRuntimeSettings(): SourceControlAiSettingsInput
   getCommitMessageAgentEnvironment?(): CommitMessageAgentEnvironmentResolvers | undefined
   /** `undefined` keeps cached metadata; `null` is the authoritative unlinked answer. */

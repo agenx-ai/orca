@@ -29,6 +29,7 @@ import {
   EditorEditGitActions
 } from '../../revision-history/EditorRevisionNavigation'
 import type { ArtifactWriteRequest } from '../../../../../../shared/artifacts/artifacts'
+import { isLinkedWorktreeGitSelector } from '../../../../../../shared/git/worktrees/git-linked-worktree-selector'
 import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishButton'
 import { editorArtifactSourceKey } from '../editor-artifact-upload'
 import { useEditorHeaderReloadControls } from '../../external-changes/reload-from-disk/EditorHeaderReloadControls'
@@ -64,7 +65,7 @@ type EditorPanelHeaderProps = {
   sideBySide: boolean
   openFileState: EditorHeaderOpenFileState
   onCopyPath: () => void
-  onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich', revealLine?: number) => void
+  onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich' | 'source', revealLine?: number) => void
   onOpenPreview: () => void
   onOpenMarkdownPreview: () => void
   onToggleSideBySide: () => void
@@ -141,6 +142,8 @@ export function EditorPanelHeader({
 
   // Why: Markdown edit tabs expose the default view on right-click; other files keep a plain switcher.
   const canSetMarkdownDefaultView = isMarkdown && activeFile.mode === 'edit'
+  const isHistoryDiff =
+    activeFile.diffSource === 'commit' || activeFile.diffSource === 'ref-worktree'
   const editorViewToggle = (
     <EditorViewToggle
       value={effectiveToggleValue}
@@ -217,11 +220,21 @@ export function EditorPanelHeader({
               <button
                 type="button"
                 className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0 disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-muted-foreground"
-                onClick={() =>
-                  isMarkdown
-                    ? onOpenDiffTargetFile('rich')
-                    : onOpenDiffTargetFile(undefined, getModifiedVisibleLine())
-                }
+                onClick={() => {
+                  if (isHistoryDiff) {
+                    const revealLine = getModifiedVisibleLine()
+                    onOpenDiffTargetFile(
+                      isMarkdown ? (revealLine ? 'source' : 'rich') : undefined,
+                      revealLine
+                    )
+                    return
+                  }
+                  if (isMarkdown) {
+                    onOpenDiffTargetFile('rich')
+                  } else {
+                    onOpenDiffTargetFile(undefined, getModifiedVisibleLine())
+                  }
+                }}
                 aria-label={t('auto.components.editor.EditorPanelHeader.a10d9b8337', 'Open file')}
                 disabled={!openFileState.canOpen}
               >
@@ -230,26 +243,32 @@ export function EditorPanelHeader({
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={4}>
               {openFileState.canOpen
-                ? isMarkdown
+                ? isMarkdown && !isHistoryDiff
                   ? t(
                       'auto.components.editor.EditorPanelHeader.f0fd4174b5',
                       'Open file tab to use rich markdown editing'
                     )
                   : t('auto.components.editor.EditorPanelHeader.9b80bbe1de', 'Open file tab')
-                : openFileState.missingInWorktree
+                : openFileState.externalWorktreeReadOnly
                   ? t(
-                      'auto.components.editor.EditorPanelHeader.missingInWorktree',
-                      'This file no longer exists in the working tree'
+                      'auto.components.editor.EditorPanelHeader.externalWorktreeReadOnly',
+                      'External worktrees are read-only'
                     )
-                  : t(
-                      'auto.components.editor.EditorPanelHeader.c98ce191da',
-                      'This diff has no modified-side file to open'
-                    )}
+                  : openFileState.missingInWorktree
+                    ? t(
+                        'auto.components.editor.EditorPanelHeader.missingInWorktree',
+                        'This file no longer exists in the working tree'
+                      )
+                    : t(
+                        'auto.components.editor.EditorPanelHeader.c98ce191da',
+                        'This diff has no modified-side file to open'
+                      )}
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
       )}
       {isSingleDiff &&
+        !isLinkedWorktreeGitSelector(activeFile.worktreeId) &&
         (activeFile.diffSource === 'staged' || activeFile.diffSource === 'unstaged') && (
           <EditorDiffGitActions file={activeFile} />
         )}

@@ -33,7 +33,9 @@ export class RuntimeGitDiffCommands {
     maxContentBytes?: number,
     oldPath?: string
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector, {
+      allowLinkedWorktree: true
+    })
     const relativePath = normalizeRuntimeGitRelativePath(filePath)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
     return assertGitDiffWithinTransportBudget(

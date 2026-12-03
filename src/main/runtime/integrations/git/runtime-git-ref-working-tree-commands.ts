@@ -3,6 +3,7 @@ import type {
   GitRefWorkingTreeDiffResult
 } from '../../../../shared/git/diff/git-diff-compare-types'
 import { assertGitDiffWithinTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
+import { isLinkedWorktreeGitSelector } from '../../../../shared/git/worktrees/git-linked-worktree-selector'
 import { remoteRpcResultExceedsContentBudget } from '../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import {
   normalizeRuntimeGitRelativePath,
@@ -19,7 +20,9 @@ export class RuntimeGitRefWorkingTreeCommands {
     ref: string,
     maxContentBytes?: number
   ): Promise<GitRefWorkingTreeChanges> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector, {
+      allowLinkedWorktree: true
+    })
     const changes = await requireRuntimeGitProvider(target).getRefWorkingTreeChanges(
       target.worktree.path,
       ref
@@ -40,15 +43,23 @@ export class RuntimeGitRefWorkingTreeCommands {
     args: { commitOid: string; filePath: string; oldPath?: string },
     maxContentBytes?: number
   ): Promise<GitRefWorkingTreeDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector, {
+      allowLinkedWorktree: true
+    })
     const filePath = normalizeRuntimeGitRelativePath(args.filePath)
     const oldPath = args.oldPath ? normalizeRuntimeGitRelativePath(args.oldPath) : undefined
-    return assertGitDiffWithinTransportBudget(
-      await requireRuntimeGitProvider(target).getRefWorkingTreeDiff(target.worktree.path, {
+    const diff = await requireRuntimeGitProvider(target).getRefWorkingTreeDiff(
+      target.worktree.path,
+      {
         commitOid: args.commitOid,
         filePath,
         ...(oldPath ? { oldPath } : {})
-      }),
+      }
+    )
+    return assertGitDiffWithinTransportBudget(
+      isLinkedWorktreeGitSelector(worktreeSelector)
+        ? { ...diff, workingTreeEditable: false }
+        : diff,
       maxContentBytes
     )
   }

@@ -61,7 +61,9 @@ export class RuntimeGitStatusCommands {
     options?: GitProviderStatusOptions
   ): Promise<GitStatusResult> {
     // A client showing this workspace is a user act; its status is the implicit wake (E9).
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector, {
+      allowLinkedWorktree: true
+    })
     const provider = requireRuntimeGitProvider(target)
     return options
       ? provider.getStatus(target.worktree.path, options)
@@ -186,7 +188,7 @@ export class RuntimeGitStatusCommands {
           }),
         checkout: () => provider.checkoutBranch(worktreePath, checkoutTarget, undefined, detached),
         getAgentBlocker: async () => this.host.getAgentSwitchBlocker?.(worktreePath) ?? null,
-        // Synthetic nested selectors own no metadata row; a write would target a fake worktree.
+        // Synthetic selectors own no metadata row; a write would target a fake worktree.
         ...(isFolderNestedGitSelector(worktreeSelector)
           ? {}
           : {

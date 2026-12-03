@@ -7,6 +7,7 @@
  */
 
 import { parseWorkspaceKey } from '../workspace/identity/workspace-scope'
+import { unwrapLinkedWorktreeGitSelector } from '../git/worktrees/git-linked-worktree-selector'
 
 const NESTED_PREFIX = 'nested:'
 const NESTED_REPO_ID_PREFIX = 'folder-nested:'
@@ -99,7 +100,9 @@ export function isFolderNestedGitSelector(selector: string): boolean {
 
 /** The folder workspace that owns a nested repo, when the selector names one. */
 export function folderWorkspaceIdFromNestedGitSelector(selector: string): string | null {
-  const folderSelector = parseFolderNestedGitSelector(selector)?.folderSelector
+  const folderSelector = parseFolderNestedGitSelector(
+    unwrapLinkedWorktreeGitSelector(selector)
+  )?.folderSelector
   if (!folderSelector) {
     return null
   }
@@ -109,7 +112,8 @@ export function folderWorkspaceIdFromNestedGitSelector(selector: string): string
 
 /** The folder workspace selector that owns a nested repo selector; other selectors are their own owner. */
 export function folderNestedGitOwnerSelector(selector: string): string {
-  return parseFolderNestedGitSelector(selector)?.folderSelector ?? selector
+  const unwrapped = unwrapLinkedWorktreeGitSelector(selector)
+  return parseFolderNestedGitSelector(unwrapped)?.folderSelector ?? unwrapped
 }
 
 /** Absolute path of a nested repo under its folder root, using the folder's separator convention. */

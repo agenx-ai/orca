@@ -11,6 +11,8 @@ import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-ho
 import { resolveWorktreeHostRouting } from './catalog/worktree-launch-host-repo'
 import { isFloatingWorkspaceSelector } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import { isFolderNestedGitSelector } from '../../../shared/folder-workspaces/folder-nested-git'
+import { isLinkedWorktreeGitSelector } from '../../../shared/git/worktrees/git-linked-worktree-selector'
+import { resolveLinkedWorktreeGitTarget } from './linked-worktree-git-target'
 import { RuntimeMarkdownTabOperations } from '../files/paths/runtime-markdown-tab-operations'
 export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOperations {
   protected abstract floatingWorkspaceToResolvedWorktree(
@@ -38,12 +40,23 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
   >
 
   // Route by worktree host before repo id: same-id host twins and runtime-nested targets cannot use this client's arbitrary repo row (#11163).
-  protected async resolveRuntimeGitTarget(worktreeSelector: string): Promise<{
+  protected async resolveRuntimeGitTarget(
+    worktreeSelector: string,
+    options?: { allowLinkedWorktree?: boolean }
+  ): Promise<{
     worktree: ResolvedWorktree
     repo?: Repo
     executionHostId: ExecutionHostId
     localGitOptions?: { wslDistro?: string }
   }> {
+    if (isLinkedWorktreeGitSelector(worktreeSelector)) {
+      if (!options?.allowLinkedWorktree) {
+        throw new Error('selector_not_found')
+      }
+      return resolveLinkedWorktreeGitTarget(worktreeSelector, (parent) =>
+        this.resolveRuntimeGitTarget(parent)
+      )
+    }
     const store = this.requireStore()
     const worktree = isFolderNestedGitSelector(worktreeSelector)
       ? await this.resolveFolderNestedGitSelector(worktreeSelector)

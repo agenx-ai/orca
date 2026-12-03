@@ -26,6 +26,10 @@ export type WorktreeRowLink = {
   statusRepo: ScmRepo | null
   /** The store keeps its status; a copy that does not own the id's slots still reads its own. */
   inStore: boolean
+  /** Read status even while collapsed so rows outside the workspace show dirty state instead of `?`. */
+  readWhenCollapsed?: boolean
+  /** Shown on external rows when the paired host is reachable and lacks linked-worktree reads. */
+  changesUpgradeReason?: string | null
 }
 
 async function readWorktreeStatus(context: RuntimeGitContext): Promise<GitStatusResult> {
@@ -89,7 +93,7 @@ export function useWorktreeChanges(
     t('sourceControl.views.worktrees.statusFailed', 'Failed to read uncommitted changes'),
     `${opened.count}\0${retries}`,
     // A copy that would have used the store reads at once, so its row still knows its changes.
-    statusRepo !== null && !inStore && (expanded || link.inStore)
+    statusRepo !== null && !inStore && (expanded || link.inStore || link.readWhenCollapsed === true)
   )
   const latest = useRef(statusRepo)
   useEffect(() => {

@@ -12,8 +12,10 @@ import { listRuntimeGitWorktrees } from '@/runtime/source-control/git/runtime-gi
 import type { GitHistoryItemRef } from '../../../../../../../../shared/git/history/git-history-types'
 import type { Worktree } from '../../../../../../../../shared/worktree/types'
 import { isGitHistoryCommitId } from '../../../../../../../../shared/git/history/git-history-revisions'
+import { createLinkedWorktreeGitSelector } from '../../../../../../../../shared/git/worktrees/git-linked-worktree-selector'
 import {
   GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY,
+  GIT_LINKED_WORKTREE_SELECTOR_RUNTIME_CAPABILITY,
   GIT_WORKTREE_LIST_RUNTIME_CAPABILITY
 } from '../../../../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import { useRuntimeTargetCapability } from '../../../folder/use-runtime-target-capability'
@@ -101,6 +103,7 @@ function WorktreeItem({
       dirty={dirty}
       changes={changes}
       statusRepo={link.statusRepo}
+      changesUpgradeReason={link.changesUpgradeReason}
       onRetryChanges={retry}
       actions={actions}
       {...props}
@@ -253,6 +256,31 @@ function GitWorktreeRows(props: ScmViewContentProps): React.JSX.Element {
   )
   const listedRepos = useScmViewStore((state) => state.repos)
   const selectRepo = useScmViewStore((state) => state.selectRepo)
+  const linkedWorktreeCapability = useRuntimeTargetCapability(
+    repo.target,
+    GIT_LINKED_WORKTREE_SELECTOR_RUNTIME_CAPABILITY
+  )
+  const environmentId = repo.target?.kind === 'environment' ? repo.target.environmentId : null
+  const hostName = useAppStore((state) =>
+    environmentId
+      ? (state.runtimeEnvironments?.find((entry) => entry.id === environmentId)?.name ?? null)
+      : null
+  )
+  const hostOffline = useAppStore((state) => {
+    if (!environmentId) {
+      return false
+    }
+    const envStatus = state.runtimeStatusByEnvironmentId?.get(environmentId)
+    return envStatus !== undefined && envStatus.status === null
+  })
+  const directSsh = repo.target?.kind === 'local' && Boolean(repo.connectionId)
+  const externalChangesUpgradeReason =
+    !directSsh && linkedWorktreeCapability === false && !hostOffline
+      ? t('sourceControl.views.updateHost', 'Update Orca on {{host}} to use {{view}}', {
+          host: hostName ?? environmentId ?? '',
+          view: t('sourceControl.views.worktrees.uncommitted', 'Uncommitted changes')
+        })
+      : null
   const parentPath =
     repo.kind === 'worktree' && repo.parentKey
       ? (listedRepos.find((candidate) => candidate.key === repo.parentKey)?.worktreePath ?? null)
@@ -275,10 +303,26 @@ function GitWorktreeRows(props: ScmViewContentProps): React.JSX.Element {
         candidate.executionHostId === repo.executionHostId &&
         sameWorktreePath(candidate.worktreePath, row.path)
     )
+    const isExternalCheckout = !listed && !row.current && row.checkout && !directSsh
+    const externalRepo: ScmRepo | null =
+      isExternalCheckout && linkedWorktreeCapability === true
+        ? {
+            ...repo,
+            key: `${repo.key}\0${row.path}`,
+            worktreeId: createLinkedWorktreeGitSelector(repo.worktreeId, row.path),
+            worktreePath: row.path,
+            name: row.name,
+            nested: null
+          }
+        : null
     return {
       open: listed ? () => selectRepo(listed.key, 'single') : null,
-      statusRepo: listed ?? (row.current ? repo : null),
-      inStore: true
+      statusRepo: listed ?? (row.current ? repo : externalRepo),
+      inStore: listed !== undefined || row.current,
+      ...(externalRepo ? { readWhenCollapsed: true } : {}),
+      ...(isExternalCheckout && externalChangesUpgradeReason
+        ? { changesUpgradeReason: externalChangesUpgradeReason }
+        : {})
     }
   }
   return <WorktreeList {...props} rows={rows} linkFor={linkFor} />

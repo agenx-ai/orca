@@ -80,6 +80,7 @@ export function WorktreeNode({
   dirty,
   changes,
   statusRepo,
+  changesUpgradeReason,
   onRetryChanges,
   branch,
   compareBlockedReason,
@@ -101,6 +102,8 @@ export function WorktreeNode({
   changes: WorktreeChanges | null
   /** Routes the worktree's own reads and diffs. */
   statusRepo: ScmRepo | null
+  /** Shown when the host lacks external linked-worktree status support. */
+  changesUpgradeReason?: string | null
   onRetryChanges: () => void
   /** The checked-out branch's ref; null when detached. */
   branch: GitHistoryItemRef | null
@@ -130,7 +133,8 @@ export function WorktreeNode({
       ? t('sourceControl.views.worktrees.dirtyUnknown', 'Uncommitted changes unknown')
       : dirty
         ? t('sourceControl.views.worktrees.dirty', 'Uncommitted changes')
-        : null
+        : null,
+    dirty === null && changesUpgradeReason ? changesUpgradeReason : null
   ]
     .filter(Boolean)
     .join('\n')
@@ -139,8 +143,12 @@ export function WorktreeNode({
   // A failed read keeps the node's place to show the error and retry.
   const changeCount = changes ? (changes.status === 'error' ? 1 : changes.files.length) : 0
   // A detached row on a host that cannot list its commits still shows its changes, and expands
-  // to read them while they are unknown.
-  const expandable = listsCommits || changeCount > 0 || (statusRepo !== null && dirty === null)
+  // to read them while they are unknown or explain why the host needs an update.
+  const expandable =
+    listsCommits ||
+    changeCount > 0 ||
+    (statusRepo !== null && dirty === null) ||
+    Boolean(!statusRepo && changesUpgradeReason)
   const children = expanded
     ? worktreeChildKinds({ changeCount, compare: branch !== null, commits: listsCommits })
     : []
@@ -187,6 +195,15 @@ export function WorktreeNode({
         </ContextMenuTrigger>
         <WorktreeNodeMenu actions={actions} openBlockedReason={openBlockedReason} />
       </ContextMenu>
+      {expanded && !statusRepo && changesUpgradeReason ? (
+        <div
+          data-testid="scm-worktree-changes-upgrade"
+          className="py-1 pr-3 text-xs text-muted-foreground"
+          style={{ paddingLeft: 24 + (depth + 1) * SCM_VIEW_INDENT_PX }}
+        >
+          {changesUpgradeReason}
+        </div>
+      ) : null}
       {children.map((kind) => {
         if (kind === 'changes' && changes && statusRepo) {
           return (

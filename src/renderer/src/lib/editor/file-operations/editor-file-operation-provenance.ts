@@ -2,7 +2,7 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { parseFolderNestedGitSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
+import { folderNestedGitOwnerSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import { findFolderWorkspaceOwner } from '../../workspace/ownership/folder-workspace-runtime-owner'
 import { resolveOwner } from '../../workspace/ownership/resolve-owner'
 import { captureDirectSshMutationExpectation } from '../../../runtime/hosts/ssh/ssh-mutation-expectation'
@@ -59,9 +59,9 @@ type EditorOwnerState = Pick<
 export const OWNER_CHANGED_MESSAGE =
   "Couldn't verify which host owns this file. Reopen the file after the connection settles."
 
-/** A nested repo has no catalog row; its parent folder owns it, while Git requests keep the nested selector. */
+/** A synthetic repo selector has no catalog row; its owning workspace carries the host route. */
 function editorOwnerWorkspaceId(worktreeId: string): string {
-  return parseFolderNestedGitSelector(worktreeId)?.folderSelector ?? worktreeId
+  return folderNestedGitOwnerSelector(worktreeId)
 }
 
 export function captureEditorFileOperationProvenance(

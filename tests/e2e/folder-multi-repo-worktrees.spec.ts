@@ -94,11 +94,13 @@ test('folder nested repo lists its worktrees and opens a listed one', async ({
   writeFileSync(path.join(linkedPath, 'feature.txt'), 'feature\n')
   git(linkedPath, 'add', 'feature.txt')
   git(linkedPath, 'commit', '-m', 'feature wt commit')
-  // Outside the folder: Git lists it, but it is no repository of this workspace.
-  git(mainPath, 'worktree', 'add', '--detach', path.join(outside, 'wt-detached'))
+  // Outside the folder: Git lists it, and Orca reads its uncommitted changes via the parent repo.
+  const detachedPath = path.join(outside, 'wt-detached')
+  git(mainPath, 'worktree', 'add', '--detach', detachedPath)
   const shortHead = git(mainPath, 'rev-parse', '--short=7', 'HEAD')
   writeFileSync(path.join(mainPath, 'README.md'), 'changed\n')
   writeFileSync(path.join(linkedPath, 'linked.txt'), 'linked\n')
+  writeFileSync(path.join(detachedPath, 'outside.txt'), 'outside\n')
 
   await waitForSessionReady(orcaPage)
   await openFolderWorkspace(orcaPage, root, 'Nested Git Worktrees')
@@ -190,16 +192,22 @@ test('folder nested repo lists its worktrees and opens a listed one', async ({
   ).toBeVisible({ timeout: 30_000 })
   await linked.locator(':scope > button').click()
 
-  // A detached worktree expands straight to the commits of its HEAD, without a comparison.
+  // A detached worktree outside the folder still reads its uncommitted changes and opens read-only diffs.
+  await expect(detached).toHaveAttribute('data-dirty', 'true', { timeout: 60_000 })
+  await expect(detached).toContainText(`${shortHead}*`)
   await detached.locator(':scope > button').click()
   await expect(detached.locator(':scope > button')).toHaveAttribute('aria-expanded', 'true')
   await expect(view.getByTestId('folder-branch-commits')).toContainText('initial', {
     timeout: 30_000
   })
   await expect(view.getByTestId('scm-commits-compare')).toHaveCount(0)
-  // Outside the folder its status has no route, so no uncommitted node and `?` in the row.
-  await expect(view.getByTestId('scm-worktree-changes')).toHaveCount(0)
-  await expect(detached).toHaveAttribute('data-dirty', 'unknown')
+  const detachedChanges = view.getByTestId('scm-worktree-changes')
+  await expect(detachedChanges).toHaveText(/^Uncommitted changes\s*1$/, { timeout: 60_000 })
+  await detachedChanges.locator(':scope > button').click()
+  await view.getByTestId('git-history-commit-file').filter({ hasText: 'outside.txt' }).click()
+  await expect(
+    orcaPage.locator('.modified-in-monaco-diff-editor .view-line').filter({ hasText: 'outside' })
+  ).toBeVisible({ timeout: 30_000 })
 
   // A worktree outside this workspace is only listed.
   await detached.hover()

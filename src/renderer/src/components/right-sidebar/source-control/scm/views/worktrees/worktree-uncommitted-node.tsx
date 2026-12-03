@@ -1,7 +1,10 @@
 import React, { useState } from 'react'
 import { Folder, RefreshCw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { joinPath } from '@/lib/path'
 import { useAppStore } from '@/store/index'
+import { detectLanguage } from '../../../../../../../../shared/editor-language/editor-language-detect'
+import { isLinkedWorktreeGitSelector } from '../../../../../../../../shared/git/worktrees/git-linked-worktree-selector'
 import type { GitStatusEntry } from '../../../../../../../../shared/git/status/git-status-types'
 import { openUncommittedEntry } from '../../../listing/open-uncommitted-entry'
 import type { SourceControlRowOpenEvent } from '../../../listing/split-open'
@@ -73,7 +76,43 @@ export function WorktreeUncommittedNode({
     )
   }
   const { files, headOid } = changes
+  const isExternalWorktree = isLinkedWorktreeGitSelector(worktree.worktreeId)
+  const getDisabledReason = isExternalWorktree
+    ? (entry: GitStatusEntry): string | null =>
+        entry.conflictKind || entry.conflictStatus
+          ? t(
+              'sourceControl.views.worktrees.externalConflictDisabled',
+              'Conflicted files in external worktrees cannot be opened in read-only diff'
+            )
+          : null
+    : undefined
   const open = (entry: GitStatusEntry, event: SourceControlRowOpenEvent): void => {
+    if (isExternalWorktree) {
+      if (entry.conflictKind || entry.conflictStatus) {
+        return
+      }
+      // External worktrees are strictly read-only; never route to conflict/edit file tabs.
+      if (!headOid) {
+        useAppStore
+          .getState()
+          .openDiff(
+            worktree.worktreeId,
+            joinPath(worktree.worktreePath, entry.path),
+            entry.path,
+            detectLanguage(entry.path),
+            entry.area === 'staged',
+            {
+              ...opening.options(event),
+              ...(entry.area === 'staged' && entry.status === 'renamed'
+                ? { oldPath: entry.oldPath }
+                : {})
+            }
+          )
+        return
+      }
+      opening.openAgainstRef(entry, { ref: HEAD_REF, label: HEAD_REF, commitOid: headOid }, event)
+      return
+    }
     // Before the first commit there is no HEAD side to read, so the Changes diff shows the file.
     if (entry.conflictKind || directSsh || !headOid) {
       openUncommittedEntry(
@@ -113,6 +152,7 @@ export function WorktreeUncommittedNode({
           <GitHistoryCommitFiles
             selectionPrefix={nodeId}
             state={{ status: 'ready', entries: [...files] }}
+            getDisabledReason={getDisabledReason}
             onOpenFile={open}
           />
         </div>

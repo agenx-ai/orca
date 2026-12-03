@@ -104,11 +104,15 @@ export const FILES_STAT_OUTSIDE_WORKSPACE_RUNTIME_CAPABILITY =
 export const FILES_SEARCH_PATHS_CACHED_RUNTIME_CAPABILITY = 'files.searchPaths.cached.v1' as const
 // git.status preserves porcelain v2 index blob OIDs (`indexOid`) on staged entries; older hosts omit them.
 export const GIT_STATUS_INDEX_OID_RUNTIME_CAPABILITY = 'git.status.indexOid.v1' as const
+// Git RPCs accept `linked-worktree:<parent>:<path>` selectors for worktrees outside a folder root.
+export const GIT_LINKED_WORKTREE_SELECTOR_RUNTIME_CAPABILITY =
+  'git.linkedWorktreeSelector.v1' as const
 
 export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   FILES_STAT_OUTSIDE_WORKSPACE_RUNTIME_CAPABILITY,
   FILES_SEARCH_PATHS_CACHED_RUNTIME_CAPABILITY,
   GIT_STATUS_INDEX_OID_RUNTIME_CAPABILITY,
+  GIT_LINKED_WORKTREE_SELECTOR_RUNTIME_CAPABILITY,
   GIT_COMMIT_LINE_DIFF_RUNTIME_CAPABILITY,
   GIT_BLAME_REVISION_RUNTIME_CAPABILITY,
   GIT_STAGE_CONTENT_RUNTIME_CAPABILITY,

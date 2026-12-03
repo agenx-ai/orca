@@ -35,11 +35,13 @@ function CommitFileRow<E extends CommitFileEntry>({
   entry,
   selectionPrefix,
   fileActions,
+  disabledReason,
   onOpen
 }: {
   entry: E
   selectionPrefix?: string
   fileActions?: GitHistoryCommitFileActions<E>
+  disabledReason?: string | null
   onOpen: (entry: E, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const { selected, select } = useScmViewRowSelection(
@@ -49,23 +51,38 @@ function CommitFileRow<E extends CommitFileEntry>({
   const fileName = basename(entry.path)
   const parentDir = dirname(entry.path)
   const dirPath = parentDir === '.' ? '' : parentDir
+  const disabled = Boolean(disabledReason)
 
   const row = (
     <button
       type="button"
+      disabled={disabled}
       className={cn(
-        'group flex w-full min-w-0 cursor-pointer items-center gap-1 py-1 pl-9 pr-3 text-left text-xs transition-colors',
-        selectionPrefix === undefined ? 'hover:bg-accent/40' : 'hover:bg-accent',
-        selected && 'bg-accent'
+        'group flex w-full min-w-0 items-center gap-1 py-1 pl-9 pr-3 text-left text-xs transition-colors',
+        disabled
+          ? 'cursor-not-allowed opacity-50'
+          : [
+              'cursor-pointer',
+              selectionPrefix === undefined ? 'hover:bg-accent/40' : 'hover:bg-accent'
+            ],
+        selected && !disabled && 'bg-accent'
       )}
       data-current={selected || undefined}
-      title={entry.path}
+      title={disabledReason ? `${entry.path}\n${disabledReason}` : entry.path}
       data-testid="git-history-commit-file"
       onClick={(event) => {
+        if (disabled) {
+          return
+        }
         select()
         onOpen(entry, toSourceControlRowOpenEvent(event))
       }}
-      onDoubleClick={(event) => onOpen(entry, toPermanentSourceControlRowOpenEvent(event))}
+      onDoubleClick={(event) => {
+        if (disabled) {
+          return
+        }
+        onOpen(entry, toPermanentSourceControlRowOpenEvent(event))
+      }}
     >
       {createElement(FileTypeIcon, {
         filePath: entry.path,
@@ -126,11 +143,13 @@ function CommitFilesBody<E extends CommitFileEntry>({
   state,
   selectionPrefix,
   fileActions,
+  getDisabledReason,
   onOpenFile
 }: {
   state: GitHistoryCommitFilesState<E>
   selectionPrefix?: string
   fileActions?: GitHistoryCommitFileActions<E>
+  getDisabledReason?: (entry: E) => string | null
   onOpenFile: (entry: E, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -165,6 +184,7 @@ function CommitFilesBody<E extends CommitFileEntry>({
           entry={entry}
           selectionPrefix={selectionPrefix}
           fileActions={fileActions}
+          disabledReason={getDisabledReason?.(entry) ?? null}
           onOpen={onOpenFile}
         />
       ))}
@@ -178,6 +198,7 @@ export function GitHistoryCommitFiles<E extends CommitFileEntry = GitBranchChang
   author,
   timestamp,
   fileActions,
+  getDisabledReason,
   onOpenFile
 }: {
   state: GitHistoryCommitFilesState<E>
@@ -185,6 +206,7 @@ export function GitHistoryCommitFiles<E extends CommitFileEntry = GitBranchChang
   author?: string
   timestamp?: number
   fileActions?: GitHistoryCommitFileActions<E>
+  getDisabledReason?: (entry: E) => string | null
   onOpenFile: (entry: E, event: SourceControlRowOpenEvent) => void
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
@@ -198,6 +220,7 @@ export function GitHistoryCommitFiles<E extends CommitFileEntry = GitBranchChang
         state={state}
         selectionPrefix={selectionPrefix}
         fileActions={fileActions}
+        getDisabledReason={getDisabledReason}
         onOpenFile={onOpenFile}
       />
     </div>
