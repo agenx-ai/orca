@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { FolderNestedRepoScanResult } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
@@ -27,9 +27,27 @@ export function useFolderReposScan(args: {
   connectionId?: string | null
   target: RuntimeClientTarget | null
 }) {
-  const { enabled, includeRootRepo, rootKey, folderWorktree, folderPath, connectionId, target } =
-    args
-  const runtimeEnvironmentId = target?.kind === 'environment' ? target.environmentId : null
+  const {
+    enabled,
+    includeRootRepo,
+    rootKey,
+    folderWorktree,
+    folderPath,
+    connectionId,
+    target: rawTarget
+  } = args
+  const targetKind = rawTarget?.kind ?? null
+  const runtimeEnvironmentId = rawTarget?.kind === 'environment' ? rawTarget.environmentId : null
+  // Stabilize by value so parent re-renders with a fresh target object do not re-trigger scans or watch teardown.
+  const target = useMemo<RuntimeClientTarget | null>(() => {
+    if (targetKind === 'local') {
+      return { kind: 'local' }
+    }
+    if (targetKind === 'environment' && runtimeEnvironmentId !== null) {
+      return { kind: 'environment', environmentId: runtimeEnvironmentId }
+    }
+    return null
+  }, [runtimeEnvironmentId, targetKind])
   const scanControl = useFolderReposScanProgress({ target, folderWorktree })
   const { startPreflight, begin: beginScan, end: endScan } = scanControl
   const [result, setResult] = useState<FolderNestedRepoScanResult | null>(() =>
@@ -61,9 +79,8 @@ export function useFolderReposScan(args: {
   })
   // Lets the watch handler decide which deletes removed a checkout without rescanning for file churn.
   const knownRepoPaths = useRef<readonly string[]>([])
-  if (resultRootKey === rootKey) {
-    knownRepoPaths.current = result?.repos.map((repo) => repo.relativePath) ?? []
-  }
+  knownRepoPaths.current =
+    resultRootKey === rootKey ? (result?.repos.map((repo) => repo.relativePath) ?? []) : []
 
   // Watch the folder root so a new or removed checkout appears without Rescan.
   useSourceControlWatchConsumer(
@@ -98,7 +115,8 @@ export function useFolderReposScan(args: {
         applyResult(rootKey, cached.result)
       }
       setLoading(cached === undefined)
-      setScanning(true)
+      // Non-forced checks against a cached list return without scanning when fresh; mark scanning once a real scan starts.
+      setScanning(cached === undefined || force)
       setStopped(false)
       setError(null)
       try {
@@ -113,6 +131,7 @@ export function useFolderReposScan(args: {
           scanId: createNonSecureContextUuid(),
           onScanId: (scanId) => {
             if (token === requestToken.current) {
+              setScanning(true)
               beginScan(scanId)
             }
           },
@@ -126,6 +145,7 @@ export function useFolderReposScan(args: {
               setResult(null)
               setResultRootKey(rootKey)
               setLoading(true)
+              setScanning(true)
             }
             setRootVerified(true)
           }

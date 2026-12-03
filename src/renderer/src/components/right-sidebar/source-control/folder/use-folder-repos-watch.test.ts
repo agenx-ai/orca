@@ -16,7 +16,8 @@ const knownRepo = 'existing'
 
 function emit(
   ...events: (Omit<FsChangeEvent, 'absolutePath' | 'oldAbsolutePath'> & {
-    path: string
+    path?: string
+    absolutePath?: string
     oldPath?: string
   })[]
 ): void {
@@ -26,9 +27,9 @@ function emit(
         runtimeEnvironmentId: null,
         payload: {
           worktreePath: root,
-          events: events.map(({ path, oldPath, ...event }) => ({
+          events: events.map(({ path, absolutePath, oldPath, ...event }) => ({
             ...event,
-            absolutePath: `${root}/${path}`,
+            absolutePath: absolutePath ?? `${root}/${path ?? ''}`,
             ...(oldPath === undefined ? {} : { oldAbsolutePath: `${root}/${oldPath}` })
           }))
         }
@@ -37,17 +38,20 @@ function emit(
   )
 }
 
-function watch() {
+function watch(overrides?: { knownRepoPaths?: readonly string[]; runningToken?: number | null }) {
   const scan = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
+  const watchRescanPending = { current: false }
   const args = {
     enabled: true,
     rootKey: root,
     folderWorktree: 'folder:root',
     folderPath: root,
     runtimeEnvironmentId: null,
-    knownRepoPaths: { current: [knownRepo] },
-    runningToken: { current: null },
-    watchRescanPending: { current: false },
+    knownRepoPaths: {
+      current: overrides?.knownRepoPaths ?? [knownRepo]
+    },
+    runningToken: { current: overrides?.runningToken ?? null },
+    watchRescanPending,
     watchMissedWhileHidden: { current: false },
     runRef: { current: scan },
     staleRoots: new Set<string>()
@@ -56,7 +60,7 @@ function watch() {
   const { rerender } = renderHook((target) => useFolderReposWatch({ ...args, target }), {
     initialProps: localTarget()
   })
-  return { scan, rebuild: () => rerender(localTarget()) }
+  return { scan, watchRescanPending, rebuild: () => rerender(localTarget()) }
 }
 
 beforeEach(() => {
@@ -236,4 +240,30 @@ it.each([
   document.dispatchEvent(new Event('visibilitychange'))
   await act(() => vi.runAllTimersAsync())
   expect(scan).toHaveBeenCalledWith(true)
+})
+
+it('ignores file deletes and known-repo interior deletes during a scan, but queues rescan for outer directory deletes or move-outs', async () => {
+  const { scan, watchRescanPending } = watch({ knownRepoPaths: [knownRepo], runningToken: 1 })
+  emit(
+    { path: 'existing/tmp.txt', kind: 'delete' },
+    { path: 'existing/dist', kind: 'delete', isDirectory: true },
+    { path: 'scratch/temp.log', kind: 'delete', isDirectory: false }
+  )
+  await act(() => vi.runAllTimersAsync())
+  expect(watchRescanPending.current).toBe(false)
+  expect(scan).not.toHaveBeenCalled()
+
+  // A newly discovered repo outside knownRepoPaths deleted mid-scan must queue a follow-up rescan.
+  emit({ path: 'new-repo', kind: 'delete' })
+  expect(watchRescanPending.current).toBe(true)
+
+  // Moving an outer directory out of the root during a scan also queues a follow-up rescan.
+  watchRescanPending.current = false
+  emit({
+    oldPath: 'new-group',
+    absolutePath: '/outside/new-group',
+    kind: 'rename',
+    isDirectory: true
+  })
+  expect(watchRescanPending.current).toBe(true)
 })

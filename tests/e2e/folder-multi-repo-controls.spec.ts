@@ -104,25 +104,39 @@ test('folder scan shows repository progress and can be stopped', async ({
   const folderKey = await openFolderWorkspace(orcaPage, root, 'Nested Git Scan Control')
   expect(folderKey).toBeTruthy()
 
-  await showRepositoriesPane(orcaPage)
-  const repoARow = repoRow(orcaPage, 'repo-a')
-  await expect(repoARow).toBeVisible({ timeout: 60_000 })
+  // Initial scan has no displayable repository list yet, so it keeps the notice row with Stop.
   const scanning = orcaPage.locator('[data-testid="folder-repos-scanning"]')
-  await expect(scanning).toHaveCount(0)
-  const rescan = orcaPage.getByTestId('scm-repos-rescan')
-
-  await rescan.click()
-  await expect(scanning).toBeVisible()
+  await expect(scanning).toBeVisible({ timeout: 30_000 })
   // Why: actionability waits can outlast this scan; a DOM click still drives the real handler.
   await scanning.getByRole('button', { name: 'Stop' }).dispatchEvent('click')
   await expect(scanning).toHaveCount(0, { timeout: 30_000 })
+  if ((await orcaPage.locator('[data-scm-pane-id="repositories"]').count()) === 0) {
+    await showRepositoriesPane(orcaPage)
+  }
   await expect(orcaPage.getByText('Scan was stopped.')).toBeVisible({ timeout: 30_000 })
 
-  // The repository list still works after a stopped scan.
-  await expect(repoARow).toBeVisible()
+  // Finish a full scan so the repository list is displayed.
+  const rescan = orcaPage.getByTestId('scm-repos-rescan')
   await rescan.click()
-  await expect(scanning).toContainText(/Scanning repositories… \d+/, { timeout: 30_000 })
-  await expect(scanning).toHaveCount(0, { timeout: 60_000 })
+  await expect(orcaPage.getByText('Scan was stopped.')).toHaveCount(0, { timeout: 60_000 })
+  await showRepositoriesPane(orcaPage)
+  const repoARow = repoRow(orcaPage, 'repo-a')
+  await expect(repoARow).toBeVisible({ timeout: 60_000 })
+  await expect(scanning).toHaveCount(0)
+  await expect(rescan).not.toHaveAttribute('aria-busy', 'true', { timeout: 60_000 })
+
+  // Background rescan with repositories already shown does not insert a notice row or change pane height.
+  const pane = orcaPage.locator('[data-scm-pane-id="repositories"]')
+  const heightBefore = (await pane.boundingBox())?.height
+  expect(heightBefore).toBeGreaterThan(0)
+  await rescan.click()
+  await expect(rescan).toHaveAttribute('aria-busy', 'true', { timeout: 30_000 })
+  await expect(rescan).toHaveAttribute('aria-label', /Scanning repositories… \d+/, {
+    timeout: 30_000
+  })
+  await expect(scanning).toHaveCount(0)
+  expect((await pane.boundingBox())?.height).toBe(heightBefore)
+  await expect(rescan).not.toHaveAttribute('aria-busy', 'true', { timeout: 60_000 })
   await expect(repoARow).toBeVisible()
 })
 

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
-import { payloadAffectedRepoPaths, type WatchedFolderRepo } from './folder-repos-watch-filter'
+import {
+  classifyFolderRepoLayoutChanges,
+  payloadAffectedRepoPaths,
+  payloadMayRemoveInFlightRepo,
+  type WatchedFolderRepo
+} from './folder-repos-watch-filter'
 
 function updates(worktreePath: string, ...paths: string[]): FsChangedPayload {
   return {
@@ -77,5 +82,108 @@ describe('payloadAffectedRepoPaths', () => {
       scanned
     )
     expect([...affected].sort()).toEqual(['repo-sub-parent', 'repo-sub-parent/libs/child'])
+  })
+})
+
+describe('classifyFolderRepoLayoutChanges', () => {
+  it('ignores deleting or moving out directories that do not contain a known repo', () => {
+    const root = '/work/root'
+    const result = classifyFolderRepoLayoutChanges(
+      {
+        worktreePath: root,
+        events: [
+          { kind: 'delete', absolutePath: '/work/root/existing/dist', isDirectory: true },
+          { kind: 'delete', absolutePath: '/work/root/scratch/build', isDirectory: true },
+          {
+            kind: 'rename',
+            oldAbsolutePath: '/work/root/scratch/out',
+            absolutePath: '/tmp/out',
+            isDirectory: true
+          }
+        ]
+      },
+      root,
+      ['existing', 'packages/api']
+    )
+    expect(result).toEqual({ rescan: false, followUp: false, directories: [] })
+  })
+
+  it('rescans when deleting a known repo, an ancestor of one, or a Windows case-variant repo', () => {
+    expect(
+      classifyFolderRepoLayoutChanges(
+        {
+          worktreePath: '/work/root',
+          events: [{ kind: 'delete', absolutePath: '/work/root/packages', isDirectory: true }]
+        },
+        '/work/root',
+        ['packages/api']
+      ).rescan
+    ).toBe(true)
+
+    expect(
+      classifyFolderRepoLayoutChanges(
+        {
+          worktreePath: 'C:\\Work\\Root',
+          events: [{ kind: 'delete', absolutePath: 'c:\\work\\root\\REPO-A', isDirectory: true }]
+        },
+        'C:\\Work\\Root',
+        ['repo-a']
+      ).rescan
+    ).toBe(true)
+  })
+})
+
+describe('payloadMayRemoveInFlightRepo', () => {
+  it('ignores file deletes and deletes inside known repos, but flags outer directory deletes and move-outs', () => {
+    const root = '/work/root'
+    const known = ['existing']
+    expect(
+      payloadMayRemoveInFlightRepo(
+        {
+          worktreePath: root,
+          events: [
+            { kind: 'delete', absolutePath: '/work/root/existing/tmp.txt' },
+            { kind: 'delete', absolutePath: '/work/root/scratch/file.tmp', isDirectory: false },
+            {
+              kind: 'rename',
+              oldAbsolutePath: '/work/root/existing/dist',
+              absolutePath: '/outside/dist',
+              isDirectory: true
+            }
+          ]
+        },
+        root,
+        known
+      )
+    ).toBe(false)
+
+    expect(
+      payloadMayRemoveInFlightRepo(
+        {
+          worktreePath: root,
+          events: [{ kind: 'delete', absolutePath: '/work/root/new-repo' }]
+        },
+        root,
+        known
+      )
+    ).toBe(true)
+
+    expect(
+      payloadMayRemoveInFlightRepo(
+        {
+          worktreePath: root,
+          events: [
+            {
+              kind: 'rename',
+              oldAbsolutePath: '/work/root/new-group',
+              absolutePath: '/outside/new-group',
+              isDirectory: true
+            }
+          ]
+        },
+        root,
+        known
+      )
+    ).toBe(true)
   })
 })

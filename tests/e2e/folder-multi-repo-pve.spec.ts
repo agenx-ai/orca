@@ -478,19 +478,40 @@ test('folder project discovers nested repos on a paired runtime', async ({ orcaP
     },
     { environmentId, folderPath: SCAN_FOLDER, name: 'PVE Scan Control' }
   )
-  // One repository hides the Repositories pane by default; Rescan and the row live there.
+  // Initial scan has no displayable repository list yet, so it keeps the notice row with Stop.
+  const scanning = orcaPage.locator('[data-testid="folder-repos-scanning"]')
+  await expect(scanning).toBeVisible({ timeout: 60_000 })
+  await expect(scanning).toContainText(/Scanning repositories… \d+/, { timeout: 60_000 })
+  await scanning.getByRole('button', { name: 'Stop' }).dispatchEvent('click')
+  await expect(scanning).toHaveCount(0, { timeout: 60_000 })
+  if ((await orcaPage.locator('[data-scm-pane-id="repositories"]').count()) === 0) {
+    await showRepositoriesPane(orcaPage)
+  }
+  await expect(orcaPage.getByText('Scan was stopped.')).toBeVisible({ timeout: 60_000 })
+
+  // Finish a full scan so the single repository row is displayed, then verify background rescan keeps height stable.
+  const rescan = orcaPage.getByTestId('scm-repos-rescan')
+  await rescan.click()
+  await expect(orcaPage.getByText('Scan was stopped.')).toHaveCount(0, { timeout: 120_000 })
   await showRepositoriesPane(orcaPage)
   const scanRow = orcaPage.locator(
     '[data-testid="folder-repo-row"][data-relative-path="repo-scan"]'
   )
   await expect(scanRow).toBeVisible({ timeout: 120_000 })
-  const scanning = orcaPage.locator('[data-testid="folder-repos-scanning"]')
-  await orcaPage.getByTestId('scm-repos-rescan').click()
-  await expect(scanning).toBeVisible()
-  await expect(scanning).toContainText(/Scanning repositories… \d+/, { timeout: 60_000 })
-  await scanning.getByRole('button', { name: 'Stop' }).dispatchEvent('click')
-  await expect(scanning).toHaveCount(0, { timeout: 60_000 })
-  await expect(orcaPage.getByText('Scan was stopped.')).toBeVisible({ timeout: 60_000 })
+  await expect(rescan).not.toHaveAttribute('aria-busy', 'true', { timeout: 120_000 })
+  await expect(scanning).toHaveCount(0)
+
+  const pane = orcaPage.locator('[data-scm-pane-id="repositories"]')
+  const heightBefore = (await pane.boundingBox())?.height
+  expect(heightBefore).toBeGreaterThan(0)
+  await rescan.click()
+  await expect(rescan).toHaveAttribute('aria-busy', 'true', { timeout: 60_000 })
+  await expect(rescan).toHaveAttribute('aria-label', /Scanning repositories… \d+/, {
+    timeout: 60_000
+  })
+  await expect(scanning).toHaveCount(0)
+  expect((await pane.boundingBox())?.height).toBe(heightBefore)
+  await expect(rescan).not.toHaveAttribute('aria-busy', 'true', { timeout: 120_000 })
 
   // Lost transport surfaces the banner and blocks repository actions until the host returns.
   sshRun(`pkill -f '[o]rcad\\.js' || true; sleep 1`)

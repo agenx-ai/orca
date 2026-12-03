@@ -76,7 +76,21 @@ function useRootRepoUpgradeNotice(model: ScmRepositoriesModel, t: Translate): st
     : null
 }
 
-function scanNotices(
+function scanningLabel(scan: NonNullable<ScmRepositoriesModel['scan']>, t: Translate): string {
+  return scan.scanProgress !== null
+    ? t('sourceControl.repositories.scanningCount', 'Scanning repositories… {{count}}', {
+        count: scan.scanProgress
+      })
+    : t('sourceControl.repositories.scanning', 'Scanning repositories…')
+}
+
+/** True when a scan runs while repositories are already shown; avoids inserting a layout-shifting notice row. */
+export function isBackgroundRepositoriesScan(model: ScmRepositoriesModel): boolean {
+  const scan = model.scan
+  return scan !== null && scan.scanning && model.repos.length > 0
+}
+
+export function scanNotices(
   model: ScmRepositoriesModel,
   t: Translate,
   rootUpgradeNotice: string | null
@@ -91,17 +105,12 @@ function scanNotices(
   if (!scan) {
     return { leading, trailing }
   }
-  if (scan.scanning) {
+  if (scan.scanning && !isBackgroundRepositoriesScan(model)) {
     leading.push({
       id: 'scanning',
       testId: 'folder-repos-scanning',
       tone: 'muted',
-      text:
-        scan.scanProgress !== null
-          ? t('sourceControl.repositories.scanningCount', 'Scanning repositories… {{count}}', {
-              count: scan.scanProgress
-            })
-          : t('sourceControl.repositories.scanning', 'Scanning repositories…'),
+      text: scanningLabel(scan, t),
       action: {
         label: t('sourceControl.repositories.stopScan', 'Stop'),
         onClick: scan.cancelScan
@@ -210,6 +219,7 @@ export function useRepositoriesPaneSpec({
 
   const title = t('sourceControl.repositories.title', 'Repositories')
   const rescanLabel = t('sourceControl.repositories.rescan', 'Rescan Repositories')
+  const rescanTooltip = scan?.scanning ? scanningLabel(scan, t) : rescanLabel
   const sortLabels: Record<ScmRepoSort, string> = {
     discovery: t('sourceControl.repositories.sortDiscovery', 'Discovery Time'),
     name: t('sourceControl.repositories.sortName', 'Name'),
@@ -232,15 +242,21 @@ export function useRepositoriesPaneSpec({
             size="icon-xs"
             className="size-5"
             data-testid="scm-repos-rescan"
-            aria-label={rescanLabel}
-            disabled={scan.scanning || model.disconnected}
-            onClick={rescan}
+            aria-label={rescanTooltip}
+            aria-disabled={scan.scanning || undefined}
+            aria-busy={scan.scanning || undefined}
+            disabled={model.disconnected}
+            onClick={() => {
+              if (!scan.scanning) {
+                rescan()
+              }
+            }}
           >
             <RefreshCw className={cn('size-3.5', scan.scanning && 'animate-spin')} />
           </Button>
         </TooltipTrigger>
         <TooltipContent side="top" sideOffset={4}>
-          {rescanLabel}
+          {rescanTooltip}
         </TooltipContent>
       </Tooltip>
     ) : undefined,

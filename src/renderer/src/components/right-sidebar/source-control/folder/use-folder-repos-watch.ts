@@ -9,7 +9,8 @@ import {
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import {
   classifyFolderRepoLayoutChanges,
-  directoryMayContainRepo
+  directoryMayContainRepo,
+  payloadMayRemoveInFlightRepo
 } from './folder-repos-watch-filter'
 
 const WATCH_RESCAN_DEBOUNCE_MS = 500
@@ -163,10 +164,11 @@ export function useFolderReposWatch(args: {
       ) {
         return
       }
-      // The watch prunes `.git`, so an unclassifiable delete during a scan may hide a removed checkout.
+      // The watch prunes `.git`, so a directory delete or move-out outside known repos during a
+      // scan may hide a newly discovered checkout that disappeared mid-scan.
       if (
         runningToken.current !== null &&
-        payload.events.some((event) => event.kind === 'delete')
+        payloadMayRemoveInFlightRepo(payload, folderPath, knownRepoPaths.current)
       ) {
         watchRescanPending.current = true
       }

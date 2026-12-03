@@ -27,10 +27,16 @@ function eventRelativePaths(event: FsChangeEvent, folderPath: string): string[] 
   return relativePaths.map((path) => normalizeRuntimePathSeparators(path))
 }
 
-function affectsKnownRepo(relativePath: string, knownRepoPaths: readonly string[]): boolean {
-  return knownRepoPaths.some(
-    (repoPath) => repoPath === relativePath || repoPath.startsWith(`${relativePath}/`)
-  )
+function affectsKnownRepo(
+  relativePath: string,
+  knownRepoPaths: readonly string[],
+  caseInsensitive: boolean
+): boolean {
+  const candidate = repoPathKey(relativePath, caseInsensitive)
+  return knownRepoPaths.some((repoPath) => {
+    const repoKey = repoPathKey(repoPath, caseInsensitive)
+    return repoKey === candidate || repoKey.startsWith(`${candidate}/`)
+  })
 }
 
 function isGitDirMarker(relativePath: string): boolean {
@@ -82,17 +88,74 @@ export function classifyFolderRepoLayoutChanges(
     if (event.kind !== 'create' && event.kind !== 'rename' && event.kind !== 'delete') {
       continue
     }
-    if (marker !== undefined || paths.some((path) => affectsKnownRepo(path, knownRepoPaths))) {
+    if (
+      marker !== undefined ||
+      paths.includes('') ||
+      paths.some((path) => affectsKnownRepo(path, knownRepoPaths, caseInsensitive))
+    ) {
       rescan = true
-    } else if (event.isDirectory === true) {
-      if (event.kind === 'delete' || !relativePathInsideRoot(folderPath, event.absolutePath)) {
-        rescan = true
-      } else {
-        directories.push(event.absolutePath)
-      }
+    } else if (
+      event.isDirectory === true &&
+      event.kind !== 'delete' &&
+      Boolean(relativePathInsideRoot(folderPath, event.absolutePath))
+    ) {
+      directories.push(event.absolutePath)
     }
   }
   return { rescan, followUp, directories }
+}
+
+function isInsideKnownRepo(
+  relativePath: string,
+  knownRepoPaths: readonly string[],
+  caseInsensitive: boolean
+): boolean {
+  if (relativePath === '') {
+    return false
+  }
+  const candidate = repoPathKey(relativePath, caseInsensitive)
+  return knownRepoPaths.some((repoPath) => {
+    if (repoPath === FOLDER_ROOT_REPO_PATH) {
+      return true
+    }
+    const repoKey = repoPathKey(repoPath, caseInsensitive)
+    return candidate.startsWith(`${repoKey}/`)
+  })
+}
+
+/**
+ * While a scan is in flight, a newly discovered checkout (not yet in `knownRepoPaths`) may be
+ * deleted or moved out of the folder root; native watches prune `.git` and may only report the
+ * outer directory. Ordinary file deletes (`isDirectory === false`) and paths inside already-known
+ * repos are skipped so active working-tree churn does not loop rescans.
+ */
+export function payloadMayRemoveInFlightRepo(
+  payload: FsChangedPayload,
+  folderPath: string,
+  knownRepoPaths: readonly string[]
+): boolean {
+  const caseInsensitive = isCaseInsensitiveRuntimeRoot(folderPath)
+  return payload.events.some((event) => {
+    if (event.isDirectory === false) {
+      return false
+    }
+    if (event.kind === 'delete') {
+      const paths = eventRelativePaths(event, folderPath)
+      return paths.some((path) => !isInsideKnownRepo(path, knownRepoPaths, caseInsensitive))
+    }
+    if (event.kind === 'rename' && event.oldAbsolutePath) {
+      const oldRelative = relativePathInsideRoot(folderPath, event.oldAbsolutePath)
+      const newRelative = relativePathInsideRoot(folderPath, event.absolutePath)
+      if (oldRelative === null || newRelative !== null) {
+        return false
+      }
+      const normalizedOld = isWindowsAbsolutePathLike(folderPath)
+        ? normalizeRuntimePathSeparators(oldRelative)
+        : oldRelative
+      return !isInsideKnownRepo(normalizedOld, knownRepoPaths, caseInsensitive)
+    }
+    return false
+  })
 }
 
 /** A leaf with no marker cannot contain a checkout; deeper or linked paths stay ambiguous. */
