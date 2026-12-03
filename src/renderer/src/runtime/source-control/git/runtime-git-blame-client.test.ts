@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
+import { RUNTIME_COMPAT_BLOCK_CODE } from '../../rpc/compatibility/runtime-protocol-compat'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { createFolderNestedGitSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import { getRuntimeGitBlame, supportsRuntimeGitRevisionBlame } from './runtime-git-blame-client'
@@ -111,5 +112,20 @@ describe('blame at a revision', () => {
       expect.objectContaining({ revision: OID }),
       expect.anything()
     )
+  })
+
+  it('returns null when offline, and false when protocol compatibility rejects the host', async () => {
+    vi.mocked(runtimeEnvironmentCapabilityProof).mockRejectedValue(new Error('host unreachable'))
+    await expect(supportsRuntimeGitRevisionBlame(remote)).resolves.toBe(null)
+
+    const compatError = Object.assign(new Error('Host protocol too old'), {
+      code: RUNTIME_COMPAT_BLOCK_CODE
+    })
+    vi.mocked(runtimeEnvironmentCapabilityProof).mockRejectedValue(compatError)
+    await expect(supportsRuntimeGitRevisionBlame(remote)).resolves.toBe(false)
+
+    vi.mocked(isWebClientLocation).mockReturnValue(true)
+    api.runtime.getStatus.mockRejectedValue(new Error('network error'))
+    await expect(supportsRuntimeGitRevisionBlame(local)).resolves.toBe(null)
   })
 })

@@ -5284,6 +5284,10 @@
             "active": "生效中",
             "inactive": "未生效",
             "ariaLabel": "{{title}}，{{status}}",
+            "tooltipOn": "保持电脑唤醒：开启",
+            "tooltipAutoActive": "保持电脑唤醒：生效中",
+            "tooltipAutoIdle": "保持电脑唤醒：空闲",
+            "tooltipOff": "保持电脑唤醒：关闭",
             "onDescription": "始终防止此电脑进入睡眠状态",
             "autoDescription": "代理工作时防止电脑进入睡眠状态",
             "offDescription": "允许系统正常进入睡眠状态"
@@ -5636,15 +5640,15 @@
             "contact_note": "主机可能仍在运行，仅 Orca 连接不可用",
             "last_connected": "上次连接于 {{value0}}",
             "reconnect_attempt": "第 {{value0}} 次尝试",
-            "access_revoked": "Access revoked",
+            "access_revoked": "访问权限已撤销",
             "access_revoked_summary": "该服务器已撤销此计算机的访问权限",
             "access_revoked_explanation": "使用服务器新生成的配对链接重新配对，以恢复连接",
             "managed_access_revoked_explanation": "Orca 无法通过 SSH 重新与其配对，请连接以重试",
             "connect_access_revoked_explanation": "请连接以重试",
-            "update_required": "Update required",
+            "update_required": "需要更新",
             "update_required_summary": "Orca 版本不兼容",
             "update_required_explanation": "更新此计算机或服务器上的 Orca，然后重新连接",
-            "repair": "Re-pair…",
+            "repair": "重新配对…",
             "open_settings": "打开设置…",
             "server_replaced": "不同的服务器",
             "server_replaced_summary": "此主机现在运行的 Orca 服务器与此计算机配对的服务器不同",
@@ -13634,6 +13638,7 @@
             "nativePreflight": "主机缺少服务器所需的系统库"
           },
           "updateDeferredLater": "运行 Orca 服务器，它会在下次连接时更新",
+          "updateDeferredTerminals": "运行 Orca 服务器，有更新待安装（终端运行期间暂缓），可在“远程 Orca 服务器”中立即更新",
           "updateFailedPrevious": "在其先前版本上运行 Orca 服务器，更新失败",
           "refusedBlocked": "此主机尚未设置 Orca：主机上的某些因素阻止了迁移",
           "unsupported": "此版本的 Orca 不支持此主机（{{reason}}），如需继续使用，请安装旧版本的 Orca",
@@ -24480,6 +24485,8 @@
         "openBlamePrior": "打开此更改之前的追溯",
         "unavailableAction": "{{action}}（{{reason}}）",
         "blamePriorUpdateHost": "需要更新 {{host}} 上的 Orca 才能打开此更改之前的追溯",
+        "blamePriorHostOffline": "{{host}} 已离线",
+        "blamePriorOffline": "主机已离线",
         "blamePriorRootCommit": "此提交没有父提交",
         "blamePriorFileAdded": "该文件在上一修订中不存在",
         "openBlamePriorFailed": "无法打开该修订"
@@ -31786,7 +31793,10 @@
     "toastFailedCount_other": "{{count}} 个更新失败",
     "toastRetry": "重试 {{failed}} 个",
     "toastUpdate": "更新 {{total}} 个",
-    "toastUpdating_other": "正在更新第 {{current}} 个，共 {{count}} 个 CLI"
+    "toastUpdating_other": "正在更新第 {{current}} 个，共 {{count}} 个 CLI",
+    "sectionHeading": "CLI",
+    "failedStatus": "失败",
+    "cliOnHost": "{{host}} 上的 {{cli}}"
   },
   "backgroundWorkerPaused": {
     "title": "部分后台任务因反复崩溃已暂停",
@@ -31850,6 +31860,33 @@
     "moveLeft": "左移",
     "moveRight": "右移",
     "reset": "重置标签页顺序"
+  },
+  "statusBar": {
+    "attention": {
+      "agents": "智能体",
+      "updates": "更新",
+      "resume": "恢复",
+      "resumeAll": "全部恢复",
+      "retry": "重试",
+      "open": "打开",
+      "orca": "Orca",
+      "servers": "服务器",
+      "skills": "技能",
+      "resumingProgress": "正在恢复 {{done}}/{{total}}",
+      "updatesCount_other": "{{count}} 项更新",
+      "ariaWithMore": "{{headline}}，还有更多待处理",
+      "popoverLabel": "智能体与更新",
+      "actionFor": "{{action}}，{{name}}",
+      "toCheck_other": "{{count}} 项待检查",
+      "failed_other": "{{count}} 项失败",
+      "resumed_other": "{{count}} 项已恢复",
+      "showAgents": "显示智能体",
+      "updatesNeedAttention_other": "{{count}} 项更新需要关注",
+      "updatesWithAttention": "{{updates}}，{{attention}}",
+      "needAttention_other": "{{count}} 项需要关注",
+      "busy": "忙碌",
+      "busyOn": "忙碌：{{names}}"
+    }
   },
   "mcpServers": {
     "paste": {

@@ -36,6 +36,9 @@ export function subscribeGitBlameReloads({
       }
       // Back to an already-loaded split: show its blame without waiting for a cursor move.
       update()
+    } else if (previous.activeFileId === fileId && state.activeFileId !== fileId) {
+      // Another editor tab or split took focus: clear inline blame immediately.
+      update()
     }
     const headKey = target?.git.worktreeId
     const before = headKey ? previous.gitStatusHeadByWorktree[headKey] : undefined

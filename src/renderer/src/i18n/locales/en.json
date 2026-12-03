@@ -770,6 +770,8 @@
         "openBlamePrior": "Open Blame Prior to this Change",
         "unavailableAction": "{{action}} ({{reason}})",
         "blamePriorUpdateHost": "Update Orca on {{host}} to open blame prior to this change",
+        "blamePriorHostOffline": "{{host}} is offline",
+        "blamePriorOffline": "Host is offline",
         "blamePriorRootCommit": "This commit has no parent",
         "blamePriorFileAdded": "The file does not exist in the previous revision",
         "openBlamePriorFailed": "Failed to open the revision"
@@ -14533,6 +14535,7 @@
             "nativePreflight": "the host is missing system libraries the server needs"
           },
           "updateDeferredLater": "Runs Orca’s server; it updates on a later connect.",
+          "updateDeferredTerminals": "Runs Orca’s server; an update is pending while terminals run. Open Remote Orca Servers to update now.",
           "updateFailedPrevious": "Runs Orca’s server on its previous version; updating it failed.",
           "refusedBlocked": "Orca isn’t set up on this host yet: something on the host stops the move.",
           "unsupported": "This host isn’t supported by this version of Orca ({{reason}}). To keep using it, install an older version of Orca.",

@@ -10,13 +10,9 @@ import type {
 import type { GitUserIdentity } from '../../../../../shared/git/git-user-identity'
 import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
 import { blameForMappedHeadLine, splitBlameLines } from './blame-line-mapping'
-import {
-  releaseFocusedLineBlame,
-  publishEditorLineBlame,
-  type LineBlame
-} from './git-blame-line-store'
+import { publishEditorLineBlame, type LineBlame } from './git-blame-line-store'
 import { createBlameLineTracker } from './blame-line-edits'
-import { isActiveBlamePane, isBlameFrontFile } from './git-blame-active-pane'
+import { attachActiveBlamePane, isActiveBlamePane, isBlameFrontFile } from './git-blame-active-pane'
 import {
   attachFileBlameLoader,
   fileBlameDrawer,
@@ -113,6 +109,10 @@ export function useMonacoGitBlame(params: {
     const annotated = (): boolean => fileBlameDrawer(ed) !== null || isFileBlameAnnotated(fileId)
     // Inline and file blame read the index side, so index changes reload them.
     const indexTracked = (): boolean => inlineEnabled || isFileBlameAnnotated(fileId)
+    // Only the focused or front editor runs git, and annotated panes: hidden worktrees and other
+    // splits stay mounted.
+    const runsGit = (): boolean =>
+      ed.hasTextFocus() || (isFrontFile(useAppStore.getState()) && isActivePane()) || annotated()
 
     const publish = (line: LineBlame | null): void =>
       publishEditorLineBlame(
@@ -120,7 +120,8 @@ export function useMonacoGitBlame(params: {
         fileId,
         line,
         loadedRef.current?.target.git ?? null,
-        typing || loading
+        typing || loading,
+        loadedRef.current?.blame.currentUser ?? currentUser
       )
 
     const update = (): void => {
@@ -178,7 +179,7 @@ export function useMonacoGitBlame(params: {
       loadGeneration = generation
       const state = useAppStore.getState()
       const file = openFileById(state.openFiles, fileId)
-      const active = ed.hasTextFocus() || (isFrontFile(state) && isActivePane()) || annotated()
+      const active = runsGit()
       const scanning = file && active ? loadUnpublishedFolderBlameTarget(state, file) : null
       const nextTarget =
         (scanning && (await scanning)) ?? (file ? resolveGitBlameTarget(state, file) : null)
@@ -202,13 +203,8 @@ export function useMonacoGitBlame(params: {
         loadOwed = !active
         return
       }
-      // Only the focused or front editor runs git, and annotated panes: hidden worktrees and other
-      // splits stay mounted. `headKey` is set above so a deferred editor still sees HEAD move.
-      if (
-        !ed.hasTextFocus() &&
-        !(isFrontFile(useAppStore.getState()) && isActivePane()) &&
-        !annotated()
-      ) {
+      // `headKey` is set above so a deferred editor still sees HEAD move.
+      if (!runsGit()) {
         loadOwed = true
         return
       }
@@ -295,6 +291,8 @@ export function useMonacoGitBlame(params: {
         }
         update()
       }),
+      // Registered first so the focus listener below sees this editor as the active pane.
+      attachActiveBlamePane(ed, ownerId, fileId, update),
       // Commits made in a terminal or in a child repo surface when the user returns to the editor.
       ed.onDidFocusEditorText(() => {
         update()
@@ -331,8 +329,6 @@ export function useMonacoGitBlame(params: {
       unsubscribeReloads()
       unsubscribeLanguage?.()
       decorations.dispose()
-      // Dimmed, not cleared: the next active editor takes it over without the status bar shifting.
-      releaseFocusedLineBlame(ownerId)
     }
   }, [mountedEditor, enabled, fileId, viewStateId, inlineEnabled])
   useFileBlameDecorations(mountedEditor, enabled && fileBlame)

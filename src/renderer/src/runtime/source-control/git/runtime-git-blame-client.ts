@@ -16,7 +16,10 @@ import {
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
-import { assertRuntimeGitCapability } from './runtime-git-commit-actions-client'
+import {
+  assertRuntimeGitCapability,
+  probeRuntimeGitCapability
+} from './runtime-git-commit-actions-client'
 
 const UNAVAILABLE: GitBlameResult = { kind: 'unavailable' }
 
@@ -31,14 +34,14 @@ function proveRevisionBlame(
   )
 }
 
-/** Whether the file's host can blame at a revision: a paired host, or the web client's server. */
+/**
+ * Whether the file's host can blame at a revision: true if supported, false if the host answered
+ * without the capability, or null when the host could not be reached.
+ */
 export async function supportsRuntimeGitRevisionBlame(
   context: RuntimeGitContext
-): Promise<boolean> {
-  return proveRevisionBlame(context).then(
-    () => true,
-    () => false
-  )
+): Promise<boolean | null> {
+  return probeRuntimeGitCapability(context.target, GIT_BLAME_REVISION_RUNTIME_CAPABILITY)
 }
 
 /**

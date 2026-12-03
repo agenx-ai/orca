@@ -94,7 +94,10 @@ test('Commits draws merge lanes and continues them through the nested views rows
       document.activeElement.blur()
     }
   })
-  await expect.poll(async () => (await viewsActions.boundingBox())?.width).toBe(0)
+  const canHover = await orcaPage.evaluate(() => window.matchMedia('(hover: hover)').matches)
+  await (canHover
+    ? expect.poll(async () => (await viewsActions.boundingBox())?.width).toBe(0)
+    : expect.poll(async () => (await viewsActions.boundingBox())?.width ?? 0).toBeGreaterThan(0))
   await viewsHeader.locator(':scope > button').focus()
   await orcaPage.keyboard.press('Tab')
   await orcaPage.keyboard.press('Tab')

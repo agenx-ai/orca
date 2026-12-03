@@ -17,7 +17,7 @@ export function useRuntimeGitCapability(
   const probesWebServer = target?.kind === 'local' && isWebClientLocation()
   const [webProof, setWebProof] = useState<{
     capability: RuntimeCapability
-    supported: boolean
+    supported: boolean | null
   } | null>(null)
   useEffect(() => {
     if (!probesWebServer) {

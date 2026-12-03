@@ -22,18 +22,26 @@ export function blamePriorAction(
   git: RuntimeGitContext,
   line: Extract<LineBlame, { kind: 'commit' }>,
   item: GitHistoryItem | null,
-  revisionBlame: boolean
+  revisionBlame: boolean | null
 ): { disabledReason?: string } | undefined {
   if (!git.worktreeId) {
     return undefined
   }
-  if (!revisionBlame) {
+  if (revisionBlame === false) {
     return {
       disabledReason: translate(
         'editor.gitBlame.hover.blamePriorUpdateHost',
         'Update Orca on {{host}} to open blame prior to this change',
         { host: hostName(git) }
       )
+    }
+  }
+  if (revisionBlame === null) {
+    const host = hostName(git)
+    return {
+      disabledReason: host
+        ? translate('editor.gitBlame.hover.blamePriorHostOffline', '{{host}} is offline', { host })
+        : translate('editor.gitBlame.hover.blamePriorOffline', 'Host is offline')
     }
   }
   if (line.origin?.previous) {

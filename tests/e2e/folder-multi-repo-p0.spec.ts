@@ -117,14 +117,19 @@ test('folder project discovers nested repos and drives source control', async ({
   // No branch row: the pane title describes the branch, and Compare and commits sit at the top level.
   const description = orcaPage.getByTestId('scm-pane-description')
   await expect(description).toContainText('main', { timeout: 20_000 })
-  // Unhovered, the header's actions take no room, so the description shows; hovered, it truncates
-  // beside them and its title holds the full text.
+  // On hover-capable devices, unhovered actions take no room so the description shows; non-hover
+  // devices keep actions shown.
   await orcaPage.mouse.move(0, 0)
   const viewsActions = orcaPage.locator('[data-scm-pane-id="views"] [data-scm-pane-actions]')
-  await expect.poll(async () => (await viewsActions.boundingBox())?.width).toBe(0)
-  await expect(description).toBeVisible()
-  expect((await description.boundingBox())!.width).toBeGreaterThan(0)
-  expect(await description.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  const canHover = await orcaPage.evaluate(() => window.matchMedia('(hover: hover)').matches)
+  if (canHover) {
+    await expect.poll(async () => (await viewsActions.boundingBox())?.width).toBe(0)
+    await expect(description).toBeVisible()
+    expect((await description.boundingBox())!.width).toBeGreaterThan(0)
+    expect(await description.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+  } else {
+    await expect.poll(async () => (await viewsActions.boundingBox())?.width ?? 0).toBeGreaterThan(0)
+  }
   await expect(description).toHaveAttribute('title', /main/)
   await revealViewsHeader(orcaPage)
   await expect(orcaPage.getByTestId('scm-views-refresh')).toBeVisible()

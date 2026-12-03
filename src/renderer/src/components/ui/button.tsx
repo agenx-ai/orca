@@ -143,7 +143,7 @@ const buttonVariants = cva(
       // An action shown only while its row or pane is hovered or focused, named by the `group/<name>` it sits in.
       reveal: {
         'scm-pane':
-          'opacity-0 group-focus-within/scm-pane:opacity-100 group-hover/scm-pane:opacity-100',
+          'can-hover:opacity-0 group-focus-within/scm-pane:opacity-100 group-hover/scm-pane:opacity-100',
         // Kept shown, e.g. while the pane's menu is open.
         pinned: 'opacity-100'
       }

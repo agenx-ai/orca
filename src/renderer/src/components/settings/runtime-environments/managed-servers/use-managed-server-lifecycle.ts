@@ -68,6 +68,7 @@ function hostServerStatusKey(status: SshManagedServerStatus | undefined): string
         status.kind,
         status.environmentId,
         status.update?.state ?? null,
+        status.update?.code ?? null,
         status.update?.detail ?? null,
         status.serving?.state ?? null
       ])

@@ -10,6 +10,7 @@ import {
 } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
+import { isRuntimeCompatBlockError } from '../../rpc/compatibility/runtime-protocol-compat'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -110,15 +111,35 @@ export async function assertRuntimeGitCapability(
   return {}
 }
 
-/** Whether a send to `target` would pass `assertRuntimeGitCapability`, to gate its entry points. */
+/**
+ * Probes whether `target` advertises `capability`: true if supported, false if the host answered
+ * without it, or null when the host could not be reached.
+ */
+export async function probeRuntimeGitCapability(
+  target: RuntimeGitContext['target'],
+  capability: RuntimeCapability
+): Promise<boolean | null> {
+  try {
+    if (target.kind === 'environment') {
+      const proof = await runtimeEnvironmentCapabilityProof(target.environmentId, capability)
+      return proof.supported
+    }
+    if (isWebClientLocation()) {
+      const status = await window.api.runtime.getStatus()
+      return status.capabilities?.includes(capability) === true
+    }
+    return true
+  } catch (error) {
+    return isRuntimeCompatBlockError(error) ? false : null
+  }
+}
+
+/** Whether a send to `target` would pass `assertRuntimeGitCapability`, or null when unreachable. */
 export function runtimeGitTargetSupports(
   target: RuntimeGitContext['target'],
   capability: RuntimeCapability
-): Promise<boolean> {
-  return assertRuntimeGitCapability({ target }, capability, '').then(
-    () => true,
-    () => false
-  )
+): Promise<boolean | null> {
+  return probeRuntimeGitCapability(target, capability)
 }
 
 export async function sequencerAbortRuntimeGit(

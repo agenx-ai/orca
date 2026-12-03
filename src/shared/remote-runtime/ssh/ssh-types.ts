@@ -278,6 +278,8 @@ export const SSH_MANAGED_SERVER_UPDATE_STATES = [
 export type SshManagedServerUpdateNote = {
   state: (typeof SSH_MANAGED_SERVER_UPDATE_STATES)[number]
   detail?: string
+  /** Deferral code when `state === 'deferred'`, e.g. terminals holding the update. */
+  code?: string
 }
 
 /** A project the server already held at the same host path: this desktop uses the server's now. */

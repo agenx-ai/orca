@@ -11,12 +11,13 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
 // VS Code reveals pane actions while the pane is hovered or holds focus; an open menu keeps them.
+// Gate hiding behind `can-hover` so touch devices without hover keep actions reachable.
 const REVEAL_CLASS =
-  'opacity-0 group-focus-within/scm-pane:opacity-100 group-hover/scm-pane:opacity-100'
-// VS Code's view titles: the actions take no room until revealed, an open menu keeps them. They
-// stay focusable while folded, so keyboard focus moved onto them (or back after a menu) reveals them.
+  'can-hover:opacity-0 group-focus-within/scm-pane:opacity-100 group-hover/scm-pane:opacity-100'
+// VS Code's view titles: on hover-capable devices the actions take no room until revealed, an open
+// menu keeps them, and they stay focusable while folded; non-hover devices keep them shown.
 const REVEAL_ROOM_CLASS = [
-  'max-w-0 overflow-clip opacity-0',
+  'can-hover:max-w-0 can-hover:overflow-clip can-hover:opacity-0',
   'group-focus-within/scm-pane:max-w-none group-focus-within/scm-pane:overflow-visible group-focus-within/scm-pane:opacity-100',
   'group-hover/scm-pane:max-w-none group-hover/scm-pane:overflow-visible group-hover/scm-pane:opacity-100',
   'has-[[aria-expanded=true]]:max-w-none has-[[aria-expanded=true]]:overflow-visible has-[[aria-expanded=true]]:opacity-100'

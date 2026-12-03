@@ -40,6 +40,13 @@ describe('blamePriorAction', () => {
     )
   })
 
+  it('says the host is offline rather than asking to update when the probe fails', () => {
+    const previous = { oid: 'p'.repeat(40), path: 'src/old.ts' }
+    expect(blamePriorAction(remote, line(previous), null, null)?.disabledReason).toBe(
+      'Build box is offline'
+    )
+  })
+
   it('says a root commit has no parent', () => {
     expect(blamePriorAction(remote, line(), commit([]), true)?.disabledReason).toBe(
       'This commit has no parent'
