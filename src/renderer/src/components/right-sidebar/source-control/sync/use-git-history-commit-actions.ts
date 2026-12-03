@@ -27,6 +27,7 @@ import {
   type SourceControlRowOpenEvent
 } from '../listing/split-open'
 import type { GitHistoryCommitAction } from './git-history-commit-context-menu'
+import { formatGitCommitDetails } from '@/lib/source-control/git-commit-details-format'
 import { copyCommitText } from '@/lib/source-control/git-commit-text-copy'
 import {
   gitRemoteCommitOpenFailureMessage,
@@ -272,6 +273,13 @@ export function useGitHistoryCommitActions({
         void copyCommitText(
           item.message || item.subject,
           translate('auto.components.right.sidebar.SourceControl.e283b50179', 'Commit message')
+        )
+        return
+      }
+      if (action === 'copy-details') {
+        void copyCommitText(
+          formatGitCommitDetails(item),
+          translate('sourceControl.views.commitDetails', 'Commit details')
         )
         return
       }

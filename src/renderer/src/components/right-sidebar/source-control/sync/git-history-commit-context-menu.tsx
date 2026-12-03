@@ -1,6 +1,6 @@
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useSourceControlScope } from '../panel/worktree-scope'
-import { Copy, Globe, Hash, Sparkles } from 'lucide-react'
+import { Copy, FileText, Globe, Hash, Sparkles } from 'lucide-react'
 import {
   ContextMenuContent,
   ContextMenuItem,
@@ -16,6 +16,7 @@ export type GitHistoryCommitAction =
   | 'copy-remote-url'
   | 'copy-hash'
   | 'copy-message'
+  | 'copy-details'
   | 'explain'
 
 export function GitHistoryCommitContextMenu({
@@ -60,6 +61,13 @@ export function GitHistoryCommitContextMenu({
           'auto.components.right.sidebar.GitHistoryCommitContextMenu.9d3e60bc24',
           'Copy commit message'
         )}
+      </ContextMenuItem>
+      <ContextMenuItem
+        data-testid="scm-commit-menu-copy-details"
+        onSelect={() => onAction('copy-details', item)}
+      >
+        <FileText className="size-3.5" />
+        {t('sourceControl.views.copyCommitDetails', 'Copy commit details')}
       </ContextMenuItem>
       <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => onAction('explain', item)}>

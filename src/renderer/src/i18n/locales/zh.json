@@ -24907,6 +24907,8 @@
       },
       "comingSoon": "即将推出",
       "commitDescription": "{{author}}, {{time}}",
+      "commitDetails": "提交详情",
+      "copyCommitDetails": "复制提交详情",
       "overAWeekAgo": "超过一周前",
       "overAMonthAgo": "超过一个月前",
       "overThreeMonthsAgo": "超过 3 个月前",

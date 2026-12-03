@@ -13,10 +13,7 @@ import {
 } from '@/lib/source-control/git-commit-hover-format'
 import { gitGraphUpdateMessage } from '@/lib/source-control/graph/git-graph-tab'
 import type { GitBranchChangeEntry } from '../../../../../../../../shared/git/diff/git-diff-compare-types'
-import type {
-  GitHistoryItem,
-  GitHistoryItemRef
-} from '../../../../../../../../shared/git/history/git-history-types'
+import type { GitHistoryItem } from '../../../../../../../../shared/git/history/git-history-types'
 import type { GitRemoteEntry } from '../../../../../../../../shared/git/remotes/git-remote-entry'
 import type { GitHistoryCommitFilesState } from '../../../sync/git-history-commit-files'
 import { useGitGraphSupport } from '../../../sync/git-graph-open-button'
@@ -31,30 +28,17 @@ const commitMarkdown: CommentMarkdownExtension = {
   components: { img: () => null }
 }
 
-function CommitHoverDetails({
+function CommitHoverHeader({
   item,
   author,
-  now,
-  entries,
-  refs,
-  currentRefId,
-  remotes,
-  repo,
-  dismiss
+  now
 }: {
   item: GitHistoryItem
   author: string | undefined
   now: number
-  entries: readonly GitBranchChangeEntry[]
-  refs: readonly GitHistoryItemRef[]
-  currentRefId?: string
-  remotes: readonly GitRemoteEntry[]
-  repo: ScmRepo
-  dismiss: () => void
 }) {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const { support } = useGitGraphSupport(repo.worktreeId, true, repo.executionHostId)
   const time =
     item.timestamp === undefined
       ? null
@@ -65,67 +49,81 @@ function CommitHoverDetails({
           locale,
           t
         })
-  const stats = formatGitCommitStats(entries, t)
+  const authorName = item.author?.trim() || author
+  const authorEmail = item.authorEmail?.trim() || ''
   return (
-    <div className="space-y-2">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          <GitAuthorAvatar name={item.author} email={item.authorEmail} size={32} />
-          <div className="flex flex-wrap items-baseline gap-x-1 [overflow-wrap:anywhere]">
-            {author ? <strong className="text-theme-accent">{author}</strong> : null}
-            {time ? (
-              <>
-                <span className="inline-flex items-center gap-1">
-                  <History className="size-3 shrink-0" aria-hidden="true" />
-                  {time.relative}
-                </span>
-                <em>({time.absolute})</em>
-              </>
+    <div className="flex items-center gap-2">
+      <GitAuthorAvatar name={item.author} email={item.authorEmail} size={32} />
+      <div className="min-w-0 space-y-0.5 [overflow-wrap:anywhere]">
+        {authorName || authorEmail ? (
+          <div className="flex flex-wrap items-baseline gap-x-1 select-text">
+            {authorName ? <strong className="text-theme-accent">{authorName}</strong> : null}
+            {authorEmail ? (
+              <span className="text-muted-foreground">{`<${authorEmail}>`}</span>
             ) : null}
           </div>
-        </div>
-        <div
-          className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1"
-          data-testid="scm-commit-hover-stats"
-        >
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-[3px] bg-chat-inline-code-surface px-1 font-mono text-theme-accent enabled:hover:underline"
-            disabled={support !== true}
-            title={
-              support === false
-                ? gitGraphUpdateMessage(repo.worktreeId, t, repo.executionHostId)
-                : undefined
-            }
-            onClick={() => {
-              dismiss()
-              void openGitGraphCommit(repo.worktreeId, repo.executionHostId, item.id)
-            }}
-          >
-            <GitCommitHorizontal className="size-3.5 shrink-0" aria-hidden="true" />
-            {item.id.slice(0, 7)}
-          </button>
-          <code className="rounded-[3px] bg-chat-inline-code-surface px-1">
-            <span className="text-[color:var(--git-decoration-added)]">+{stats.added}</span>{' '}
-            <span className="text-[color:var(--git-decoration-modified)]">~{stats.modified}</span>{' '}
-            <span className="text-[color:var(--git-decoration-deleted)]">-{stats.deleted}</span>
-          </code>
-          <span>({stats.files})</span>
-          <span>
-            <span className="text-[color:var(--git-decoration-added)]">{stats.insertions}</span>
-            {', '}
-            <span className="text-[color:var(--git-decoration-deleted)]">{stats.deletions}</span>
-          </span>
-        </div>
+        ) : null}
+        {time ? (
+          <div className="flex flex-wrap items-baseline gap-x-1">
+            <span className="inline-flex items-center gap-1">
+              <History className="size-3 shrink-0" aria-hidden="true" />
+              {time.relative}
+            </span>
+            <em>({time.absolute})</em>
+          </div>
+        ) : null}
       </div>
-      <CommentMarkdown
-        className="[&_.comment-md-p]:block [&_.comment-md-p+.comment-md-p]:mt-1 [&_a]:text-theme-accent"
-        content={formatGitCommitMessage(item.message || item.subject)}
-        allowRawHtml={false}
-        renderMermaid={false}
-        extension={commitMarkdown}
-      />
-      <CommitHoverRefs refs={refs} currentRefId={currentRefId} remotes={remotes} />
+    </div>
+  )
+}
+
+function CommitHoverStats({
+  item,
+  entries,
+  repo,
+  dismiss
+}: {
+  item: GitHistoryItem
+  entries: readonly GitBranchChangeEntry[]
+  repo: ScmRepo
+  dismiss: () => void
+}) {
+  const t = useTranslate()
+  const { support } = useGitGraphSupport(repo.worktreeId, true, repo.executionHostId)
+  const stats = formatGitCommitStats(entries, t)
+  return (
+    <div
+      className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1"
+      data-testid="scm-commit-hover-stats"
+    >
+      <button
+        type="button"
+        className="inline-flex items-center gap-1 rounded-[3px] bg-chat-inline-code-surface px-1 font-mono text-theme-accent enabled:hover:underline"
+        disabled={support !== true}
+        title={
+          support === false
+            ? gitGraphUpdateMessage(repo.worktreeId, t, repo.executionHostId)
+            : undefined
+        }
+        onClick={() => {
+          dismiss()
+          void openGitGraphCommit(repo.worktreeId, repo.executionHostId, item.id)
+        }}
+      >
+        <GitCommitHorizontal className="size-3.5 shrink-0" aria-hidden="true" />
+        {item.id.slice(0, 7)}
+      </button>
+      <code className="rounded-[3px] bg-chat-inline-code-surface px-1">
+        <span className="text-[color:var(--git-decoration-added)]">+{stats.added}</span>{' '}
+        <span className="text-[color:var(--git-decoration-modified)]">~{stats.modified}</span>{' '}
+        <span className="text-[color:var(--git-decoration-deleted)]">-{stats.deleted}</span>
+      </code>
+      <span>({stats.files})</span>
+      <span>
+        <span className="text-[color:var(--git-decoration-added)]">{stats.insertions}</span>
+        {', '}
+        <span className="text-[color:var(--git-decoration-deleted)]">{stats.deletions}</span>
+      </span>
     </div>
   )
 }
@@ -308,25 +306,32 @@ export function CommitHoverCard({
           }
         }}
       >
-        {entries?.status === 'error' ? (
-          <span className="text-destructive" role="status">
-            {entries.error}
-          </span>
-        ) : entries?.status === 'ready' && readyRemotes !== null ? (
-          <CommitHoverDetails
-            item={item}
-            author={author}
-            now={now}
-            entries={entries.entries}
-            refs={refs}
-            currentRefId={currentRefId}
-            remotes={readyRemotes}
-            repo={repo}
-            dismiss={close}
+        <div className="space-y-2">
+          <div className="space-y-1">
+            <CommitHoverHeader item={item} author={author} now={now} />
+            {entries?.status === 'error' ? (
+              <span className="block text-destructive" role="status">
+                {entries.error}
+              </span>
+            ) : entries?.status === 'ready' && readyRemotes !== null ? (
+              <CommitHoverStats item={item} entries={entries.entries} repo={repo} dismiss={close} />
+            ) : (
+              <span className="block text-muted-foreground" role="status">
+                {t('sourceControl.views.loading', 'Loading…')}
+              </span>
+            )}
+          </div>
+          <CommentMarkdown
+            className="[&_.comment-md-p]:block [&_.comment-md-p+.comment-md-p]:mt-1 [&_a]:text-theme-accent"
+            content={formatGitCommitMessage(item.message || item.subject)}
+            allowRawHtml={false}
+            renderMermaid={false}
+            extension={commitMarkdown}
           />
-        ) : (
-          <span role="status">{t('sourceControl.views.loading', 'Loading…')}</span>
-        )}
+          {entries?.status === 'ready' && readyRemotes !== null ? (
+            <CommitHoverRefs refs={refs} currentRefId={currentRefId} remotes={readyRemotes} />
+          ) : null}
+        </div>
       </HoverCardContent>
     </HoverCard>
   )

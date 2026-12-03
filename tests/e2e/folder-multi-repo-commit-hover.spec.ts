@@ -110,14 +110,17 @@ test('folder commit hover loads stats and refs together and opens the selected c
   const hover = orcaPage.getByTestId('scm-commit-hover')
   try {
     await row.hover()
-    await expect(hover).toHaveText('正在加载…')
+    await expect(hover.getByRole('status')).toHaveText('正在加载…')
+    await expect(hover.getByText('Orca Test Author', { exact: true })).toBeVisible()
+    await expect(hover.getByText('<orca@example.test>', { exact: true })).toBeVisible()
   } finally {
     await electronApp.evaluate(({ ipcMain }) => {
       ipcMain.emit('e2e:release-commit-compare')
     })
   }
 
-  await expect(hover.getByText('你', { exact: true })).toBeVisible()
+  await expect(hover.getByText('Orca Test Author', { exact: true })).toBeVisible()
+  await expect(hover.getByText('<orca@example.test>', { exact: true })).toBeVisible()
   const stats = hover.getByTestId('scm-commit-hover-stats')
   await expect(stats).toContainText('+1 ~1 -1')
   await expect(stats).toContainText('(已添加 1 个文件, 1 个文件已更改, 已删除 1 个文件)')
