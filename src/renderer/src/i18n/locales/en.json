@@ -26313,6 +26313,10 @@
       "undoPasteMany_one": "Undo pasting {{count}} item? The pasted copy will be deleted.",
       "undoPasteMany_other": "Undo pasting {{count}} items? The pasted copies will be deleted.",
       "undoPasteConfirm": "Undo"
+    },
+    "hover": {
+      "size": "Size: {{size}}",
+      "modified": "Modified: {{relative}} ({{local}})"
     }
   },
   "sparsePreset": {

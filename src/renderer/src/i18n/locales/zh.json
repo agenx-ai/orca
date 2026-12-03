@@ -25726,6 +25726,10 @@
       "undoPasteOne": "撤销粘贴“{{name}}”？粘贴的副本将被删除",
       "undoPasteMany_other": "撤销粘贴 {{count}} 项内容？粘贴的副本将被删除",
       "undoPasteConfirm": "撤销"
+    },
+    "hover": {
+      "size": "大小：{{size}}",
+      "modified": "修改时间：{{relative}}（{{local}}）"
     }
   },
   "sparsePreset": {

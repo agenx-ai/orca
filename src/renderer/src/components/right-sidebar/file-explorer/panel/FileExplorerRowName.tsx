@@ -18,6 +18,7 @@ type FileExplorerRowNameProps = {
   onSegmentClick: (segment: TreeNode) => void
   onSegmentPress: (segment: TreeNode) => void
   onSegmentContextMenu: (segment: TreeNode) => void
+  onSegmentHover?: (segment: TreeNode | null) => void
 }
 
 /** Name, load error and Git decoration of a row; a compact row renders each folder as its own target. */
@@ -31,7 +32,8 @@ export function FileExplorerRowName({
   loadError,
   onSegmentClick,
   onSegmentPress,
-  onSegmentContextMenu
+  onSegmentContextMenu,
+  onSegmentHover
 }: FileExplorerRowNameProps): React.JSX.Element {
   const t = useTranslate()
   const segments = node.compactSegments
@@ -65,6 +67,8 @@ export function FileExplorerRowName({
                   onClick={() => onSegmentClick(segment)}
                   onMouseDown={() => onSegmentPress(segment)}
                   onContextMenu={() => onSegmentContextMenu(segment)}
+                  onMouseEnter={() => onSegmentHover?.(segment)}
+                  onMouseLeave={() => onSegmentHover?.(null)}
                 >
                   {segment.name}
                 </span>

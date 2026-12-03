@@ -18,6 +18,7 @@ import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-dr
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
 import { getActiveIndentGuideOwner } from './file-explorer-indent-guides'
 import { FileExplorerStickyRows } from './FileExplorerStickyRows'
+import type { FileExplorerHoverStatLoader } from './use-file-explorer-hover-stat'
 
 type FileExplorerVirtualRowsProps = {
   virtualizer: Virtualizer<HTMLDivElement, Element>
@@ -46,6 +47,7 @@ type FileExplorerVirtualRowsProps = {
   /** Cached ownership for selected paths hidden by collapse or filtering. */
   dirCache?: Record<string, DirCache>
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
+  hoverStat?: FileExplorerHoverStatLoader
   canOpenInOrcaBrowser?: (filePath: string) => boolean
   onClick: (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => void
   onDoubleClick: (node: TreeNode) => void
@@ -140,6 +142,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     sourceWorkspaceId,
     dirCache,
     runtimeDownloadContext,
+    hoverStat,
     canOpenInOrcaBrowser = () => false,
     onClick,
     onDoubleClick,
@@ -291,6 +294,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               sourceWorkspaceId={sourceWorkspaceId}
               resolveDragSourceOwner={resolveSourceOwner}
               runtimeDownloadContext={runtimeDownloadContext}
+              hoverStat={hoverStat}
               canOpenInOrcaBrowser={canOpenInOrcaBrowser(n.path)}
               canCollapseFolderSubtree={canCollapseFolderSubtree}
               targetDir={n.isDirectory ? n.path : dirname(n.path)}

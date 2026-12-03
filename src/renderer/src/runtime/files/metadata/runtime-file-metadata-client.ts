@@ -45,9 +45,36 @@ export async function statRuntimePath(
   context: RuntimeFileOperationArgs,
   absolutePath: string,
   access?: LocalFileAccess,
-  /** A user act; may start a stopped WSL distro. Local stats only. */
-  options: { wakeWslDistro?: boolean } = {}
+  /** `wakeWslDistro`: local stats only. `allowOutsideWorkspace`: remote stats gated on server capability. */
+  options: { wakeWslDistro?: boolean; allowOutsideWorkspace?: boolean } = {}
 ): Promise<{ size: number; isDirectory: boolean; mtime: number; resolvedPath?: string }> {
+  const target = context.target
+  if (target.kind === 'environment' && context.worktreeId && options.allowOutsideWorkspace) {
+    const [supportsOutside] = await runtimeEnvironmentSupportsCapabilities(
+      target.environmentId,
+      [FILES_STAT_OUTSIDE_WORKSPACE_RUNTIME_CAPABILITY],
+      undefined,
+      [FILES_STAT_OUTSIDE_WORKSPACE_RUNTIME_CAPABILITY]
+    ).catch(() => [false])
+    if (!supportsOutside) {
+      throw new Error('Remote host does not support stat outside workspace')
+    }
+    return callRuntimeRpc<{
+      size: number
+      isDirectory: boolean
+      mtime: number
+      resolvedPath?: string
+    }>(
+      target,
+      'files.stat',
+      {
+        worktree: toRuntimeWorktreeSelector(context.worktreeId),
+        relativePath: absolutePath,
+        allowOutsideWorkspace: true
+      },
+      { timeoutMs: 15_000 }
+    )
+  }
   const remoteArgs = getRemoteFileArgs(context, absolutePath)
   if (!remoteArgs) {
     assertLocalFilesystemFallbackAllowed(context)

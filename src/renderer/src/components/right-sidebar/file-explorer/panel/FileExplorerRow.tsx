@@ -18,6 +18,8 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { createMultiSelectDragGhost } from '../mutations/file-explorer-multi-drag-image'
 import { FileExplorerRowContextMenu } from './file-explorer-row-context-menu'
 import { FileExplorerIndentGuides, FileExplorerRowName } from './FileExplorerRowName'
+import { FileExplorerRowTooltip } from './FileExplorerRowTooltip'
+import type { FileExplorerHoverStatLoader } from './use-file-explorer-hover-stat'
 
 export type FileExplorerRowProps = {
   node: TreeNode
@@ -46,6 +48,7 @@ export type FileExplorerRowProps = {
     paths: readonly string[]
   ) => Omit<WorkspaceFileDragSource, 'workspaceId'> | null
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
+  hoverStat?: FileExplorerHoverStatLoader
   canOpenInOrcaBrowser: boolean
   canCollapseFolderSubtree: boolean
   targetDir: string
@@ -99,6 +102,7 @@ export function FileExplorerRow({
   sourceWorkspaceId,
   resolveDragSourceOwner,
   runtimeDownloadContext,
+  hoverStat,
   canOpenInOrcaBrowser,
   canCollapseFolderSubtree,
   targetDir,
@@ -132,6 +136,8 @@ export function FileExplorerRow({
 }: FileExplorerRowProps): React.JSX.Element {
   // A right-clicked compact segment is the menu's target; the ref serves Radix's same-event open callback.
   const [menuSegment, setMenuSegment] = useState<TreeNode | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [hoveredSegment, setHoveredSegment] = useState<TreeNode | null>(null)
   const menuSegmentRef = useRef<TreeNode | null>(null)
   const clickedSegmentRef = useRef<TreeNode | null>(null)
   // The compact segment a drag starts from is what moves, not the row's last folder.
@@ -155,6 +161,7 @@ export function FileExplorerRow({
   return (
     <ContextMenu
       onOpenChange={(open) => {
+        setMenuOpen(open)
         if (!open) {
           return
         }
@@ -162,135 +169,146 @@ export function FileExplorerRow({
         onContextMenuSelect(menuSegmentRef.current ?? node)
       }}
     >
-      <ContextMenuTrigger asChild>
-        <button
-          data-file-explorer-row=""
-          data-selected={isSelected ? 'true' : undefined}
-          className={cn(
-            'relative flex w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors',
-            isCut && 'opacity-50',
-            !isSelected && 'hover:bg-accent hover:text-foreground',
-            isSelected && 'text-accent-foreground',
-            isFlashing && 'bg-amber-400/20 ring-1 ring-inset ring-amber-400/70'
-          )}
-          style={{ paddingLeft: `${(node.depth - displayDepthOffset) * 16 + 8}px` }}
-          ref={setRowDragNode}
-          // The OS-drop owner reads the target folder here at drop time.
-          data-file-explorer-drop-dir={rowDropDir}
-          // Let wheel capture rescue scrolling Chromium swallows over draggable rows (file-explorer-drag-scroll-marker).
-          data-explorer-draggable="true"
-          draggable
-          onMouseDownCapture={() => {
-            pressedSegmentRef.current = null
-          }}
-          onDragStart={(event) => {
-            const dragNode = pressedSegmentRef.current ?? node
-            const paths =
-              selectedPaths.has(dragNode.path) && selectedPaths.size > 1
-                ? [...selectedPaths]
-                : [dragNode.path]
-            event.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, dragNode.path)
-            if (paths.length > 1) {
-              event.dataTransfer.setData(WORKSPACE_FILE_PATHS_MIME, encodeWorkspaceFilePaths(paths))
-            }
-            const sourceOwner = resolveDragSourceOwner?.(paths)
-            writeWorkspaceFileDragSourceIfResolved(
-              event.dataTransfer,
-              sourceWorkspaceId,
-              sourceOwner?.executionHostId,
-              sourceOwner?.runtimeEnvironmentId
-            )
-            event.dataTransfer.effectAllowed = 'copyMove'
-            onDragSourceChange(dragNode.path)
+      <FileExplorerRowTooltip
+        node={node}
+        hoveredSegment={hoveredSegment}
+        hoverStat={hoverStat}
+        disabled={menuOpen}
+      >
+        <ContextMenuTrigger asChild>
+          <button
+            data-file-explorer-row=""
+            data-selected={isSelected ? 'true' : undefined}
+            className={cn(
+              'relative flex w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors',
+              isCut && 'opacity-50',
+              !isSelected && 'hover:bg-accent hover:text-foreground',
+              isSelected && 'text-accent-foreground',
+              isFlashing && 'bg-amber-400/20 ring-1 ring-inset ring-amber-400/70'
+            )}
+            style={{ paddingLeft: `${(node.depth - displayDepthOffset) * 16 + 8}px` }}
+            ref={setRowDragNode}
+            // The OS-drop owner reads the target folder here at drop time.
+            data-file-explorer-drop-dir={rowDropDir}
+            // Let wheel capture rescue scrolling Chromium swallows over draggable rows (file-explorer-drag-scroll-marker).
+            data-explorer-draggable="true"
+            draggable
+            onMouseDownCapture={() => {
+              pressedSegmentRef.current = null
+            }}
+            onDragStart={(event) => {
+              const dragNode = pressedSegmentRef.current ?? node
+              const paths =
+                selectedPaths.has(dragNode.path) && selectedPaths.size > 1
+                  ? [...selectedPaths]
+                  : [dragNode.path]
+              event.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, dragNode.path)
+              if (paths.length > 1) {
+                event.dataTransfer.setData(
+                  WORKSPACE_FILE_PATHS_MIME,
+                  encodeWorkspaceFilePaths(paths)
+                )
+              }
+              const sourceOwner = resolveDragSourceOwner?.(paths)
+              writeWorkspaceFileDragSourceIfResolved(
+                event.dataTransfer,
+                sourceWorkspaceId,
+                sourceOwner?.executionHostId,
+                sourceOwner?.runtimeEnvironmentId
+              )
+              event.dataTransfer.effectAllowed = 'copyMove'
+              onDragSourceChange(dragNode.path)
 
-            if (paths.length > 1) {
-              const btn = event.currentTarget
-              const rowW = btn.getBoundingClientRect().width
-              const ghost = createMultiSelectDragGhost(paths, rowW)
+              if (paths.length > 1) {
+                const btn = event.currentTarget
+                const rowW = btn.getBoundingClientRect().width
+                const ghost = createMultiSelectDragGhost(paths, rowW)
 
-              document.body.appendChild(ghost)
-              event.dataTransfer.setDragImage(ghost, 12, 12)
-              setTimeout(() => document.body.removeChild(ghost), 0)
-            }
-          }}
-          onDragEnd={() => onDragSourceChange(null)}
-          onDragOver={handleDragOver}
-          onDragEnter={handleDragEnter}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          onClick={(e) => {
-            const segment = clickedSegmentRef.current
-            clickedSegmentRef.current = null
-            onClick(e)
-            // A plain click on a compact segment selects that folder; the row still toggles as one.
-            if (segment && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
-              onSelectSegment?.(segment)
-            }
-          }}
-          onContextMenuCapture={() => {
-            menuSegmentRef.current = null
-            setMenuSegment(null)
-          }}
-          onDoubleClick={onDoubleClick}
-        >
-          <FileExplorerIndentGuides
-            levels={node.depth - displayDepthOffset}
-            activeLevel={indentGuideActiveLevel}
-          />
-          {node.isDirectory ? (
-            <>
-              <ChevronRight
-                className={cn(
-                  'size-3 shrink-0 text-muted-foreground transition-transform',
-                  isExpanded && 'rotate-90'
-                )}
-              />
-              {isLoading ? (
-                <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
-              ) : showLoadError ? (
-                <CircleAlert className="size-3 shrink-0 text-destructive" />
-              ) : (
-                <FolderIcon
-                  folderPath={node.name}
-                  open={isExpanded}
-                  className="size-3 shrink-0 text-muted-foreground"
+                document.body.appendChild(ghost)
+                event.dataTransfer.setDragImage(ghost, 12, 12)
+                setTimeout(() => document.body.removeChild(ghost), 0)
+              }
+            }}
+            onDragEnd={() => onDragSourceChange(null)}
+            onDragOver={handleDragOver}
+            onDragEnter={handleDragEnter}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            onClick={(e) => {
+              const segment = clickedSegmentRef.current
+              clickedSegmentRef.current = null
+              onClick(e)
+              // A plain click on a compact segment selects that folder; the row still toggles as one.
+              if (segment && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+                onSelectSegment?.(segment)
+              }
+            }}
+            onContextMenuCapture={() => {
+              menuSegmentRef.current = null
+              setMenuSegment(null)
+            }}
+            onDoubleClick={onDoubleClick}
+          >
+            <FileExplorerIndentGuides
+              levels={node.depth - displayDepthOffset}
+              activeLevel={indentGuideActiveLevel}
+            />
+            {node.isDirectory ? (
+              <>
+                <ChevronRight
+                  className={cn(
+                    'size-3 shrink-0 text-muted-foreground transition-transform',
+                    isExpanded && 'rotate-90'
+                  )}
                 />
-              )}
-            </>
-          ) : (
-            <>
-              <span className="size-3 shrink-0" />
-              {node.isSymlink ? (
-                <Link className="size-3 shrink-0 text-muted-foreground" />
-              ) : (
-                React.createElement(FileTypeIcon, {
-                  filePath: node.relativePath || node.name,
-                  className: 'size-3 shrink-0 text-muted-foreground'
-                })
-              )}
-            </>
-          )}
-          <FileExplorerRowName
-            node={node}
-            isSelected={isSelected}
-            selectedSegmentPath={selectedSegmentPath}
-            nodeStatus={nodeStatus}
-            statusColor={statusColor}
-            isIgnored={isIgnored}
-            loadError={showLoadError ? loadError : null}
-            onSegmentClick={(segment) => {
-              clickedSegmentRef.current = segment
-            }}
-            onSegmentPress={(segment) => {
-              pressedSegmentRef.current = segment
-            }}
-            onSegmentContextMenu={(segment) => {
-              menuSegmentRef.current = segment
-              setMenuSegment(segment)
-            }}
-          />
-        </button>
-      </ContextMenuTrigger>
+                {isLoading ? (
+                  <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
+                ) : showLoadError ? (
+                  <CircleAlert className="size-3 shrink-0 text-destructive" />
+                ) : (
+                  <FolderIcon
+                    folderPath={node.name}
+                    open={isExpanded}
+                    className="size-3 shrink-0 text-muted-foreground"
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                <span className="size-3 shrink-0" />
+                {node.isSymlink ? (
+                  <Link className="size-3 shrink-0 text-muted-foreground" />
+                ) : (
+                  React.createElement(FileTypeIcon, {
+                    filePath: node.relativePath || node.name,
+                    className: 'size-3 shrink-0 text-muted-foreground'
+                  })
+                )}
+              </>
+            )}
+            <FileExplorerRowName
+              node={node}
+              isSelected={isSelected}
+              selectedSegmentPath={selectedSegmentPath}
+              nodeStatus={nodeStatus}
+              statusColor={statusColor}
+              isIgnored={isIgnored}
+              loadError={showLoadError ? loadError : null}
+              onSegmentClick={(segment) => {
+                clickedSegmentRef.current = segment
+              }}
+              onSegmentPress={(segment) => {
+                pressedSegmentRef.current = segment
+              }}
+              onSegmentContextMenu={(segment) => {
+                menuSegmentRef.current = segment
+                setMenuSegment(segment)
+              }}
+              onSegmentHover={setHoveredSegment}
+            />
+          </button>
+        </ContextMenuTrigger>
+      </FileExplorerRowTooltip>
       <FileExplorerRowContextMenu
         node={menuNode}
         isExpanded={isExpanded}
