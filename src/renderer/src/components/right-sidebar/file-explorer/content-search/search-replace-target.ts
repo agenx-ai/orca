@@ -12,6 +12,7 @@ import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { normalizeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
 import { editorBufferIdentityOf } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import { editorBufferIdentityKeyOf } from '@/store/slices/editor/buffers/editor-buffer-identity-cache'
 import {
@@ -81,8 +82,29 @@ export function captureSearchReplaceGuard(
   }
 }
 
-/** Edit tabs showing this file in any workspace: same host, path key and buffer identity. */
-export function searchFileEditTabs(state: AppState, file: SearchReplaceFile): OpenFile[] {
+function captureSearchOwnerProvenance(
+  state: AppState,
+  owner: FileSearchResultOwner
+): ReturnType<typeof captureEditorFileOperationProvenance> | null {
+  try {
+    // Opened tabs key by their captured authority (a paired server's own files are `local`), not by the route's `runtime:` id.
+    return captureEditorFileOperationProvenance(
+      state,
+      owner.worktreeId,
+      owner.runtimeEnvironmentId,
+      true,
+      normalizeExecutionHostId(owner.executionHostId) ?? undefined
+    )
+  } catch {
+    return null
+  }
+}
+
+function bufferKeyWithProvenance(
+  state: AppState,
+  file: SearchReplaceFile,
+  operationProvenance: ReturnType<typeof captureEditorFileOperationProvenance>
+): string | null {
   const probe: OpenFile = {
     id: `search-replace:${file.filePath}`,
     filePath: file.filePath,
@@ -92,16 +114,72 @@ export function searchFileEditTabs(state: AppState, file: SearchReplaceFile): Op
     language: '',
     isDirty: false,
     mode: 'edit',
-    // Opened tabs key by their captured authority (a paired server's own files are `local`), not by the route's `runtime:` id.
-    operationProvenance: captureEditorFileOperationProvenance(
-      state,
-      file.owner.worktreeId,
-      file.owner.runtimeEnvironmentId,
-      true,
-      normalizeExecutionHostId(file.owner.executionHostId) ?? undefined
-    )
+    operationProvenance
   }
-  const key = editorBufferIdentityOf(probe, state)?.key
+  return editorBufferIdentityOf(probe, state)?.key ?? null
+}
+
+/** Buffer identity key of a search result file under its owner's captured authority; null when the owner route cannot be verified. */
+export function searchFileBufferKey(state: AppState, file: SearchReplaceFile): string | null {
+  const operationProvenance = captureSearchOwnerProvenance(state, file.owner)
+  return operationProvenance ? bufferKeyWithProvenance(state, file, operationProvenance) : null
+}
+
+/** Buffer identity keys for search result files under one captured owner provenance. */
+export function searchResultBufferKeys(
+  state: AppState,
+  owner: FileSearchResultOwner,
+  files: readonly { filePath: string; relativePath: string }[]
+): Set<string> {
+  const keys = new Set<string>()
+  const operationProvenance = captureSearchOwnerProvenance(state, owner)
+  if (!operationProvenance) {
+    return keys
+  }
+  for (const file of files) {
+    const key = bufferKeyWithProvenance(
+      state,
+      { owner, filePath: file.filePath, relativePath: file.relativePath },
+      operationProvenance
+    )
+    if (key) {
+      keys.add(key)
+    }
+  }
+  return keys
+}
+
+export type SearchOwnedTab = {
+  relativePath: string
+  bufferKey: string
+}
+
+/** Resolves an open edit tab inside `owner.rootPath` whose host and buffer identity match `owner`. */
+export function resolveSearchOwnedTab(
+  state: AppState,
+  owner: FileSearchResultOwner,
+  tab: OpenFile
+): SearchOwnedTab | null {
+  if (!owner.rootPath || tab.mode !== 'edit' || tab.gitRevision) {
+    return null
+  }
+  const bufferKey = editorBufferIdentityKeyOf(tab, state)
+  if (!bufferKey) {
+    return null
+  }
+  const relativePath = relativePathInsideRoot(owner.rootPath, tab.filePath)
+  if (!relativePath) {
+    return null
+  }
+  if (searchFileBufferKey(state, { owner, filePath: tab.filePath, relativePath }) !== bufferKey) {
+    return null
+  }
+  return { relativePath, bufferKey }
+}
+
+/** Edit tabs showing this file in any workspace: same host, path key and buffer identity. */
+export function searchFileEditTabs(state: AppState, file: SearchReplaceFile): OpenFile[] {
+  const key = searchFileBufferKey(state, file)
   if (!key) {
     return []
   }

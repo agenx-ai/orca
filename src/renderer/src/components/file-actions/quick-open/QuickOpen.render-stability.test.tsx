@@ -298,4 +298,48 @@ describe('QuickOpen mounted render stability (#1) and stale deferredQuery guard 
     })
     expect(openQuickOpenFileMock).toHaveBeenCalledTimes(1)
   })
+
+  it('preserves `>` and trailing query when switching to the command palette', async () => {
+    useAppStore.setState({
+      activeModal: 'quick-open',
+      activeWorktreeId: 'wt-1'
+    })
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    roots.push(root)
+
+    await act(async () => {
+      root.render(createElement(QuickOpen))
+    })
+
+    const input = container.querySelector('[data-testid="qo-input"]')
+    if (!(input instanceof HTMLInputElement)) {
+      throw new Error('Expected Quick Open input element')
+    }
+    const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+
+    await act(async () => {
+      valueSetter?.call(input, '>')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(useAppStore.getState().activeModal).toBe('command-palette')
+    expect(useAppStore.getState().modalData.query).toBe('>')
+
+    useAppStore.setState({ activeModal: 'quick-open', modalData: {} })
+    await act(async () => {
+      root.render(createElement(QuickOpen))
+    })
+    const reopenedInput = container.querySelector('[data-testid="qo-input"]')
+    if (!(reopenedInput instanceof HTMLInputElement)) {
+      throw new Error('Expected reopened Quick Open input element')
+    }
+    await act(async () => {
+      valueSetter?.call(reopenedInput, '>split')
+      reopenedInput.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(useAppStore.getState().activeModal).toBe('command-palette')
+    expect(useAppStore.getState().modalData.query).toBe('>split')
+  })
 })

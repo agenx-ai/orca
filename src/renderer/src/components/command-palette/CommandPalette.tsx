@@ -19,6 +19,7 @@ import {
   runCommandPaletteCommand,
   type CommandPaletteCommand
 } from './command-palette-commands'
+import { filterCommandPaletteItem } from './command-palette-search'
 import { useCommandPaletteHistory } from './command-palette-history'
 import {
   captureCommandPaletteTarget,
@@ -77,6 +78,7 @@ export default function CommandPalette(): React.JSX.Element {
   const history = useCommandPaletteHistory()
   const [query, setQuery] = useState(initialQuery)
   const [target, setTarget] = useState<CommandPaletteTarget>(NO_COMMAND_PALETTE_TARGET)
+  const inputRef = useRef<HTMLInputElement>(null)
   const pendingRef = useRef<{
     command: CommandPaletteCommand
     target: CommandPaletteTarget
@@ -147,6 +149,19 @@ export default function CommandPalette(): React.JSX.Element {
       <CommandRow key={command.id} command={command} overrides={overrides} onSelect={choose} />
     ))
 
+  const handleOpenAutoFocus = (event: Event): void => {
+    captureTarget()
+    const input = inputRef.current
+    if (!input) {
+      return
+    }
+    // Place the caret at the end so typing continues after a preserved `>` prefix.
+    event.preventDefault()
+    input.focus()
+    const end = input.value.length
+    input.setSelectionRange(end, end)
+  }
+
   return (
     <CommandDialog
       open={visible}
@@ -155,12 +170,14 @@ export default function CommandPalette(): React.JSX.Element {
           closeModal()
         }
       }}
-      onOpenAutoFocus={captureTarget}
+      commandProps={{ filter: filterCommandPaletteItem }}
+      onOpenAutoFocus={handleOpenAutoFocus}
       onCloseAutoFocus={(event) => event.preventDefault()}
       title={t('commandPalette.title', 'Show All Commands')}
       description={t('commandPalette.description', 'Search for a command to run')}
     >
       <CommandInput
+        ref={inputRef}
         placeholder={t('commandPalette.placeholder', 'Type the name of a command to run.')}
         value={query}
         onValueChange={setQuery}

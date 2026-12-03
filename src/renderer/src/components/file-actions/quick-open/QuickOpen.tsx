@@ -299,7 +299,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         onValueChange={(value) => {
           invalidate()
           if (value.startsWith('>')) {
-            switchToCommandPalette(value.slice(1))
+            switchToCommandPalette(value)
             return
           }
           setQuery(value)

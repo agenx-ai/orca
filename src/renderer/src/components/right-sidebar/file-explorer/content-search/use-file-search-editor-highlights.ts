@@ -6,6 +6,7 @@ import type { FileSearchResultOwner } from '@/lib/files/search/file-search-resul
 import { editorModelRegistry } from '@/lib/editor/monaco/editor-model-registry'
 import { editorTabModelUri } from '@/components/editor/save/queue/editor-save-disk-precondition'
 import { findTextSearchMatches, type TextSearchOptions } from './search-replace-text'
+import { resolveSearchOwnedTab, searchResultBufferKeys } from './search-replace-target'
 
 const REDECORATE_DELAY_MS = 150
 
@@ -48,7 +49,6 @@ export function useFileSearchEditorHighlights({
       return
     }
     const searchOptions = { query, caseSensitive, wholeWord, useRegex }
-    const filePaths = new Set(results.files.map((file) => file.filePath))
     const decorated = new Map<editor.ITextModel, Decorated>()
 
     const decorate = (registry: Registry, model: editor.ITextModel, entry: Decorated): void => {
@@ -84,17 +84,25 @@ export function useFileSearchEditorHighlights({
         return
       }
       const state = useAppStore.getState()
-      const wanted = new Set<editor.ITextModel>()
+      const ownedTabs: { tab: (typeof state.openFiles)[number]; bufferKey: string }[] = []
       for (const tab of state.openFiles) {
-        if (tab.mode !== 'edit' || tab.worktreeId !== owner.worktreeId) {
-          continue
+        const owned = resolveSearchOwnedTab(state, owner, tab)
+        if (owned) {
+          ownedTabs.push({ tab, bufferKey: owned.bufferKey })
         }
-        if (!filePaths.has(tab.filePath)) {
-          continue
-        }
-        const model = registry.editor.getModel(registry.Uri.parse(editorTabModelUri(state, tab)))
-        if (model && !model.isDisposed()) {
-          wanted.add(model)
+      }
+      const resultBufferKeys =
+        ownedTabs.length > 0 ? searchResultBufferKeys(state, owner, results.files) : null
+      const wanted = new Set<editor.ITextModel>()
+      if (resultBufferKeys) {
+        for (const { tab, bufferKey } of ownedTabs) {
+          if (!resultBufferKeys.has(bufferKey)) {
+            continue
+          }
+          const model = registry.editor.getModel(registry.Uri.parse(editorTabModelUri(state, tab)))
+          if (model && !model.isDisposed()) {
+            wanted.add(model)
+          }
         }
       }
       for (const [model, entry] of decorated) {

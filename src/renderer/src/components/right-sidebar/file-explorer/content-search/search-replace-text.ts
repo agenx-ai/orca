@@ -45,7 +45,14 @@ export function buildTextSearchRegExp(options: TextSearchOptions, sticky = false
 }
 
 /** Matches line by line, as ripgrep does without multiline mode; used for highlights and unsaved buffers. */
-export function findTextSearchMatches(text: string, options: TextSearchOptions): TextSearchMatch[] {
+export function findTextSearchMatches(
+  text: string,
+  options: TextSearchOptions,
+  maxMatches?: number
+): TextSearchMatch[] {
+  if (maxMatches !== undefined && maxMatches <= 0) {
+    return []
+  }
   const regex = buildTextSearchRegExp(options)
   if (!regex) {
     return []
@@ -66,6 +73,9 @@ export function findTextSearchMatches(text: string, options: TextSearchOptions):
         offset: lineStart + found.index,
         groups: Array.from(found, (group) => group ?? '')
       })
+      if (maxMatches !== undefined && matches.length >= maxMatches) {
+        return matches
+      }
       if (found[0].length === 0) {
         regex.lastIndex += (content.codePointAt(found.index) ?? 0) > 0xffff ? 2 : 1
       }
