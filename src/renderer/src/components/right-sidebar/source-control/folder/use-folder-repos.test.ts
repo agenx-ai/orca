@@ -30,8 +30,13 @@ vi.mock('./use-folder-repos-scan-progress', () => ({
 vi.mock('./use-folder-repos-settings-recheck', () => ({
   useFolderReposSettingsRecheck: () => {}
 }))
+const watchControlMock = {
+  beginScan: () => {},
+  clearKnownAtStart: () => {},
+  settleScan: () => {}
+}
 vi.mock('./use-folder-repos-watch', () => ({
-  useFolderReposWatch: () => {}
+  useFolderReposWatch: () => watchControlMock
 }))
 vi.mock('./use-folder-repo-actions', () => ({
   useFolderReposDisconnected: () => false,

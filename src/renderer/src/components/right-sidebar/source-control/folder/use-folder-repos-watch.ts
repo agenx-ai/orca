@@ -1,5 +1,6 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { errnoCodeOrUnknown } from '../../../../../../shared/errors/errno-code'
+import type { FolderNestedRepoScanResult } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import {
@@ -9,8 +10,11 @@ import {
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import {
   classifyFolderRepoLayoutChanges,
+  createInFlightRepoRemovals,
   directoryMayContainRepo,
-  payloadMayRemoveInFlightRepo
+  inFlightRemovalsAffectNewRepos,
+  recordInFlightRemovedPaths,
+  resetInFlightRepoRemovals
 } from './folder-repos-watch-filter'
 
 const WATCH_RESCAN_DEBOUNCE_MS = 500
@@ -43,11 +47,13 @@ export function useFolderReposWatch(args: {
   runtimeEnvironmentId: string | null
   knownRepoPaths: { current: readonly string[] }
   runningToken: { current: number | null }
-  watchRescanPending: { current: boolean }
-  watchMissedWhileHidden: { current: boolean }
   runRef: { current: ((force: boolean) => Promise<void>) | null }
   staleRoots: Set<string>
-}): void {
+}): {
+  beginScan: (knownAtStart: readonly string[]) => void
+  clearKnownAtStart: () => void
+  settleScan: (settledRootKey: string, shown: FolderNestedRepoScanResult | null) => void
+} {
   const {
     enabled,
     rootKey,
@@ -58,11 +64,52 @@ export function useFolderReposWatch(args: {
     runtimeEnvironmentId,
     knownRepoPaths,
     runningToken,
-    watchRescanPending,
-    watchMissedWhileHidden,
     runRef,
     staleRoots
   } = args
+  // A root change seen mid-scan reruns once the current one settles.
+  const watchRescanPending = useRef(false)
+  const watchMissedWhileHidden = useRef(false)
+  const knownAtStart = useRef<readonly string[]>([])
+  const inFlightRemovals = useRef(createInFlightRepoRemovals())
+
+  const beginScan = useCallback((known: readonly string[]): void => {
+    knownAtStart.current = known
+    resetInFlightRepoRemovals(inFlightRemovals.current)
+  }, [])
+
+  const clearKnownAtStart = useCallback((): void => {
+    knownAtStart.current = []
+  }, [])
+
+  const settleScan = useCallback(
+    (settledRootKey: string, shown: FolderNestedRepoScanResult | null): void => {
+      if (
+        shown &&
+        inFlightRemovalsAffectNewRepos(
+          inFlightRemovals.current,
+          shown.folderPath,
+          knownAtStart.current,
+          shown.repos.map((repo) => repo.relativePath)
+        )
+      ) {
+        watchRescanPending.current = true
+        staleRoots.add(settledRootKey)
+      }
+      resetInFlightRepoRemovals(inFlightRemovals.current)
+      if (!watchRescanPending.current) {
+        return
+      }
+      watchRescanPending.current = false
+      if (document.visibilityState !== 'visible') {
+        watchMissedWhileHidden.current = true
+      } else {
+        // The marker change invalidates the cached scan, so bypass its freshness window.
+        queueMicrotask(() => void runRef.current?.(true))
+      }
+    },
+    [runRef, staleRoots]
+  )
 
   useEffect(() => {
     if (!enabled || !rootKey || !folderPath || !folderWorktree || !target) {
@@ -164,13 +211,15 @@ export function useFolderReposWatch(args: {
       ) {
         return
       }
-      // The watch prunes `.git`, so a directory delete or move-out outside known repos during a
-      // scan may hide a newly discovered checkout that disappeared mid-scan.
-      if (
-        runningToken.current !== null &&
-        payloadMayRemoveInFlightRepo(payload, folderPath, knownRepoPaths.current)
-      ) {
-        watchRescanPending.current = true
+      // The watch prunes `.git`, so record paths removed mid-scan and match them against newly
+      // discovered repos once the scan settles.
+      if (runningToken.current !== null) {
+        recordInFlightRemovedPaths(
+          inFlightRemovals.current,
+          payload,
+          folderPath,
+          knownRepoPaths.current
+        )
       }
       const layout = classifyFolderRepoLayoutChanges(payload, folderPath, knownRepoPaths.current)
       if (layout.rescan) {
@@ -235,8 +284,8 @@ export function useFolderReposWatch(args: {
     runningToken,
     runtimeEnvironmentId,
     staleRoots,
-    target,
-    watchMissedWhileHidden,
-    watchRescanPending
+    target
   ])
+
+  return { beginScan, clearKnownAtStart, settleScan }
 }

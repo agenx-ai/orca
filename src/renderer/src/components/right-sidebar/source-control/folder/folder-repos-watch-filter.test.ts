@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest'
 import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
   classifyFolderRepoLayoutChanges,
+  createInFlightRepoRemovals,
+  inFlightRemovalsAffectNewRepos,
   payloadAffectedRepoPaths,
-  payloadMayRemoveInFlightRepo,
+  recordInFlightRemovedPaths,
+  resetInFlightRepoRemovals,
   type WatchedFolderRepo
 } from './folder-repos-watch-filter'
 
@@ -133,57 +136,142 @@ describe('classifyFolderRepoLayoutChanges', () => {
   })
 })
 
-describe('payloadMayRemoveInFlightRepo', () => {
-  it('ignores file deletes and deletes inside known repos, but flags outer directory deletes and move-outs', () => {
+describe('in-flight repo removal tracking', () => {
+  it('ignores continuous ordinary file deletes under a root repo even without isDirectory', () => {
     const root = '/work/root'
-    const known = ['existing']
+    const known = ['.']
+    const removals = createInFlightRepoRemovals()
+
+    recordInFlightRemovedPaths(
+      removals,
+      {
+        worktreePath: root,
+        events: [
+          { kind: 'delete', absolutePath: '/work/root/tmp/a.tmp' },
+          { kind: 'delete', absolutePath: '/work/root/dist/bundle.js' },
+          { kind: 'delete', absolutePath: '/work/root/new-repo/file.tmp' }
+        ]
+      },
+      root,
+      known
+    )
+
+    expect(inFlightRemovalsAffectNewRepos(removals, root, known, ['.'])).toBe(false)
+    expect(inFlightRemovalsAffectNewRepos(removals, root, known, ['.', 'new-repo'])).toBe(false)
+  })
+
+  it('flags a newly discovered nested repo deleted or moved out under a root repo mid-scan', () => {
+    const root = '/work/root'
+    const known = ['.', 'existing']
+    const removals = createInFlightRepoRemovals()
+
+    recordInFlightRemovedPaths(
+      removals,
+      {
+        worktreePath: root,
+        events: [
+          { kind: 'delete', absolutePath: '/work/root/new-nested-repo' },
+          {
+            kind: 'rename',
+            oldAbsolutePath: '/work/root/packages',
+            absolutePath: '/outside/packages'
+          }
+        ]
+      },
+      root,
+      known
+    )
+
+    expect(inFlightRemovalsAffectNewRepos(removals, root, known, ['.', 'existing'])).toBe(false)
     expect(
-      payloadMayRemoveInFlightRepo(
-        {
-          worktreePath: root,
-          events: [
-            { kind: 'delete', absolutePath: '/work/root/existing/tmp.txt' },
-            { kind: 'delete', absolutePath: '/work/root/scratch/file.tmp', isDirectory: false },
-            {
-              kind: 'rename',
-              oldAbsolutePath: '/work/root/existing/dist',
-              absolutePath: '/outside/dist',
-              isDirectory: true
-            }
-          ]
-        },
-        root,
-        known
-      )
+      inFlightRemovalsAffectNewRepos(removals, root, known, ['.', 'existing', 'new-nested-repo'])
+    ).toBe(true)
+    expect(
+      inFlightRemovalsAffectNewRepos(removals, root, known, ['.', 'existing', 'packages/api'])
+    ).toBe(true)
+    expect(
+      inFlightRemovalsAffectNewRepos(removals, root, known, ['.', 'existing', 'packages-other/api'])
     ).toBe(false)
+  })
 
-    expect(
-      payloadMayRemoveInFlightRepo(
-        {
-          worktreePath: root,
-          events: [{ kind: 'delete', absolutePath: '/work/root/new-repo' }]
-        },
-        root,
-        known
-      )
-    ).toBe(true)
+  it('matches Windows case variants and skips deletes inside already-known nested repos', () => {
+    const root = 'C:\\Work\\Root'
+    const known = ['.', 'existing']
+    const removals = createInFlightRepoRemovals()
 
+    recordInFlightRemovedPaths(
+      removals,
+      {
+        worktreePath: root,
+        events: [
+          { kind: 'delete', absolutePath: 'c:\\work\\root\\EXISTING\\dist\\a.js' },
+          { kind: 'delete', absolutePath: 'c:\\work\\root\\existing\\tmp.txt' },
+          { kind: 'delete', absolutePath: 'c:\\work\\root\\scratch\\file.tmp', isDirectory: false }
+        ]
+      },
+      root,
+      known,
+      2
+    )
+    expect(removals.paths.size).toBe(0)
+    expect(removals.overflow).toBe(false)
+
+    recordInFlightRemovedPaths(
+      removals,
+      {
+        worktreePath: root,
+        events: [{ kind: 'delete', absolutePath: 'c:\\work\\root\\Packages\\New-Repo' }]
+      },
+      root,
+      known,
+      2
+    )
     expect(
-      payloadMayRemoveInFlightRepo(
-        {
-          worktreePath: root,
-          events: [
-            {
-              kind: 'rename',
-              oldAbsolutePath: '/work/root/new-group',
-              absolutePath: '/outside/new-group',
-              isDirectory: true
-            }
-          ]
-        },
-        root,
-        known
-      )
+      inFlightRemovalsAffectNewRepos(removals, root, known, ['.', 'existing', 'packages/new-repo'])
     ).toBe(true)
+  })
+
+  it('falls back to rescan once when the candidate cap overflows with new repos, and resets cleanly', () => {
+    const root = '/work/root'
+    const known = ['.']
+    const removals = createInFlightRepoRemovals()
+
+    recordInFlightRemovedPaths(
+      removals,
+      {
+        worktreePath: root,
+        events: [
+          { kind: 'delete', absolutePath: '/work/root/tmp/repeat.tmp' },
+          { kind: 'delete', absolutePath: '/work/root/tmp/repeat.tmp' },
+          { kind: 'delete', absolutePath: '/work/root/tmp/second.tmp' }
+        ]
+      },
+      root,
+      known,
+      2
+    )
+    expect(removals.overflow).toBe(false)
+    expect(inFlightRemovalsAffectNewRepos(removals, root, known, ['.', 'new-repo'])).toBe(false)
+
+    recordInFlightRemovedPaths(
+      removals,
+      {
+        worktreePath: root,
+        events: [{ kind: 'delete', absolutePath: '/work/root/tmp/third.tmp' }]
+      },
+      root,
+      known,
+      2
+    )
+    expect(removals.overflow).toBe(true)
+    // No newly discovered nested repos: even on overflow, ordinary root-repo churn does not rescan.
+    expect(inFlightRemovalsAffectNewRepos(removals, root, known, ['.'])).toBe(false)
+    // With a newly discovered nested repo present, overflow falls back to rescan once.
+    expect(inFlightRemovalsAffectNewRepos(removals, root, known, ['.', 'new-repo'])).toBe(true)
+
+    resetInFlightRepoRemovals(removals)
+    expect(removals.overflow).toBe(false)
+    expect(removals.paths.size).toBe(0)
+    expect(inFlightRemovalsAffectNewRepos(removals, root, known, ['.', 'new-repo'])).toBe(false)
   })
 })

@@ -64,9 +64,6 @@ export function useFolderReposScan(args: {
   const requestToken = useRef(0)
   const runningToken = useRef<number | null>(null)
   const manualRescanPending = useRef(false)
-  // A root change seen mid-scan reruns once the current one settles.
-  const watchRescanPending = useRef(false)
-  const watchMissedWhileHidden = useRef(false)
   // Last settings seen or used, so a failed scan can still notice later edits or a moved root.
   const settingsBaseline = useRef<{ fingerprint: string; folderPath?: string } | null>(null)
   const runRef = useRef<((force: boolean) => Promise<void>) | null>(null)
@@ -95,6 +92,24 @@ export function useFolderReposScan(args: {
       : null
   )
 
+  const {
+    beginScan: beginWatchScan,
+    clearKnownAtStart: clearWatchKnownAtStart,
+    settleScan: settleWatchScan
+  } = useFolderReposWatch({
+    enabled,
+    rootKey,
+    folderWorktree,
+    folderPath,
+    connectionId,
+    target,
+    runtimeEnvironmentId,
+    knownRepoPaths,
+    runningToken,
+    runRef,
+    staleRoots: staleFolderReposRoots
+  })
+
   const applyResult = useCallback((key: string, next: FolderNestedRepoScanResult): void => {
     setResult(next)
     setResultRootKey(key)
@@ -111,6 +126,10 @@ export function useFolderReposScan(args: {
       setSettingsVerified(false)
       setRootVerified(false)
       let cached = peekFolderRepos(rootKey)
+      beginWatchScan(
+        cached ? cached.result.repos.map((repo) => repo.relativePath) : knownRepoPaths.current
+      )
+      let settledResult: FolderNestedRepoScanResult | null = null
       if (cached) {
         applyResult(rootKey, cached.result)
       }
@@ -142,6 +161,7 @@ export function useFolderReposScan(args: {
             if (!sameRoot && cached) {
               // Another real folder's list: drop it now, never as a fallback for a failed scan.
               cached = undefined
+              clearWatchKnownAtStart()
               setResult(null)
               setResultRootKey(rootKey)
               setLoading(true)
@@ -153,6 +173,7 @@ export function useFolderReposScan(args: {
         const next = loaded.result
         if (token === requestToken.current) {
           const shown = folderReposScanResultToShow(next, cached?.result)
+          settledResult = shown
           applyResult(rootKey, shown)
           setStopped(next.stopped)
           settingsBaseline.current = {
@@ -190,25 +211,20 @@ export function useFolderReposScan(args: {
         runningToken.current = null
         setLoading(false)
         setScanning(false)
-        if (watchRescanPending.current) {
-          watchRescanPending.current = false
-          if (document.visibilityState !== 'visible') {
-            watchMissedWhileHidden.current = true
-          } else {
-            // The marker change invalidates the cached scan, so bypass its freshness window.
-            queueMicrotask(() => void runRef.current?.(true))
-          }
-        }
+        settleWatchScan(rootKey, settledResult)
       }
     },
     [
       applyResult,
       beginScan,
+      beginWatchScan,
+      clearWatchKnownAtStart,
       enabled,
       endScan,
       folderWorktree,
       includeRootRepo,
       rootKey,
+      settleWatchScan,
       startPreflight,
       target
     ]
@@ -287,22 +303,6 @@ export function useFolderReposScan(args: {
     reconnectRescanPending.current = false
     void runRef.current?.(true)
   }, [transportReady])
-
-  useFolderReposWatch({
-    enabled,
-    rootKey,
-    folderWorktree,
-    folderPath,
-    connectionId,
-    target,
-    runtimeEnvironmentId,
-    knownRepoPaths,
-    runningToken,
-    watchRescanPending,
-    watchMissedWhileHidden,
-    runRef,
-    staleRoots: staleFolderReposRoots
-  })
 
   return {
     result: resultRootKey === rootKey ? result : null,

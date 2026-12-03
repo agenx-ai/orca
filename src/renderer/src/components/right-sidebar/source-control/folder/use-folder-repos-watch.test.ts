@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { FolderNestedRepoScanResult } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
@@ -38,9 +39,32 @@ function emit(
   )
 }
 
+function settledResult(repoPaths: readonly string[]): FolderNestedRepoScanResult {
+  return {
+    folderPath: root,
+    repos: repoPaths.map((relativePath) => ({
+      relativePath,
+      displayName: relativePath,
+      depth: relativePath === '.' ? 0 : relativePath.split('/').length,
+      branch: 'main'
+    })),
+    durationMs: 1,
+    maxDepth: 5,
+    maxRepos: 100,
+    settingsFingerprint: 'fp-1',
+    settingsError: false,
+    autorefresh: true,
+    autofetch: false,
+    autofetchPeriod: 180,
+    stopped: false,
+    timedOut: false,
+    truncated: false
+  }
+}
+
 function watch(overrides?: { knownRepoPaths?: readonly string[]; runningToken?: number | null }) {
   const scan = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
-  const watchRescanPending = { current: false }
+  const runningToken = { current: overrides?.runningToken ?? null }
   const args = {
     enabled: true,
     rootKey: root,
@@ -50,17 +74,20 @@ function watch(overrides?: { knownRepoPaths?: readonly string[]; runningToken?: 
     knownRepoPaths: {
       current: overrides?.knownRepoPaths ?? [knownRepo]
     },
-    runningToken: { current: overrides?.runningToken ?? null },
-    watchRescanPending,
-    watchMissedWhileHidden: { current: false },
+    runningToken,
     runRef: { current: scan },
     staleRoots: new Set<string>()
   }
   const localTarget = () => ({ kind: 'local' as const })
-  const { rerender } = renderHook((target) => useFolderReposWatch({ ...args, target }), {
+  const { result, rerender } = renderHook((target) => useFolderReposWatch({ ...args, target }), {
     initialProps: localTarget()
   })
-  return { scan, watchRescanPending, rebuild: () => rerender(localTarget()) }
+  return {
+    scan,
+    runningToken,
+    control: result.current,
+    rebuild: () => rerender(localTarget())
+  }
 }
 
 beforeEach(() => {
@@ -242,28 +269,67 @@ it.each([
   expect(scan).toHaveBeenCalledWith(true)
 })
 
-it('ignores file deletes and known-repo interior deletes during a scan, but queues rescan for outer directory deletes or move-outs', async () => {
-  const { scan, watchRescanPending } = watch({ knownRepoPaths: [knownRepo], runningToken: 1 })
+it('does not rescan when ordinary files are continuously deleted under a root repo during a scan', async () => {
+  const { scan, control } = watch({ knownRepoPaths: ['.'], runningToken: 1 })
+  control.beginScan(['.'])
+  // Local delete events omit `isDirectory`.
+  emit(
+    { path: 'tmp/hot-1.tmp', kind: 'delete' },
+    { path: 'dist/chunk.js', kind: 'delete' },
+    { path: 'build/cache.json', kind: 'delete' }
+  )
+  control.settleScan(root, settledResult(['.']))
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(scan).not.toHaveBeenCalled()
+})
+
+it('rescans once on settle when a newly discovered nested repo is deleted or moved out mid-scan under a root repo', async () => {
+  const { scan, control } = watch({ knownRepoPaths: ['.', knownRepo], runningToken: 1 })
+
+  // Deleting inside a known nested repo does not trigger a rescan on settle.
+  control.beginScan(['.', knownRepo])
   emit(
     { path: 'existing/tmp.txt', kind: 'delete' },
-    { path: 'existing/dist', kind: 'delete', isDirectory: true },
-    { path: 'scratch/temp.log', kind: 'delete', isDirectory: false }
+    { path: 'existing/dist', kind: 'delete', isDirectory: true }
   )
-  await act(() => vi.runAllTimersAsync())
-  expect(watchRescanPending.current).toBe(false)
+  control.settleScan(root, settledResult(['.', knownRepo]))
+  await act(async () => {
+    await Promise.resolve()
+  })
   expect(scan).not.toHaveBeenCalled()
 
-  // A newly discovered repo outside knownRepoPaths deleted mid-scan must queue a follow-up rescan.
+  // Deleting a newly discovered nested repo mid-scan triggers one rescan when that repo appears.
+  control.beginScan(['.', knownRepo])
   emit({ path: 'new-repo', kind: 'delete' })
-  expect(watchRescanPending.current).toBe(true)
+  control.settleScan(root, settledResult(['.', knownRepo, 'new-repo']))
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(scan).toHaveBeenCalledTimes(1)
+  expect(scan).toHaveBeenCalledWith(true)
+  scan.mockClear()
 
-  // Moving an outer directory out of the root during a scan also queues a follow-up rescan.
-  watchRescanPending.current = false
+  // Settling the follow-up scan without another removal does not loop.
+  control.beginScan(['.', knownRepo, 'new-repo'])
+  control.settleScan(root, settledResult(['.', knownRepo]))
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(scan).not.toHaveBeenCalled()
+
+  // Moving out an ancestor of a newly discovered repo mid-scan also triggers one rescan.
+  control.beginScan(['.', knownRepo])
   emit({
     oldPath: 'new-group',
     absolutePath: '/outside/new-group',
-    kind: 'rename',
-    isDirectory: true
+    kind: 'rename'
   })
-  expect(watchRescanPending.current).toBe(true)
+  control.settleScan(root, settledResult(['.', knownRepo, 'new-group/sub']))
+  await act(async () => {
+    await Promise.resolve()
+  })
+  expect(scan).toHaveBeenCalledTimes(1)
+  expect(scan).toHaveBeenCalledWith(true)
 })

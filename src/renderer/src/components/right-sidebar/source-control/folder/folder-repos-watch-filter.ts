@@ -105,7 +105,23 @@ export function classifyFolderRepoLayoutChanges(
   return { rescan, followUp, directories }
 }
 
-function isInsideKnownRepo(
+export const MAX_IN_FLIGHT_REMOVAL_PATHS = 256
+
+export type InFlightRepoRemovals = {
+  paths: Set<string>
+  overflow: boolean
+}
+
+export function createInFlightRepoRemovals(): InFlightRepoRemovals {
+  return { paths: new Set(), overflow: false }
+}
+
+export function resetInFlightRepoRemovals(removals: InFlightRepoRemovals): void {
+  removals.paths.clear()
+  removals.overflow = false
+}
+
+function isInsideKnownNestedRepo(
   relativePath: string,
   knownRepoPaths: readonly string[],
   caseInsensitive: boolean
@@ -115,8 +131,10 @@ function isInsideKnownRepo(
   }
   const candidate = repoPathKey(relativePath, caseInsensitive)
   return knownRepoPaths.some((repoPath) => {
+    // Do not treat the folder root repo as containing every subdirectory, or deletions of newly
+    // discovered nested repos under a root repo would be skipped while a scan is in flight.
     if (repoPath === FOLDER_ROOT_REPO_PATH) {
-      return true
+      return false
     }
     const repoKey = repoPathKey(repoPath, caseInsensitive)
     return candidate.startsWith(`${repoKey}/`)
@@ -124,35 +142,101 @@ function isInsideKnownRepo(
 }
 
 /**
- * While a scan is in flight, a newly discovered checkout (not yet in `knownRepoPaths`) may be
- * deleted or moved out of the folder root; native watches prune `.git` and may only report the
- * outer directory. Ordinary file deletes (`isDirectory === false`) and paths inside already-known
- * repos are skipped so active working-tree churn does not loop rescans.
+ * Record paths deleted or moved out of the folder root while a scan is in flight. Local delete
+ * events omit `isDirectory`, so ordinary file churn cannot be distinguished upfront; once the scan
+ * settles, `inFlightRemovalsAffectNewRepos` checks whether any newly discovered repo fell under
+ * one of these paths.
  */
-export function payloadMayRemoveInFlightRepo(
+export function recordInFlightRemovedPaths(
+  removals: InFlightRepoRemovals,
   payload: FsChangedPayload,
   folderPath: string,
-  knownRepoPaths: readonly string[]
-): boolean {
+  knownRepoPaths: readonly string[],
+  maxPaths = MAX_IN_FLIGHT_REMOVAL_PATHS
+): void {
+  if (removals.overflow) {
+    return
+  }
   const caseInsensitive = isCaseInsensitiveRuntimeRoot(folderPath)
-  return payload.events.some((event) => {
+  const record = (relativePath: string): void => {
+    if (
+      removals.overflow ||
+      relativePath === '' ||
+      isInsideKnownNestedRepo(relativePath, knownRepoPaths, caseInsensitive)
+    ) {
+      return
+    }
+    const key = repoPathKey(relativePath, caseInsensitive)
+    if (removals.paths.has(key)) {
+      return
+    }
+    if (removals.paths.size >= maxPaths) {
+      removals.overflow = true
+      return
+    }
+    removals.paths.add(key)
+  }
+  for (const event of payload.events) {
     if (event.isDirectory === false) {
-      return false
+      continue
     }
     if (event.kind === 'delete') {
-      const paths = eventRelativePaths(event, folderPath)
-      return paths.some((path) => !isInsideKnownRepo(path, knownRepoPaths, caseInsensitive))
-    }
-    if (event.kind === 'rename' && event.oldAbsolutePath) {
+      for (const path of eventRelativePaths(event, folderPath)) {
+        record(path)
+      }
+    } else if (event.kind === 'rename' && event.oldAbsolutePath) {
       const oldRelative = relativePathInsideRoot(folderPath, event.oldAbsolutePath)
       const newRelative = relativePathInsideRoot(folderPath, event.absolutePath)
       if (oldRelative === null || newRelative !== null) {
-        return false
+        continue
       }
       const normalizedOld = isWindowsAbsolutePathLike(folderPath)
         ? normalizeRuntimePathSeparators(oldRelative)
         : oldRelative
-      return !isInsideKnownRepo(normalizedOld, knownRepoPaths, caseInsensitive)
+      record(normalizedOld)
+    }
+  }
+}
+
+/**
+ * True when a repo newly discovered by the settled scan (absent at scan start) equals or lies
+ * under a path removed mid-scan, or when the candidate cap overflowed with new repos present.
+ */
+export function inFlightRemovalsAffectNewRepos(
+  removals: Readonly<InFlightRepoRemovals>,
+  folderPath: string,
+  knownRepoPathsAtStart: readonly string[],
+  discoveredRepoPaths: readonly string[]
+): boolean {
+  if (!removals.overflow && removals.paths.size === 0) {
+    return false
+  }
+  const caseInsensitive = isCaseInsensitiveRuntimeRoot(folderPath)
+  const knownKeys = new Set(
+    knownRepoPathsAtStart.map((repoPath) => repoPathKey(repoPath, caseInsensitive))
+  )
+  const newRepoKeys: string[] = []
+  for (const repoPath of discoveredRepoPaths) {
+    // Root repo removal is caught by `.git` / root events in `classifyFolderRepoLayoutChanges`.
+    if (repoPath === FOLDER_ROOT_REPO_PATH) {
+      continue
+    }
+    const repoKey = repoPathKey(repoPath, caseInsensitive)
+    if (!knownKeys.has(repoKey)) {
+      newRepoKeys.push(repoKey)
+    }
+  }
+  if (newRepoKeys.length === 0) {
+    return false
+  }
+  if (removals.overflow) {
+    return true
+  }
+  return newRepoKeys.some((repoKey) => {
+    for (const removed of removals.paths) {
+      if (repoKey === removed || repoKey.startsWith(`${removed}/`)) {
+        return true
+      }
     }
     return false
   })
