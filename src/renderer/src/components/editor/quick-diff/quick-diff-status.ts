@@ -88,3 +88,42 @@ export function quickDiffBlameIndexes(blame: GitBlameResult): boolean | undefine
   }
   return undefined
 }
+
+/**
+ * True while this repository's status is actively kept fresh — either by the active single-repo
+ * status poller or by an open Source Control panel observing this repo in the current scope.
+ * Cached `gitStatusByWorktree` entries linger after SCM closes or when status is truncated.
+ */
+export function isQuickDiffStatusObserved(params: {
+  panelVisible: boolean
+  hasStatusEntries: boolean
+  statusTruncated?: boolean
+  activeWorktreePolled?: boolean
+  liveScopeKey: string | null
+  publishedScopeKey: string | null
+  repos: readonly { key: string; worktreeId: string }[]
+  selectedKeys: readonly string[]
+  worktreeId: string | undefined
+}): boolean {
+  const {
+    panelVisible,
+    hasStatusEntries,
+    statusTruncated,
+    activeWorktreePolled,
+    liveScopeKey,
+    publishedScopeKey,
+    repos,
+    selectedKeys,
+    worktreeId
+  } = params
+  if (!hasStatusEntries || statusTruncated || !worktreeId) {
+    return false
+  }
+  if (activeWorktreePolled) {
+    return true
+  }
+  if (!panelVisible || liveScopeKey === null || publishedScopeKey !== liveScopeKey) {
+    return false
+  }
+  return repos.some((repo) => selectedKeys.includes(repo.key) && repo.worktreeId === worktreeId)
+}

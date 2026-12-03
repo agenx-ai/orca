@@ -258,17 +258,21 @@ test('the staged attribution follows an index rewrite that keeps the status row'
   await line(secondEdit).click()
   await expect.poll(blameOn(secondEdit)).toContain('未提交的更改')
 
-  // Restage in one index write: the second edit replaces the first, and both rows stay M +1 -1.
+  // Restage in one index write: the second edit replaces the first, and both rows stay M +1 -1
+  // while the staged row's indexOid advances to the new blob.
   const sampleRows = () =>
     orcaPage.evaluate(() =>
-      JSON.stringify(
-        Object.values(window.__store!.getState().gitStatusByWorktree).find((entries) =>
-          entries.some((entry) => entry.path === 'sample.ts')
-        )
+      Object.values(window.__store!.getState().gitStatusByWorktree).find((entries) =>
+        entries.some((entry) => entry.path === 'sample.ts')
       )
     )
+  const stripIndexOid = (rows: Awaited<ReturnType<typeof sampleRows>>) =>
+    JSON.stringify(rows?.map(({ indexOid: _indexOid, ...rest }) => rest))
   const rowsBefore = await sampleRows()
-  expect(rowsBefore).toContain('"area":"staged"')
+  const stagedBefore = rowsBefore?.find(
+    (entry) => entry.path === 'sample.ts' && entry.area === 'staged'
+  )
+  expect(stagedBefore).toBeDefined()
   const blob = execFileSync('git', ['-C', repo, 'hash-object', '-w', '--stdin'], {
     input: text(ALPHA, secondEdit),
     encoding: 'utf8',
@@ -277,6 +281,11 @@ test('the staged attribution follows an index rewrite that keeps the status row'
   git(repo, 'update-index', '--cacheinfo', `100644,${blob},sample.ts`)
   // The editor keeps focus, so only the next status read can bring the new index text.
   await expect.poll(blameOn(secondEdit), { timeout: 40_000 }).toContain('已暂存的更改')
-  // Equal rows: the store kept its array, so the unchanged-read path made the change visible.
-  expect(await sampleRows()).toBe(rowsBefore)
+  const rowsAfter = await sampleRows()
+  const stagedAfter = rowsAfter?.find(
+    (entry) => entry.path === 'sample.ts' && entry.area === 'staged'
+  )
+  expect(stripIndexOid(rowsAfter)).toBe(stripIndexOid(rowsBefore))
+  expect(stagedAfter?.indexOid).toBe(blob)
+  expect(stagedAfter?.indexOid).not.toBe(stagedBefore?.indexOid)
 })

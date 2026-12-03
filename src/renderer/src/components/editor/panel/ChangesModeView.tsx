@@ -1,7 +1,13 @@
 import React from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
+import {
+  HOST_STARTED,
+  USER_RETRY,
+  type DiffContent,
+  type ReloadContentOptions
+} from '../loading/editor-panel-content-types'
+import { EditorFileLoadErrorView } from '../loading/EditorFileLoadErrorView'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import { ConflictBanner } from '../conflict-review/ConflictComponents'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
@@ -20,10 +26,11 @@ export function ChangesModeView({
   viewStateScopeId,
   diffViewStateKey,
   onContentChange,
-  onSave
+  onSave,
+  reloadContent
 }: {
   activeFile: OpenFile
-  dc: GitDiffResult | undefined
+  dc: DiffContent | undefined
   modifiedContent: string
   activeConflictEntry: GitStatusEntry | null
   resolvedLanguage: string
@@ -32,6 +39,7 @@ export function ChangesModeView({
   diffViewStateKey: string
   onContentChange: (content: string) => void
   onSave: (content: string) => Promise<boolean>
+  reloadContent?: (file: OpenFile, options?: ReloadContentOptions) => void
 }): React.JSX.Element {
   const t = useTranslate()
   if (!dc) {
@@ -39,6 +47,16 @@ export function ChangesModeView({
       <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
         {t('auto.components.editor.ChangesModeView.54e0035b15', 'Loading diff...')}
       </div>
+    )
+  }
+  if (dc.loadError) {
+    return (
+      <EditorFileLoadErrorView
+        message={dc.modifiedContent}
+        worktreeId={activeFile.worktreeId}
+        onRetry={reloadContent ? () => reloadContent(activeFile, USER_RETRY) : undefined}
+        onHostStarted={reloadContent ? () => reloadContent(activeFile, HOST_STARTED) : undefined}
+      />
     )
   }
   if (dc.kind === 'binary') {

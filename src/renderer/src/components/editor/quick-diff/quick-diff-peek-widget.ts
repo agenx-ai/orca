@@ -1,6 +1,7 @@
 import type { editor } from 'monaco-editor'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { translate } from '@/i18n/i18n'
+import { guardDiffEditorRevert } from '../diff/hunk-staging/diff-editor-revert-guard'
 import {
   quickDiffChangeType,
   quickDiffModifiedEndLine,
@@ -37,7 +38,11 @@ export function createQuickDiffPeekWidget(
   outer: editor.IStandaloneCodeEditor,
   original: editor.ITextModel,
   readOnly: boolean,
-  onEscape: () => void
+  onEscape: () => void,
+  options?: {
+    verifyRevert?: () => Promise<boolean>
+    onAfterRevert?: () => void
+  }
 ): QuickDiffPeekWidget {
   const container = document.createElement('div')
   container.className = 'orca-quick-diff-peek'
@@ -64,6 +69,7 @@ export function createQuickDiffPeekWidget(
     minimap: { enabled: false },
     readOnly,
     renderGutterMenu: false,
+    renderMarginRevertIcon: false,
     renderIndicators: false,
     renderOverviewRuler: false,
     renderSideBySide: false,
@@ -120,6 +126,9 @@ export function createQuickDiffPeekWidget(
       }, 0)
     }
   })
+  const revertGuard = options?.verifyRevert
+    ? guardDiffEditorRevert(diffEditor, options.verifyRevert, options.onAfterRevert)
+    : null
   const layoutChanged = outer.onDidLayoutChange(layout)
   const escapeAction = diffEditor.getModifiedEditor().addAction({
     id: 'orca.quickDiff.close',
@@ -191,6 +200,7 @@ export function createQuickDiffPeekWidget(
     hasFocus: () => diffEditor.hasTextFocus(),
     dispose: () => {
       disposed = true
+      revertGuard?.dispose()
       escapeAction.dispose()
       diffUpdated.dispose()
       layoutChanged.dispose()

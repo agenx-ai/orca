@@ -96,6 +96,26 @@ describe('restoreCommitFile', () => {
     expect(mocks.writeFile).toHaveBeenCalledWith(context, '/repo/f.ts', 'big\n')
   })
 
+  it('refuses a render-limited fallback diff instead of writing an empty file', async () => {
+    mocks.readRevision.mockResolvedValue({ content: '', isBinary: false, loadError: 'too large' })
+    mocks.refDiff.mockResolvedValue({
+      kind: 'text',
+      originalContent: '',
+      modifiedContent: '',
+      originalIsBinary: false,
+      modifiedIsBinary: false,
+      largeDiffRenderLimit: {
+        limited: true,
+        reason: 'character-count',
+        lineCounts: null,
+        characterCount: 7_000_000,
+        limits: { maxLinesPerSide: 120_000, maxCombinedCharacters: 6_000_000 }
+      }
+    })
+    await expect(restoreCommitFile(context, OID, 'f.ts', true)).rejects.toThrow(/too large/)
+    expect(mocks.writeFile).not.toHaveBeenCalled()
+  })
+
   it('reports the blame failure when the host cannot compare', async () => {
     mocks.readRevision.mockResolvedValue({ content: '', isBinary: false, loadError: 'too large' })
     await expect(restoreCommitFile(context, OID, 'f.ts', false)).rejects.toThrow('too large')

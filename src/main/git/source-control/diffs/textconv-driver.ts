@@ -54,15 +54,21 @@ export async function hasTextconvDriver(
   }
 }
 
+export type CheckoutFilterInfo = {
+  hasDriver: boolean
+  /** Named `filter=<driver>` attribute, if any; enforced via `-c filter.<driver>.required=true`. */
+  filterDriver?: string
+}
+
 /**
  * Whether `cat-file --filters` must run for a checkout-side read: either a clean/smudge `filter`
  * attribute (e.g. LFS, including images/PDFs) or a `diff.<driver>.textconv`; never rejects.
  */
-export async function hasCheckoutFilter(
+export async function resolveCheckoutFilter(
   worktreePath: string,
   filePath: string,
   options: GitRuntimeOptions = {}
-): Promise<boolean> {
+): Promise<CheckoutFilterInfo> {
   const gitPath = filePath.replace(/\\/g, '/')
   const readOptions = gitReadOptionsForWorktree(worktreePath, options)
   try {
@@ -73,13 +79,23 @@ export async function hasCheckoutFilter(
     // -z output is `<path>\0diff\0<diffVal>\0<path>\0filter\0<filterVal>\0`.
     const fields = stdout.split('\0')
     if (isNamedGitAttr(fields[5])) {
-      return true
+      return { hasDriver: true, filterDriver: fields[5] }
     }
     if (isImageOrPdfPreviewPath(filePath)) {
-      return false
+      return { hasDriver: false }
     }
-    return isNamedGitAttr(fields[2]) ? await driverHasTextconv(fields[2], readOptions) : false
+    return {
+      hasDriver: isNamedGitAttr(fields[2]) ? await driverHasTextconv(fields[2], readOptions) : false
+    }
   } catch {
-    return false
+    return { hasDriver: false }
   }
+}
+
+export async function hasCheckoutFilter(
+  worktreePath: string,
+  filePath: string,
+  options: GitRuntimeOptions = {}
+): Promise<boolean> {
+  return (await resolveCheckoutFilter(worktreePath, filePath, options)).hasDriver
 }

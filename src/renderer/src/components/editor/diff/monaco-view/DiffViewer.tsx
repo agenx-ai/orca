@@ -62,6 +62,7 @@ export default function DiffViewer({
   largeDiffRenderLimit,
   largeDiffSaveContentAvailable,
   originalConversionFailed,
+  disableRevert,
   hunkStaging
 }: DiffViewerProps): React.JSX.Element {
   const t = useTranslate()
@@ -228,6 +229,7 @@ export default function DiffViewer({
     onContentChangeRef.current = onContentChange
   })
 
+  const revertDisabled = Boolean(originalConversionFailed) || Boolean(disableRevert)
   const saveRevertedRanges = useCallback(() => {
     const modified = diffEditorRef.current?.getModifiedEditor()
     if (modified) {
@@ -238,10 +240,14 @@ export default function DiffViewer({
     mode: hunkStaging?.mode ?? null,
     relativePath,
     write: hunkStaging?.write ?? null,
-    canRevert: Boolean(editable) && !originalConversionFailed,
+    canRevert: Boolean(editable) && !revertDisabled,
     isRename: hunkStaging?.isRename,
+    oldPath: hunkStaging?.oldPath,
     originalMissing: hunkStaging?.originalMissing,
     originalConversionFailed,
+    disableRevert,
+    indexContent: hunkStaging?.mode === 'staged' ? modifiedContent : originalContent,
+    headContent: hunkStaging?.mode === 'staged' ? originalContent : undefined,
     save: saveRevertedRanges
   })
 
@@ -377,7 +383,7 @@ export default function DiffViewer({
     editable,
     sideBySide,
     diffWordWrap,
-    disableRevert: originalConversionFailed
+    disableRevert: revertDisabled
   })
 
   return (

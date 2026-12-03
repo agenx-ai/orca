@@ -2,13 +2,18 @@ import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction 
 import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
 import {
   getRuntimeGitBranchDiff,
   getRuntimeGitCommitDiff,
   getRuntimeGitDiff,
   getRuntimeGitRefWorkingTreeDiff
 } from '@/runtime/source-control/git/runtime-git-diff-client'
-import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-client-context'
+import {
+  getRuntimeGitScope,
+  type RuntimeGitContext
+} from '@/runtime/source-control/git/runtime-git-client-context'
+import { loadUnpublishedFolderBlameTarget, resolveGitBlameTarget } from '../blame/git-blame-target'
 import type { DiffContent, InFlightContentRead } from './editor-panel-content-types'
 import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
 import type { EditorPanelContentLoadOptions } from '../external-changes/useEditorPanelExternalContentEvents'
@@ -50,6 +55,39 @@ function inFlightDiffKey(
   return `${connectionId ?? ''}::${file.diffSource ?? ''}::${compareAgainstHead ? 'head' : 'default'}::${file.filePath}::${file.branchOldPath ?? ''}::${branch}::${commit}::${refWorktree}`
 }
 
+/**
+ * Resolves the owning Git repository for an edit tab's Changes view. In folder workspaces the tab's
+ * worktreeId/relativePath belong to the folder root, so querying Git directly against that root is
+ * denied; reuse the blame/quick-diff repo resolver to target the nested repository instead.
+ */
+export async function resolveEditChangesDiffTarget(
+  state: AppState,
+  file: OpenFile
+): Promise<{
+  gitContext: RuntimeGitContext
+  relativePath: string
+}> {
+  const scanning = loadUnpublishedFolderBlameTarget(state, file)
+  const resolved = (scanning && (await scanning)) ?? resolveGitBlameTarget(state, file)
+  if (resolved) {
+    return {
+      gitContext: resolved.git,
+      relativePath: resolved.relativePath
+    }
+  }
+  const worktreePath = file.filePath.slice(0, file.filePath.length - file.relativePath.length - 1)
+  const { connectionId, target } = getEditorFileReadContext(state, file, worktreePath)
+  return {
+    gitContext: {
+      target,
+      worktreeId: file.worktreeId,
+      worktreePath,
+      connectionId
+    },
+    relativePath: file.relativePath
+  }
+}
+
 export function useEditorPanelDiffContentLoader({
   diffReadGenerationCounterRef,
   diffReadGenerationRef,
@@ -68,10 +106,7 @@ export function useEditorPanelDiffContentLoader({
       await runWithFinally(
         async () => {
           try {
-            const worktreePath = file.filePath.slice(
-              0,
-              file.filePath.length - file.relativePath.length - 1
-            )
+            const storeState = useAppStore.getState()
             const branchCompare =
               file.branchCompare?.baseOid &&
               file.branchCompare.headOid &&
@@ -79,12 +114,31 @@ export function useEditorPanelDiffContentLoader({
                 ? file.branchCompare
                 : null
             const commitCompare = file.commitCompare?.commitOid ? file.commitCompare : null
-            const { connectionId, target: fileTarget } = getEditorFileReadContext(
-              useAppStore.getState(),
-              file,
-              worktreePath
-            )
-            const gitScope = getRuntimeGitScope(fileTarget, connectionId)
+            const editTarget =
+              file.mode === 'edit' ? await resolveEditChangesDiffTarget(storeState, file) : null
+            if (diffReadGenerationRef.current[file.id] !== generation) {
+              return
+            }
+            const worktreePath =
+              editTarget?.gitContext.worktreePath ??
+              file.filePath.slice(0, file.filePath.length - file.relativePath.length - 1)
+            const diffRelativePath = editTarget?.relativePath ?? file.relativePath
+            const gitContext: RuntimeGitContext = editTarget
+              ? editTarget.gitContext
+              : (() => {
+                  const { connectionId, target } = getEditorFileReadContext(
+                    storeState,
+                    file,
+                    worktreePath
+                  )
+                  return {
+                    target,
+                    worktreeId: file.worktreeId,
+                    worktreePath,
+                    connectionId
+                  }
+                })()
+            const gitScope = getRuntimeGitScope(gitContext.target, gitContext.connectionId)
             const effectiveDiffSource: typeof file.diffSource =
               file.mode === 'edit' ? 'unstaged' : file.diffSource
             const compareAgainstHead = file.mode === 'edit'
@@ -106,34 +160,23 @@ export function useEditorPanelDiffContentLoader({
             }
             let pending = inFlightDiffReads.get(key)
             if (!pending) {
-              const gitContext = {
-                target: fileTarget,
-                worktreeId: file.worktreeId,
-                worktreePath,
-                connectionId
-              }
               const promise: Promise<DiffContent> =
                 effectiveDiffSource === 'ref-worktree'
                   ? file.refWorktreeCompare
                     ? getRuntimeGitRefWorkingTreeDiff(gitContext, {
                         commitOid: file.refWorktreeCompare.commitOid,
-                        filePath: file.relativePath,
+                        filePath: diffRelativePath,
                         oldPath: file.branchOldPath
                       })
                     : Promise.reject(new Error('Missing ref comparison for diff tab.'))
                   : effectiveDiffSource === 'commit'
                     ? commitCompare
                       ? getRuntimeGitCommitDiff(
-                          {
-                            target: fileTarget,
-                            worktreeId: file.worktreeId,
-                            worktreePath,
-                            connectionId
-                          },
+                          gitContext,
                           {
                             commitOid: commitCompare.commitOid,
                             parentOid: commitCompare.parentOid,
-                            filePath: file.relativePath,
+                            filePath: diffRelativePath,
                             oldPath: file.branchOldPath
                           },
                           wake
@@ -141,12 +184,7 @@ export function useEditorPanelDiffContentLoader({
                       : Promise.reject(new Error('Missing commit comparison for diff tab.'))
                     : effectiveDiffSource === 'branch' && branchCompare
                       ? getRuntimeGitBranchDiff(
-                          {
-                            target: fileTarget,
-                            worktreeId: file.worktreeId,
-                            worktreePath,
-                            connectionId
-                          },
+                          gitContext,
                           {
                             compare: {
                               baseRef: branchCompare.baseRef,
@@ -154,20 +192,15 @@ export function useEditorPanelDiffContentLoader({
                               headOid: branchCompare.headOid!,
                               mergeBase: branchCompare.mergeBase!
                             },
-                            filePath: file.relativePath,
+                            filePath: diffRelativePath,
                             oldPath: file.branchOldPath
                           },
                           wake
                         )
                       : getRuntimeGitDiff(
+                          gitContext,
                           {
-                            target: fileTarget,
-                            worktreeId: file.worktreeId,
-                            worktreePath,
-                            connectionId
-                          },
-                          {
-                            filePath: file.relativePath,
+                            filePath: diffRelativePath,
                             staged: effectiveDiffSource === 'staged',
                             compareAgainstHead,
                             ...(effectiveDiffSource === 'staged' && file.branchOldPath
@@ -223,7 +256,8 @@ export function useEditorPanelDiffContentLoader({
                     }
                   ),
                   originalIsBinary: false,
-                  modifiedIsBinary: false
+                  modifiedIsBinary: false,
+                  loadError: true
                 }
               }
             })

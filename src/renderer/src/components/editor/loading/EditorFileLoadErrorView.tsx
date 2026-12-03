@@ -41,7 +41,7 @@ export function EditorFileLoadErrorView({
   code?: string
   /** The file's workspace; a stopped or still-connecting WSL host there gets its notice instead of this error. */
   worktreeId?: string
-  onRetry: () => void
+  onRetry?: () => void
   /** Reloads after Start without asking to wake again: the click already booted the host. */
   onHostStarted?: () => void
 }): React.JSX.Element {
@@ -71,10 +71,12 @@ export function EditorFileLoadErrorView({
           <div className="mt-1 break-words">
             {formatFileLoadErrorMessage(localizeFileLoadError(message, code, t))}
           </div>
-          <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
-            <RefreshCw className="size-3.5" />
-            {t('auto.components.editor.EditorContent.2a512bb46a', 'Retry')}
-          </Button>
+          {onRetry && (
+            <Button type="button" variant="outline" size="sm" className="mt-3" onClick={onRetry}>
+              <RefreshCw className="size-3.5" />
+              {t('auto.components.editor.EditorContent.2a512bb46a', 'Retry')}
+            </Button>
+          )}
         </div>
       </div>
     </div>

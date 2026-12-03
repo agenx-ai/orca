@@ -11,7 +11,11 @@ import { gitExecFileAsyncBuffer } from '../../command-runner/git-exec-file'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { literalPathspec } from '../git-pathspec'
-import { hasCheckoutFilter, hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
+import {
+  hasTextconvDriver,
+  isImageOrPdfPreviewPath,
+  resolveCheckoutFilter
+} from './textconv-driver'
 
 export type GitBlobReadResult = {
   content: string
@@ -37,7 +41,12 @@ const TOO_LARGE_BLOB: GitBlobReadResult = {
  * `checkout` is what checkout writes (clean/smudge filters and textconv fallback), so reverts
  * into an editable side restore real bytes.
  */
-export type BlobConversion = { mode: 'textconv' | 'checkout'; hasDriver: Promise<boolean> }
+export type BlobConversion = {
+  mode: 'textconv' | 'checkout'
+  hasDriver: Promise<boolean>
+  /** Named `filter=<driver>` on checkout mode so optional filters fail closed via `-c filter.<driver>.required=true`. */
+  filterDriver?: Promise<string | undefined>
+}
 
 /** Start one driver lookup to share between both sides of a diff. */
 export function blobConversion(
@@ -46,12 +55,17 @@ export function blobConversion(
   options: GitRuntimeOptions,
   mode: BlobConversion['mode'] = 'textconv'
 ): BlobConversion {
+  if (mode === 'checkout') {
+    const info = resolveCheckoutFilter(worktreePath, filePath, options)
+    return {
+      mode,
+      hasDriver: info.then((result) => result.hasDriver),
+      filterDriver: info.then((result) => result.filterDriver)
+    }
+  }
   return {
     mode,
-    hasDriver:
-      mode === 'checkout'
-        ? hasCheckoutFilter(worktreePath, filePath, options)
-        : hasTextconvDriver(worktreePath, filePath, options)
+    hasDriver: hasTextconvDriver(worktreePath, filePath, options)
   }
 }
 
@@ -89,7 +103,8 @@ async function readGitBlob(
     ...gitReadOptionsForWorktree(worktreePath, options),
     maxBuffer: MAX_GIT_SHOW_BYTES
   }
-  const { mode, hasDriver } = conversion ?? blobConversion(worktreePath, filePath, options)
+  const { mode, hasDriver, filterDriver } =
+    conversion ?? blobConversion(worktreePath, filePath, options)
   let raw: Buffer
   try {
     // The raw read proves a blob is there: `cat-file --textconv` would print a tree listing.
@@ -108,9 +123,20 @@ async function readGitBlob(
   if (!(await hasDriver)) {
     return { ...bufferToBlob(raw, filePath), exists: true }
   }
+  const driver = mode === 'checkout' ? await filterDriver : undefined
+  const requiredFilterArgs =
+    driver && !driver.includes('=') && !driver.includes('\n')
+      ? ['-c', `filter.${driver}.required=true`]
+      : []
   try {
     const { stdout } = await gitExecFileAsyncBuffer(
-      ['cat-file', mode === 'checkout' ? '--filters' : '--textconv', '--', spec],
+      [
+        ...requiredFilterArgs,
+        'cat-file',
+        mode === 'checkout' ? '--filters' : '--textconv',
+        '--',
+        spec
+      ],
       readOptions
     )
     return { ...bufferToBlob(stdout, filePath), exists: true }

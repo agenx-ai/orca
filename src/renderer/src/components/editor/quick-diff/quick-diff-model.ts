@@ -12,6 +12,8 @@ export type QuickDiffModelChange = { listChanged: boolean; baselineChanged: bool
 export type QuickDiffModel = {
   /** The index text the buffer is compared against; the peek's diff editor shows it. */
   baseline: editor.ITextModel
+  /** Exact raw baseline text (with original BOM/EOLs), or null when there is no quick diff. */
+  baselineText: () => string | null
   changes: () => readonly QuickDiffChange[]
   /** Null: no quick diff for this file. */
   setBaseline: (text: string | null) => void
@@ -27,6 +29,7 @@ export function createQuickDiffModel(
   onDidChange: (change: QuickDiffModelChange) => void
 ): QuickDiffModel {
   const baseline = monaco.editor.createModel('', ed.getModel()?.getLanguageId())
+  let baselineText: string | null = null
   let hasBaseline = false
   let baselineVersion = 0
   let baselineChangeOwed = false
@@ -99,13 +102,14 @@ export function createQuickDiffModel(
 
   return {
     baseline,
+    baselineText: () => baselineText,
     changes: () => changes,
     setBaseline: (text) => {
-      const next = text !== null
-      if (next === hasBaseline && (!next || baseline.getValue() === text)) {
+      if (text === baselineText) {
         return
       }
-      hasBaseline = next
+      baselineText = text
+      hasBaseline = text !== null
       baseline.setValue(text ?? '')
       baselineVersion++
       baselineChangeOwed = true

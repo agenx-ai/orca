@@ -64,11 +64,23 @@ export function createQuickDiffPeek(params: {
   /** Whether reverting from the baseline is permitted (false when read-only or filter conversion failed). */
   canRevert: () => boolean
   save: () => void
-  /** Writes the new index text; null while staging is unavailable. */
-  stager: () => ((content: string) => Promise<boolean>) | null
+  /** Writes the new index text after verifying the baseline; null while staging is unavailable. */
+  stager: () => ((content: string, expectedIndexContent: string) => Promise<boolean>) | null
+  /** Verifies the index still matches the baseline before reverting from it. */
+  verifyRevertBaseline?: () => ((expectedIndexContent: string) => Promise<boolean>) | null
   onPeekChange: (view: QuickDiffPeekView | null) => void
 }): QuickDiffPeek {
-  const { editor: ed, model, fileName, readOnly, canRevert, save, stager, onPeekChange } = params
+  const {
+    editor: ed,
+    model,
+    fileName,
+    readOnly,
+    canRevert,
+    save,
+    stager,
+    verifyRevertBaseline,
+    onPeekChange
+  } = params
   const visibleKey = ed.createContextKey<boolean>('orcaQuickDiffPeekVisible', false)
   let peek: PeekSession | null = null
 
@@ -114,7 +126,10 @@ export function createQuickDiffPeek(params: {
     const zoneLine = previous?.anchor.getRange(0)?.endLineNumber
     const peekReadOnly = readOnly || !canRevert()
     const session: PeekSession = previous ?? {
-      widget: createQuickDiffPeekWidget(ed, model.baseline, peekReadOnly, () => close()),
+      widget: createQuickDiffPeekWidget(ed, model.baseline, peekReadOnly, () => close(), {
+        verifyRevert: () => withVerifiedRevert(),
+        onAfterRevert: save
+      }),
       index,
       change,
       anchor: ed.createDecorationsCollection(),
@@ -201,46 +216,87 @@ export function createQuickDiffPeek(params: {
     })
   }
 
-  // VS Code's git.revertChange: restore the hunk, put the cursor there, save the file and close.
-  async function revert(): Promise<void> {
+  // Shared live-baseline gate for both the peek header Revert button and Monaco's inline revert menu.
+  async function withVerifiedRevert(
+    onVerified?: (change: QuickDiffChange, outerModel: editor.ITextModel) => void
+  ): Promise<boolean> {
     const session = peek
     const outerModel = ed.getModel()
-    if (!canRevert() || !session || session.reverting || !outerModel) {
-      return
+    const verify = verifyRevertBaseline ? verifyRevertBaseline() : null
+    if (
+      !canRevert() ||
+      !session ||
+      session.reverting ||
+      session.staging ||
+      !outerModel ||
+      (verifyRevertBaseline && !verify)
+    ) {
+      return false
     }
     session.reverting = true
+    let expectedBaseline: string | null = null
+    let verified = false
     try {
       const current = await model.flush()
       const index = current && peek === session ? locate(session) : -1
       const change = index === -1 ? null : model.changes()[index]
-      if (!change || ed.getModel() !== outerModel) {
-        return
+      expectedBaseline = model.baselineText()
+      if (
+        !current ||
+        expectedBaseline === null ||
+        peek !== session ||
+        ed.getModel() !== outerModel ||
+        (onVerified && !change)
+      ) {
+        return false
       }
+      const expectedVersionId = outerModel.getVersionId()
+      if (verify && !(await verify(expectedBaseline))) {
+        return false
+      }
+      if (
+        !canRevert() ||
+        peek !== session ||
+        ed.getModel() !== outerModel ||
+        outerModel.getVersionId() !== expectedVersionId ||
+        model.baselineText() !== expectedBaseline
+      ) {
+        return false
+      }
+      verified = true
+      if (onVerified && change) {
+        onVerified(change, outerModel)
+      }
+      return true
+    } finally {
+      session.reverting = false
+      // A stale or vanished hunk is never reverted; the peek refreshes or closes instead.
+      if ((!verified || onVerified) && peek === session) {
+        sync({ listChanged: true, baselineChanged: model.baselineText() !== expectedBaseline })
+      }
+    }
+  }
+
+  // VS Code's git.revertChange: verify baseline, restore the hunk, put the cursor there, save and close.
+  const revert = (): Promise<boolean> =>
+    withVerifiedRevert((change, outerModel) => {
       ed.pushUndoStop()
       ed.executeEdits('orca.quickDiff.revert', [
         quickDiffRevertEdit(change, model.baseline.getLinesContent(), outerModel)
       ])
       ed.pushUndoStop()
-      const lineNumber = Math.max(1, change.modifiedStartLineNumber)
-      ed.setPosition({ lineNumber, column: 1 })
+      ed.setPosition({ lineNumber: Math.max(1, change.modifiedStartLineNumber), column: 1 })
       save()
       // VS Code's peek closes once a change action succeeds.
       close()
-    } finally {
-      session.reverting = false
-      // A stale or vanished hunk is never reverted; the peek refreshes or closes instead.
-      if (peek === session) {
-        sync({ listChanged: true, baselineChanged: false })
-      }
-    }
-  }
+    })
 
   // VS Code's git.stageChange: the index takes this hunk of the buffer, then the peek closes.
   async function stage(): Promise<void> {
     const session = peek
     const outerModel = ed.getModel()
     const write = stager()
-    if (!write || !session || session.staging || !outerModel) {
+    if (!write || !session || session.staging || session.reverting || !outerModel) {
       return
     }
     session.staging = true
@@ -248,14 +304,15 @@ export function createQuickDiffPeek(params: {
       const current = await model.flush()
       const index = current && peek === session ? locate(session) : -1
       const change = index === -1 ? null : model.changes()[index]
-      if (!change || ed.getModel() !== outerModel) {
+      const expectedBaseline = model.baselineText()
+      if (!change || expectedBaseline === null || ed.getModel() !== outerModel) {
         return
       }
       const content = withModelBom(
         model.baseline,
         applyLineChanges(model.baseline.getValue(), outerModel.getValue(), [change])
       )
-      if ((await write(content)) && peek === session) {
+      if ((await write(content, expectedBaseline)) && peek === session) {
         model.setBaseline(content)
         close()
       }

@@ -36,11 +36,14 @@ export type DiffViewerProps = {
   largeDiffSaveContentAvailable?: boolean
   /** Original side checkout filter failed: display raw blob only, disable reverting from it. */
   originalConversionFailed?: boolean
+  /** Disable Monaco built-in revert controls and commands (e.g. tab lost its live status entry). */
+  disableRevert?: boolean
   /** Partial staging for an uncommitted diff of this path's repo. */
   hunkStaging?: {
     mode: 'unstaged' | 'staged'
     write: HunkIndexWriter
     isRename?: boolean
+    oldPath?: string
     originalMissing?: boolean
   } | null
 }

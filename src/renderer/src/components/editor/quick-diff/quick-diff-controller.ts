@@ -7,6 +7,11 @@ import type { AppState } from '@/store/types'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
 import { editorShortcutMatches } from '../commands/editor-shortcuts'
 import {
+  ORCA_EDITOR_GIT_INDEX_CHANGE_EVENT,
+  gitIndexEntry,
+  sameGitIndexEntry
+} from '../diff/hunk-staging/git-index-change-event'
+import {
   openFileById,
   resolveGitBlameTarget,
   sameBlameTarget,
@@ -21,6 +26,7 @@ import {
 import { buildQuickDiffDecorations } from './quick-diff-decorations'
 import {
   isQuickDiffSymlink,
+  isQuickDiffTargetObserved,
   loadQuickDiffBaseline,
   quickDiffStatusEntries,
   resolveQuickDiffTarget
@@ -29,7 +35,11 @@ import { quickDiffStatusKey } from './quick-diff-status'
 import { createQuickDiffModel } from './quick-diff-model'
 import { createQuickDiffPeek, type QuickDiffPeekView } from './quick-diff-peek'
 import { QUICK_DIFF_ESCAPE_WHEN } from './quick-diff-peek-widget'
-import { canStageQuickDiff, stageQuickDiffContent } from './quick-diff-stage'
+import {
+  canStageQuickDiff,
+  stageQuickDiffContent,
+  verifyQuickDiffRevertBaseline
+} from './quick-diff-stage'
 
 export type { QuickDiffPeekView } from './quick-diff-peek'
 
@@ -73,7 +83,16 @@ export function installQuickDiff(params: {
     save,
     stager: () => {
       const current = target
-      return stageable && current ? (content) => stageQuickDiffContent(current, content) : null
+      return stageable && current
+        ? (content, expectedIndexContent) =>
+            stageQuickDiffContent(current, content, expectedIndexContent)
+        : null
+    },
+    verifyRevertBaseline: () => {
+      const current = target
+      return current
+        ? (expectedIndexContent) => verifyQuickDiffRevertBaseline(current, expectedIndexContent)
+        : null
     },
     onPeekChange
   })
@@ -81,6 +100,8 @@ export function installQuickDiff(params: {
   let generation = 0
   let loadOwed = false
   let disposed = false
+
+  const statusObserved = (): boolean => isQuickDiffTargetObserved(useAppStore.getState(), target)
 
   // Only shown or focused editors read Git; hidden worktrees load when shown.
   const load = async (): Promise<void> => {
@@ -103,9 +124,12 @@ export function installQuickDiff(params: {
     // The host's capability is probed beside the baseline read, so marks don't wait on it.
     const nextStageable = nextTarget ? canStageQuickDiff(nextTarget) : Promise.resolve(false)
     const baseline = nextTarget
-      ? await loadQuickDiffBaseline(nextTarget, () =>
-          quickDiffStatusEntries(useAppStore.getState(), nextTarget)
-        )
+      ? await loadQuickDiffBaseline(nextTarget, () => {
+          const latest = useAppStore.getState()
+          return isQuickDiffTargetObserved(latest, nextTarget)
+            ? quickDiffStatusEntries(latest, nextTarget)
+            : undefined
+        })
       : null
     if (disposed || current !== generation) {
       return
@@ -122,10 +146,6 @@ export function installQuickDiff(params: {
       stageable = canStage
     }
   }
-
-  // Files no status read observes (a folder's repos with Source Control closed) reread on return.
-  const statusObserved = (): boolean =>
-    !!target && quickDiffStatusEntries(useAppStore.getState(), target) !== undefined
 
   // Alt+F5: move the cursor to the next change start without opening the peek.
   const goTo = (step: 1 | -1): boolean => {
@@ -255,6 +275,14 @@ export function installQuickDiff(params: {
       void load()
     }
   })
+  const onGitIndexChange = (
+    event: WindowEventMap[typeof ORCA_EDITOR_GIT_INDEX_CHANGE_EVENT]
+  ): void => {
+    if (target && sameGitIndexEntry(gitIndexEntry(target.git, target.relativePath), event.detail)) {
+      void load()
+    }
+  }
+  window.addEventListener(ORCA_EDITOR_GIT_INDEX_CHANGE_EVENT, onGitIndexChange)
   void load()
 
   return {
@@ -267,6 +295,7 @@ export function installQuickDiff(params: {
     },
     dispose: () => {
       disposed = true
+      window.removeEventListener(ORCA_EDITOR_GIT_INDEX_CHANGE_EVENT, onGitIndexChange)
       keyTarget.removeEventListener('keydown', onKeyDown, true)
       for (const disposable of disposables) {
         disposable.dispose()

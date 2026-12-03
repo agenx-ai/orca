@@ -144,4 +144,82 @@ describe('getDiff index absence and checkout filters', () => {
       expect(staged.originalConversionFailed).toBeUndefined()
     }
   })
+
+  it('marks originalConversionFailed for optional smudge and process filter failures without false positives on stderr', async () => {
+    const pointer = 'version https://git-lfs.github.com/spec/v1\noid sha256:def\n'
+    await writeFile(path.join(repo, 'opt.lfs'), pointer)
+    git(repo, ['add', 'opt.lfs'])
+    git(repo, ['commit', '-m', 'initial'])
+    const headOid = git(repo, ['rev-parse', 'HEAD']).trim()
+
+    await writeFile(path.join(repo, '.gitattributes'), '*.lfs filter=optlfs\n')
+    // No filter.optlfs.required=true: without -c required=true, cat-file --filters exits 0 with raw blob.
+    git(repo, ['config', 'filter.optlfs.smudge', 'nonexistent-orca-optional-smudge'])
+    await writeFile(path.join(repo, 'opt.lfs'), 'working tree content\n')
+
+    const unstagedMissing = await getDiff(repo, 'opt.lfs', false)
+    expect(unstagedMissing.kind).toBe('text')
+    expect(unstagedMissing.originalContent).toBe(pointer)
+    if (unstagedMissing.kind === 'text') {
+      expect(unstagedMissing.originalConversionFailed).toBe(true)
+    }
+
+    const refWorktree = await getRefWorkingTreeDiff(repo, {
+      commitOid: headOid,
+      filePath: 'opt.lfs'
+    })
+    expect(refWorktree.kind).toBe('text')
+    expect(refWorktree.originalContent).toBe(pointer)
+    if (refWorktree.kind === 'text') {
+      expect(refWorktree.originalConversionFailed).toBe(true)
+    }
+
+    // Optional smudge exiting non-zero.
+    git(repo, ['config', 'filter.optlfs.smudge', 'sh -c "exit 1"'])
+    const unstagedExit = await getDiff(repo, 'opt.lfs', false)
+    expect(unstagedExit.kind).toBe('text')
+    expect(unstagedExit.originalContent).toBe(pointer)
+    if (unstagedExit.kind === 'text') {
+      expect(unstagedExit.originalConversionFailed).toBe(true)
+    }
+
+    // Optional process filter replying status=error (exits 0 with empty stderr unless required=true).
+    const procFilterPath = path.join(repo, 'proc-error-filter.mjs')
+    await writeFile(
+      procFilterPath,
+      [
+        'import { readSync, writeSync } from "node:fs";',
+        'const pkt = (s) => { const b = Buffer.from(s); return Buffer.concat([Buffer.from((b.length + 4).toString(16).padStart(4, "0")), b]); };',
+        'const FLUSH = Buffer.from("0000");',
+        'const readPkt = () => { const h = Buffer.alloc(4); if (readSync(0, h, 0, 4, null) < 4) return null; const n = parseInt(h.toString("ascii"), 16); if (n === 0) return ""; const b = Buffer.alloc(n - 4); let o = 0; while (o < b.length) { const g = readSync(0, b, o, b.length - o, null); if (g === 0) return null; o += g; } return b.toString("utf8"); };',
+        'while (true) { const p = readPkt(); if (p === null || p === "") break; }',
+        'writeSync(1, Buffer.concat([pkt("git-filter-server\\n"), pkt("version=2\\n"), FLUSH]));',
+        'while (true) { const p = readPkt(); if (p === null || p === "") break; }',
+        'writeSync(1, Buffer.concat([pkt("capability=smudge\\n"), FLUSH]));',
+        'while (true) { const f = readPkt(); if (f === null) break; while (readPkt() !== "") {} while (readPkt() !== "") {} writeSync(1, Buffer.concat([pkt("status=error\\n"), FLUSH])); }'
+      ].join('\n')
+    )
+    git(repo, ['config', '--unset', 'filter.optlfs.smudge'])
+    git(repo, ['config', 'filter.optlfs.process', `"${process.execPath}" "${procFilterPath}"`])
+    const unstagedProcErr = await getDiff(repo, 'opt.lfs', false)
+    expect(unstagedProcErr.kind).toBe('text')
+    expect(unstagedProcErr.originalContent).toBe(pointer)
+    if (unstagedProcErr.kind === 'text') {
+      expect(unstagedProcErr.originalConversionFailed).toBe(true)
+    }
+
+    // A succeeding filter writing an error-like message to stderr must not mark conversionFailed.
+    git(repo, ['config', '--unset', 'filter.optlfs.process'])
+    git(repo, [
+      'config',
+      'filter.optlfs.smudge',
+      'sh -c "echo error: external filter subprocess >&2; tr a-z A-Z"'
+    ])
+    const unstagedOk = await getDiff(repo, 'opt.lfs', false)
+    expect(unstagedOk.kind).toBe('text')
+    expect(unstagedOk.originalContent).toBe(pointer.toUpperCase())
+    if (unstagedOk.kind === 'text') {
+      expect(unstagedOk.originalConversionFailed).toBeUndefined()
+    }
+  })
 })

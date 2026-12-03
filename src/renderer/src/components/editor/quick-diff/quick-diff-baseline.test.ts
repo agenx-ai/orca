@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
 import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
-import { loadQuickDiffBaseline } from './quick-diff-baseline'
+import type { AppState } from '@/store/types'
+import { isQuickDiffTargetObserved, loadQuickDiffBaseline } from './quick-diff-baseline'
 
 const blame = vi.hoisted(() => {
   const state: { result: GitBlameResult } = { result: { kind: 'unavailable' } }
@@ -69,6 +70,19 @@ describe('quick diff baseline with an empty index side', () => {
     expect(await loadQuickDiffBaseline(target, staleStatus)).toEqual({ text: '', canRevert: true })
   })
 
+  it('returns null immediately when getDiff reports originalMissing', async () => {
+    blame.result = { kind: 'untracked', workingTreeState: 'working', indexText: '' }
+    diff.result = {
+      kind: 'text',
+      originalContent: '',
+      modifiedContent: 'one\ntwo\n',
+      originalIsBinary: false,
+      modifiedIsBinary: false,
+      originalMissing: true
+    }
+    expect(await loadQuickDiffBaseline(target, staleStatus)).toBeNull()
+  })
+
   it('keeps the raw blob for display while disabling revert when checkout conversion failed', async () => {
     diff.result = {
       kind: 'text',
@@ -82,5 +96,65 @@ describe('quick diff baseline with an empty index side', () => {
       text: 'version https://git-lfs.github.com/spec/v1\n',
       canRevert: false
     })
+  })
+})
+
+describe('isQuickDiffTargetObserved', () => {
+  function makeAppState(overrides: Partial<AppState> = {}): AppState {
+    const state = {
+      activeWorktreeId: 'wt-1',
+      activeWorkspaceExecutionHostId: null,
+      rightSidebarOpen: false,
+      rightSidebarTab: 'explorer',
+      rightSidebarExplorerView: 'files',
+      openFiles: [],
+      repos: [{ id: 'repo-1', path: '/work/repo', kind: 'git' }],
+      worktreesByRepo: {
+        'repo-1': [{ id: 'wt-1', repoId: 'repo-1', path: '/work/repo' }]
+      },
+      gitStatusByWorktree: { 'wt-1': [] },
+      gitStatusHugeByWorktree: {},
+      ...overrides
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double carries only the AppState fields these selectors read.
+    return state as unknown as AppState
+  }
+
+  const hugeStatus = { 'wt-1': { limit: 50000 } }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double carries only the repo fields these selectors read.
+  const folderRepos = [
+    { id: 'repo-1', path: '/work/folder', kind: 'folder' }
+  ] as unknown as AppState['repos']
+
+  it('treats the actively polled single-repo worktree as observed even when SCM is closed', () => {
+    const singleRepoTarget = {
+      git: { target: { kind: 'local' as const }, worktreeId: 'wt-1', worktreePath: '/work/repo' },
+      relativePath: 'a.ts'
+    }
+    expect(isQuickDiffTargetObserved(makeAppState(), singleRepoTarget)).toBe(true)
+    // Truncated huge status pauses active polling and cannot prove absence.
+    expect(
+      isQuickDiffTargetObserved(
+        makeAppState({
+          gitStatusHugeByWorktree: hugeStatus
+        }),
+        singleRepoTarget
+      )
+    ).toBe(false)
+  })
+
+  it('keeps folder workspaces unobserved while SCM is closed', () => {
+    const folderTarget = {
+      git: { target: { kind: 'local' as const }, worktreeId: 'wt-1', worktreePath: '/work/folder' },
+      relativePath: 'sub/a.ts'
+    }
+    expect(
+      isQuickDiffTargetObserved(
+        makeAppState({
+          repos: folderRepos
+        }),
+        folderTarget
+      )
+    ).toBe(false)
   })
 })

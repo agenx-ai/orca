@@ -176,19 +176,30 @@ export function DiffSectionItem({
     section.diffResult?.kind === 'text' ? section.diffResult.originalMissing : undefined
   const originalConversionFailed =
     section.diffResult?.kind === 'text' && section.diffResult.originalConversionFailed === true
+  const hunkMode =
+    section.area === 'staged'
+      ? 'staged'
+      : section.area === 'unstaged' || section.area === 'untracked'
+        ? 'unstaged'
+        : null
+  const sectionTextDiff = section.diffResult?.kind === 'text' ? section.diffResult : null
   useDiffHunkStaging(diffEditorRef, modifiedEditor, {
-    mode:
-      section.area === 'staged'
-        ? 'staged'
-        : section.area === 'unstaged' || section.area === 'untracked'
-          ? 'unstaged'
-          : null,
+    mode: hunkMode,
     relativePath: section.path,
     write: hunkIndexWriter ?? null,
     canRevert: isEditable && !originalConversionFailed,
     isRename: Boolean(section.oldPath),
+    oldPath:
+      section.area === 'staged' && section.status === 'renamed' ? section.oldPath : undefined,
     originalMissing,
     originalConversionFailed,
+    indexContent: sectionTextDiff
+      ? hunkMode === 'staged'
+        ? sectionTextDiff.modifiedContent
+        : sectionTextDiff.originalContent
+      : undefined,
+    headContent:
+      sectionTextDiff && hunkMode === 'staged' ? sectionTextDiff.originalContent : undefined,
     save: saveRevertedRanges
   })
 

@@ -842,7 +842,8 @@
       "noChangesSelected": "The selection range does not contain any changes.",
       "needsNewerHost": "Staging selected ranges needs a newer Orca on this host. Update Orca on that host.",
       "filtered": "This file has a Git filter or textconv, so selected ranges cannot be staged.",
-      "checkoutFilterFailed": "Git checkout filter failed for this file, so changes cannot be reverted from the diff."
+      "checkoutFilterFailed": "Git checkout filter failed for this file, so changes cannot be reverted from the diff.",
+      "indexChangedRefreshed": "Index has changed, refreshed."
     },
     "status": {
       "singleSelectionRange": "Ln {{line}}, Col {{column}} ({{count}} selected)",
@@ -25329,7 +25330,8 @@
         "restoreBeforeDeletion": "Restore Version Before Deletion…",
         "restoreNotUtf8": "This version is not UTF-8 text, so Orca cannot restore it.",
         "restoreLfs": "This version is stored in Git LFS, so Orca cannot restore it.",
-        "restoreSymlink": "The working tree has a symbolic link at this path, so Orca left it unchanged."
+        "restoreSymlink": "The working tree has a symbolic link at this path, so Orca left it unchanged.",
+        "restoreTooLarge": "This version is too large, so Orca cannot restore it."
       },
       "commits": {
         "actionFailed": "Commit action failed.",

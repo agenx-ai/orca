@@ -13,8 +13,8 @@ export function isReloadableSingleFileDiffTab(file: OpenFile): boolean {
   )
 }
 
-function hasReloadableStatusEntry(
-  file: OpenFile,
+export function hasReloadableStatusEntry(
+  file: Pick<OpenFile, 'diffSource' | 'relativePath'>,
   gitStatusEntries: readonly GitStatusEntry[] | undefined
 ): boolean {
   if (gitStatusEntries === undefined) {

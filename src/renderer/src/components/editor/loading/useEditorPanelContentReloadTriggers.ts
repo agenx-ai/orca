@@ -52,7 +52,8 @@ export function useEditorPanelContentReloadTriggers({
         area: entry.area,
         status: entry.status,
         oldPath: entry.oldPath,
-        conflictStatus: entry.conflictStatus
+        conflictStatus: entry.conflictStatus,
+        indexOid: entry.indexOid
       }))
     )
   }, [activeFileGitStatusEntries])

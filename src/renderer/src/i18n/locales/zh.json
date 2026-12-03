@@ -24563,7 +24563,8 @@
       "noChangesSelected": "所选范围不包含任何更改。",
       "needsNewerHost": "暂存所选范围需要此主机上更新版本的 Orca。请更新该主机上的 Orca。",
       "filtered": "该文件配置了 Git 过滤器或 textconv，不支持按块暂存。",
-      "checkoutFilterFailed": "该文件的 Git 检出过滤器执行失败，无法从差异中还原更改。"
+      "checkoutFilterFailed": "该文件的 Git 检出过滤器执行失败，无法从差异中还原更改。",
+      "indexChangedRefreshed": "索引已变化，已刷新。"
     },
     "status": {
       "singleSelectionRange": "行 {{line}}，列 {{column}} (已选择 {{count}})",
@@ -24930,7 +24931,8 @@
         "restoreBeforeDeletion": "恢复删除前的版本…",
         "restoreNotUtf8": "此版本不是 UTF-8 文本，Orca 无法恢复。",
         "restoreLfs": "此版本存放在 Git LFS 中，Orca 无法恢复。",
-        "restoreSymlink": "工作区中该路径是符号链接，Orca 未做修改。"
+        "restoreSymlink": "工作区中该路径是符号链接，Orca 未做修改。",
+        "restoreTooLarge": "此版本过大，Orca 无法恢复。"
       },
       "commits": {
         "actionFailed": "提交操作失败。",

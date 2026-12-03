@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
-import { quickDiffStatusKey, quickDiffStatusSkips } from './quick-diff-status'
+import {
+  isQuickDiffStatusObserved,
+  quickDiffStatusKey,
+  quickDiffStatusSkips
+} from './quick-diff-status'
 
 const row = (entry: Partial<GitStatusEntry>): GitStatusEntry => ({
   path: 'src/a.ts',
@@ -35,5 +39,34 @@ describe('quick diff status', () => {
     expect(quickDiffStatusSkips([submodule(true, 'staged')], 'lib/x.ts')).toBe(false)
     expect(quickDiffStatusSkips([submodule(false, 'unstaged')], 'lib/x.ts')).toBe(false)
     expect(quickDiffStatusSkips([submodule(true, 'unstaged')], 'libx/y.ts')).toBe(false)
+  })
+
+  it('treats cached status as unobserved once Source Control closes or another repo is selected', () => {
+    const base = {
+      panelVisible: true,
+      hasStatusEntries: true,
+      liveScopeKey: 'local\0ws-1',
+      publishedScopeKey: 'local\0ws-1',
+      repos: [{ key: 'repo-1', worktreeId: 'wt-1' }],
+      selectedKeys: ['repo-1'],
+      worktreeId: 'wt-1'
+    }
+    expect(isQuickDiffStatusObserved(base)).toBe(true)
+    expect(isQuickDiffStatusObserved({ ...base, panelVisible: false })).toBe(false)
+    expect(
+      isQuickDiffStatusObserved({ ...base, panelVisible: false, activeWorktreePolled: true })
+    ).toBe(true)
+    expect(
+      isQuickDiffStatusObserved({
+        ...base,
+        panelVisible: false,
+        activeWorktreePolled: true,
+        statusTruncated: true
+      })
+    ).toBe(false)
+    expect(isQuickDiffStatusObserved({ ...base, statusTruncated: true })).toBe(false)
+    expect(isQuickDiffStatusObserved({ ...base, selectedKeys: ['repo-2'] })).toBe(false)
+    expect(isQuickDiffStatusObserved({ ...base, publishedScopeKey: 'local\0ws-2' })).toBe(false)
+    expect(isQuickDiffStatusObserved({ ...base, hasStatusEntries: false })).toBe(false)
   })
 })

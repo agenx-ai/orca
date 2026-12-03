@@ -1,4 +1,12 @@
 import type { AppState } from '@/store/types'
+import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
+import { shouldPollActiveGitStatus } from '@/app-shell/platform/passive-macos-app-data-access'
+import {
+  resolveScmSelection,
+  selectScmScopeKey,
+  useScmViewStore
+} from '@/lib/source-control/scm-view/scm-view-store'
+import { selectScmPanelVisible } from '@/components/right-sidebar/source-control/scm/repos/scm-panel-visibility'
 import { getRuntimeGitDiff } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitIgnoredPaths } from '@/runtime/source-control/git/runtime-git-status-client'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
@@ -12,8 +20,10 @@ import {
 } from '../blame/git-blame-target'
 import { canUseChangesModeForFile } from '../view-mode/editor-panel-file-mode'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
+import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { getRuntimeGitBlame } from '@/runtime/source-control/git/runtime-git-blame-client'
 import {
+  isQuickDiffStatusObserved,
   quickDiffBlameIndexes,
   quickDiffStatusSkips,
   quickDiffStatusTracks
@@ -40,6 +50,54 @@ export function quickDiffStatusEntries(
 ): GitStatusEntry[] | undefined {
   const { worktreeId } = target.git
   return worktreeId ? state.gitStatusByWorktree[worktreeId] : undefined
+}
+
+function isActiveWorktreeStatusPolled(state: AppState, worktreeId: string | undefined): boolean {
+  if (!worktreeId || state.activeWorktreeId !== worktreeId) {
+    return false
+  }
+  const activeWorktree = findWorktreeById(state, worktreeId)
+  if (!activeWorktree?.path) {
+    return false
+  }
+  const activeRepo = state.repos.find((repo) => repo.id === activeWorktree.repoId)
+  if (!activeRepo || !isGitRepoKind(activeRepo)) {
+    return false
+  }
+  return shouldPollActiveGitStatus({
+    activeWorktreeId: worktreeId,
+    worktreePath: activeWorktree.path,
+    rightSidebarOpen: state.rightSidebarOpen,
+    rightSidebarTab: state.rightSidebarTab,
+    rightSidebarExplorerView: state.rightSidebarExplorerView,
+    openFiles: state.openFiles
+  })
+}
+
+/** True while `target`'s repository status is actively observed (by active polling or open SCM). */
+export function isQuickDiffTargetObserved(state: AppState, target: GitBlameTarget | null): boolean {
+  if (!target) {
+    return false
+  }
+  const worktreeId = target.git.worktreeId ?? undefined
+  const scm = useScmViewStore.getState()
+  const { selectedKeys } = resolveScmSelection(
+    scm.repos,
+    scm.requestedSelection,
+    scm.requestedActive
+  )
+  return isQuickDiffStatusObserved({
+    panelVisible: selectScmPanelVisible(state),
+    hasStatusEntries: quickDiffStatusEntries(state, target) !== undefined,
+    statusTruncated:
+      worktreeId !== undefined && state.gitStatusHugeByWorktree[worktreeId] !== undefined,
+    activeWorktreePolled: isActiveWorktreeStatusPolled(state, worktreeId),
+    liveScopeKey: selectScmScopeKey(state),
+    publishedScopeKey: scm.scopeKey,
+    repos: scm.repos,
+    selectedKeys,
+    worktreeId
+  })
 }
 
 /**
@@ -119,7 +177,13 @@ export async function loadQuickDiffBaseline(
     filePath: target.relativePath,
     staged: false
   }).catch(() => null)
-  if (!result || result.kind !== 'text' || result.largeDiffRenderLimit || skip()) {
+  if (
+    !result ||
+    result.kind !== 'text' ||
+    result.largeDiffRenderLimit ||
+    result.originalMissing === true ||
+    skip()
+  ) {
     return null
   }
   if (result.originalContent === '' && !(await hasEmptyIndexEntry(target, statusEntries))) {

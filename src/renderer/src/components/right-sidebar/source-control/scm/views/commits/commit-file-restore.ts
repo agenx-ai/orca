@@ -57,6 +57,14 @@ async function readRevisionText(
       )
     )
   }
+  if (diff.largeDiffRenderLimit?.limited) {
+    throw new Error(
+      translate(
+        'sourceControl.views.commitFiles.restoreTooLarge',
+        'This version is too large, so Orca cannot restore it.'
+      )
+    )
+  }
   return diff.originalContent
 }
 
