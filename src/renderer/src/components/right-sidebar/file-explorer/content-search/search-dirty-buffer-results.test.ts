@@ -17,9 +17,10 @@ import {
 } from '@/components/sidebar/worktree-list/parity/sidebar-list-golden-factories.test-fixture'
 import { overlayDirtySearchBuffers, searchFileResultFromText } from './search-dirty-buffer-results'
 import { applySearchReplacePlan, planSearchReplace } from './search-replace-apply'
+import { dirtySearchBuffer } from './search-replace-target'
 
 vi.mock('../../../../../../shared/workspace-layout/layout-owner-switch', () => ({
-  ORCA_LAYOUT_OWNER_IS_MAIN: true
+  ORCA_LAYOUT_OWNER_IS_MAIN: false
 }))
 
 const FOLDER = 'folder:f1'
@@ -360,5 +361,97 @@ describe('overlayDirtySearchBuffers', () => {
       ['a.ts', 2],
       ['other.ts', 1]
     ])
+  })
+
+  it('prefers a newer draft over a retained detached model for both search and replace', async () => {
+    setupFolder('local')
+    const { tabId, model } = openDirtyTab({
+      filePath: '/work/stale-model.ts',
+      relativePath: 'stale-model.ts',
+      modelText: 'stale foo from old model\n',
+      draft: 'fresh draft foo line\n'
+    })
+    expect(model?.isAttachedToEditor()).toBe(false)
+
+    const owner = createFileSearchResultOwner(FOLDER, null, {
+      rootPath: '/work',
+      executionHostId: 'local'
+    })
+    const targetFile = {
+      owner,
+      filePath: '/work/stale-model.ts',
+      relativePath: 'stale-model.ts'
+    }
+
+    const buffer = dirtySearchBuffer(targetFile)
+    expect(buffer).toEqual({
+      kind: 'draft',
+      content: 'fresh draft foo line\n',
+      holderId: tabId
+    })
+
+    const merged = overlayDirtySearchBuffers(emptySearchResult, owner, options)
+    expect(merged.files).toEqual([
+      {
+        filePath: '/work/stale-model.ts',
+        relativePath: 'stale-model.ts',
+        matchCount: 1,
+        matches: [{ line: 1, column: 13, matchLength: 3, lineContent: 'fresh draft foo line' }]
+      }
+    ])
+
+    const plan = await planSearchReplace(targetFile, merged.files[0].matches, options, {
+      text: 'bar',
+      preserveCase: false
+    })
+    expect(plan).not.toBeNull()
+    if (plan) {
+      await applySearchReplacePlan(plan)
+    }
+    expect(useAppStore.getState().editorDrafts[tabId]).toBe('fresh draft bar line\n')
+    // Must not clobber the draft with the older detached model's text.
+    expect(model?.getValue()).toBe('stale foo from old model\n')
+  })
+
+  it('prefers an attached model over an older draft for both search and replace', async () => {
+    setupFolder('local')
+    const { tabId, model } = openDirtyTab({
+      filePath: '/work/mounted.ts',
+      relativePath: 'mounted.ts',
+      modelText: 'mounted foo live\n',
+      draft: 'older draft foo\n'
+    })
+    if (!model) {
+      throw new Error('Expected Monaco model')
+    }
+    vi.spyOn(model, 'isAttachedToEditor').mockReturnValue(true)
+
+    const owner = createFileSearchResultOwner(FOLDER, null, {
+      rootPath: '/work',
+      executionHostId: 'local'
+    })
+    const targetFile = {
+      owner,
+      filePath: '/work/mounted.ts',
+      relativePath: 'mounted.ts'
+    }
+
+    const buffer = dirtySearchBuffer(targetFile)
+    expect(buffer?.kind).toBe('model')
+    expect(buffer?.content).toBe('mounted foo live\n')
+
+    const merged = overlayDirtySearchBuffers(emptySearchResult, owner, options)
+    expect(merged.files[0]?.matches[0]?.lineContent).toBe('mounted foo live')
+
+    const plan = await planSearchReplace(targetFile, merged.files[0].matches, options, {
+      text: 'baz',
+      preserveCase: false
+    })
+    expect(plan).not.toBeNull()
+    if (plan) {
+      await applySearchReplacePlan(plan)
+    }
+    expect(model.getValue()).toBe('mounted baz live\n')
+    expect(useAppStore.getState().editorDrafts[tabId]).toBe('older draft foo\n')
   })
 })

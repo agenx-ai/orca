@@ -1,5 +1,9 @@
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
+import {
+  clearPendingExpandedDirs,
+  prunePendingExpandedDirsSubtree
+} from '@/components/right-sidebar/file-explorer/tree/file-explorer-expanded-persistence'
 
 export type ExplorerDirState = {
   expandedDirs: Record<string, Set<string>>
@@ -22,6 +26,7 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
     expandedDirs: {},
     collapseAllDirs: (worktreeId) =>
       set((s) => {
+        clearPendingExpandedDirs(worktreeId)
         const current = s.expandedDirs[worktreeId]
         if (!current?.size) {
           return s
@@ -36,13 +41,15 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
     collapseDirSubtree: (worktreeId, dirPath) =>
       set((s) => {
         const current = s.expandedDirs[worktreeId]
-        if (!current?.size) {
-          return s
-        }
-        const next = new Set(
-          Array.from(current).filter((expandedDir) => !isPathInsideOrEqual(dirPath, expandedDir))
-        )
-        if (next.size === current.size) {
+        const next = current?.size
+          ? new Set(
+              Array.from(current).filter(
+                (expandedDir) => !isPathInsideOrEqual(dirPath, expandedDir)
+              )
+            )
+          : undefined
+        prunePendingExpandedDirsSubtree(worktreeId, dirPath, next ?? new Set<string>())
+        if (!current?.size || !next || next.size === current.size) {
           return s
         }
         return { expandedDirs: { ...s.expandedDirs, [worktreeId]: next } }

@@ -27,6 +27,8 @@ export type QuickOpenInventorySnapshot = {
 
 export type QuickOpenFileInventoryCacheOptions = {
   maxEntries?: number
+  maxTotalBytes?: number
+  maxConcurrentColdScans?: number
   unwatchedTtlMs?: number
   watchedSafetyTtlMs?: number
   rebuildDebounceMs?: number
@@ -39,6 +41,7 @@ export type QuickOpenInventoryCacheEntry = {
   rootPath: string
   paths: string[] | null
   indexedFiles: QuickOpenIndexedFile[] | null
+  estimatedBytes: number
   completedAt: number
   coveredByWatchAtScan: boolean
   capacityExceeded: boolean
@@ -63,6 +66,7 @@ export function createQuickOpenInventoryCacheEntry(
     rootPath,
     paths: null,
     indexedFiles: null,
+    estimatedBytes: 0,
     completedAt: 0,
     coveredByWatchAtScan: false,
     capacityExceeded: false,
@@ -211,6 +215,7 @@ type InventorySnapshotReader = {
     signal?: AbortSignal
     requireIndexed?: boolean
   }): Promise<QuickOpenInventorySnapshot>
+  runFallbackScan?<T>(scan: (signal: AbortSignal) => Promise<T>, signal?: AbortSignal): Promise<T>
 }
 
 export async function searchCachedQuickOpenPaths(args: {
@@ -256,30 +261,34 @@ export async function searchCachedQuickOpenPaths(args: {
     if (!(error instanceof FileInventoryCapacityError)) {
       throw error
     }
-    if (!args.trimmedQuery) {
-      const fallbackPaths = await listQuickOpenFiles(
-        args.rootPath,
-        args.store,
-        args.excludePaths,
-        args.signal,
-        args.limit + 1,
-        undefined,
-        undefined,
-        { includeIgnored: args.includeIgnored, followSymlinks: args.followSymlinks }
-      )
-      return {
-        paths: fallbackPaths.slice(0, args.limit),
-        totalCount: fallbackPaths.length,
-        truncated: fallbackPaths.length > args.limit
+    const runFallback = (fallbackSignal?: AbortSignal) => {
+      if (!args.trimmedQuery) {
+        return listQuickOpenFiles(
+          args.rootPath,
+          args.store,
+          args.excludePaths,
+          fallbackSignal,
+          args.limit + 1,
+          undefined,
+          undefined,
+          { includeIgnored: args.includeIgnored, followSymlinks: args.followSymlinks }
+        ).then((fallbackPaths) => ({
+          paths: fallbackPaths.slice(0, args.limit),
+          totalCount: fallbackPaths.length,
+          truncated: fallbackPaths.length > args.limit
+        }))
       }
+      return searchHostQuickOpenFilePaths(args.rootPath, args.store, {
+        includeIgnored: args.includeIgnored,
+        followSymlinks: args.followSymlinks,
+        query: args.query,
+        limit: args.limit,
+        excludePaths: args.excludePaths,
+        signal: fallbackSignal
+      })
     }
-    return searchHostQuickOpenFilePaths(args.rootPath, args.store, {
-      includeIgnored: args.includeIgnored,
-      followSymlinks: args.followSymlinks,
-      query: args.query,
-      limit: args.limit,
-      excludePaths: args.excludePaths,
-      signal: args.signal
-    })
+    return args.cache.runFallbackScan
+      ? args.cache.runFallbackScan(runFallback, args.signal)
+      : runFallback(args.signal)
   }
 }

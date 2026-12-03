@@ -188,7 +188,7 @@ export function searchFileEditTabs(state: AppState, file: SearchReplaceFile): Op
   )
 }
 
-/** The unsaved text of an open file: its model when one exists, else the tab's draft. */
+/** The unsaved text of an open file: its mounted model, else a draft, else a retained detached model. */
 export type SearchDirtyBuffer =
   | { kind: 'model'; content: string; model: editor.ITextModel; tab: OpenFile }
   | { kind: 'draft'; content: string; holderId: string }
@@ -202,13 +202,18 @@ export function dirtySearchBuffer(file: SearchReplaceFile): SearchDirtyBuffer | 
   }
   const registry = editorModelRegistry.get()
   const model = registry?.editor.getModel(registry.Uri.parse(editorTabModelUri(state, dirtyTab)))
-  if (model && !model.isDisposed()) {
-    return { kind: 'model', content: model.getValue(), model, tab: dirtyTab }
+  const liveModel = model && !model.isDisposed() ? model : null
+  // Match currentUnsavedText: a retained detached model can be older than a newer or restored draft.
+  if (liveModel?.isAttachedToEditor()) {
+    return { kind: 'model', content: liveModel.getValue(), model: liveModel, tab: dirtyTab }
   }
   const holder = editorModelDraftHolder(state, dirtyTab)
   const draft = holder ? state.editorDrafts[holder.id] : undefined
   if (holder && draft !== undefined) {
     return { kind: 'draft', content: draft, holderId: holder.id }
+  }
+  if (liveModel) {
+    return { kind: 'model', content: liveModel.getValue(), model: liveModel, tab: dirtyTab }
   }
   // Unsaved but with no text to edit: writing the disk would bypass those edits.
   throw new SearchReplaceStaleError('became-dirty')

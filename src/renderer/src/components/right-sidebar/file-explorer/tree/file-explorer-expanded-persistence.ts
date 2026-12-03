@@ -7,6 +7,10 @@ const STORAGE_KEY = 'orca.fileExplorer.expandedDirs.v1'
 const MAX_WORKSPACES = 200
 const MAX_DIRS = 2000
 
+// Per app session: a workspace restores its saved folders once, the first time the explorer shows it.
+const hydratedWorktrees = new Set<string>()
+const pendingByWorktree = new Map<string, Set<string>>()
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -98,4 +102,82 @@ export function planFileExplorerExpandedDirRestore({
     }
   }
   return { expand, drop }
+}
+
+export function isWorktreeExpandedDirsHydrated(worktreeId: string): boolean {
+  return hydratedWorktrees.has(worktreeId)
+}
+
+export function getPendingExpandedDirs(worktreeId: string): Set<string> | undefined {
+  return pendingByWorktree.get(worktreeId)
+}
+
+/** Loads saved folders once per session into the pending restore queue; returns true when any are queued. */
+export function hydratePendingExpandedDirs(
+  worktreeId: string,
+  currentExpanded: ReadonlySet<string> | undefined
+): boolean {
+  if (hydratedWorktrees.has(worktreeId)) {
+    return false
+  }
+  hydratedWorktrees.add(worktreeId)
+  const pending = loadFileExplorerExpandedDirs(worktreeId).filter(
+    (dir) => !currentExpanded?.has(dir)
+  )
+  if (pending.length === 0) {
+    return false
+  }
+  pendingByWorktree.set(worktreeId, new Set(pending))
+  return true
+}
+
+export function consumePendingExpandedDirs(worktreeId: string, dirs: readonly string[]): void {
+  const pending = pendingByWorktree.get(worktreeId)
+  if (!pending) {
+    return
+  }
+  for (const dir of dirs) {
+    pending.delete(dir)
+  }
+  if (pending.size === 0) {
+    pendingByWorktree.delete(worktreeId)
+  }
+}
+
+/** Drops all pending restore folders when the user collapses the whole explorer tree. */
+export function clearPendingExpandedDirs(worktreeId: string): void {
+  const hadPending = pendingByWorktree.delete(worktreeId)
+  if (hadPending && hydratedWorktrees.has(worktreeId)) {
+    saveFileExplorerExpandedDirs(worktreeId, [])
+  }
+}
+
+/** Drops pending restore folders under a collapsed subtree without disturbing sibling subtrees. */
+export function prunePendingExpandedDirsSubtree(
+  worktreeId: string,
+  dirPath: string,
+  remainingExpanded: ReadonlySet<string>
+): void {
+  const pending = pendingByWorktree.get(worktreeId)
+  if (!pending) {
+    return
+  }
+  let changed = false
+  for (const dir of pending) {
+    if (isPathInsideOrEqual(dirPath, dir)) {
+      pending.delete(dir)
+      changed = true
+    }
+  }
+  if (pending.size === 0) {
+    pendingByWorktree.delete(worktreeId)
+  }
+  if (changed && hydratedWorktrees.has(worktreeId)) {
+    saveFileExplorerExpandedDirs(worktreeId, [...new Set([...remainingExpanded, ...pending])])
+  }
+}
+
+export function resetFileExplorerExpandedPersistenceState(): void {
+  hydratedWorktrees.clear()
+  pendingByWorktree.clear()
 }

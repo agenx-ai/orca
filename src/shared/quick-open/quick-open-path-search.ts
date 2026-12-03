@@ -36,6 +36,11 @@ export function prepareQuickOpenFiles(files: readonly string[]): QuickOpenIndexe
 
 const identifierBoundaries = new WeakMap<QuickOpenIndexedFile, ReadonlySet<number>>()
 
+/** Number of cached CamelCase boundary indices retained for `file` in `identifierBoundaries`. */
+export function quickOpenIdentifierBoundaryCount(file: QuickOpenIndexedFile): number {
+  return identifierBoundaries.get(file)?.size ?? 0
+}
+
 const preparedQuickOpenFiles = new WeakMap<readonly string[], QuickOpenIndexedFile[]>()
 
 export function getPreparedQuickOpenFiles(

@@ -22,7 +22,12 @@ import {
 import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { openQuickOpenFile } from './quick-open-file-navigation'
 import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
-import { resolveQuickOpenDisplayItems, useQuickOpenDirectPath } from './use-quick-open-direct-path'
+import {
+  resolveQuickOpenDisplayItems,
+  resolveQuickOpenEffectiveTarget,
+  resolveQuickOpenSubmitTarget,
+  useQuickOpenDirectPath
+} from './use-quick-open-direct-path'
 import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
 import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
@@ -39,15 +44,10 @@ function areQuickOpenItemsEqual(
   a: readonly { path: string; score: number }[],
   b: readonly { path: string; score: number }[]
 ): boolean {
-  if (a.length !== b.length) {
-    return false
-  }
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i].path !== b[i].path || a[i].score !== b[i].score) {
-      return false
-    }
-  }
-  return true
+  return (
+    a.length === b.length &&
+    a.every((item, i) => item.path === b[i].path && item.score === b[i].score)
+  )
 }
 
 function FooterKey({ children }: { children: React.ReactNode }): React.JSX.Element {
@@ -129,10 +129,12 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
 
   const effectiveTarget = useMemo(
     () =>
-      directPath.matchedLiteralAbsolute || files.includes(deferredQuery.trim())
-        ? { pathQuery: deferredQuery.trim() }
-        : parsedTarget,
-    [directPath.matchedLiteralAbsolute, files, deferredQuery, parsedTarget]
+      resolveQuickOpenEffectiveTarget({
+        rawQuery: deferredQuery,
+        parsedTarget,
+        directPath
+      }),
+    [deferredQuery, parsedTarget, directPath]
   )
   const rankedRelativeItems = useMemo(() => {
     if (absoluteQuery) {
@@ -151,7 +153,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     () =>
       resolveQuickOpenDisplayItems({
         absoluteQuery,
-        pathQuery: parsedTarget.pathQuery,
+        pathQuery: effectiveTarget.pathQuery,
         directPath,
         rankedRelativeItems,
         loading,
@@ -160,7 +162,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       }),
     [
       absoluteQuery,
-      parsedTarget.pathQuery,
+      effectiveTarget.pathQuery,
       directPath,
       rankedRelativeItems,
       loading,
@@ -195,18 +197,29 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   }, [visible, absoluteQuery, isQueryStale, activeWorktreeId, display.ranked, loading, refreshing])
 
   const handleSelect = useCallback(
-    async (selectedPath: string) => {
+    async (itemPath: string) => {
       if (!activeWorktreeId || !worktreePath || opening || isSelectionStale) {
         return
       }
       const interaction = begin()
       setOpenError(null)
       try {
-        await openQuickOpenFile(
+        const { pathToOpen, targetToOpen } = await resolveQuickOpenSubmitTarget({
+          itemPath,
           selectedPath,
+          firstFilteredPath: filtered[0]?.path,
+          absoluteQuery,
+          rawQuery: deferredQuery,
+          parsedTarget,
+          effectiveTarget,
+          directPath
+        })
+        interaction.assertCurrent()
+        await openQuickOpenFile(
+          pathToOpen,
           activeWorktreeId,
           worktreePath,
-          effectiveTarget,
+          targetToOpen,
           deferredQuery,
           interaction.assertCurrent,
           { allowDirectAbsolute: absoluteQuery }
@@ -227,7 +240,11 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       worktreePath,
       effectiveTarget,
       deferredQuery,
+      parsedTarget,
       absoluteQuery,
+      directPath,
+      selectedPath,
+      filtered,
       opening,
       isSelectionStale,
       begin,

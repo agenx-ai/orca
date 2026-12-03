@@ -145,7 +145,9 @@ test('capture folder multi-repo UI walkthrough', async ({
   await expect
     .poll(() => git(betaPath, 'log', '-1', '--pretty=%s'), { timeout: 30_000 })
     .toBe('docs: capture folder multi-repo walkthrough')
-  await expect(orcaPage.getByText('beta.txt', { exact: true })).toHaveCount(0, {
+  await expect(
+    orcaPage.locator('[data-testid="source-control-entry"][data-source-control-path="beta.txt"]')
+  ).toHaveCount(0, {
     timeout: 20_000
   })
   await orcaPage.screenshot({ path: path.join(SHOTS_DIR, '05-committed.png') })

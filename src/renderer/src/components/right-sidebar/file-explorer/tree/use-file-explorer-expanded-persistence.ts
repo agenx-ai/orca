@@ -2,15 +2,16 @@ import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import type { DirCache } from './file-explorer-types'
 import {
-  loadFileExplorerExpandedDirs,
+  consumePendingExpandedDirs,
+  getPendingExpandedDirs,
+  hydratePendingExpandedDirs,
+  isWorktreeExpandedDirsHydrated,
   planFileExplorerExpandedDirRestore,
   saveFileExplorerExpandedDirs
 } from './file-explorer-expanded-persistence'
 import { fileExplorerRefreshConcurrency } from '../watching/file-explorer-refresh-concurrency'
 
-// Per app session: a workspace restores its saved folders once, the first time the explorer shows it.
-const hydratedWorktrees = new Set<string>()
-const pendingByWorktree = new Map<string, Set<string>>()
+const getAppStoreState = () => useAppStore.getState()
 
 /** Saves each workspace's expanded folders and restores them level by level as listings arrive. */
 export function useFileExplorerExpandedPersistence({
@@ -33,22 +34,17 @@ export function useFileExplorerExpandedPersistence({
   const [hydration, setHydration] = useState(0)
 
   useEffect(() => {
-    if (!activeWorktreeId || !visibleWorktreePath || hydratedWorktrees.has(activeWorktreeId)) {
+    if (!activeWorktreeId || !visibleWorktreePath) {
       return
     }
-    hydratedWorktrees.add(activeWorktreeId)
-    const current = useAppStore.getState().expandedDirs[activeWorktreeId]
-    const pending = loadFileExplorerExpandedDirs(activeWorktreeId).filter(
-      (dir) => !current?.has(dir)
-    )
-    if (pending.length > 0) {
-      pendingByWorktree.set(activeWorktreeId, new Set(pending))
+    const current = getAppStoreState().expandedDirs[activeWorktreeId]
+    if (hydratePendingExpandedDirs(activeWorktreeId, current)) {
       setHydration((count) => count + 1)
     }
   }, [activeWorktreeId, visibleWorktreePath])
 
   useEffect(() => {
-    const pending = activeWorktreeId ? pendingByWorktree.get(activeWorktreeId) : undefined
+    const pending = activeWorktreeId ? getPendingExpandedDirs(activeWorktreeId) : undefined
     const rootPath = displayRootPath ?? visibleWorktreePath
     if (!activeWorktreeId || !pending || !visibleWorktreePath || !rootPath) {
       return
@@ -65,12 +61,7 @@ export function useFileExplorerExpandedPersistence({
       loadingDirPaths,
       maxExpand: Math.max(0, concurrency - loadingDirPaths.size)
     })
-    for (const dir of [...expand, ...drop]) {
-      pending.delete(dir)
-    }
-    if (pending.size === 0) {
-      pendingByWorktree.delete(activeWorktreeId)
-    }
+    consumePendingExpandedDirs(activeWorktreeId, [...expand, ...drop])
     if (expand.length > 0) {
       setDirsExpanded(activeWorktreeId, expand, true)
     }
@@ -86,11 +77,11 @@ export function useFileExplorerExpandedPersistence({
   ])
 
   useEffect(() => {
-    if (!activeWorktreeId || !hydratedWorktrees.has(activeWorktreeId)) {
+    if (!activeWorktreeId || !isWorktreeExpandedDirsHydrated(activeWorktreeId)) {
       return
     }
     // Saved folders the restore has not settled (waiting for a listing, or outside the shown root) stay saved.
-    const pending = pendingByWorktree.get(activeWorktreeId)
+    const pending = getPendingExpandedDirs(activeWorktreeId)
     saveFileExplorerExpandedDirs(activeWorktreeId, [...new Set([...expanded, ...(pending ?? [])])])
   }, [activeWorktreeId, expanded])
 }

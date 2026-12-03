@@ -200,6 +200,30 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
           onNativeDragTargetChange,
           onNativeDragExpandDir
         }}
+        menu={{
+          deleteShortcutLabel,
+          connectionId,
+          runtimeDownloadContext,
+          canCollapseFolderSubtree,
+          canPaste,
+          selectedPaths,
+          visibleSelectionCount,
+          onContextMenuSelect,
+          onViewFile,
+          onCopyPaths,
+          onCut,
+          onCopy,
+          onPaste,
+          onStartNew,
+          onStartRename,
+          onDuplicate,
+          onAddFolderAsProject,
+          canAddFolderAsProject,
+          onOpenInTerminal,
+          onRequestDelete,
+          onCollapseFolderSubtree,
+          onFindInFolder
+        }}
         onSelect={(node) => onSelectPath(node.path)}
       />
       {virtualizer.getVirtualItems().map((vItem) => {

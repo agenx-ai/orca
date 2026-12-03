@@ -3,7 +3,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   probeQuickOpenAbsoluteDirectPath,
-  resolveQuickOpenDisplayItems
+  probeQuickOpenRelativeDirectPath,
+  resolveQuickOpenDisplayItems,
+  resolveQuickOpenEffectiveTarget
 } from './use-quick-open-direct-path'
 import { statQuickOpenDirectPath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { wslDistroStoppedMessage } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
@@ -288,6 +290,90 @@ describe('statQuickOpenDirectPath WSL handling (#6) & literal-first absolute pro
     expect(statMock.mock.calls.map((call) => call[0].filePath)).toEqual([
       '/repo/app.ts:42',
       '/repo/app.ts'
+    ])
+  })
+
+  it('probes literal relative path before falling back to parsed path without :line', async () => {
+    const statMock = vi.fn(async ({ filePath }: { filePath: string }) => {
+      if (filePath === '/repo/notes:12' || filePath === '/repo/notes') {
+        return { size: 10, isDirectory: false, mtime: 1000, resolvedPath: filePath }
+      }
+      if (filePath === '/repo/readme.md') {
+        return { size: 20, isDirectory: false, mtime: 1000, resolvedPath: filePath }
+      }
+      throw new Error('ENOENT')
+    })
+    Object.defineProperty(window, 'api', {
+      value: {
+        platform: { get: () => ({ platform: 'linux' }) },
+        fs: { stat: statMock }
+      },
+      writable: true,
+      configurable: true
+    })
+
+    const context = {
+      target: { kind: 'local' as const },
+      worktreeId: 'wt-1',
+      worktreePath: '/repo'
+    }
+
+    // Literal relative file `notes:12` wins even when `notes` is also known to exist.
+    const literalHit = await probeQuickOpenRelativeDirectPath({
+      context,
+      literalPath: 'notes:12',
+      parsedPath: 'notes',
+      parsedKnownToExist: true
+    })
+    expect(literalHit).toEqual({
+      relativeMatchPath: 'notes:12',
+      matchedLiteralRelative: true
+    })
+    expect(statMock).toHaveBeenCalledTimes(1)
+    expect(
+      resolveQuickOpenEffectiveTarget({
+        rawQuery: './notes:12',
+        parsedTarget: { pathQuery: 'notes', line: 12 },
+        directPath: { ...literalHit, matchedLiteralAbsolute: false }
+      })
+    ).toEqual({ pathQuery: 'notes:12' })
+
+    // Missing literal `readme.md:42` reuses known parsed file without a second stat.
+    statMock.mockClear()
+    const knownFallback = await probeQuickOpenRelativeDirectPath({
+      context,
+      literalPath: 'readme.md:42',
+      parsedPath: 'readme.md',
+      parsedKnownToExist: true
+    })
+    expect(knownFallback).toEqual({
+      relativeMatchPath: 'readme.md',
+      matchedLiteralRelative: false
+    })
+    expect(statMock).toHaveBeenCalledTimes(1)
+    expect(
+      resolveQuickOpenEffectiveTarget({
+        rawQuery: 'readme.md:42',
+        parsedTarget: { pathQuery: 'readme.md', line: 42 },
+        directPath: { ...knownFallback, matchedLiteralAbsolute: false }
+      })
+    ).toEqual({ pathQuery: 'readme.md', line: 42 })
+
+    // Missing literal `readme.md:42` falls back to statting `readme.md` when not in knownFiles.
+    statMock.mockClear()
+    const uncachedFallback = await probeQuickOpenRelativeDirectPath({
+      context,
+      literalPath: 'readme.md:42',
+      parsedPath: 'readme.md',
+      parsedKnownToExist: false
+    })
+    expect(uncachedFallback).toEqual({
+      relativeMatchPath: 'readme.md',
+      matchedLiteralRelative: false
+    })
+    expect(statMock.mock.calls.map((call) => call[0].filePath)).toEqual([
+      '/repo/readme.md:42',
+      '/repo/readme.md'
     ])
   })
 })
