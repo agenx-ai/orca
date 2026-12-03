@@ -135,9 +135,10 @@ function operationOwnerFromAuthority({ endpoint, at }: HostAuthority): FileExplo
 }
 
 export function getFileExplorerOperationOwner(
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): FileExplorerOperationOwner {
-  return getFileExplorerOperationOwnerFromState(useAppStore.getState(), worktreeId)
+  return getFileExplorerOperationOwnerFromState(useAppStore.getState(), worktreeId, hostId)
 }
 
 export function getFileExplorerOperationRoute(
@@ -171,12 +172,13 @@ export function getFileExplorerOperationRoute(
 
 export function requireMatchingFileExplorerOperationRoute(
   worktreeId: string | null | undefined,
-  expectedOwner: FileExplorerOperationOwner | undefined
+  expectedOwner: FileExplorerOperationOwner | undefined,
+  hostId?: ExecutionHostId
 ): FileExplorerOperationRoute {
   if (!expectedOwner || expectedOwner.kind === 'unresolved') {
     throw ownerUnresolved()
   }
-  const currentOwner = getFileExplorerOperationOwner(worktreeId)
+  const currentOwner = getFileExplorerOperationOwner(worktreeId, hostId)
   if (JSON.stringify(currentOwner) !== JSON.stringify(expectedOwner)) {
     throw ownerUnresolved()
   }

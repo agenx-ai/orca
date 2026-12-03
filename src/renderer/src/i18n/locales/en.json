@@ -806,6 +806,14 @@
         "revertFile": "revert file"
       }
     },
+    "breadcrumbs": {
+      "navigation": "File path navigation",
+      "entriesLabel": "Directory entries",
+      "loading": "Loading...",
+      "emptyFolder": "Empty folder",
+      "loadFailed": "Unable to list directory",
+      "loadMore": "Load more..."
+    },
     "gitRevision": {
       "label": "{{name}} ({{sha}})",
       "tooLarge": "This revision is too large to open",

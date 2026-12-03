@@ -2068,6 +2068,23 @@ html.native-shell .app-layout {
   color: var(--muted-foreground);
 }
 
+.editor-header-breadcrumbs {
+  gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  cursor: default;
+}
+
+.editor-header-breadcrumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.editor-header-breadcrumbs:hover,
+.editor-header-breadcrumbs:focus-visible {
+  color: var(--muted-foreground);
+}
+
 .editor-header-path-row {
   display: flex;
   align-items: center;

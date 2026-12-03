@@ -165,6 +165,7 @@ export function EditorPanelHeader({
     <div className="editor-header" ref={headerRef}>
       <EditorPanelHeaderPath
         activeFile={activeFile}
+        viewStateId={viewStateId}
         copiedPathVisible={copiedPathVisible}
         canShowMarkdownPreview={canShowMarkdownPreview}
         onCopyPath={onCopyPath}

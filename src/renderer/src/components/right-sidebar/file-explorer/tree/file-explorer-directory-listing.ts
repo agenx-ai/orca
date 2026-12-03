@@ -171,9 +171,10 @@ export async function readFileExplorerDirectory(
     after?: DirEntryCursor
     minEntries?: number
     followProjectFolderLink?: boolean
+    operationOwner?: FileExplorerOperationOwner
   } = {}
 ): Promise<FileExplorerDirectoryListing> {
-  const operationOwner = getFileExplorerOperationOwner(activeWorktreeId)
+  const operationOwner = options.operationOwner ?? getFileExplorerOperationOwner(activeWorktreeId)
   const route = getFileExplorerOperationRoute(operationOwner)
   if (!route) {
     throw new Error(getFileExplorerOwnerUnresolvedMessage())

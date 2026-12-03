@@ -24521,6 +24521,14 @@
         "revertFile": "还原文件"
       }
     },
+    "breadcrumbs": {
+      "navigation": "文件路径导航",
+      "entriesLabel": "目录条目",
+      "loading": "正在加载...",
+      "emptyFolder": "空文件夹",
+      "loadFailed": "无法读取目录",
+      "loadMore": "加载更多..."
+    },
     "gitRevision": {
       "label": "{{name}} ({{sha}})",
       "tooLarge": "此修订过大，无法打开",

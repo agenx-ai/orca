@@ -1,8 +1,10 @@
 import { useCallback } from 'react'
 import type React from 'react'
 import type { RefObject } from 'react'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { toast } from 'sonner'
+import type { EditorOpenTargetOptions } from '@/store/slices/editor/types/open-file'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { FILE_EXPLORER_DRAGGABLE_SELECTOR } from './file-explorer-drag-scroll-marker'
 import { translate } from '@/i18n/i18n'
@@ -29,6 +31,9 @@ type UseFileExplorerHandlersParams = {
       preview?: boolean
       suppressActiveRuntimeFallback?: boolean
       focusEditor?: boolean
+      placementWorkspaceId?: string
+      targetGroupId?: string
+      executionHostId?: ExecutionHostId
     }
   ) => void
   makePreviewFilePermanent: (filePath: string) => void
@@ -53,6 +58,52 @@ type UseFileExplorerHandlersReturn = {
 
 type OpenFileParams = Parameters<UseFileExplorerHandlersParams['openFile']>[0]
 type OpenFileOptions = Parameters<UseFileExplorerHandlersParams['openFile']>[1]
+
+export function openFileExplorerTreeNode(args: {
+  node: TreeNode
+  worktreeId: string
+  escapesWorktree?: boolean
+  executionHostId?: ExecutionHostId
+  openFile: (params: OpenFileParams, options?: OpenFileOptions) => void
+  openOptions?: Pick<
+    EditorOpenTargetOptions,
+    'placementWorkspaceId' | 'targetGroupId' | 'executionHostId'
+  >
+}): boolean {
+  const { node, worktreeId, escapesWorktree = false, executionHostId, openFile, openOptions } = args
+  let fileRuntimeEnvironmentId: string | null
+  try {
+    const route = requireMatchingFileExplorerOperationRoute(
+      worktreeId,
+      node.operationOwner,
+      executionHostId
+    )
+    fileRuntimeEnvironmentId = runtimeTargetEnvironmentId(route.target)
+  } catch {
+    toast.error(getFileExplorerOwnerUnresolvedMessage())
+    return false
+  }
+  openFile(
+    {
+      filePath: node.path,
+      // Outside-project links use user-named absolute paths so reopening after restart preserves authorization.
+      relativePath: escapesWorktree ? node.path : fileExplorerNodeTabRelativePath(node),
+      worktreeId,
+      runtimeEnvironmentId: fileRuntimeEnvironmentId ?? undefined,
+      language: detectLanguage(node.name),
+      mode: 'edit'
+    },
+    {
+      ...openOptions,
+      preview: true,
+      // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
+      focusEditor: true,
+      // Suppress runtime fallback for explicit local opens.
+      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null
+    }
+  )
+  return true
+}
 
 export async function activateFileExplorerNode(args: {
   node: TreeNode
@@ -121,32 +172,12 @@ export async function activateFileExplorerNode(args: {
       return
     }
   }
-  let fileRuntimeEnvironmentId: string | null
-  try {
-    const route = requireMatchingFileExplorerOperationRoute(activeWorktreeId, node.operationOwner)
-    fileRuntimeEnvironmentId = runtimeTargetEnvironmentId(route.target)
-  } catch {
-    toast.error(getFileExplorerOwnerUnresolvedMessage())
-    return
-  }
-  openFile(
-    {
-      filePath: node.path,
-      // Outside-project links use user-named absolute paths so reopening after restart preserves authorization.
-      relativePath: escapesWorktree ? node.path : fileExplorerNodeTabRelativePath(node),
-      worktreeId: activeWorktreeId,
-      runtimeEnvironmentId: fileRuntimeEnvironmentId ?? undefined,
-      language: detectLanguage(node.name),
-      mode: 'edit'
-    },
-    {
-      preview: true,
-      // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
-      focusEditor: true,
-      // Suppress runtime fallback for explicit local opens.
-      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null
-    }
-  )
+  openFileExplorerTreeNode({
+    node,
+    worktreeId: activeWorktreeId,
+    escapesWorktree,
+    openFile
+  })
 }
 
 export function useFileExplorerHandlers({
