@@ -7,6 +7,7 @@ import type {
 } from '../../../../../shared/git/blame/git-blame-types'
 import type { LineBlame } from './git-blame-line-store'
 import { gitBlameAvatarSrc, type GitBlameHoverData } from './git-blame-hover-data'
+import { classifyBlameWorkingLine } from './git-inline-blame-format'
 import {
   createBlameHeatmap,
   FILE_BLAME_BLANK,
@@ -38,13 +39,24 @@ export function fileBlameHoverData(
   return undefined
 }
 
+export type FileBlameModel = Pick<
+  editor.ITextModel,
+  'id' | 'getAlternativeVersionId' | 'getLineCount' | 'getDecorationRange'
+>
+
+export type FileBlameEditor = Pick<
+  editor.IStandaloneCodeEditor,
+  'getContainerDomNode' | 'deltaDecorations'
+>
+
 export type FileBlameArgs = {
-  model: editor.ITextModel
+  model: FileBlameModel
   /** The loaded blame; null for a new file staged in the index, whose lines are all uncommitted. */
   blame: Extract<GitBlameResult, { kind: 'ready' }> | null
   currentUser: GitUserIdentity | null | undefined
   worktree: GitBlameWorkingTree
   lineBlameAt: (lineNumber: number) => LineBlame | null
+  indexLineAt: (lineNumber: number) => number | undefined
   hover: Pick<GitBlameHoverData, 'fileId' | 'viewStateId' | 'target'> | null
 }
 
@@ -60,7 +72,7 @@ function annotationKey({ className, content }: LineAnnotation): string {
  * the author's avatar drawn into the leading blank columns. A redraw replaces only the lines whose
  * annotation changed, since every replaced line is laid out again.
  */
-export function createFileBlameDecorations(ed: editor.IStandaloneCodeEditor): {
+export function createFileBlameDecorations(ed: FileBlameEditor): {
   set: (args: FileBlameArgs | null) => void
   dispose: () => void
 } {
@@ -79,11 +91,16 @@ export function createFileBlameDecorations(ed: editor.IStandaloneCodeEditor): {
     if (!latest?.hover || !line) {
       return undefined
     }
-    const { hover, currentUser, worktree } = latest
+    const { hover, currentUser, worktree, indexLineAt } = latest
     return {
       ...hover,
       line,
-      workingLine: worktree.workingTreeState === 'conflict' ? 'conflict' : 'uncommitted',
+      workingLine: classifyBlameWorkingLine(
+        line,
+        lineNumber,
+        worktree.workingTreeState === 'conflict',
+        indexLineAt
+      ),
       currentUser,
       worktreeMtime: worktree.worktreeMtime
     }
@@ -99,7 +116,7 @@ export function createFileBlameDecorations(ed: editor.IStandaloneCodeEditor): {
     }
     style.textContent = next
   }
-  const sync = (model: editor.ITextModel, wanted: LineAnnotation[]): void => {
+  const sync = (model: FileBlameModel, wanted: LineAnnotation[]): void => {
     const covered = new Uint8Array(wanted.length + 1)
     const kept: string[] = []
     const removed: string[] = []

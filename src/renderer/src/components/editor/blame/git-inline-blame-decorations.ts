@@ -1,8 +1,7 @@
 import type { editor } from 'monaco-editor'
 import type { GitUserIdentity } from '../../../../../shared/git/git-user-identity'
-import { UNCOMMITTED_LINE } from './blame-line-mapping'
 import type { LineBlame } from './git-blame-line-store'
-import { formatInlineBlame, type InlineWorkingLine } from './git-inline-blame-format'
+import { classifyBlameWorkingLine, formatInlineBlame } from './git-inline-blame-format'
 import type { GitBlameHoverData } from './git-blame-hover-data'
 
 type InlineBlameAnnotation = {
@@ -175,14 +174,11 @@ function inlineBlameAnnotation(args: {
   currentUser: GitUserIdentity | null | undefined
   worktreeMtime: number | undefined
   conflicted: boolean
-  indexLine: number | undefined
+  indexLineAt: (lineNumber: number) => number | undefined
 }): InlineBlameAnnotation {
-  const { model, lineNumber, line, hover, currentUser, worktreeMtime, conflicted, indexLine } = args
-  const workingLine: InlineWorkingLine = conflicted
-    ? 'conflict'
-    : indexLine !== undefined && indexLine !== UNCOMMITTED_LINE
-      ? 'staged'
-      : 'uncommitted'
+  const { model, lineNumber, line, hover, currentUser, worktreeMtime, conflicted, indexLineAt } =
+    args
+  const workingLine = classifyBlameWorkingLine(line, lineNumber, conflicted, indexLineAt)
   return {
     lineNumber,
     column: model.getLineMaxColumn(lineNumber),
@@ -202,7 +198,7 @@ function collectInlineBlameDecorations(args: {
   lineBlameAt: (lineNumber: number) => LineBlame | null
   indexLineAt: (lineNumber: number) => number | undefined
 }): InlineBlameAnnotation[] {
-  const { cursorLines, hiddenLines, lineBlameAt, indexLineAt, ...options } = args
+  const { cursorLines, hiddenLines, lineBlameAt, ...options } = args
   for (const hiddenLine of hiddenLines) {
     if (!cursorLines.has(hiddenLine)) {
       hiddenLines.delete(hiddenLine)
@@ -210,18 +206,6 @@ function collectInlineBlameDecorations(args: {
   }
   return [...cursorLines].flatMap((lineNumber) => {
     const line = hiddenLines.has(lineNumber) ? null : lineBlameAt(lineNumber)
-    return line
-      ? [
-          inlineBlameAnnotation({
-            ...options,
-            lineNumber,
-            line,
-            indexLine:
-              line.kind === 'uncommitted' && !options.conflicted
-                ? indexLineAt(lineNumber)
-                : undefined
-          })
-        ]
-      : []
+    return line ? [inlineBlameAnnotation({ ...options, lineNumber, line })] : []
   })
 }

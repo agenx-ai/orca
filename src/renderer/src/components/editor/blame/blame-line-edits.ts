@@ -146,6 +146,16 @@ export function createBlameLineTracker(
 ) {
   let mapping: BlameBufferMapping | null = null
   const history = new Map<number, Int32Array>()
+  const map = (model: editor.ITextModel, includeIndex = false): void => {
+    const { headLines, indexLines } = baseline()
+    mapping = updateBlameBufferMapping(
+      mapping,
+      model,
+      headLines,
+      includeIndex ? indexLines : undefined
+    )
+    rememberBlameLines(history, mapping)
+  }
   return {
     /** A new index text maps again; a new HEAD text also forgets the versions undo returns to. */
     reset(baselineChanged: 'head' | 'index'): void {
@@ -156,18 +166,12 @@ export function createBlameLineTracker(
       mapping = null
       history.clear()
     },
-    map(model: editor.ITextModel, includeIndex = false): void {
-      const { headLines, indexLines } = baseline()
-      mapping = updateBlameBufferMapping(
-        mapping,
-        model,
-        headLines,
-        includeIndex ? indexLines : undefined
-      )
-      rememberBlameLines(history, mapping)
-    },
+    map,
     headLineAt: (lineNumber: number): number | undefined => mapping?.lines?.[lineNumber - 1],
-    indexLineAt: (lineNumber: number): number | undefined => mapping?.index?.[lineNumber - 1],
+    indexLineAt: (model: editor.ITextModel, lineNumber: number): number | undefined => {
+      map(model, true)
+      return mapping?.index?.[lineNumber - 1]
+    },
     applyChange(change: BlameContentChange, model: editor.ITextModel): void {
       mapping = applyBlameContentChange(mapping, change, model, baseline().headLines, history)
       rememberBlameLines(history, mapping)

@@ -4,9 +4,27 @@ import { getIntlLocale, translate } from '@/i18n/i18n'
 import { formatGitRelativeTime } from '@/i18n/git-relative-time-format'
 import type { GitUserIdentity } from '../../../../../shared/git/git-user-identity'
 import type { GitBlameCommit } from '../../../../../shared/git/blame/git-blame-types'
+import { UNCOMMITTED_LINE } from './blame-line-mapping'
 import type { LineBlame } from './git-blame-line-store'
 
 export type InlineWorkingLine = 'uncommitted' | 'staged' | 'conflict'
+
+/** Classify a line as merge conflict, staged in the index, or unstaged working-tree edit. */
+export function classifyBlameWorkingLine(
+  line: LineBlame,
+  lineNumber: number,
+  conflicted: boolean,
+  indexLineAt: (lineNumber: number) => number | undefined
+): InlineWorkingLine {
+  if (conflicted) {
+    return 'conflict'
+  }
+  if (line.kind !== 'uncommitted') {
+    return 'uncommitted'
+  }
+  const indexLine = indexLineAt(lineNumber)
+  return indexLine !== undefined && indexLine !== UNCOMMITTED_LINE ? 'staged' : 'uncommitted'
+}
 
 let subjectSegmenter: { locale: string; formatter: Intl.Segmenter } | undefined
 function truncateSubject(summary: string): string {

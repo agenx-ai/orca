@@ -147,10 +147,17 @@ export function runMonacoGoToSymbol(editor: MonacoActionEditor): boolean {
   return true
 }
 
+type MonacoGoToSymbolEditor = MonacoActionEditor &
+  Pick<MonacoFindShortcutEditor, 'getContainerDomNode'>
+
+type MonacoGoToSymbolDiffEditor = {
+  getOriginalEditor: () => MonacoGoToSymbolEditor
+  getModifiedEditor: () => MonacoGoToSymbolEditor
+  onDidDispose: (listener: () => void) => unknown
+}
+
 /** VS Code's Go to Symbol in Editor; owns the chord while the editor has focus, ahead of tab chords. */
-export function installMonacoGoToSymbolShortcut(
-  editor: MonacoActionEditor & Pick<MonacoFindShortcutEditor, 'getContainerDomNode'>
-): () => void {
+export function installMonacoGoToSymbolShortcut(editor: MonacoGoToSymbolEditor): () => void {
   const handleKeyDown = (event: KeyboardEvent): void => {
     if (!editorShortcutMatches('editor.goToSymbol', event)) {
       return
@@ -164,4 +171,21 @@ export function installMonacoGoToSymbolShortcut(
   const target = editor.getContainerDomNode()
   target.addEventListener('keydown', handleKeyDown, true)
   return () => target.removeEventListener('keydown', handleKeyDown, true)
+}
+
+/** Install Orca's Go to Symbol shortcut on both sides of a Monaco diff editor. */
+export function installMonacoDiffGoToSymbolShortcut(
+  diffEditor: MonacoGoToSymbolDiffEditor
+): () => void {
+  const cleanups = [
+    installMonacoGoToSymbolShortcut(diffEditor.getOriginalEditor()),
+    installMonacoGoToSymbolShortcut(diffEditor.getModifiedEditor())
+  ]
+  const dispose = (): void => {
+    for (const cleanup of cleanups) {
+      cleanup()
+    }
+  }
+  diffEditor.onDidDispose(dispose)
+  return dispose
 }

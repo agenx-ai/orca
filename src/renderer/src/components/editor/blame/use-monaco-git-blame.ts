@@ -134,10 +134,18 @@ export function useMonacoGitBlame(params: {
       }
       const blame = loadedRef.current?.blame ?? null
       const hover = target && { fileId, viewStateId, target }
-      const user = blame?.currentUser ?? currentUser
+      const indexLineAt = (line: number) => (model ? lines.indexLineAt(model, line) : undefined)
       draw?.(
         model && (blame || stagedAddition)
-          ? { model, blame, currentUser: user, worktree, hover, lineBlameAt: workingLineBlameAt }
+          ? {
+              model,
+              blame,
+              currentUser: blame?.currentUser ?? currentUser,
+              worktree,
+              hover,
+              lineBlameAt: workingLineBlameAt,
+              indexLineAt
+            }
           : null
       )
       const position = ed.getPosition()
@@ -159,10 +167,7 @@ export function useMonacoGitBlame(params: {
           worktreeMtime: worktree.worktreeMtime,
           conflicted: worktree.workingTreeState === 'conflict',
           lineBlameAt: workingLineBlameAt,
-          indexLineAt: (line) => {
-            lines.map(model, true)
-            return lines.indexLineAt(line)
-          }
+          indexLineAt
         })
       }
       publish(typing ? null : lineBlameAt(position.lineNumber))
