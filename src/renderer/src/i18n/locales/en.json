@@ -25308,6 +25308,11 @@
       "commitDescription": "{{author}}, {{time}}",
       "commitDetails": "Commit details",
       "copyCommitDetails": "Copy commit details",
+      "filesLayout": {
+        "auto": "View Files as Auto",
+        "list": "View Files as List",
+        "tree": "View Files as Tree"
+      },
       "overAWeekAgo": "Over a week ago",
       "overAMonthAgo": "Over a month ago",
       "overThreeMonthsAgo": "Over 3 months ago",

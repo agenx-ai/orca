@@ -24909,6 +24909,11 @@
       "commitDescription": "{{author}}, {{time}}",
       "commitDetails": "提交详情",
       "copyCommitDetails": "复制提交详情",
+      "filesLayout": {
+        "auto": "以自动方式查看文件",
+        "list": "以列表形式查看文件",
+        "tree": "以树形式查看文件"
+      },
       "overAWeekAgo": "超过一周前",
       "overAMonthAgo": "超过一个月前",
       "overThreeMonthsAgo": "超过 3 个月前",

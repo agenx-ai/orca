@@ -79,7 +79,12 @@ export function ScmPaneHeader({
           {moreLabel}
         </TooltipContent>
       </Tooltip>
-      <DropdownMenuContent align="end" className="min-w-[180px]">
+      {/* Keep the right-edge menu below the fixed 36px .window-controls bar (z-index 9999). */}
+      <DropdownMenuContent
+        align="end"
+        collisionPadding={{ top: 44, bottom: 8, left: 8, right: 8 }}
+        className="min-w-[180px]"
+      >
         {menu}
       </DropdownMenuContent>
     </DropdownMenu>

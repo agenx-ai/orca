@@ -1,5 +1,10 @@
 // Pane sizes are per-device cosmetics, so they live in localStorage rather than the profile.
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  DEFAULT_SCM_VIEWS_FILES_LAYOUT,
+  isScmViewsFilesLayout,
+  type ScmViewsFilesLayout
+} from './scm-views-files-layout'
 
 const STORAGE_KEY = 'orca.scm.layout.v1'
 const MAX_SCOPES = 200
@@ -153,6 +158,26 @@ export function saveScmDefaultView(viewId: string): void {
     window.localStorage.setItem(DEFAULT_VIEW_STORAGE_KEY, viewId)
   } catch {
     // Disabled storage keeps the default for this session only.
+  }
+}
+
+const VIEWS_FILES_LAYOUT_STORAGE_KEY = 'orca.scm.views.filesLayout'
+
+/** The views pane's file layout (auto/list/tree) is device-wide across views and workspaces. */
+export function loadScmViewsFilesLayout(): ScmViewsFilesLayout {
+  try {
+    const stored = window.localStorage.getItem(VIEWS_FILES_LAYOUT_STORAGE_KEY)
+    return isScmViewsFilesLayout(stored) ? stored : DEFAULT_SCM_VIEWS_FILES_LAYOUT
+  } catch {
+    return DEFAULT_SCM_VIEWS_FILES_LAYOUT
+  }
+}
+
+export function saveScmViewsFilesLayout(layout: ScmViewsFilesLayout): void {
+  try {
+    window.localStorage.setItem(VIEWS_FILES_LAYOUT_STORAGE_KEY, layout)
+  } catch {
+    // Disabled storage keeps the preference for this session only.
   }
 }
 

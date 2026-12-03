@@ -16,11 +16,13 @@ import {
   selectScmScopeKey,
   useScmSelection
 } from '@/lib/source-control/scm-view/scm-view-store'
+import { isScmViewsFilesLayout } from '@/lib/source-control/scm-view/scm-views-files-layout'
 import type { ScmPaneSpec } from '../panes/scm-pane-stack'
 import type { ScmRepo } from '../repos/scm-repo-types'
 import { ScmViewDescriptionProvider } from './scm-view-description'
 import { SCM_VIEW_TITLE_ACTION_SLOTS, SCM_VIEWS, scmViewDef } from './scm-view-registry'
 import { ScmViewsBody } from './scm-views-body'
+import { ScmViewsFilesLayoutProvider } from './scm-views-files-layout-context'
 import { ScmViewsIconStrip } from './scm-views-icon-strip'
 import { useScmViewsState } from './use-scm-views-state'
 import { useScmViewsUnsupported } from './use-scm-views-unsupported'
@@ -99,68 +101,92 @@ export function useScmViewsPaneSpec({ repos }: { repos: readonly ScmRepo[] }): S
         </Tooltip>
       </>
     ),
-    // Views whose icons do not fit, in strip order, as VS Code moves title actions into "…".
-    menu:
-      shownViews < SCM_VIEWS.length ? (
-        <>
-          <DropdownMenuRadioGroup
-            value={state.viewId}
-            onValueChange={(id) => {
-              const next = SCM_VIEWS.find((entry) => entry.id === id)
-              if (next) {
-                state.selectView(next.id)
-              }
-            }}
-          >
-            {SCM_VIEWS.slice(shownViews).map((entry) => {
-              const Icon = entry.icon
-              const blocked = entry.id === state.viewId ? undefined : unsupported.get(entry.id)
-              return (
-                <DropdownMenuRadioItem
-                  key={entry.id}
-                  value={entry.id}
-                  data-scm-view-menu-item={entry.id}
-                  disabled={blocked !== undefined}
+    // Views whose icons do not fit (in strip order), followed by the shared files layout selector.
+    menu: (
+      <>
+        {shownViews < SCM_VIEWS.length ? (
+          <>
+            <DropdownMenuRadioGroup
+              value={state.viewId}
+              onValueChange={(id) => {
+                const next = SCM_VIEWS.find((entry) => entry.id === id)
+                if (next) {
+                  state.selectView(next.id)
+                }
+              }}
+            >
+              {SCM_VIEWS.slice(shownViews).map((entry) => {
+                const Icon = entry.icon
+                const blocked = entry.id === state.viewId ? undefined : unsupported.get(entry.id)
+                return (
+                  <DropdownMenuRadioItem
+                    key={entry.id}
+                    value={entry.id}
+                    data-scm-view-menu-item={entry.id}
+                    disabled={blocked !== undefined}
+                  >
+                    <Icon className="size-3.5" />
+                    {blocked === undefined ? (
+                      entry.title(t)
+                    ) : (
+                      // A disabled item shows no tooltip, so it says why in place, as the icon's does.
+                      <span className="flex min-w-0 flex-col">
+                        <span>{entry.title(t)}</span>
+                        <span className="text-2xs text-muted-foreground">{blocked}</span>
+                      </span>
+                    )}
+                  </DropdownMenuRadioItem>
+                )
+              })}
+            </DropdownMenuRadioGroup>
+            {shownViews <= SCM_VIEWS.findIndex((entry) => entry.id === state.viewId) ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  disabled={state.viewId === state.defaultViewId}
+                  onSelect={() => state.setAsDefault(state.viewId)}
                 >
-                  <Icon className="size-3.5" />
-                  {blocked === undefined ? (
-                    entry.title(t)
-                  ) : (
-                    // A disabled item shows no tooltip, so it says why in place, as the icon's does.
-                    <span className="flex min-w-0 flex-col">
-                      <span>{entry.title(t)}</span>
-                      <span className="text-2xs text-muted-foreground">{blocked}</span>
-                    </span>
-                  )}
-                </DropdownMenuRadioItem>
-              )
-            })}
-          </DropdownMenuRadioGroup>
-          {shownViews <= SCM_VIEWS.findIndex((entry) => entry.id === state.viewId) ? (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                disabled={state.viewId === state.defaultViewId}
-                onSelect={() => state.setAsDefault(state.viewId)}
-              >
-                <Star className="size-3.5" />
-                {t('sourceControl.views.setAsDefault', 'Set as Default')}
-              </DropdownMenuItem>
-            </>
-          ) : null}
-        </>
-      ) : undefined,
+                  <Star className="size-3.5" />
+                  {t('sourceControl.views.setAsDefault', 'Set as Default')}
+                </DropdownMenuItem>
+              </>
+            ) : null}
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
+        <DropdownMenuRadioGroup
+          value={state.filesLayout}
+          onValueChange={(value) => {
+            if (isScmViewsFilesLayout(value)) {
+              state.setFilesLayout(value)
+            }
+          }}
+        >
+          <DropdownMenuRadioItem value="list" data-testid="scm-views-files-layout-list">
+            {t('sourceControl.views.filesLayout.list', 'View Files as List')}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="tree" data-testid="scm-views-files-layout-tree">
+            {t('sourceControl.views.filesLayout.tree', 'View Files as Tree')}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="auto" data-testid="scm-views-files-layout-auto">
+            {t('sourceControl.views.filesLayout.auto', 'View Files as Auto')}
+          </DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </>
+    ),
     children: (
-      <ScmViewDescriptionProvider value={setDescription}>
-        <ScmViewsBody
-          key={view.scope === 'file' ? view.id : JSON.stringify([view.id, activeRepo?.key])}
-          view={view}
-          repos={repos}
-          activeRepo={activeRepo}
-          refreshRevision={refreshRevision}
-          unsupported={unsupported.get(view.id)}
-        />
-      </ScmViewDescriptionProvider>
+      <ScmViewsFilesLayoutProvider value={state.filesLayout}>
+        <ScmViewDescriptionProvider value={setDescription}>
+          <ScmViewsBody
+            key={view.scope === 'file' ? view.id : JSON.stringify([view.id, activeRepo?.key])}
+            view={view}
+            repos={repos}
+            activeRepo={activeRepo}
+            refreshRevision={refreshRevision}
+            unsupported={unsupported.get(view.id)}
+          />
+        </ScmViewDescriptionProvider>
+      </ScmViewsFilesLayoutProvider>
     )
   }
 }

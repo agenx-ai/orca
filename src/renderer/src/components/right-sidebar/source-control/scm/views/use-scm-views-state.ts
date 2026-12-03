@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import {
   loadScmDefaultView,
+  loadScmViewsFilesLayout,
   loadScmWorkspaceLayout,
   saveScmDefaultView,
+  saveScmViewsFilesLayout,
   saveScmWorkspaceLayout,
   type ScmViewsLayout
 } from '@/lib/source-control/scm-view/scm-layout-persistence'
+import type { ScmViewsFilesLayout } from '@/lib/source-control/scm-view/scm-views-files-layout'
 import { DEFAULT_SCM_VIEW_ID, isScmViewId, type ScmViewId } from './scm-view-registry'
 
 type Stored = { scopeKey: string | null; persistKey: string | null; layout: ScmViewsLayout }
@@ -26,8 +29,10 @@ function readDefaultView(): ScmViewId {
 export type ScmViewsState = {
   viewId: ScmViewId
   defaultViewId: ScmViewId
+  filesLayout: ScmViewsFilesLayout
   selectView: (id: ScmViewId) => void
   setAsDefault: (id: ScmViewId) => void
+  setFilesLayout: (layout: ScmViewsFilesLayout) => void
 }
 
 /**
@@ -41,6 +46,7 @@ export function useScmViewsState(
 ): ScmViewsState {
   const [stored, setStored] = useState(() => loadViews(scopeKey, persistKey))
   const [defaultViewId, setDefaultViewId] = useState(readDefaultView)
+  const [filesLayout, setFilesLayoutState] = useState(loadScmViewsFilesLayout)
   let layout = stored.layout
   if (stored.scopeKey !== scopeKey || stored.persistKey !== persistKey) {
     const next = loadViews(scopeKey, persistKey)
@@ -57,10 +63,15 @@ export function useScmViewsState(
   return {
     viewId: isScmViewId(layout.current) ? layout.current : defaultViewId,
     defaultViewId,
+    filesLayout,
     selectView: (id) => update({ current: id }),
     setAsDefault: (id) => {
       setDefaultViewId(id)
       saveScmDefaultView(id)
+    },
+    setFilesLayout: (next) => {
+      setFilesLayoutState(next)
+      saveScmViewsFilesLayout(next)
     }
   }
 }
