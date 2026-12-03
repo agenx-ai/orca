@@ -3,6 +3,7 @@ import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-
 import { resolveRuntimeWorktreeByPath } from '../workspaces/web-runtime-worktree-catalog'
 import { callRuntimeResult, getRemoteRuntimeStatus } from '../../runtime/client/web-runtime-calls'
 import {
+  GIT_HISTORY_ANCESTRY_PATH_RUNTIME_CAPABILITY,
   GIT_HISTORY_AUTHOR_EXACT_RUNTIME_CAPABILITY,
   GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
   GIT_VIEW_UPDATE_REQUIRED_MESSAGE
@@ -25,6 +26,7 @@ export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs
       baseRef,
       branchOnly,
       branchListOnly,
+      ancestryPath,
       skip,
       refs,
       historyToken,
@@ -34,7 +36,12 @@ export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs
       authorExact
     }) => {
       const filtered = path !== undefined || follow !== undefined || author !== undefined
-      if (filtered) {
+      if (ancestryPath === true) {
+        await assertWebRuntimeGitCapability(
+          GIT_HISTORY_ANCESTRY_PATH_RUNTIME_CAPABILITY,
+          GIT_VIEW_UPDATE_REQUIRED_MESSAGE
+        )
+      } else if (filtered) {
         await assertWebRuntimeGitCapability(
           GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
           GIT_VIEW_UPDATE_REQUIRED_MESSAGE
@@ -55,6 +62,7 @@ export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs
           baseRef,
           branchOnly,
           branchListOnly,
+          ancestryPath,
           refs,
           historyToken,
           skip,
@@ -64,7 +72,7 @@ export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs
           ...(exact ? { authorExact: true } : {})
         },
         // A filter can walk the whole history; outlast the host's Git read timeout.
-        filtered ? GIT_READ_TIMEOUT_MS + 10_000 : undefined
+        filtered || ancestryPath ? GIT_READ_TIMEOUT_MS + 10_000 : undefined
       )
     },
     blame: async ({ worktreePath, filePath, knownHeadOid, includeWorkingTree, revision }) => {

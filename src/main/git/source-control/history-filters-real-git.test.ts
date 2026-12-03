@@ -155,4 +155,84 @@ describe('getHistory filters', () => {
     // Regex characters in an ident are literal.
     expect(await subjects({ author: 'B.b <bob@example.test>', authorExact: true })).toEqual([])
   })
+
+  it('restricts history to the ancestry path from baseRef to HEAD, excluding sibling branches', async () => {
+    const base = await git('rev-parse', 'HEAD')
+    await git('checkout', '-qb', 'side')
+    await writeFile(join(directory, 'new.txt'), 'side\n')
+    await git('add', 'new.txt')
+    await commitAs('Bob', 'side edit')
+    const side = await git('rev-parse', 'HEAD')
+
+    await git('checkout', '-q', 'main')
+    await writeFile(join(directory, 'new.txt'), 'main\n')
+    await git('add', 'new.txt')
+    await commitAs('Bob', 'main edit')
+    const mainEdit = await git('rev-parse', 'HEAD')
+
+    await git('merge', '--no-commit', '-s', 'ours', 'side')
+    await writeFile(join(directory, 'new.txt'), 'merged\n')
+    await git('add', 'new.txt')
+    await commitAs('Bob', 'merge edit')
+    const head = await git('rev-parse', 'HEAD')
+
+    await git('checkout', '-qb', 'off', base)
+    await writeFile(join(directory, 'new.txt'), 'off\n')
+    await git('add', 'new.txt')
+    await commitAs('Bob', 'off edit')
+    const off = await git('rev-parse', 'HEAD')
+    await git('checkout', '-q', 'main')
+
+    // Without ancestryPath, mainEdit..HEAD includes side edit from the sibling branch.
+    expect(
+      await subjects({
+        refs: 'head',
+        branchOnly: true,
+        branchListOnly: true,
+        baseRef: mainEdit,
+        ancestryPath: true,
+        path: 'new.txt'
+      })
+    ).toEqual(['merge edit'])
+    expect(
+      await subjects({
+        refs: [head],
+        branchOnly: true,
+        baseRef: side,
+        ancestryPath: true,
+        path: 'new.txt'
+      })
+    ).toEqual(['merge edit'])
+
+    // baseRef === HEAD is an empty range with currentRef preserved (never full HEAD history).
+    const atHead = await getHistory(directory, {
+      refs: 'head',
+      branchOnly: true,
+      branchListOnly: true,
+      baseRef: head,
+      ancestryPath: true,
+      path: 'new.txt'
+    })
+    expect(atHead.items).toEqual([])
+    expect(atHead.currentRef?.revision).toBe(head)
+
+    // Off-branch commits yield an empty ancestry chain both with and without path.
+    expect(
+      await subjects({
+        refs: [head],
+        branchOnly: true,
+        baseRef: off,
+        ancestryPath: true
+      })
+    ).toEqual([])
+    expect(
+      await subjects({
+        refs: [head],
+        branchOnly: true,
+        baseRef: mainEdit,
+        ancestryPath: true,
+        limit: 1
+      })
+    ).toEqual(['merge edit'])
+  })
 })

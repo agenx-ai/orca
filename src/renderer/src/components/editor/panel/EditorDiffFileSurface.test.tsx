@@ -6,7 +6,12 @@ import type { GitRefWorkingTreeDiffResult } from '../../../../../shared/git/diff
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
 import { EditorDiffFileSurface } from './EditorDiffFileSurface'
 
-type ViewerProps = { editable: boolean; onSave?: unknown; onContentChange?: unknown }
+type ViewerProps = {
+  editable: boolean
+  originalConversionFailed?: boolean
+  onSave?: unknown
+  onContentChange?: unknown
+}
 const viewer = vi.hoisted((): { props: ViewerProps | null } => ({ props: null }))
 vi.mock('../editor-lazy-views', () => ({
   DiffViewer: (props: ViewerProps) => {
@@ -38,7 +43,10 @@ const markdownDocuments: ReturnType<typeof useMarkdownDocuments> = {
   mdSave: async () => true
 }
 
-function renderDiff(workingTreeEditable: boolean): ViewerProps | null {
+function renderDiff(
+  workingTreeEditable: boolean,
+  originalConversionFailed?: boolean
+): ViewerProps | null {
   viewer.props = null
   const diff: GitRefWorkingTreeDiffResult = {
     kind: 'text',
@@ -46,7 +54,8 @@ function renderDiff(workingTreeEditable: boolean): ViewerProps | null {
     modifiedContent: workingTreeEditable ? 'on disk\n' : '',
     originalIsBinary: false,
     modifiedIsBinary: false,
-    workingTreeEditable
+    workingTreeEditable,
+    ...(originalConversionFailed ? { originalConversionFailed: true } : {})
   }
   render(
     <EditorDiffFileSurface
@@ -86,5 +95,11 @@ describe('ref ↔ working tree file diff', () => {
     expect(props?.editable).toBe(false)
     expect(props?.onSave).toBeUndefined()
     expect(props?.onContentChange).toBeUndefined()
+  })
+
+  it('forwards checkout conversion failure to disable reverts while keeping the working side editable', () => {
+    const props = renderDiff(true, true)
+    expect(props?.editable).toBe(true)
+    expect(props?.originalConversionFailed).toBe(true)
   })
 })

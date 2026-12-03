@@ -58,6 +58,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   let modifiedContent = ''
   let originalIsBinary = false
   let modifiedIsBinary = false
+  let originalConversionFailed = false
   let tooLarge = false
   try {
     const left = await readGitBlobAtOidPath(
@@ -69,6 +70,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     )
     originalContent = left.content
     originalIsBinary = left.isBinary
+    originalConversionFailed = left.conversionFailed === true
     const right = await readGitBlobAtOidPath(
       submoduleWorktreePath,
       toOid,
@@ -80,7 +82,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     modifiedIsBinary = right.isBinary
     tooLarge = left.tooLarge === true || right.tooLarge === true
   } catch {}
-  return buildDiffResult(
+  const result = buildDiffResult(
     originalContent,
     modifiedContent,
     originalIsBinary,
@@ -88,4 +90,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     innerPath,
     tooLarge
   )
+  return result.kind === 'text' && originalConversionFailed
+    ? { ...result, originalConversionFailed: true }
+    : result
 }

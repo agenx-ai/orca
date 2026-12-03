@@ -144,7 +144,11 @@ export async function getRefWorkingTreeDiff(
     left.tooLarge === true || right.blob.tooLarge === true
   )
   const workingTreeEditable = right.editable
-  return result.kind === 'binary' && !right.blob.exists
-    ? { ...result, modifiedDeleted: true, workingTreeEditable }
-    : { ...result, workingTreeEditable }
+  if (result.kind === 'binary' && !right.blob.exists) {
+    return { ...result, modifiedDeleted: true, workingTreeEditable }
+  }
+  if (result.kind === 'text' && left.conversionFailed === true) {
+    return { ...result, originalConversionFailed: true, workingTreeEditable }
+  }
+  return { ...result, workingTreeEditable }
 }

@@ -61,6 +61,7 @@ export default function DiffViewer({
   onSave,
   largeDiffRenderLimit,
   largeDiffSaveContentAvailable,
+  originalConversionFailed,
   hunkStaging
 }: DiffViewerProps): React.JSX.Element {
   const t = useTranslate()
@@ -237,7 +238,10 @@ export default function DiffViewer({
     mode: hunkStaging?.mode ?? null,
     relativePath,
     write: hunkStaging?.write ?? null,
-    canRevert: Boolean(editable),
+    canRevert: Boolean(editable) && !originalConversionFailed,
+    isRename: hunkStaging?.isRename,
+    originalMissing: hunkStaging?.originalMissing,
+    originalConversionFailed,
     save: saveRevertedRanges
   })
 
@@ -368,7 +372,13 @@ export default function DiffViewer({
     }
   }, [diffWordWrap, sideBySide])
 
-  const editorOptions = useDiffEditorOptions({ language, editable, sideBySide, diffWordWrap })
+  const editorOptions = useDiffEditorOptions({
+    language,
+    editable,
+    sideBySide,
+    diffWordWrap,
+    disableRevert: originalConversionFailed
+  })
 
   return (
     <div className="flex flex-col flex-1 min-h-0">

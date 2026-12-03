@@ -22,7 +22,8 @@ export type QuickDiffPeekView = {
   readOnly: boolean
   /** Absent while the file's host can't stage part of a file. */
   stage?: () => void
-  revert: () => void
+  /** Absent when read-only or when checkout filter conversion failed on the baseline. */
+  revert?: () => void
   previous: () => void
   next: () => void
   close: () => void
@@ -60,12 +61,14 @@ export function createQuickDiffPeek(params: {
   model: QuickDiffModel
   fileName: string
   readOnly: boolean
+  /** Whether reverting from the baseline is permitted (false when read-only or filter conversion failed). */
+  canRevert: () => boolean
   save: () => void
   /** Writes the new index text; null while staging is unavailable. */
   stager: () => ((content: string) => Promise<boolean>) | null
   onPeekChange: (view: QuickDiffPeekView | null) => void
 }): QuickDiffPeek {
-  const { editor: ed, model, fileName, readOnly, save, stager, onPeekChange } = params
+  const { editor: ed, model, fileName, readOnly, canRevert, save, stager, onPeekChange } = params
   const visibleKey = ed.createContextKey<boolean>('orcaQuickDiffPeekVisible', false)
   let peek: PeekSession | null = null
 
@@ -91,7 +94,7 @@ export function createQuickDiffPeek(params: {
       count: model.changes().length,
       readOnly,
       ...(stager() ? { stage: () => void stage() } : {}),
-      revert: () => void revert(),
+      ...(canRevert() ? { revert: () => void revert() } : {}),
       previous: () => showAdjacent(-1),
       next: () => showAdjacent(1),
       close: () => close()
@@ -109,13 +112,17 @@ export function createQuickDiffPeek(params: {
     }
     const previous = peek
     const zoneLine = previous?.anchor.getRange(0)?.endLineNumber
+    const peekReadOnly = readOnly || !canRevert()
     const session: PeekSession = previous ?? {
-      widget: createQuickDiffPeekWidget(ed, model.baseline, readOnly, () => close()),
+      widget: createQuickDiffPeekWidget(ed, model.baseline, peekReadOnly, () => close()),
       index,
       change,
       anchor: ed.createDecorationsCollection(),
       reverting: false,
       staging: false
+    }
+    if (previous) {
+      session.widget.setReadOnly(peekReadOnly)
     }
     peek = session
     visibleKey.set(true)
@@ -198,7 +205,7 @@ export function createQuickDiffPeek(params: {
   async function revert(): Promise<void> {
     const session = peek
     const outerModel = ed.getModel()
-    if (readOnly || !session || session.reverting || !outerModel) {
+    if (!canRevert() || !session || session.reverting || !outerModel) {
       return
     }
     session.reverting = true

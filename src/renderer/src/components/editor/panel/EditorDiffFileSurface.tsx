@@ -182,8 +182,16 @@ export function EditorDiffFileSurface({
       noteSource={activeFile}
       onContentChange={isEditable ? onContentChange : undefined}
       onSave={isEditable ? (isMarkdown ? markdownDocuments.mdSave : onSave) : undefined}
+      originalConversionFailed={diffContent.originalConversionFailed}
       hunkStaging={
-        hunkStageMode && hunkIndexWriter ? { mode: hunkStageMode, write: hunkIndexWriter } : null
+        hunkStageMode && hunkIndexWriter
+          ? {
+              mode: hunkStageMode,
+              write: hunkIndexWriter,
+              isRename: Boolean(activeFile.branchOldPath),
+              originalMissing: diffContent.originalMissing
+            }
+          : null
       }
     />
   )

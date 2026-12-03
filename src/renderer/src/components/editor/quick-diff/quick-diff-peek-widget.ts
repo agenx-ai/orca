@@ -23,6 +23,8 @@ export type QuickDiffPeekWidget = {
   place: (change: QuickDiffChange, reveal: boolean) => void
   /** Scrolls the inline diff to the change. */
   revealChange: (change: QuickDiffChange) => void
+  /** Updates whether the inline diff editor inside the peek allows edits/reverts. */
+  setReadOnly: (readOnly: boolean) => void
   hasFocus: () => boolean
   dispose: () => void
 }
@@ -182,6 +184,9 @@ export function createQuickDiffPeekWidget(
       } else {
         pendingReveal = change
       }
+    },
+    setReadOnly: (nextReadOnly) => {
+      diffEditor.updateOptions({ readOnly: nextReadOnly })
     },
     hasFocus: () => diffEditor.hasTextFocus(),
     dispose: () => {

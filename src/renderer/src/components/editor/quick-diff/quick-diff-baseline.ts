@@ -96,6 +96,12 @@ async function hasEmptyIndexEntry(
   )
 }
 
+export type QuickDiffBaseline = {
+  text: string
+  /** False when checkout conversion (`cat-file --filters`) failed, so `text` is display-only. */
+  canRevert: boolean
+}
+
 /**
  * The index version of the file, or HEAD when it isn't staged: VS Code's working-tree quick diff.
  * Null when the file has none, or when the diff is over the render limit and comes back as a
@@ -104,7 +110,7 @@ async function hasEmptyIndexEntry(
 export async function loadQuickDiffBaseline(
   target: GitBlameTarget,
   statusEntries: () => GitStatusEntry[] | undefined
-): Promise<string | null> {
+): Promise<QuickDiffBaseline | null> {
   const skip = (): boolean => quickDiffStatusSkips(statusEntries(), target.relativePath)
   if (skip()) {
     return null
@@ -119,5 +125,5 @@ export async function loadQuickDiffBaseline(
   if (result.originalContent === '' && !(await hasEmptyIndexEntry(target, statusEntries))) {
     return null
   }
-  return result.originalContent
+  return { text: result.originalContent, canRevert: result.originalConversionFailed !== true }
 }

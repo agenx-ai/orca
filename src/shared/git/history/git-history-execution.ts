@@ -136,12 +136,11 @@ export async function loadGitHistoryFromExecutor(
       : undefined
 
   // The base may equal the upstream here (a branch tracking main), unlike the graph's comparison base.
+  const sameBranchBase = options.ancestryPath
+    ? rawBaseRef?.revision === headOid
+    : Boolean(rawBaseRef && currentRef && (await isBaseOfItself(git, cwd, rawBaseRef, currentRef)))
   const branchBase =
-    headOid &&
-    currentRef &&
-    options.branchOnly &&
-    rawBaseRef?.revision &&
-    !(await isBaseOfItself(git, cwd, rawBaseRef, currentRef))
+    headOid && currentRef && options.branchOnly && rawBaseRef?.revision && !sameBranchBase
       ? options.branchListOnly
         ? // The list needs only the base to cut at; its counts cost several Git commands per read.
           { range: { baseRef: rawBaseRef }, unpushedIds: null }
@@ -188,6 +187,21 @@ export async function loadGitHistoryFromExecutor(
       ? gitHistoryTokens.put(cwd, refs, historyRevisions, resolvedRefs)
       : undefined)
   const echo = { refs, ...(resolvedRefs ? { resolvedRefs } : {}), historyToken }
+  // An ancestry-path query with base === tip (or an unresolved base) is an empty range, never full HEAD.
+  const emptyAncestryRange =
+    options.ancestryPath === true &&
+    ((fixedRange !== undefined && fixedRange.tip === fixedRange.base) ||
+      (options.branchOnly === true && !fixedRange && !branchBase))
+  if (emptyAncestryRange) {
+    return {
+      ...empty,
+      ...echo,
+      currentRef,
+      remoteRef,
+      baseRef,
+      ...(options.skip !== undefined ? { skip: clampHistorySkip(options.skip) } : {})
+    }
+  }
   if (!historyRevisions.length) {
     return { ...empty, ...echo }
   }
@@ -210,6 +224,7 @@ export async function loadGitHistoryFromExecutor(
         `--format=${GIT_HISTORY_COMMIT_FORMAT}`,
         '-z',
         '--topo-order',
+        ...(options.ancestryPath && (fixedRange || branchBase) ? ['--ancestry-path'] : []),
         '--decorate=full',
         ...(branchBase && !options.branchListOnly ? ['--shortstat'] : []),
         // --follow filters after --skip/--author apply, so those run below in Node instead.

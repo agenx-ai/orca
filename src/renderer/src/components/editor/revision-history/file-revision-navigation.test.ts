@@ -3,7 +3,7 @@ import type {
   GitHistoryItem,
   GitHistoryResult
 } from '../../../../../shared/git/history/git-history-types'
-import { scanNewerCommit } from './file-revision-navigation'
+import { scanAncestryNewerCommit, scanNewerCommit } from './file-revision-navigation'
 
 function item(id: string): GitHistoryItem {
   return { id, parentIds: [], subject: id, message: id }
@@ -85,5 +85,45 @@ describe('scanNewerCommit', () => {
       historyChanged: true
     })
     expect(await scanNewerCommit(readPage, 'a', { cap: 100 })).toEqual({ kind: 'limit' })
+  })
+})
+
+describe('scanAncestryNewerCommit', () => {
+  it('returns the oldest commit across pages on the ancestry path', async () => {
+    const { readPage, requests } = pager(['e', 'd', 'c'], 2)
+    expect(await scanAncestryNewerCommit(readPage, async () => false, { cap: 100 })).toEqual({
+      kind: 'found',
+      newer: item('c')
+    })
+    expect(requests).toEqual([0, 2])
+  })
+
+  it('uses isAncestor to distinguish newest on HEAD from off-branch when the chain is empty', async () => {
+    const empty = pager([], 2)
+    expect(await scanAncestryNewerCommit(empty.readPage, async () => true, { cap: 100 })).toEqual({
+      kind: 'found',
+      newer: null
+    })
+    expect(await scanAncestryNewerCommit(empty.readPage, async () => false, { cap: 100 })).toEqual({
+      kind: 'offBranch'
+    })
+  })
+
+  it('reports limit when the ancestry chain hits the cap, follow truncation, or non-paging host', async () => {
+    const capped = pager(['e', 'd', 'c', 'b', 'a'], 2)
+    expect(await scanAncestryNewerCommit(capped.readPage, async () => true, { cap: 4 })).toEqual({
+      kind: 'limit'
+    })
+    const truncated = pager(['e', 'd', 'c', 'b', 'a'], 2, { truncatesAt: 4 })
+    expect(
+      await scanAncestryNewerCommit(truncated.readPage, async () => true, {
+        cap: 100,
+        truncatesAt: 4
+      })
+    ).toEqual({ kind: 'limit' })
+    const noSkip = pager(['c', 'b', 'a'], 2, { echoSkip: false })
+    expect(await scanAncestryNewerCommit(noSkip.readPage, async () => true, { cap: 100 })).toEqual({
+      kind: 'limit'
+    })
   })
 })

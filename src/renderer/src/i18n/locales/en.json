@@ -841,7 +841,8 @@
       "revertSelectedRanges": "Revert Selected Ranges",
       "noChangesSelected": "The selection range does not contain any changes.",
       "needsNewerHost": "Staging selected ranges needs a newer Orca on this host. Update Orca on that host.",
-      "filtered": "This file has a Git filter or textconv, so selected ranges cannot be staged."
+      "filtered": "This file has a Git filter or textconv, so selected ranges cannot be staged.",
+      "checkoutFilterFailed": "Git checkout filter failed for this file, so changes cannot be reverted from the diff."
     },
     "status": {
       "singleSelectionRange": "Ln {{line}}, Col {{column}} ({{count}} selected)",

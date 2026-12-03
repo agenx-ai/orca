@@ -172,6 +172,10 @@ export function DiffSectionItem({
     () => void handleSectionSaveRef.current(index),
     [handleSectionSaveRef, index]
   )
+  const originalMissing =
+    section.diffResult?.kind === 'text' ? section.diffResult.originalMissing : undefined
+  const originalConversionFailed =
+    section.diffResult?.kind === 'text' && section.diffResult.originalConversionFailed === true
   useDiffHunkStaging(diffEditorRef, modifiedEditor, {
     mode:
       section.area === 'staged'
@@ -181,7 +185,10 @@ export function DiffSectionItem({
           : null,
     relativePath: section.path,
     write: hunkIndexWriter ?? null,
-    canRevert: isEditable,
+    canRevert: isEditable && !originalConversionFailed,
+    isRename: Boolean(section.oldPath),
+    originalMissing,
+    originalConversionFailed,
     save: saveRevertedRanges
   })
 

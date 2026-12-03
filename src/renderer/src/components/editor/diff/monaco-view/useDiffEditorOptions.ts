@@ -16,12 +16,14 @@ export function useDiffEditorOptions({
   language,
   editable,
   sideBySide,
-  diffWordWrap
+  diffWordWrap,
+  disableRevert
 }: {
   language: string
   editable?: boolean
   sideBySide: boolean
   diffWordWrap: Parameters<typeof buildDiffEditorWordWrapOptions>[0]
+  disableRevert?: boolean
 }): editor.IDiffEditorConstructionOptions {
   const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace)
   const diffCollapseUnchangedRegions = useAppStore((s) => s.settings?.diffCollapseUnchangedRegions)
@@ -33,6 +35,8 @@ export function useDiffEditorOptions({
       readOnly: !editable,
       originalEditable: false,
       renderSideBySide: sideBySide,
+      renderGutterMenu: !disableRevert,
+      renderMarginRevertIcon: !disableRevert,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       ...PLUGIN_SYNTAX_EDITOR_OPTIONS,
@@ -52,6 +56,7 @@ export function useDiffEditorOptions({
       language,
       editable,
       sideBySide,
+      disableRevert,
       diffTypography,
       diffWordWrap,
       diffShowWhitespace,

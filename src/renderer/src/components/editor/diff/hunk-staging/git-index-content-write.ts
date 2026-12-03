@@ -2,7 +2,10 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { basename } from '@/lib/path'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
-import { stageRuntimeGitContent } from '@/runtime/source-control/git/runtime-git-working-tree-client'
+import {
+  stageRuntimeGitContent,
+  unstageRuntimeGitPath
+} from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import {
   readScmRepoStatus,
   type ScmStatusReadTarget
@@ -40,6 +43,8 @@ export async function writeGitIndexContent(args: {
   relativePath: string
   content: string
   operation: 'stage' | 'unstage'
+  /** Reset the path's index entry to HEAD (removing new files) instead of hashing an empty blob. */
+  unstagePath?: boolean
 }): Promise<boolean> {
   const { git, relativePath } = args
   const key = writeKey(git, relativePath)
@@ -55,9 +60,11 @@ export async function writeGitIndexContent(args: {
 }
 
 async function writeIndexEntry(args: Parameters<typeof writeGitIndexContent>[0]): Promise<boolean> {
-  const { git, statusTarget, relativePath, content, operation } = args
+  const { git, statusTarget, relativePath, content, operation, unstagePath } = args
   try {
-    await stageRuntimeGitContent(git, relativePath, content)
+    await (unstagePath
+      ? unstageRuntimeGitPath(git, relativePath)
+      : stageRuntimeGitContent(git, relativePath, content))
   } catch (error) {
     console.error(`[HunkStaging] ${operation} failed`, error)
     if (error instanceof Error && error.message.includes(GIT_STAGE_CONTENT_FILTERED_MESSAGE)) {

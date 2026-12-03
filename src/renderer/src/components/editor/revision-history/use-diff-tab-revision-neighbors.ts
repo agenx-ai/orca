@@ -6,12 +6,14 @@ import { useRuntimeGitCapability } from '../git-actions/use-runtime-git-capabili
 import { useFileHistoryOptions } from '@/components/right-sidebar/source-control/scm/views/file-history/file-history-options'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import {
+  GIT_HISTORY_ANCESTRY_PATH_RUNTIME_CAPABILITY,
   GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY,
   GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY
 } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 import {
   findLatestRevision,
   findNewerRevision,
+  findNewerRevisionOnAncestryPath,
   type FileRevision,
   type NewerRevision,
   type ReadOnHead
@@ -86,6 +88,7 @@ export function useDiffTabRevisionNeighbors(file: OpenFile): DiffTabRevisionNeig
   const target = git?.target ?? null
   const filters = useRuntimeGitCapability(target, GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY)
   const commitRefs = useRuntimeGitCapability(target, GIT_HISTORY_COMMIT_REFS_RUNTIME_CAPABILITY)
+  const ancestryPath = useRuntimeGitCapability(target, GIT_HISTORY_ANCESTRY_PATH_RUNTIME_CAPABILITY)
   const { follow } = useFileHistoryOptions()
   const head = useAppStore((s) => s.gitStatusHeadByWorktree[file.worktreeId]) ?? null
   const entries = useAppStore((s) => s.gitStatusByWorktree[file.worktreeId])
@@ -108,8 +111,8 @@ export function useDiffTabRevisionNeighbors(file: OpenFile): DiffTabRevisionNeig
       ? JSON.stringify([...repo, follow, 'previous', commit ? parentOid : head, previousPath])
       : null
   const nextKey =
-    repo && commit && filters
-      ? JSON.stringify([...repo, follow, 'next', commit.commitOid, path, head])
+    repo && commit && filters && ancestryPath !== null
+      ? JSON.stringify([...repo, follow, 'next', ancestryPath, commit.commitOid, path, head])
       : null
   // A read of HEAD answers its key only if it read the HEAD the key names: a commit made in a
   // terminal reaches the host before the status read that updates `head`.
@@ -128,7 +131,11 @@ export function useDiffTabRevisionNeighbors(file: OpenFile): DiffTabRevisionNeig
   )
   const nextState = useRevisionQuery(newerCache, nextKey, () =>
     git && commit
-      ? findNewerRevision(git, { commitOid: commit.commitOid, path }, follow).then(onKeyHead)
+      ? (ancestryPath ? findNewerRevisionOnAncestryPath : findNewerRevision)(
+          git,
+          { commitOid: commit.commitOid, path },
+          follow
+        ).then(onKeyHead)
       : Promise.resolve<RevisionQueryReply<NewerRevision>>({
           value: { kind: 'limit' },
           reusable: false

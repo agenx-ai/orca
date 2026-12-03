@@ -69,7 +69,7 @@ function QuickDiffPeekHeader({ peek }: { peek: QuickDiffPeekView }): React.JSX.E
               <Plus size={14} />
             </PeekButton>
           )}
-          {!peek.readOnly && (
+          {peek.revert && (
             <PeekButton label={t('editor.quickDiff.revert', 'Revert Change')} onClick={peek.revert}>
               <Undo2 size={14} />
             </PeekButton>

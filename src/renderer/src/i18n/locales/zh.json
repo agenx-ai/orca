@@ -24562,7 +24562,8 @@
       "revertSelectedRanges": "还原所选范围",
       "noChangesSelected": "所选范围不包含任何更改。",
       "needsNewerHost": "暂存所选范围需要此主机上更新版本的 Orca。请更新该主机上的 Orca。",
-      "filtered": "该文件配置了 Git 过滤器或 textconv，不支持按块暂存。"
+      "filtered": "该文件配置了 Git 过滤器或 textconv，不支持按块暂存。",
+      "checkoutFilterFailed": "该文件的 Git 检出过滤器执行失败，无法从差异中还原更改。"
     },
     "status": {
       "singleSelectionRange": "行 {{line}}，列 {{column}} (已选择 {{count}})",

@@ -164,6 +164,26 @@ describe('getBreadcrumbFileSuffix', () => {
     expect(
       getBreadcrumbFileSuffix(makeOpenFile({ mode: 'diff', diffSource: 'staged' }), 'Button.tsx')
     ).toBe(' (staged diff)')
+    expect(
+      getBreadcrumbFileSuffix(
+        makeOpenFile({
+          mode: 'diff',
+          diffSource: 'commit',
+          commitCompare: {
+            commitOid: 'abcdef1234567890abcdef1234567890abcdef12',
+            parentOid: '1111111111111111111111111111111111111111',
+            compareRef: 'abcdef1',
+            baseRef: '1111111',
+            compareVersion:
+              '1111111111111111111111111111111111111111:abcdef1234567890abcdef1234567890abcdef12'
+          }
+        }),
+        'Button.tsx'
+      )
+    ).toBe(' (abcdef1)')
+    expect(
+      getBreadcrumbFileSuffix(makeOpenFile({ mode: 'diff', diffSource: 'commit' }), 'Button.tsx')
+    ).toBe(' (commit diff)')
     expect(getBreadcrumbFileSuffix(makeOpenFile({ mode: 'markdown-preview' }), 'Button.tsx')).toBe(
       ' (preview)'
     )

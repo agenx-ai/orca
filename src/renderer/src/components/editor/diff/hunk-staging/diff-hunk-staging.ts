@@ -2,16 +2,21 @@ import type { editor, IDisposable } from 'monaco-editor'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import {
+  resolveHunkIndexWrite,
   revertSelectedRanges,
   stageSelectedRanges,
-  unstageSelectedRanges,
-  withModelBom
+  unstageSelectedRanges
 } from './selected-ranges-content'
 import { registerHunkStageGutter } from './diff-hunk-gutter-menu'
 
 /** Writes the path's index entry; resolves true once it landed. */
 export type HunkIndexWriter = {
-  (relativePath: string, content: string, operation: 'stage' | 'unstage'): Promise<boolean>
+  (
+    relativePath: string,
+    content: string,
+    operation: 'stage' | 'unstage',
+    options?: { unstagePath?: boolean }
+  ): Promise<boolean>
   /** Whether a write of the path's index entry is in flight, from this or any other view. */
   writing: (relativePath: string) => boolean
 }
@@ -23,6 +28,10 @@ export type DiffHunkStaging = {
   write: HunkIndexWriter
   /** Revert edits the working side, so it needs that side writable. */
   canRevert: boolean
+  /** Staged rename: unstaging down to empty keeps the renamed index entry rather than resetting it. */
+  isRename?: boolean
+  /** Proven HEAD absence on a staged diff: unstaging down to empty removes the index entry. */
+  originalMissing?: boolean
   save: () => void
 }
 
@@ -54,11 +63,25 @@ export function installDiffHunkStaging(
   const write = async (text: string): Promise<void> => {
     const model = diffEditor.getModel()
     const indexSide = mode === 'unstaged' ? model?.original : model?.modified
-    if (!indexSide || !ready()) {
+    if (!model || !indexSide || !ready()) {
       return
     }
-    const content = withModelBom(indexSide, text)
-    if (!(await staging.write(relativePath, content, mode === 'unstaged' ? 'stage' : 'unstage'))) {
+    const { content, unstagePath } = resolveHunkIndexWrite({
+      mode,
+      text,
+      original: model.original,
+      indexSide,
+      isRename: staging.isRename,
+      originalMissing: staging.originalMissing
+    })
+    if (
+      !(await staging.write(
+        relativePath,
+        content,
+        mode === 'unstaged' ? 'stage' : 'unstage',
+        unstagePath ? { unstagePath: true } : undefined
+      ))
+    ) {
       return
     }
     // Show the new entry at once, before the reload the index change asks for.

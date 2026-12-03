@@ -91,6 +91,7 @@ export function ChangesModeView({
           noteSource={activeFile}
           onContentChange={onContentChange}
           onSave={onSave}
+          originalConversionFailed={dc.originalConversionFailed}
         />
       </div>
     </div>

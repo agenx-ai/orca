@@ -73,7 +73,10 @@ export function isUnchangedDiffSectionReload(
   }
   return (
     current.originalContent === next.originalContent &&
-    current.modifiedContent === next.modifiedContent
+    current.modifiedContent === next.modifiedContent &&
+    Boolean(current.diffResult.originalMissing) === Boolean(next.diffResult.originalMissing) &&
+    Boolean(current.diffResult.originalConversionFailed) ===
+      Boolean(next.diffResult.originalConversionFailed)
   )
 }
 
@@ -86,11 +89,30 @@ export function withReloadedOriginalSide(section: DiffSection, result: GitDiffRe
     result.kind !== 'text' ||
     result.largeDiffRenderLimit?.limited ||
     section.diffResult?.kind !== 'text' ||
-    shouldPruneLargeDiffContent(section.largeDiffRenderLimit) ||
-    result.originalContent === section.originalContent
+    shouldPruneLargeDiffContent(section.largeDiffRenderLimit)
   ) {
     return section
   }
-  const { originalContent } = result
-  return { ...section, originalContent, diffResult: { ...section.diffResult, originalContent } }
+  const sameContent = result.originalContent === section.originalContent
+  const sameMissing =
+    Boolean(result.originalMissing) === Boolean(section.diffResult.originalMissing)
+  const sameConversionFailed =
+    Boolean(result.originalConversionFailed) ===
+    Boolean(section.diffResult.originalConversionFailed)
+  if (sameContent && sameMissing && sameConversionFailed) {
+    return section
+  }
+  const { originalContent, originalMissing, originalConversionFailed } = result
+  const nextDiffResult = { ...section.diffResult, originalContent }
+  if (originalMissing) {
+    nextDiffResult.originalMissing = true
+  } else {
+    delete nextDiffResult.originalMissing
+  }
+  if (originalConversionFailed) {
+    nextDiffResult.originalConversionFailed = true
+  } else {
+    delete nextDiffResult.originalConversionFailed
+  }
+  return { ...section, originalContent, diffResult: nextDiffResult }
 }

@@ -69,6 +69,10 @@ export type GitDiffTextResult = {
   originalIsBinary: false
   modifiedIsBinary: false
   largeDiffRenderLimit?: LargeDiffRenderLimit
+  /** True only for a proven absent original side — distinct from an empty tracked file or failed read. */
+  originalMissing?: boolean
+  /** Checkout conversion (`cat-file --filters`) failed on the original side, so it is display-only. */
+  originalConversionFailed?: boolean
 }
 
 export type GitDiffBinaryResult = {

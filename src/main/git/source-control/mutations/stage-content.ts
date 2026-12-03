@@ -6,10 +6,10 @@ import {
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
-import { hasTextconvDriver } from '../diffs/textconv-driver'
+import { hasTextconvDriver, isNamedGitAttr } from '../diffs/textconv-driver'
 import { GIT_STAGE_CONTENT_FILTERED_MESSAGE } from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 
-/** Whether a `filter` attribute applies to the path (LFS and other clean/smudge drivers). */
+/** Whether a named `filter=<driver>` attribute applies to the path (LFS and other clean/smudge drivers). */
 async function hasFilterAttribute(
   worktreePath: string,
   indexPath: string,
@@ -19,9 +19,9 @@ async function hasFilterAttribute(
     ['check-attr', '-z', 'filter', '--', indexPath],
     gitReadOptionsForWorktree(worktreePath, options)
   )
-  // -z output is `<path>\0filter\0<value>\0`.
+  // -z output is `<path>\0filter\0<value>\0`; set/unset/unspecified name no filter driver.
   const value = stdout.split('\0')[2]
-  return Boolean(value) && value !== 'unset' && value !== 'unspecified'
+  return isNamedGitAttr(value)
 }
 
 /**

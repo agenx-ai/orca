@@ -63,11 +63,13 @@ export function installQuickDiff(params: {
   })
   let target: GitBlameTarget | null = null
   let stageable = false
+  let baselineCanRevert = true
   const peek = createQuickDiffPeek({
     editor: ed,
     model,
     fileName,
     readOnly,
+    canRevert: () => !readOnly && baselineCanRevert,
     save,
     stager: () => {
       const current = target
@@ -100,7 +102,7 @@ export function installQuickDiff(params: {
     target = nextTarget
     // The host's capability is probed beside the baseline read, so marks don't wait on it.
     const nextStageable = nextTarget ? canStageQuickDiff(nextTarget) : Promise.resolve(false)
-    const text = nextTarget
+    const baseline = nextTarget
       ? await loadQuickDiffBaseline(nextTarget, () =>
           quickDiffStatusEntries(useAppStore.getState(), nextTarget)
         )
@@ -108,7 +110,13 @@ export function installQuickDiff(params: {
     if (disposed || current !== generation) {
       return
     }
-    model.setBaseline(text)
+    const nextCanRevert = baseline?.canRevert ?? true
+    const revertabilityChanged = nextCanRevert !== baselineCanRevert
+    baselineCanRevert = nextCanRevert
+    model.setBaseline(baseline?.text ?? null)
+    if (revertabilityChanged) {
+      peek.sync({ listChanged: false, baselineChanged: true })
+    }
     const canStage = await nextStageable
     if (!disposed && current === generation) {
       stageable = canStage

@@ -2,6 +2,7 @@ import { useEffect, useMemo, type RefObject } from 'react'
 import type { editor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useScmViewStore } from '@/lib/source-control/scm-view/scm-view-store'
@@ -14,6 +15,7 @@ import {
   type DiffHunkStaging,
   type HunkIndexWriter
 } from './diff-hunk-staging'
+import { blockDiffEditorRevert } from './diff-editor-revert-guard'
 import { isGitIndexWriteInFlight, writeGitIndexContent } from './git-index-content-write'
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
@@ -88,7 +90,8 @@ export function useDiffHunkIndexWriter(file: OpenFile, enabled: boolean): HunkIn
     const write = async (
       path: string,
       content: string,
-      operation: 'stage' | 'unstage'
+      operation: 'stage' | 'unstage',
+      options?: { unstagePath?: boolean }
     ): Promise<boolean> => {
       if (blockedReason !== null) {
         toast.error(blockedReason)
@@ -99,7 +102,8 @@ export function useDiffHunkIndexWriter(file: OpenFile, enabled: boolean): HunkIn
         statusTarget: route,
         relativePath: path,
         content,
-        operation
+        operation,
+        unstagePath: options?.unstagePath
       })
     }
     return Object.assign(write, {
@@ -108,17 +112,43 @@ export function useDiffHunkIndexWriter(file: OpenFile, enabled: boolean): HunkIn
   }, [route, supported, blockedReason])
 }
 
-/** Installs partial staging on a mounted diff editor while `staging` holds. */
+/** Installs partial staging (and checkout-filter revert guard) on a mounted diff editor. */
 export function useDiffHunkStaging(
   diffEditorRef: RefObject<editor.IStandaloneDiffEditor | null>,
   mountedEditor: editor.ICodeEditor | null,
   staging: Omit<DiffHunkStaging, 'write' | 'save' | 'mode'> & {
     mode: DiffHunkStaging['mode'] | null
     write: HunkIndexWriter | null
+    /** Original side checkout filter failed: block Monaco's own revert commands too. */
+    originalConversionFailed?: boolean
     save: () => void
   }
 ): void {
-  const { mode, relativePath, write, canRevert, save } = staging
+  const {
+    mode,
+    relativePath,
+    write,
+    canRevert,
+    isRename,
+    originalMissing,
+    originalConversionFailed,
+    save
+  } = staging
+  useEffect(() => {
+    const diffEditor = diffEditorRef.current
+    if (!diffEditor || !mountedEditor || !originalConversionFailed) {
+      return
+    }
+    const guard = blockDiffEditorRevert(diffEditor, () => {
+      toast.error(
+        translate(
+          'editor.hunkStaging.checkoutFilterFailed',
+          'Git checkout filter failed for this file, so changes cannot be reverted from the diff.'
+        )
+      )
+    })
+    return () => guard.dispose()
+  }, [diffEditorRef, mountedEditor, originalConversionFailed])
   useEffect(() => {
     const diffEditor = diffEditorRef.current
     if (!diffEditor || !mountedEditor || !mode || !write) {
@@ -129,8 +159,20 @@ export function useDiffHunkStaging(
       relativePath,
       write,
       canRevert,
+      isRename,
+      originalMissing,
       save
     })
     return () => installed.dispose()
-  }, [diffEditorRef, mountedEditor, mode, relativePath, write, canRevert, save])
+  }, [
+    diffEditorRef,
+    mountedEditor,
+    mode,
+    relativePath,
+    write,
+    canRevert,
+    isRename,
+    originalMissing,
+    save
+  ])
 }

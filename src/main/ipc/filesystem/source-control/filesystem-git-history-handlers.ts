@@ -50,6 +50,7 @@ export function registerFilesystemGitHistoryHandlers(
         baseRef: args.baseRef,
         branchOnly: args.branchOnly,
         branchListOnly: args.branchListOnly,
+        ancestryPath: args.ancestryPath,
         refs: args.refs,
         historyToken: args.historyToken,
         skip: args.skip,

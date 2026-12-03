@@ -11,7 +11,7 @@ import { gitExecFileAsyncBuffer } from '../../command-runner/git-exec-file'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { literalPathspec } from '../git-pathspec'
-import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
+import { hasCheckoutFilter, hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 
 export type GitBlobReadResult = {
   content: string
@@ -21,6 +21,8 @@ export type GitBlobReadResult = {
   failed?: boolean
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
+  /** Checkout conversion (`cat-file --filters`) failed, so `content` is the raw blob for display only. */
+  conversionFailed?: boolean
 }
 
 const TOO_LARGE_BLOB: GitBlobReadResult = {
@@ -31,8 +33,9 @@ const TOO_LARGE_BLOB: GitBlobReadResult = {
 }
 
 /**
- * How a path with a textconv driver is shown: `textconv` is the text `git diff` shows (read-only
- * sides); `checkout` is what checkout writes, so reverts into an editable side restore real bytes.
+ * How a converted path is shown: `textconv` is the text `git diff` shows (read-only sides);
+ * `checkout` is what checkout writes (clean/smudge filters and textconv fallback), so reverts
+ * into an editable side restore real bytes.
  */
 export type BlobConversion = { mode: 'textconv' | 'checkout'; hasDriver: Promise<boolean> }
 
@@ -43,21 +46,13 @@ export function blobConversion(
   options: GitRuntimeOptions,
   mode: BlobConversion['mode'] = 'textconv'
 ): BlobConversion {
-  return { mode, hasDriver: hasTextconvDriver(worktreePath, filePath, options) }
-}
-
-export async function readUnstagedLeftBlob(
-  worktreePath: string,
-  filePath: string,
-  options: GitRuntimeOptions = {},
-  conversion?: BlobConversion
-): Promise<GitBlobReadResult> {
-  const indexBlob = await readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
-  if (indexBlob.exists || indexBlob.failed) {
-    return indexBlob
+  return {
+    mode,
+    hasDriver:
+      mode === 'checkout'
+        ? hasCheckoutFilter(worktreePath, filePath, options)
+        : hasTextconvDriver(worktreePath, filePath, options)
   }
-
-  return readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
 }
 
 /** Omitting `conversion` looks up the path's driver and applies textconv. */
@@ -124,7 +119,11 @@ async function readGitBlob(
       return TOO_LARGE_BLOB
     }
     // A driver or filter missing from this host's PATH, or failing, must not hide the stored blob.
-    return { ...bufferToBlob(raw, filePath), exists: true }
+    return {
+      ...bufferToBlob(raw, filePath),
+      exists: true,
+      ...(mode === 'checkout' ? { conversionFailed: true } : {})
+    }
   }
 }
 
@@ -150,16 +149,33 @@ async function verifyMissingBlobPath(
   ) {
     return false
   }
+  const readOptions = {
+    ...gitReadOptionsForWorktree(worktreePath, options),
+    maxBuffer: MAX_GIT_SHOW_BYTES
+  }
   // Older cat-file omits path diagnostics; only an empty successful listing proves absence.
   try {
     const { stdout } = await gitExecFileAsyncBuffer(
       oid === undefined
         ? ['ls-files', '--stage', '-z', '--', literalPathspec(gitPath, worktreePath, options)]
         : ['ls-tree', '-z', oid, '--', literalPathspec(gitPath, worktreePath, options)],
-      { ...gitReadOptionsForWorktree(worktreePath, options), maxBuffer: MAX_GIT_SHOW_BYTES }
+      readOptions
     )
     return stdout.length === 0
-  } catch {
+  } catch (listError) {
+    // An unborn HEAD has no commit tree yet, so every path is absent from HEAD.
+    if (
+      oid === 'HEAD' &&
+      readGitCommandFailureStderr(listError)?.replace(/\r?\n$/, '') ===
+        'fatal: Not a valid object name HEAD'
+    ) {
+      try {
+        await gitExecFileAsyncBuffer(['symbolic-ref', '--quiet', 'HEAD'], readOptions)
+        return true
+      } catch {
+        return false
+      }
+    }
     return false
   }
 }

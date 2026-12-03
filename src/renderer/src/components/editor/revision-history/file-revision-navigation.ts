@@ -71,6 +71,104 @@ export async function scanNewerCommit(
 }
 
 /**
+ * The oldest commit on the ancestry path from `commitOid` to HEAD that touched the file, paged
+ * newest-first (`skip` = items read) up to `cap`. When no commit touched the file, `isAncestor`
+ * tells a commit already at the newest revision on HEAD from one off the current branch.
+ */
+export async function scanAncestryNewerCommit(
+  readPage: (skip: number) => Promise<GitHistoryResult>,
+  isAncestor: () => Promise<boolean>,
+  { cap, truncatesAt }: { cap: number; truncatesAt?: number }
+): Promise<NewerCommit> {
+  let oldest: GitHistoryItem | null = null
+  let skip = 0
+  for (;;) {
+    const page = await readPage(skip)
+    if (page.historyChanged) {
+      return { kind: 'limit' }
+    }
+    const last = page.items.at(-1)
+    if (last) {
+      oldest = last
+    }
+    const paged = page.skip === skip
+    skip += page.items.length
+    if (!page.hasMore || page.items.length === 0) {
+      if (truncatesAt !== undefined && skip >= truncatesAt) {
+        return { kind: 'limit' }
+      }
+      if (oldest) {
+        return { kind: 'found', newer: oldest }
+      }
+      return (await isAncestor()) ? { kind: 'found', newer: null } : { kind: 'offBranch' }
+    }
+    if (!paged || skip >= cap) {
+      return { kind: 'limit' }
+    }
+  }
+}
+
+/**
+ * The revision after the commit a diff shows, restricted to commits on the ancestry path from
+ * `commitOid` to HEAD (`<commitOid>..HEAD --ancestry-path`, matching GitLens). Page 0 resolves
+ * HEAD; later pages and the ancestor check pin that exact HEAD OID.
+ */
+export async function findNewerRevisionOnAncestryPath(
+  git: RuntimeGitContext,
+  position: { commitOid: string; path: string },
+  follow: boolean
+): Promise<ReadOnHead<NewerRevision>> {
+  const { commitOid, path } = position
+  let head: string | null | undefined
+  const found = await scanAncestryNewerCommit(
+    async (skip) => {
+      const page = await getRuntimeGitHistory(git, {
+        ...(head ? { refs: [head] } : { refs: 'head', branchListOnly: true }),
+        branchOnly: true,
+        baseRef: commitOid,
+        ancestryPath: true,
+        path,
+        follow,
+        limit: GIT_HISTORY_MAX_LIMIT,
+        skip
+      })
+      head ??= headOf(page)
+      return page
+    },
+    async () => {
+      if (!head) {
+        return false
+      }
+      if (head === commitOid) {
+        return true
+      }
+      const chain = await getRuntimeGitHistory(git, {
+        refs: [head],
+        branchOnly: true,
+        baseRef: commitOid,
+        ancestryPath: true,
+        limit: 1
+      })
+      return chain.items.length > 0
+    },
+    {
+      cap: GIT_HISTORY_FOLLOW_MAX_COMMITS,
+      ...(follow ? { truncatesAt: GIT_HISTORY_FOLLOW_MAX_COMMITS } : {})
+    }
+  )
+  const pinned = head ?? null
+  if (found.kind !== 'found') {
+    return { value: found, head: pinned }
+  }
+  return {
+    value: found.newer
+      ? { kind: 'revision', revision: { item: found.newer, path } }
+      : { kind: 'newest' },
+    head: pinned
+  }
+}
+
+/**
  * The revision after the commit a diff shows, from the file's history on HEAD as File History lists
  * it. Every page reads the HEAD the first page pinned, so a commit made meanwhile can't shift it.
  */

@@ -59,20 +59,8 @@ export const GIT_METHODS = [
     name: 'git.history',
     permission: 'workspace',
     params: GitHistory,
-    handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitHistory(params.worktree, {
-        limit: params.limit,
-        baseRef: params.baseRef,
-        branchOnly: params.branchOnly,
-        branchListOnly: params.branchListOnly,
-        refs: params.refs,
-        historyToken: params.historyToken,
-        skip: params.skip,
-        path: params.path,
-        follow: params.follow,
-        author: params.author,
-        authorExact: params.authorExact
-      })
+    handler: async ({ worktree, ...options }, { runtime }) =>
+      runtime.getRuntimeGitHistory(worktree, options)
   }),
   ...GIT_RECOVERY_METHODS,
   defineMethod({

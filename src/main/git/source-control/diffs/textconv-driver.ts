@@ -14,6 +14,22 @@ export function isImageOrPdfPreviewPath(filePath: string): boolean {
   return !!IMAGE_AND_PDF_PREVIEW_MIME_TYPES[filePreviewExtension(filePath)]
 }
 
+export function isNamedGitAttr(value: string | undefined): value is string {
+  return Boolean(value) && value !== 'set' && value !== 'unset' && value !== 'unspecified'
+}
+
+async function driverHasTextconv(
+  driver: string,
+  readOptions: ReturnType<typeof gitReadOptionsForWorktree>
+): Promise<boolean> {
+  // `git config --get` exits 1 when the driver has no textconv.
+  const { stdout: textconv } = await gitExecFileAsync(
+    ['config', '--get', `diff.${driver}.textconv`],
+    readOptions
+  )
+  return textconv.trim() !== ''
+}
+
 /** Whether the path's `diff=<driver>` sets `textconv`; never rejects. */
 export async function hasTextconvDriver(
   worktreePath: string,
@@ -32,15 +48,37 @@ export async function hasTextconvDriver(
     )
     // -z output is `<path>\0diff\0<value>\0`; set/unset/unspecified name no driver.
     const driver = stdout.split('\0')[2]
-    if (!driver || driver === 'set' || driver === 'unset' || driver === 'unspecified') {
-      return false
-    }
-    // `git config --get` exits 1 when the driver has no textconv.
-    const { stdout: textconv } = await gitExecFileAsync(
-      ['config', '--get', `diff.${driver}.textconv`],
+    return isNamedGitAttr(driver) ? await driverHasTextconv(driver, readOptions) : false
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Whether `cat-file --filters` must run for a checkout-side read: either a clean/smudge `filter`
+ * attribute (e.g. LFS, including images/PDFs) or a `diff.<driver>.textconv`; never rejects.
+ */
+export async function hasCheckoutFilter(
+  worktreePath: string,
+  filePath: string,
+  options: GitRuntimeOptions = {}
+): Promise<boolean> {
+  const gitPath = filePath.replace(/\\/g, '/')
+  const readOptions = gitReadOptionsForWorktree(worktreePath, options)
+  try {
+    const { stdout } = await gitExecFileAsync(
+      ['check-attr', '-z', 'diff', 'filter', '--', gitPath],
       readOptions
     )
-    return textconv.trim() !== ''
+    // -z output is `<path>\0diff\0<diffVal>\0<path>\0filter\0<filterVal>\0`.
+    const fields = stdout.split('\0')
+    if (isNamedGitAttr(fields[5])) {
+      return true
+    }
+    if (isImageOrPdfPreviewPath(filePath)) {
+      return false
+    }
+    return isNamedGitAttr(fields[2]) ? await driverHasTextconv(fields[2], readOptions) : false
   } catch {
     return false
   }

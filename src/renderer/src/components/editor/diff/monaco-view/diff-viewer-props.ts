@@ -34,6 +34,13 @@ export type DiffViewerProps = {
   largeDiffRenderLimit?: LargeDiffRenderLimit
   // Render-limited IPC bodies are blank placeholders, never saveable drafts.
   largeDiffSaveContentAvailable?: boolean
+  /** Original side checkout filter failed: display raw blob only, disable reverting from it. */
+  originalConversionFailed?: boolean
   /** Partial staging for an uncommitted diff of this path's repo. */
-  hunkStaging?: { mode: 'unstaged' | 'staged'; write: HunkIndexWriter } | null
+  hunkStaging?: {
+    mode: 'unstaged' | 'staged'
+    write: HunkIndexWriter
+    isRename?: boolean
+    originalMissing?: boolean
+  } | null
 }

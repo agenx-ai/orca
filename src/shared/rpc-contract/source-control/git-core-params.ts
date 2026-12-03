@@ -180,6 +180,8 @@ export const GitHistory = lazyZodSchema(() =>
     baseRef: z.string().nullable().optional(),
     branchOnly: z.boolean().optional(),
     branchListOnly: z.boolean().optional(),
+    // Older hosts strip it and ignore ancestry-path filtering; clients gate on GIT_HISTORY_ANCESTRY_PATH_RUNTIME_CAPABILITY.
+    ancestryPath: z.boolean().optional(),
     refs: z
       .union([z.literal('head'), z.literal('all'), z.array(GitHistoryRef).max(1000)])
       .optional(),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   applyLineChanges,
+  resolveHunkIndexWrite,
   revertSelectedRanges,
   selectLineChanges,
   stageSelectedRanges,
@@ -186,5 +187,73 @@ describe('revertSelectedRanges', () => {
   it('reverts a CRLF hunk to the index lines', () => {
     const c = cases.find((x) => x.name === 'CRLF line')!
     expect(revertSelectedRanges({ ...c, selections: [lines(2)] })).toBe(c.index)
+  })
+})
+
+describe('resolveHunkIndexWrite', () => {
+  const model = (text: string, bom = false) => ({
+    getValueLength: (_eol?: unknown, includeBom?: boolean) =>
+      text.length + (bom && includeBom ? 1 : 0)
+  })
+
+  it('requests a path unstage and drops BOM only when HEAD is proven to lack the file', () => {
+    expect(
+      resolveHunkIndexWrite({
+        mode: 'staged',
+        text: '',
+        original: model(''),
+        indexSide: model('hello\n', true),
+        originalMissing: true
+      })
+    ).toEqual({ content: '', unstagePath: true })
+  })
+
+  it('writes an empty blob instead of resetting when HEAD has a tracked empty file', () => {
+    expect(
+      resolveHunkIndexWrite({
+        mode: 'staged',
+        text: '',
+        original: model(''),
+        indexSide: model('hello\n', true)
+      })
+    ).toEqual({ content: '', unstagePath: false })
+    expect(
+      resolveHunkIndexWrite({
+        mode: 'staged',
+        text: '',
+        original: model(''),
+        indexSide: model('hello\n'),
+        originalMissing: false
+      })
+    ).toEqual({ content: '', unstagePath: false })
+  })
+
+  it('keeps staged renames and empty unstaged writes on the content path', () => {
+    expect(
+      resolveHunkIndexWrite({
+        mode: 'staged',
+        text: '',
+        original: model(''),
+        indexSide: model('hello\n'),
+        isRename: true,
+        originalMissing: true
+      })
+    ).toEqual({ content: '', unstagePath: false })
+    expect(
+      resolveHunkIndexWrite({
+        mode: 'unstaged',
+        text: '',
+        original: model('hello\n'),
+        indexSide: model('hello\n')
+      })
+    ).toEqual({ content: '', unstagePath: false })
+    expect(
+      resolveHunkIndexWrite({
+        mode: 'staged',
+        text: 'remaining\n',
+        original: model(''),
+        indexSide: model('hello\n', true)
+      })
+    ).toEqual({ content: `${String.fromCharCode(0xfeff)}remaining\n`, unstagePath: false })
   })
 })

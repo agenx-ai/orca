@@ -252,3 +252,27 @@ export function withModelBom(
 ): string {
   return model.getValueLength(undefined, true) > model.getValueLength() ? UTF8_BOM + text : text
 }
+
+/**
+ * Decides the index write for partial stage/unstage: unstaging down to empty removes the index
+ * entry only when HEAD is proven to lack the path (a new non-rename file); a tracked empty file
+ * writes an empty blob so its staged index mode stays intact. Both omit any BOM from the index side.
+ */
+export function resolveHunkIndexWrite(args: {
+  mode: 'unstaged' | 'staged'
+  text: string
+  original: Pick<editor.ITextModel, 'getValueLength'>
+  indexSide: Pick<editor.ITextModel, 'getValueLength'>
+  isRename?: boolean
+  /** True only when HEAD is proven to lack the path, never for a tracked empty file. */
+  originalMissing?: boolean
+}): { content: string; unstagePath: boolean } {
+  const emptyHead =
+    args.mode === 'staged' &&
+    args.text === '' &&
+    args.original.getValueLength(undefined, true) === 0
+  return {
+    content: emptyHead ? '' : withModelBom(args.indexSide, args.text),
+    unstagePath: emptyHead && args.originalMissing === true && !args.isRename
+  }
+}

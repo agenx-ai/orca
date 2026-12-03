@@ -2,6 +2,7 @@ import type { GitHistoryOptions } from '../../../../../shared/git/history/git-hi
 import { getFixedGitHistoryRange } from '../../../../../shared/git/history/git-history-revisions'
 import { GIT_READ_TIMEOUT_MS } from '../../../../../shared/git/commands/git-command-timeout'
 import {
+  GIT_HISTORY_ANCESTRY_PATH_RUNTIME_CAPABILITY,
   GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY,
   GIT_HISTORY_REF_RANGE_RUNTIME_CAPABILITY,
   GIT_VIEW_UPDATE_REQUIRED_MESSAGE
@@ -20,16 +21,23 @@ export async function runtimeGitHistoryRpcRequest(
 ) {
   const filtered =
     options.path !== undefined || options.follow !== undefined || options.author !== undefined
-  const capability = getFixedGitHistoryRange(options)
-    ? GIT_HISTORY_REF_RANGE_RUNTIME_CAPABILITY
-    : GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY
+  const capability = options.ancestryPath
+    ? GIT_HISTORY_ANCESTRY_PATH_RUNTIME_CAPABILITY
+    : getFixedGitHistoryRange(options)
+      ? GIT_HISTORY_REF_RANGE_RUNTIME_CAPABILITY
+      : GIT_HISTORY_FILTERS_RUNTIME_CAPABILITY
   const pinned =
-    filtered || capability === GIT_HISTORY_REF_RANGE_RUNTIME_CAPABILITY
+    filtered ||
+    capability === GIT_HISTORY_REF_RANGE_RUNTIME_CAPABILITY ||
+    capability === GIT_HISTORY_ANCESTRY_PATH_RUNTIME_CAPABILITY
       ? await assertRuntimeGitCapability(context, capability, GIT_VIEW_UPDATE_REQUIRED_MESSAGE)
       : {}
   const params = await gateRuntimeGitHistoryAuthorExact(context.target, options)
   return {
     params,
-    callOptions: { timeoutMs: filtered ? FILTERED_HISTORY_TIMEOUT_MS : 15_000, ...pinned }
+    callOptions: {
+      timeoutMs: filtered || options.ancestryPath ? FILTERED_HISTORY_TIMEOUT_MS : 15_000,
+      ...pinned
+    }
   }
 }

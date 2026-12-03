@@ -69,10 +69,10 @@ describe('stageFileContent', () => {
   it('refuses a path with a filter or textconv and leaves its index entry', async () => {
     await writeFile(
       path.join(repo, '.gitattributes'),
-      'enc.bin filter=crypt\nconv.txt diff=conv\nplain.txt diff=noconv\n'
+      'enc.bin filter=crypt\nbool.bin filter\nconv.txt diff=conv\nplain.txt diff=noconv\n'
     )
     git(repo, ['config', 'diff.conv.textconv', 'cat'])
-    for (const name of ['enc.bin', 'conv.txt', 'plain.txt']) {
+    for (const name of ['enc.bin', 'bool.bin', 'conv.txt', 'plain.txt']) {
       await writeFile(path.join(repo, name), 'a\n')
     }
     git(repo, ['add', '.'])
@@ -84,9 +84,11 @@ describe('stageFileContent', () => {
       )
       expect(git(repo, ['show', `:${name}`])).toBe('a\n')
     }
-    // A diff driver without textconv shows the blob itself.
-    await stageFileContent(repo, 'plain.txt', 'b\n')
-    expect(git(repo, ['show', ':plain.txt'])).toBe('b\n')
+    // A boolean `filter` (set, no driver name) and a diff driver without textconv show the blob itself.
+    for (const name of ['bool.bin', 'plain.txt']) {
+      await stageFileContent(repo, name, 'b\n')
+      expect(git(repo, ['show', `:${name}`])).toBe('b\n')
+    }
   })
 
   it("refuses a staged rename whose source has textconv, as the diff's HEAD side used it", async () => {

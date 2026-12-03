@@ -16,11 +16,8 @@ function getBaseLabel(file: OpenFile, variant: EditorLabelVariant): string {
   }
 }
 
-function getDiffTabLabel(
-  name: string,
-  source: OpenFile['diffSource'],
-  t: Translate = translate
-): string {
+function getDiffTabLabel(name: string, file: OpenFile, t: Translate = translate): string {
+  const source = file.diffSource
   if (source === 'staged') {
     return t('auto.components.editor.editorLabels.stagedDiff', '{{name}} (staged diff)', {
       name
@@ -32,6 +29,10 @@ function getDiffTabLabel(
     })
   }
   if (source === 'commit') {
+    const sha = file.commitCompare?.compareRef || file.commitCompare?.commitOid.slice(0, 7)
+    if (sha) {
+      return t('editor.gitRevision.label', '{{name}} ({{sha}})', { name, sha })
+    }
     return t('auto.components.editor.editorLabels.commitDiff', '{{name}} (commit diff)', {
       name
     })
@@ -115,5 +116,5 @@ export function getEditorDisplayLabel(
     })
   }
 
-  return getDiffTabLabel(getBaseLabel(file, variant), source, t)
+  return getDiffTabLabel(getBaseLabel(file, variant), file, t)
 }

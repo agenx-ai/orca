@@ -90,6 +90,8 @@ export type GitHistoryOptions = {
   branchOnly?: boolean
   /** With branchOnly: list the commits only; `branch` names the base without range counts. */
   branchListOnly?: boolean
+  /** With branchOnly and baseRef: limit to commits on the ancestry path from baseRef to the tip. */
+  ancestryPath?: boolean
   skip?: number
   /** Repo-relative '/'-separated file path: only commits touching it (file history). */
   path?: string
