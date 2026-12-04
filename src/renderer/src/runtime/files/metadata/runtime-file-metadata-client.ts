@@ -138,7 +138,8 @@ export async function statQuickOpenDirectPath(
   }
 
   if (context.connectionId) {
-    return { status: 'not-file' }
+    // SSH-direct workspaces have no stat served here; show the direct path so Enter routes and validates it on the host.
+    return isDirectAbsolute ? { status: 'unsupported-outside-workspace' } : { status: 'not-file' }
   }
   if (isQuickOpenHomePath(rawPath) && context.worktreePath && isWslUncPath(context.worktreePath)) {
     // Never expand `~` against the Windows host homedir for a WSL workspace.

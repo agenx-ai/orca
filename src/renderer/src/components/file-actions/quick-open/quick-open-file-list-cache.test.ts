@@ -23,6 +23,7 @@ vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
 import { useRuntimeFileListForWorktree, type RuntimeFileListState } from './quick-open-file-list'
 import { clearQuickOpenRendererListingCache } from './quick-open-renderer-listing-cache'
 import { initialAppState, seedRemoteWorktree } from './quick-open-file-list-test-harness'
+import { QUICK_OPEN_LISTING_MAX_RESULTS } from '../../../../../shared/quick-open/quick-open-listing-limits'
 import { useAppStore } from '@/store'
 
 const roots: Root[] = []
@@ -87,17 +88,16 @@ describe('useRuntimeFileListForWorktree renderer caching & result retention', ()
   it('retains previous results while typing without flashing back to loading', async () => {
     seedRemoteWorktree()
     supportsCapabilitiesMock.mockResolvedValue([true])
+    listRuntimeFilesMock.mockResolvedValueOnce(['src/alpha.ts', 'src/beta.ts'])
     const deferred: {
       resolve: ((value: { files: string[]; truncated: boolean }) => void) | null
     } = { resolve: null }
-    searchRuntimeFilePathsMock
-      .mockResolvedValueOnce({ files: ['src/alpha.ts', 'src/beta.ts'], truncated: false })
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            deferred.resolve = resolve
-          })
-      )
+    searchRuntimeFilePathsMock.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          deferred.resolve = resolve
+        })
+    )
 
     const states: RuntimeFileListState[] = []
     const container = document.createElement('div')
@@ -119,7 +119,9 @@ describe('useRuntimeFileListForWorktree renderer caching & result retention', ()
     await flushMicrotasks()
     expect(states.at(-1)?.files).toEqual(['src/alpha.ts', 'src/beta.ts'])
     expect(states.at(-1)?.loading).toBe(false)
-    expect(searchRuntimeFilePathsMock.mock.calls[0]?.[1]?.limit).toBe(32)
+    // An empty query lists the full inventory like upstream, not a capped search page.
+    expect(listRuntimeFilesMock.mock.calls[0]?.[1]?.maxResults).toBe(QUICK_OPEN_LISTING_MAX_RESULTS)
+    expect(searchRuntimeFilePathsMock).not.toHaveBeenCalled()
 
     // User types 'al': previous results remain visible and loading does not flash true.
     await act(async () => {
@@ -141,7 +143,8 @@ describe('useRuntimeFileListForWorktree renderer caching & result retention', ()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30)
     })
-    expect(searchRuntimeFilePathsMock).toHaveBeenCalledTimes(2)
+    // Only the typed query searches; the empty query already used the full listing.
+    expect(searchRuntimeFilePathsMock).toHaveBeenCalledTimes(1)
     expect(states.at(-1)?.files).toEqual(['src/alpha.ts', 'src/beta.ts'])
     expect(states.at(-1)?.loading).toBe(false)
 
@@ -154,9 +157,9 @@ describe('useRuntimeFileListForWorktree renderer caching & result retention', ()
   it('seeds immediately from renderer cache on reopen and refreshes in background', async () => {
     seedRemoteWorktree()
     supportsCapabilitiesMock.mockResolvedValue([true])
-    searchRuntimeFilePathsMock
-      .mockResolvedValueOnce({ files: ['src/cached.ts'], truncated: false })
-      .mockResolvedValueOnce({ files: ['src/cached.ts', 'src/fresh.ts'], truncated: false })
+    listRuntimeFilesMock
+      .mockResolvedValueOnce(['src/cached.ts'])
+      .mockResolvedValueOnce(['src/cached.ts', 'src/fresh.ts'])
 
     const statesFirst: RuntimeFileListState[] = []
     const c1 = document.createElement('div')

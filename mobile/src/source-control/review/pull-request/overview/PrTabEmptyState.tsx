@@ -6,6 +6,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { normalizeHostedReviewHeadRef } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 import { fetchWorktreeGitHubPRLink } from '../../creation/mobile-pr-link'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
+import { shortRefLabel } from '../../../../../../src/shared/source-control/short-ref-label'
 import { MobileLinkPrForm } from '../sheets/MobileLinkPrForm'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prTabStylesSheet } from '../pr-tab-styles'
@@ -74,12 +75,20 @@ export function PrTabEmptyState({ tab, branchCompare }: Props) {
         ? t(
             'pullRequest.emptyState.commitsReady_one',
             '{{count}} commit on {{branch}} is ready to go into {{base}}.',
-            { count: commits, branch: gitBranch, base: branchCompare.baseRef }
+            {
+              count: commits,
+              branch: gitBranch,
+              base: shortRefLabel(branchCompare.baseRef)
+            }
           )
         : t(
             'pullRequest.emptyState.commitsReady_other',
             '{{count}} commits on {{branch}} are ready to go into {{base}}.',
-            { count: commits, branch: gitBranch, base: branchCompare.baseRef }
+            {
+              count: commits,
+              branch: gitBranch,
+              base: shortRefLabel(branchCompare.baseRef)
+            }
           )
       : gitBranch
         ? t(

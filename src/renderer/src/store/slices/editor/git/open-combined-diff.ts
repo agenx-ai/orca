@@ -10,6 +10,7 @@ import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import { toBranchCompareSnapshot, toCommitCompareSnapshot } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { formatSourceControlRefLabel } from '@/components/right-sidebar/source-control/panel/branch-context-stats'
 
 function hasCombinableBranchCompare(
   summary: GitBranchCompareSummary | null | undefined
@@ -185,7 +186,7 @@ export function createOpenCombinedDiff(
         const newFile: OpenFile = {
           id,
           filePath: worktreePath,
-          relativePath: `Branch Changes (${compare.baseRef})`,
+          relativePath: `Branch Changes (${formatSourceControlRefLabel(compare.baseRef)})`,
           worktreeId,
           language: 'plaintext',
           isDirty: false,
@@ -209,7 +210,7 @@ export function createOpenCombinedDiff(
           get(),
           id,
           placementId,
-          `Branch Changes (${compare.baseRef})`,
+          `Branch Changes (${formatSourceControlRefLabel(compare.baseRef)})`,
           'diff',
           false,
           groupId

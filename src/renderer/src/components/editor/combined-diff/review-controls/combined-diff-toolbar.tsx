@@ -12,6 +12,7 @@ import type { DiffComment } from '../../../../../../shared/file-review/diff-comm
 import type { DiffCommentOwner } from '@/store/slices/diff-comments/diff-comment-owner'
 import { DiffNotesSendMenu } from '../../diff/review/DiffNotesSendMenu'
 import { SendNotesSlot } from '../../review-note-delivery/SendNotesButton'
+import { formatSourceControlRefLabel } from '@/components/right-sidebar/source-control/panel/branch-context-stats'
 
 function changedFilesSummary(
   count: number,
@@ -91,7 +92,9 @@ export function CombinedDiffToolbar({
   const hasSections = sectionCount > 0
   const summary = changedFilesSummary(
     sectionCount,
-    (isAllMode || isBranchMode) && branchCompare ? branchCompare.baseRef : null,
+    (isAllMode || isBranchMode) && branchCompare
+      ? formatSourceControlRefLabel(branchCompare.baseRef)
+      : null,
     isCommitMode && commitCompare ? commitCompare.compareRef : null,
     t
   )

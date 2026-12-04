@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { getVersionChannel } from '../../../shared/updater/release-channel'
+import { getVersionChannel, MAIN_RELEASE_REPO } from '../../../shared/updater/release-channel'
 import {
   readCachedReleaseAssetPolicyAsync,
   ReleaseAssetPolicyLiveUpdater,
@@ -31,6 +31,8 @@ const EMERGENCY_UPDATE_POLICY: ReleaseAssetPolicySpec<EmergencyUpdatePolicy> = {
   releaseTag: 'orca-update-policy',
   assetName: 'emergency-update-policy.json',
   maxBytes: 4096,
+  // Why the fork repo: an upstream floor would force-upgrade fork users off their own channel.
+  repo: MAIN_RELEASE_REPO,
   parse: (text) => {
     try {
       const parsed = emergencyUpdatePolicySchema.safeParse(JSON.parse(text))

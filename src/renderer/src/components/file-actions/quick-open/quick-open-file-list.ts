@@ -229,7 +229,6 @@ export function useRuntimeFileListForWorktree({
       usesRuntimePathSearch,
       remoteQuery,
       hostNameFilter,
-      retainPreviousResults,
       includeIgnored,
       followSymlinks,
       excludePaths,

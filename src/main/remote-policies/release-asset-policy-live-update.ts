@@ -23,6 +23,8 @@ export type ReleaseAssetPolicySpec<P extends { revision: number }> = {
   assetName: string
   maxBytes: number
   parse: (text: string) => ReleaseAssetPolicyParse<P>
+  /** Publishing repo; defaults to the fork's update repo. Upstream-maintained rules name theirs. */
+  repo?: string
 }
 
 export function releaseAssetPolicyChannelForAppVersion(
@@ -41,7 +43,7 @@ export function releaseAssetPolicyDownloadUrl<P extends { revision: number }>(
   channel: ReleaseAssetPolicyChannel
 ): string {
   const tag = typeof spec.releaseTag === 'string' ? spec.releaseTag : spec.releaseTag(channel)
-  return `https://github.com/${MAIN_RELEASE_REPO}/releases/download/${tag}/${spec.assetName}`
+  return `https://github.com/${spec.repo ?? MAIN_RELEASE_REPO}/releases/download/${tag}/${spec.assetName}`
 }
 
 // Shared userData must not apply a prerelease-only switch to stable builds.

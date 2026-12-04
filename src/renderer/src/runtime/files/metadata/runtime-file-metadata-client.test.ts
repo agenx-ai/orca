@@ -13,7 +13,7 @@ vi.mock('../../rpc/compatibility/runtime-capability-proof', () => ({
     mockRuntimeEnvironmentSupportsCapabilities(...args)
 }))
 
-import { statRuntimePath } from './runtime-file-metadata-client'
+import { statQuickOpenDirectPath, statRuntimePath } from './runtime-file-metadata-client'
 
 describe('statRuntimePath allowOutsideWorkspace', () => {
   beforeEach(() => {
@@ -70,6 +70,45 @@ describe('statRuntimePath allowOutsideWorkspace', () => {
         { allowOutsideWorkspace: true }
       )
     ).rejects.toThrow('Remote host does not support stat outside workspace')
+    expect(mockCallRuntimeRpc).not.toHaveBeenCalled()
+  })
+})
+
+describe('statQuickOpenDirectPath on SSH-direct workspaces', () => {
+  beforeEach(() => {
+    mockCallRuntimeRpc.mockReset()
+    mockRuntimeEnvironmentSupportsCapabilities.mockReset()
+  })
+
+  it('keeps a direct absolute path selectable instead of dropping the row', async () => {
+    const context = {
+      target: { kind: 'local' as const },
+      worktreeId: 'wt-ssh',
+      worktreePath: '/srv/repo',
+      connectionId: 'ssh-host'
+    }
+
+    expect(await statQuickOpenDirectPath(context, '/etc/hosts')).toEqual({
+      status: 'unsupported-outside-workspace'
+    })
+    expect(await statQuickOpenDirectPath(context, '/srv/repo/src/app.ts')).toEqual({
+      status: 'unsupported-outside-workspace'
+    })
+    expect(await statQuickOpenDirectPath(context, '~/notes.md')).toEqual({
+      status: 'unsupported-outside-workspace'
+    })
+    expect(mockCallRuntimeRpc).not.toHaveBeenCalled()
+  })
+
+  it('leaves workspace-relative candidates to the listing', async () => {
+    const context = {
+      target: { kind: 'local' as const },
+      worktreeId: 'wt-ssh',
+      worktreePath: '/srv/repo',
+      connectionId: 'ssh-host'
+    }
+
+    expect(await statQuickOpenDirectPath(context, 'src/app.ts')).toEqual({ status: 'not-file' })
     expect(mockCallRuntimeRpc).not.toHaveBeenCalled()
   })
 })

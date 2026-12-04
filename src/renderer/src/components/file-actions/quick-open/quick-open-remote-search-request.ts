@@ -68,7 +68,6 @@ export async function executeQuickOpenListingRequest(args: {
   usesRuntimePathSearch: boolean
   remoteQuery: string
   hostNameFilter: string
-  retainPreviousResults: boolean
   includeIgnored: boolean
   followSymlinks: boolean
   excludePaths?: string[]
@@ -92,37 +91,24 @@ export async function executeQuickOpenListingRequest(args: {
       truncated: files.length >= QUICK_OPEN_LISTING_MAX_RESULTS
     }))
 
-  if (args.usesRuntimePathSearch) {
+  // Why: an empty query is the full inventory, so it keeps the upstream listing (fresh files, sorted by the renderer) instead of a 32-path search page.
+  if (args.usesRuntimePathSearch && args.remoteQuery.length > 0) {
     const cachedSearchSupported = await supportsRemoteCachedQuickOpenSearch(
       args.runtimeEnvironmentId
     )
-    if (args.remoteQuery.length > 0) {
-      return runQuickOpenRemotePathSearch({
-        context: args.context,
-        query: args.remoteQuery,
-        limit: REMOTE_QUICK_OPEN_SEARCH_MAX_LIMIT,
-        debounceMs: cachedSearchSupported
-          ? REMOTE_CACHED_SEARCH_DEBOUNCE_MS
-          : REMOTE_UNCACHED_SEARCH_DEBOUNCE_MS,
-        includeIgnored: args.includeIgnored,
-        followSymlinks: args.followSymlinks,
-        excludePaths: args.excludePaths,
-        ...(args.connectionId ? { requestToken: args.requestToken } : {}),
-        signal: args.signal
-      })
-    }
-    if (cachedSearchSupported && args.retainPreviousResults) {
-      return runQuickOpenRemotePathSearch({
-        context: args.context,
-        query: '',
-        limit: REMOTE_QUICK_OPEN_SEARCH_MAX_LIMIT,
-        debounceMs: 0,
-        includeIgnored: args.includeIgnored,
-        followSymlinks: args.followSymlinks,
-        excludePaths: args.excludePaths,
-        signal: args.signal
-      })
-    }
+    return runQuickOpenRemotePathSearch({
+      context: args.context,
+      query: args.remoteQuery,
+      limit: REMOTE_QUICK_OPEN_SEARCH_MAX_LIMIT,
+      debounceMs: cachedSearchSupported
+        ? REMOTE_CACHED_SEARCH_DEBOUNCE_MS
+        : REMOTE_UNCACHED_SEARCH_DEBOUNCE_MS,
+      includeIgnored: args.includeIgnored,
+      followSymlinks: args.followSymlinks,
+      excludePaths: args.excludePaths,
+      ...(args.connectionId ? { requestToken: args.requestToken } : {}),
+      signal: args.signal
+    })
   }
   if (args.hostNameFilter) {
     return debounceRuntimeFileRequest(REMOTE_UNCACHED_SEARCH_DEBOUNCE_MS, args.signal, () =>

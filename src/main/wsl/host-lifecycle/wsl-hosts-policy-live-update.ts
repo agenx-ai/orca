@@ -6,6 +6,7 @@ import {
   type WslHostsPolicy
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
 import { getMainHttpClient } from '../../network/http-client'
+import { UPSTREAM_CONTENT_REPO } from '../../../shared/updater/release-channel'
 import {
   readCachedReleaseAssetPolicy,
   releaseAssetPolicyCacheFileName,
@@ -24,7 +25,8 @@ const WSL_HOSTS_POLICY: ReleaseAssetPolicySpec<WslHostsPolicy> = {
   releaseTag: (channel) => `wsl-hosts-policy-${channel}`,
   assetName: 'wsl-hosts-policy.json',
   maxBytes: WSL_HOSTS_POLICY_MAX_BYTES,
-  parse: parseWslHostsPolicy
+  parse: parseWslHostsPolicy,
+  repo: UPSTREAM_CONTENT_REPO
 }
 
 export const wslHostsPolicyChannelForAppVersion = releaseAssetPolicyChannelForAppVersion

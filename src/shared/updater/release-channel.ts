@@ -16,6 +16,9 @@ export const MAIN_RELEASE_REPO = 'agenx-ai/orca'
 export const HOURLY_RELEASE_REPO = MAIN_RELEASE_REPO
 export const ADHOC_RELEASE_REPO = MAIN_RELEASE_REPO
 
+/** Upstream still maintains the auxiliary content rules (agent state, WSL hosts); the fork's release workflow does not publish them. */
+export const UPSTREAM_CONTENT_REPO = 'stablyai/orca'
+
 /** The dev channels; this fork publishes them to the main repository, but they remain distinct channels. */
 const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
 

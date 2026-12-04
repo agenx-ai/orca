@@ -2,6 +2,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { basename } from '@/lib/path'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { formatSourceControlRefLabel } from '@/components/right-sidebar/source-control/panel/branch-context-stats'
 
 type EditorLabelVariant = 'fileName' | 'relativePath' | 'fullPath'
 
@@ -92,7 +93,7 @@ export function getEditorDisplayLabel(
   if (source === 'combined-branch') {
     return file.branchCompare?.baseRef
       ? t('auto.components.editor.editorLabels.branchChanges', 'Branch Changes ({{baseRef}})', {
-          baseRef: file.branchCompare.baseRef
+          baseRef: formatSourceControlRefLabel(file.branchCompare.baseRef)
         })
       : t('auto.components.editor.editorLabels.branchChangesBase', 'Branch Changes (base)')
   }

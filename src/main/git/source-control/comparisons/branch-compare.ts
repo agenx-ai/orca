@@ -43,7 +43,8 @@ export async function getBranchCompare(
 ): Promise<GitBranchCompareResult> {
   const compareRefLabel = headRef === undefined ? undefined : shortRefLabel(headRef)
   const summary: GitBranchCompareSummary = {
-    baseRef: shortRefLabel(baseRef),
+    // Why verbatim: renderers compare it with the canonical base they passed (refs/remotes/...).
+    baseRef,
     baseOid: null,
     compareRef: compareRefLabel ?? 'HEAD',
     headOid: null,

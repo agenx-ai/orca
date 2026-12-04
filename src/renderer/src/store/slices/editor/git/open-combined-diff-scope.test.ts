@@ -69,4 +69,18 @@ describe('openAllDiffs whole scope', () => {
       ['wt-1::all-diffs::uncommitted-only', 'combined-uncommitted']
     ])
   })
+
+  it('labels a branch tab with the short base ref while keeping the full ref in its identity', () => {
+    const store = createEditorTabsStore()
+    const compare = { ...READY, baseRef: 'refs/heads/main' }
+    store.setState({
+      gitStatusByWorktree: { 'wt-1': [] },
+      gitBranchCompareSummaryByWorktree: { 'wt-1': compare },
+      gitBranchChangesByWorktree: { 'wt-1': [] }
+    })
+    store.getState().openBranchAllDiffs('wt-1', '/repo', compare)
+    const [file] = store.getState().openFiles
+    expect(file.relativePath).toBe('Branch Changes (main)')
+    expect(file.id).toContain('refs/heads/main')
+  })
 })
