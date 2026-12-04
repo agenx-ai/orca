@@ -1,4 +1,7 @@
-import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
+import type {
+  GitBlameResult,
+  GitCommitLineDiffResult
+} from '../../../shared/git/blame/git-blame-types'
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
@@ -173,4 +176,11 @@ export type GitInspectionApi = {
     revision?: string
     connectionId?: string
   }) => Promise<GitBlameResult>
+  commitLineDiff: (args: {
+    worktreePath: string
+    oid: string
+    path: string
+    originalLine: number
+    connectionId?: string
+  }) => Promise<GitCommitLineDiffResult>
 }

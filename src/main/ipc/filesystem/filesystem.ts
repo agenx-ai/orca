@@ -50,7 +50,8 @@ const FILESYSTEM_GIT_STATUS_CHANNELS = [
   'git:diff',
   'git:refs',
   'git:history',
-  'git:blame'
+  'git:blame',
+  'git:commitLineDiff'
 ] as const
 const FILESYSTEM_GIT_AT_RISK_CHANNELS = [
   'git:atRiskLocalFiles',

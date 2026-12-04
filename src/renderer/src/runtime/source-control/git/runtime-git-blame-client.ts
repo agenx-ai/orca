@@ -101,11 +101,10 @@ export async function getRuntimeGitCommitLineDiff(
   args: GitCommitLineDiffInput
 ): Promise<GitCommitLineDiffResult> {
   const { target, worktreeId } = context
-  if (!worktreeId) {
-    return null
-  }
   try {
+    const useIpc = !usesRuntimeGitRpc(context) || !worktreeId
     if (
+      !useIpc &&
       target.kind === 'environment' &&
       !(await runtimeEnvironmentSupportsCapability(
         target.environmentId,
@@ -114,15 +113,31 @@ export async function getRuntimeGitCommitLineDiff(
     ) {
       return null
     }
-    const key = JSON.stringify([target, worktreeId, args.oid, args.path, args.originalLine])
+    const key = JSON.stringify([
+      target,
+      worktreeId ?? resolveLocalWorktreePath(context),
+      context.connectionId ?? null,
+      args.oid,
+      args.path,
+      args.originalLine
+    ])
     const cached = commitLineDiffs.get(key)
     if (cached) {
       return await cached
     }
-    const pending = callRuntimeRpc<GitCommitLineDiffResult>(target, 'git.commitLineDiff', {
-      worktree: toRuntimeWorktreeSelector(worktreeId),
-      ...args
-    })
+    const pending =
+      !usesRuntimeGitRpc(context) || !worktreeId
+        ? window.api.git.commitLineDiff({
+            worktreePath: resolveLocalWorktreePath(context),
+            oid: args.oid,
+            path: args.path,
+            originalLine: args.originalLine,
+            connectionId: context.connectionId
+          })
+        : callRuntimeRpc<GitCommitLineDiffResult>(target, 'git.commitLineDiff', {
+            worktree: toRuntimeWorktreeSelector(worktreeId),
+            ...args
+          })
     commitLineDiffs.set(key, pending)
     if (commitLineDiffs.size > 256) {
       const [oldest] = commitLineDiffs.keys()

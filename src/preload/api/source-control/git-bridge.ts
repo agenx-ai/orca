@@ -1,4 +1,3 @@
-import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
 import type {
   GitCommitAction,
   GitCommitActionResult
@@ -297,6 +296,7 @@ export const gitApi = {
     sha: string
     connectionId?: string
   }): Promise<string | null> => ipcRenderer.invoke('git:remoteCommitUrl', args),
-  blame: (args: Parameters<PreloadApi['git']['blame']>[0]): Promise<GitBlameResult> =>
-    ipcRenderer.invoke('git:blame', args)
+  blame: (args: Parameters<PreloadApi['git']['blame']>[0]) => ipcRenderer.invoke('git:blame', args),
+  commitLineDiff: (args: Parameters<PreloadApi['git']['commitLineDiff']>[0]) =>
+    ipcRenderer.invoke('git:commitLineDiff', args)
 } satisfies PreloadApi['git']

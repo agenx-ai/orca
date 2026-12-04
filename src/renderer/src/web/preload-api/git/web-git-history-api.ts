@@ -11,7 +11,10 @@ import {
 import { assertWebRuntimeGitCapability } from './web-git-commit-actions-api'
 import { GIT_READ_TIMEOUT_MS } from '../../../../../shared/git/commands/git-command-timeout'
 
-export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs' | 'blame'> {
+export function createGitHistoryApi(): Pick<
+  PreloadApi['git'],
+  'history' | 'refs' | 'blame' | 'commitLineDiff'
+> {
   return {
     refs: async ({ worktreePath, query }) => {
       const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
@@ -89,6 +92,15 @@ export function createGitHistoryApi(): Pick<PreloadApi['git'], 'history' | 'refs
         // Large files with long history take seconds to blame, past the 30s default.
         120_000
       )
+    },
+    commitLineDiff: async ({ worktreePath, oid, path, originalLine }) => {
+      const worktree = await resolveRuntimeWorktreeByPath(worktreePath)
+      return callRuntimeResult('git.commitLineDiff', {
+        worktree: toRuntimeWorktreeSelector(worktree.id),
+        oid,
+        path,
+        originalLine
+      })
     }
   }
 }

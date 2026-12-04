@@ -5,8 +5,12 @@ import type {
   GitHistoryResult
 } from '../../../../shared/git/history/git-history-types'
 import { getHistory, getHistoryRefs } from '../../../git/source-control/history'
-import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
+import type {
+  GitBlameResult,
+  GitCommitLineDiffResult
+} from '../../../../shared/git/blame/git-blame-types'
 import { getBlame } from '../../../git/source-control/blame/git-blame-read'
+import { getCommitLineDiff } from '../../../git/source-control/blame/git-commit-line-diff'
 import {
   validateFullGitObjectId,
   validateGitRelativeFilePath
@@ -104,6 +108,40 @@ export function registerFilesystemGitHistoryHandlers(
             args.knownHeadOid,
             args.includeWorkingTree,
             revision
+          )
+      )
+    }
+  )
+
+  ipc.handle(
+    'git:commitLineDiff',
+    async (
+      _event,
+      args: {
+        worktreePath: string
+        oid: string
+        path: string
+        originalLine: number
+        connectionId?: string
+      }
+    ): Promise<GitCommitLineDiffResult> => {
+      const oid = validateFullGitObjectId(args.oid, 'Commit id')
+      requireReachableGitRoute(getConnectionExecutionHostId(args.connectionId))
+      // Passive: never wakes a stopped WSL distro.
+      return readWorktreeGitUnlessWslStopped(
+        store,
+        args.worktreePath,
+        false,
+        (worktreePath, gitOptions) =>
+          getCommitLineDiff(
+            worktreePath,
+            {
+              oid,
+              // Slash form: WSL repos run a Linux git that reads `\\` literally.
+              path: normalizeRuntimeGitRelativePath(args.path),
+              originalLine: args.originalLine
+            },
+            gitOptions
           )
       )
     }
