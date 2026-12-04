@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAIN_RELEASE_REPO,
+  UPSTREAM_CONTENT_REPO,
   getReleaseRepoForChannel,
   getVersionChannel,
   hasDedicatedReleaseRepo,
@@ -28,5 +29,14 @@ describe('retired daily release channel', () => {
   it('still classifies the remaining dev channels', () => {
     expect(getVersionChannel('1.4.178-hourly.202611281200')).toBe('hourly')
     expect(getVersionChannel('v1.4.178-adhoc.20261128120000')).toBe('adhoc')
+  })
+})
+
+describe('release repositories', () => {
+  it('serves app updates from the fork while auxiliary content rules stay upstream', () => {
+    expect(MAIN_RELEASE_REPO).toBe('agenx-ai/orca')
+    expect(UPSTREAM_CONTENT_REPO).toBe('stablyai/orca')
+    expect(getReleaseRepoForChannel('stable')).toBe(MAIN_RELEASE_REPO)
+    expect(getReleaseRepoForChannel('rc')).toBe(MAIN_RELEASE_REPO)
   })
 })

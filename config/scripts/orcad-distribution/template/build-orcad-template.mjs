@@ -168,7 +168,7 @@ function stageTarget(target, packageDir) {
   return { files, browserName, browserSha256: sha256(browserDestination) }
 }
 
-// Allow partial CI --targets only; shipped templates require every target.
+// `--targets` builds a subset of the standard template targets.
 export function requestedTemplateTargets(argv = process.argv) {
   const index = argv.indexOf('--targets')
   if (index === -1) {

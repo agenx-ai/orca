@@ -1,6 +1,6 @@
 {
   "name": "orca",
-  "version": "1.4.290",
+  "version": "1.4.290-folder.1",
   "description": "Next-gen IDE for parallel agentic development",
   "homepage": "https://github.com/stablyai/orca",
   "author": "stablyai",
@@ -251,6 +251,7 @@
     "serve-sim": "0.1.47",
     "smol-toml": "1.9.1",
     "ssh2": "^1.17.0",
+    "string-width": "8.2.1",
     "tweetnacl": "^1.0.3",
     "ws": "^8.23.1",
     "yaml": "^2.9.1",
