@@ -170,7 +170,7 @@ describe('FileExplorerStickyRows context menu', () => {
 
     const stickyButton = container.querySelector('button[data-file-explorer-drop-dir="/repo/src"]')
     expect(stickyButton).not.toBeNull()
-    expect(stickyButton?.getAttribute('data-slot')).toBe('context-menu-trigger')
+    expect(stickyButton?.hasAttribute('data-file-explorer-row')).toBe(true)
 
     // Double-clicking a sticky row must not trigger background root New File.
     await act(async () => {

@@ -46,12 +46,14 @@ export function FilePathCursorTooltip({
   path,
   content,
   disabled = false,
+  openOnFocus = true,
   onOpenChange
 }: {
   children: React.ReactNode
   path: string
   content?: React.ReactNode
   disabled?: boolean
+  openOnFocus?: boolean
   onOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const triggerRef = React.useRef<HTMLElement>(null)
@@ -93,7 +95,17 @@ export function FilePathCursorTooltip({
 
   return (
     <Tooltip open={isOpen} onOpenChange={handleOpenChange}>
-      <TooltipTrigger asChild>
+      <TooltipTrigger
+        asChild
+        onFocus={
+          openOnFocus
+            ? undefined
+            : (event) => {
+                // Pointer-only rows skip Radix's open-on-focus without changing global TooltipTrigger behavior.
+                event.preventDefault()
+              }
+        }
+      >
         <Slot.Root
           ref={triggerRef}
           // Use a ref to avoid per-move renders; pointermove matches Radix and Slot updates it before instant open.

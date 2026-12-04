@@ -4,6 +4,14 @@ import { useCallback, useState } from 'react'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import type { InlineInput } from '../mutations/file-explorer-inline-input-row'
 
+const FILE_EXPLORER_ROW_SELECTOR = '[data-file-explorer-row]'
+
+function isInsideFileExplorerRow(target: EventTarget | null): boolean {
+  const element =
+    target instanceof Element ? target : target instanceof Node ? target.parentElement : null
+  return element?.closest(FILE_EXPLORER_ROW_SELECTOR) != null
+}
+
 type UseFileExplorerBackgroundMenuResult = {
   bgMenuOpen: boolean
   setBgMenuOpen: Dispatch<SetStateAction<boolean>>
@@ -28,8 +36,7 @@ export function useFileExplorerBackgroundMenu({
 
   const handleExplorerBackgroundContextMenuCapture = useCallback(
     (event: React.MouseEvent<HTMLDivElement>) => {
-      const target = event.target as HTMLElement
-      if (target.closest('[data-slot="context-menu-trigger"]')) {
+      if (isInsideFileExplorerRow(event.target)) {
         return
       }
       event.preventDefault()
@@ -45,8 +52,7 @@ export function useFileExplorerBackgroundMenu({
       if (!worktreePath || inlineInput) {
         return
       }
-      const target = event.target as HTMLElement
-      if (target.closest('[data-slot="context-menu-trigger"]')) {
+      if (isInsideFileExplorerRow(event.target)) {
         return
       }
       startNew('file', worktreePath, displayDepth)

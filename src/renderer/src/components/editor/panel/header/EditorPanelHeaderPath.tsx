@@ -67,6 +67,7 @@ export function EditorPanelHeaderPath({
   const breadcrumbNavRef = useRef<HTMLElement | null>(null)
   const headerCopyState = getEditorHeaderCopyState(activeFile, t)
   const displayPath = splitPathForDisplay(headerCopyState.pathLabel)
+  const canCopyHeaderPath = headerCopyState.copyText !== null
   // Why: virtual editor tabs use synthetic ids instead of on-disk paths.
   const isVirtualEditorTab = isVirtualEditorFile(activeFile)
   const owner = workingFileOwner(activeFile)
@@ -264,13 +265,16 @@ export function EditorPanelHeaderPath({
             })}
           </nav>
         ) : (
-          <div
-            className="editor-header-path editor-header-path--static"
+          <button
+            type="button"
+            className={`editor-header-path${canCopyHeaderPath ? '' : ' editor-header-path--static'}`}
+            onClick={canCopyHeaderPath ? onCopyPath : undefined}
+            disabled={!canCopyHeaderPath}
             title={headerCopyState.pathTitle}
           >
             <span className="editor-header-path-prefix">{displayPath.prefix}</span>
             <span className="editor-header-path-file">{displayPath.fileName}</span>
-          </div>
+          </button>
         )}
         {/* Unmount opacity-hidden toast while renaming or it reserves ~100px for an impossible message. */}
         {!isRenaming && (

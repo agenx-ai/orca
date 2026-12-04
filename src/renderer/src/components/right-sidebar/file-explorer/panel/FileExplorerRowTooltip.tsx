@@ -135,6 +135,7 @@ export function FileExplorerRowTooltip({
       path={displayPath}
       content={content}
       disabled={disabled}
+      openOnFocus={false}
       onOpenChange={handleOpenChange}
     >
       {children}

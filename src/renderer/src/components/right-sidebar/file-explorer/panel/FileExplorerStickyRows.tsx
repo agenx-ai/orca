@@ -102,6 +102,7 @@ function FileExplorerStickyRow({
         <button
           ref={setRowDragNode}
           type="button"
+          data-file-explorer-row=""
           // The OS-drop owner reads the target folder here at drop time.
           data-file-explorer-drop-dir={node.path}
           className={cn(

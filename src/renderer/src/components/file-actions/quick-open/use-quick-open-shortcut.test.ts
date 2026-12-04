@@ -109,7 +109,7 @@ describe('useQuickOpenShortcut', () => {
     expect(useAppStore.getState().activeModal).toBe('none')
   })
 
-  it('does not replace another open dialog, but switches from command-palette (#13)', async () => {
+  it('blocks confirmation and input dialogs while allowing non-confirming overlays like worktree-palette', async () => {
     useAppStore.setState({
       activeView: 'terminal',
       activeWorktreeId: 'folder:ws-folder-1',
@@ -124,13 +124,32 @@ describe('useQuickOpenShortcut', () => {
       root.render(createElement(Host))
     })
 
-    const blockedEvent = dispatchQuickOpenChord()
-    expect(blockedEvent.defaultPrevented).toBe(false)
-    expect(useAppStore.getState().activeModal).toBe('create-worktree')
+    for (const blockedModal of [
+      'create-worktree',
+      'delete-worktree',
+      'confirm-remove-folder',
+      'worktree-visibility',
+      'new-workspace-composer',
+      'add-repo',
+      'bot-templates'
+    ] as const) {
+      useAppStore.setState({ activeModal: blockedModal })
+      const blockedEvent = dispatchQuickOpenChord()
+      expect(blockedEvent.defaultPrevented).toBe(false)
+      expect(useAppStore.getState().activeModal).toBe(blockedModal)
+    }
 
-    useAppStore.setState({ activeModal: 'command-palette' })
-    const switchEvent = dispatchQuickOpenChord()
-    expect(switchEvent.defaultPrevented).toBe(true)
-    expect(useAppStore.getState().activeModal).toBe('quick-open')
+    for (const allowedModal of [
+      'command-palette',
+      'worktree-palette',
+      'setup-guide',
+      'feature-tips',
+      'diagram-viewer'
+    ] as const) {
+      useAppStore.setState({ activeModal: allowedModal })
+      const switchEvent = dispatchQuickOpenChord()
+      expect(switchEvent.defaultPrevented).toBe(true)
+      expect(useAppStore.getState().activeModal).toBe('quick-open')
+    }
   })
 })
