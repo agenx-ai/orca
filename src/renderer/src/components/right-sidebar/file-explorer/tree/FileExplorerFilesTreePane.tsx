@@ -1,4 +1,5 @@
 import type React from 'react'
+import { useAppStore } from '@/store/index'
 import { getExplorerDisplayDepth } from '../navigation/file-explorer-display-root'
 import { Button } from '@/components/ui/button'
 import { dirname } from '@/lib/path'
@@ -10,6 +11,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RightSidebarExplorerView } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { FileExplorerTreeStatus } from './FileExplorerTreeStatus'
 import { FileExplorerVirtualRows } from '../panel/FileExplorerVirtualRows'
+import { useFileExplorerHoverStat } from '../panel/use-file-explorer-hover-stat'
 import { canShowAddAsProjectAction } from '../navigation/file-explorer-add-project-action'
 import type { FileExplorerNameFilterProjectionSource } from './file-explorer-name-filter-projection'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
@@ -65,9 +67,22 @@ export function FileExplorerFilesTreePane({
   stoppedWslHost = null
 }: FileExplorerFilesTreePaneProps): React.JSX.Element {
   const t = useTranslate()
+  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const { loadingDirPaths, rootError } = tree
   const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
-  const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
+  const hoverStat = useFileExplorerHoverStat({
+    activeWorktreeId,
+    worktreePath,
+    operationOwner: tree.rootCache?.operationOwner,
+    rootCache: tree.rootCache
+  })
+  const {
+    selectedPaths,
+    selectedPath,
+    setSingleSelectedPath,
+    preserveSelectionForContextMenu,
+    copyPathsForNode
+  } = selection
   const {
     scrollRef,
     runtimeDownloadContext,
@@ -109,7 +124,8 @@ export function FileExplorerFilesTreePane({
     handleCollapseFolderSubtree,
     handleFindInFolder,
     handleAddFolderAsProject,
-    handleOpenInTerminal
+    handleOpenInTerminal,
+    clipboard
   } = nodeCommands
 
   // Keep the root mounted in loading/error/empty states so it can always own OS file drops.
@@ -212,6 +228,8 @@ export function FileExplorerFilesTreePane({
           canCollapseFolderSubtree={!hasNameFilter}
           loadingDirPaths={loadingDirPaths}
           selectedPaths={selectedPaths}
+          activePath={selectedPath}
+          cutPaths={clipboard.cutPaths}
           activeFileId={activeFileId}
           flashingPath={flashingPath}
           deleteShortcutLabel={deletion.deleteShortcutLabel}
@@ -219,12 +237,18 @@ export function FileExplorerFilesTreePane({
           sourceWorkspaceId={tree.sourceWorkspaceId}
           dirCache={tree.dirCache}
           runtimeDownloadContext={runtimeDownloadContext}
+          hoverStat={hoverStat}
           canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}
           onContextMenuSelect={preserveSelectionForContextMenu}
+          onSelectPath={setSingleSelectedPath}
           onCopyPaths={copyPathsForNode}
+          onCut={clipboard.cut}
+          onCopy={clipboard.copy}
+          onPaste={clipboard.paste}
+          canPaste={clipboard.canPaste}
           onStartNew={startNew}
           onStartRename={handleStartRename}
           onDuplicate={handleDuplicate}

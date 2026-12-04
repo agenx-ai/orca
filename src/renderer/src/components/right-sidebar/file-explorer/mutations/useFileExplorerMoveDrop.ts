@@ -6,6 +6,7 @@ import { commitFileExplorerOp } from './fileExplorerUndoRedo'
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
 import { captureFileExplorerOperationGuard } from '../navigation/file-explorer-operation-owner'
 import { translate } from '@/i18n/i18n'
+import { isEexistError } from './file-explorer-path-copy'
 
 function extractIpcErrorMessage(err: unknown, fallback: string): string {
   if (!(err instanceof Error)) {
@@ -14,6 +15,45 @@ function extractIpcErrorMessage(err: unknown, fallback: string): string {
   const match = err.message.match(/Error invoking remote method '[^']*': (?:Error: )?(.+)/)
   return match ? match[1] : err.message
 }
+
+const MAX_EEXIST_RETRIES = 10
+
+/** Kept outside the hook: React Compiler cannot lower a throw inside try/catch. */
+async function moveWithFreeNameRetry(
+  move: (toPath: string) => Promise<void>,
+  destDir: string,
+  initialPath: string,
+  nextFreeName: (() => Promise<string>) | undefined
+): Promise<string> {
+  let toPath = initialPath
+  for (let retries = 0; ; retries += 1) {
+    try {
+      await move(toPath)
+      return toPath
+    } catch (err) {
+      if (!nextFreeName || !isEexistError(err) || retries >= MAX_EEXIST_RETRIES) {
+        throw err
+      }
+      toPath = joinPath(destDir, await nextFreeName())
+    }
+  }
+}
+
+export type FileExplorerMoveOptions = {
+  /** Paste's deconflicted name; a drag keeps the source's. */
+  targetName?: string
+  /** A pasted Cut source may be hidden by now; its mark kept the owner. */
+  sourceOwner?: FileExplorerOperationOwner
+  /** Picks another name when the target name was claimed after it was chosen. */
+  nextFreeName?: () => Promise<string>
+}
+
+/** Resolves true once the move is done; failures are already reported. */
+export type FileExplorerMoveDrop = (
+  sourcePath: string,
+  destDir: string,
+  options?: FileExplorerMoveOptions
+) => Promise<boolean>
 
 type UseFileExplorerMoveDropParams = {
   worktreePath: string | null
@@ -29,11 +69,11 @@ export function useFileExplorerMoveDrop({
   refreshDir,
   getOperationOwnerForPath,
   setDropTargetDir
-}: UseFileExplorerMoveDropParams): (sourcePath: string, destDir: string) => void {
+}: UseFileExplorerMoveDropParams): FileExplorerMoveDrop {
   return useCallback(
-    (sourcePath: string, destDir: string) => {
+    async (sourcePath, destDir, options = {}) => {
       if (!worktreePath || !activeWorktreeId) {
-        return
+        return false
       }
       const fileName = basename(sourcePath),
         sourceDir = dirname(sourcePath)
@@ -41,78 +81,83 @@ export function useFileExplorerMoveDrop({
       setDropTargetDir(null)
 
       if (sourceDir === destDir) {
-        return
+        return false
       }
       if (
         destDir === sourcePath ||
         destDir.startsWith(`${sourcePath}/`) ||
         destDir.startsWith(`${sourcePath}\\`)
       ) {
-        return
+        return false
       }
 
-      const newPath = joinPath(destDir, fileName)
-      const operationOwner = getOperationOwnerForPath(sourcePath)
+      const operationOwner = options.sourceOwner ?? getOperationOwnerForPath(sourcePath)
+      const targetPath = joinPath(destDir, options.targetName ?? fileName)
 
-      const run = async (): Promise<void> => {
-        try {
-          const operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, operationOwner)
-          const operationRoute = operationGuard.route
-          const fileContext = {
-            target: operationRoute.target,
-            worktreeId: activeWorktreeId,
-            worktreePath,
-            connectionId: operationRoute.connectionId,
-            expectedExecutionHostId: operationRoute.expectedExecutionHostId,
-            expectedSshTargetId: operationRoute.expectedSshTargetId,
-            expectedSshConnectionGeneration: operationRoute.expectedSshConnectionGeneration
-          }
-          operationGuard.assertCurrent()
-          await executeOpenEditorPathMove({
-            context: fileContext,
-            fromPath: sourcePath,
-            toPath: newPath,
-            worktreeId: activeWorktreeId,
-            worktreePath
-          })
-          commitFileExplorerOp({
-            undo: async () => {
-              operationGuard.assertCurrent()
-              await executeOpenEditorPathMove({
-                context: fileContext,
-                fromPath: newPath,
-                toPath: sourcePath,
-                worktreeId: activeWorktreeId,
-                worktreePath
-              })
-              await Promise.all([refreshDir(destDir), refreshDir(sourceDir)])
-            },
-            redo: async () => {
-              operationGuard.assertCurrent()
-              await executeOpenEditorPathMove({
-                context: fileContext,
-                fromPath: sourcePath,
-                toPath: newPath,
-                worktreeId: activeWorktreeId,
-                worktreePath
-              })
-              await Promise.all([refreshDir(sourceDir), refreshDir(destDir)])
-            }
-          })
-        } catch (err) {
-          toast.error(
-            extractIpcErrorMessage(
-              err,
-              translate('components.toastFallbacks.fileMoveFailed', "Failed to move '{{name}}'.", {
-                name: fileName
-              })
-            )
-          )
-          return
+      try {
+        const operationGuard = captureFileExplorerOperationGuard(activeWorktreeId, operationOwner)
+        const operationRoute = operationGuard.route
+        const fileContext = {
+          target: operationRoute.target,
+          worktreeId: activeWorktreeId,
+          worktreePath,
+          connectionId: operationRoute.connectionId,
+          expectedExecutionHostId: operationRoute.expectedExecutionHostId,
+          expectedSshTargetId: operationRoute.expectedSshTargetId,
+          expectedSshConnectionGeneration: operationRoute.expectedSshConnectionGeneration
         }
-        await Promise.all([refreshDir(sourceDir), refreshDir(destDir)])
+        const movedTo = await moveWithFreeNameRetry(
+          async (toPath) => {
+            operationGuard.assertCurrent()
+            await executeOpenEditorPathMove({
+              context: fileContext,
+              fromPath: sourcePath,
+              toPath,
+              worktreeId: activeWorktreeId,
+              worktreePath
+            })
+          },
+          destDir,
+          targetPath,
+          options.nextFreeName
+        )
+        commitFileExplorerOp({
+          undo: async () => {
+            operationGuard.assertCurrent()
+            await executeOpenEditorPathMove({
+              context: fileContext,
+              fromPath: movedTo,
+              toPath: sourcePath,
+              worktreeId: activeWorktreeId,
+              worktreePath
+            })
+            await Promise.all([refreshDir(destDir), refreshDir(sourceDir)])
+          },
+          redo: async () => {
+            operationGuard.assertCurrent()
+            await executeOpenEditorPathMove({
+              context: fileContext,
+              fromPath: sourcePath,
+              toPath: movedTo,
+              worktreeId: activeWorktreeId,
+              worktreePath
+            })
+            await Promise.all([refreshDir(sourceDir), refreshDir(destDir)])
+          }
+        })
+      } catch (err) {
+        toast.error(
+          extractIpcErrorMessage(
+            err,
+            translate('components.toastFallbacks.fileMoveFailed', "Failed to move '{{name}}'.", {
+              name: fileName
+            })
+          )
+        )
+        return false
       }
-      void run()
+      await Promise.all([refreshDir(sourceDir), refreshDir(destDir)])
+      return true
     },
     [worktreePath, activeWorktreeId, refreshDir, getOperationOwnerForPath, setDropTargetDir]
   )

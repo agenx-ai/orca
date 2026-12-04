@@ -6,6 +6,8 @@ const MAX_STEPS = 50
 type ExplorerOp = {
   undo: () => Promise<void>
   redo: () => Promise<void>
+  /** Asked before a destructive undo (VS Code `explorer.confirmUndo: default`); false keeps the step. */
+  confirmUndo?: () => Promise<boolean>
 }
 
 const past: ExplorerOp[] = []
@@ -27,6 +29,10 @@ export function clearFileExplorerUndoHistory(): void {
 export async function undoFileExplorer(): Promise<boolean> {
   const op = past.pop()
   if (!op) {
+    return false
+  }
+  if (op.confirmUndo && !(await op.confirmUndo())) {
+    past.push(op)
     return false
   }
   try {

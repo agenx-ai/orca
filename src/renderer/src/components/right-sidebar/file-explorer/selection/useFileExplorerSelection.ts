@@ -1,7 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import type { TreeNode } from '../tree/file-explorer-types'
-import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
+import {
+  getFileExplorerVisualRowPath,
+  type FileExplorerRowProjection
+} from '../tree/file-explorer-row-projection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import {
   createEmptyFileExplorerSelection,
@@ -71,8 +74,13 @@ export function useFileExplorerSelection(
   }, [])
 
   const moveSelection = useCallback((targetPath: string, mode: FileExplorerSelectionMode) => {
-    const orderedPaths = mode === 'replace' ? [] : rowProjectionRef.current.getOrderedPaths()
-    setSelectionState((prev) => updateFileExplorerSelection(prev, orderedPaths, targetPath, mode))
+    const rows = rowProjectionRef.current
+    const orderedPaths = mode === 'replace' ? [] : rows.getOrderedPaths()
+    setSelectionState((prev) =>
+      updateFileExplorerSelection(prev, orderedPaths, targetPath, mode, (path) =>
+        getFileExplorerVisualRowPath(rows, path)
+      )
+    )
   }, [])
 
   const selectRowWithModifiers = useCallback(
@@ -96,9 +104,12 @@ export function useFileExplorerSelection(
       }
 
       // Build order only for modifier selection; frequent large-repo refreshes do not need it.
-      const orderedPaths = rowProjectionRef.current.getOrderedPaths()
+      const rows = rowProjectionRef.current
+      const orderedPaths = rows.getOrderedPaths()
       setSelectionState((prev) =>
-        updateFileExplorerSelection(prev, orderedPaths, node.path, selectionMode)
+        updateFileExplorerSelection(prev, orderedPaths, node.path, selectionMode, (path) =>
+          getFileExplorerVisualRowPath(rows, path)
+        )
       )
     },
     [isMac]

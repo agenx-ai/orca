@@ -31,3 +31,43 @@ export function isQuickOpenAbsolutePath(query: string): boolean {
     (query.startsWith('/') || isWindowsAbsolutePathLike(query))
   )
 }
+
+export function isQuickOpenHomePath(query: string): boolean {
+  return (
+    !isQuickOpenQueryTooLarge(query) &&
+    !query.includes('\0') &&
+    (query.startsWith('~/') || query.startsWith('~\\')) &&
+    query.length > 2
+  )
+}
+
+export function isQuickOpenDirectAbsolutePath(query: string): boolean {
+  return isQuickOpenAbsolutePath(query) || isQuickOpenHomePath(query)
+}
+
+/** Normalize a workspace-relative direct-path candidate (e.g. `src/index.ts`, `./README.md`); returns null when not a safe relative path. */
+export function normalizeQuickOpenRelativeDirectPath(query: string): string | null {
+  if (
+    !query ||
+    isQuickOpenQueryTooLarge(query) ||
+    isQuickOpenDirectAbsolutePath(query) ||
+    query.includes('\0')
+  ) {
+    return null
+  }
+  let normalized = query.replace(/\\/g, '/')
+  if (normalized.endsWith('/')) {
+    return null
+  }
+  while (normalized.startsWith('./')) {
+    normalized = normalized.slice(2)
+  }
+  if (!normalized || normalized === '.' || normalized.startsWith('/')) {
+    return null
+  }
+  const segments = normalized.split('/')
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    return null
+  }
+  return normalized
+}

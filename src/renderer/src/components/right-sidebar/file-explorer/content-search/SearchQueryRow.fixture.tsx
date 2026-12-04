@@ -57,6 +57,8 @@ function QueryStripHarness({
               useRegex={options.regex}
               filtersOpen={filtersOpen}
               filterSummary={filterSummary}
+              replaceOpen={false}
+              onToggleReplace={() => {}}
               onQueryChange={(event) => setQuery(event.currentTarget.value)}
               onKeyDown={(event) => {
                 // Mirrors the panel's handler: Escape clears the query and leaves the field.

@@ -15,6 +15,10 @@ import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projec
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
 import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
+import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
+import { getActiveIndentGuideOwner } from './file-explorer-indent-guides'
+import { FileExplorerStickyRows } from './FileExplorerStickyRows'
+import type { FileExplorerHoverStatLoader } from './use-file-explorer-hover-stat'
 
 type FileExplorerVirtualRowsProps = {
   virtualizer: Virtualizer<HTMLDivElement, Element>
@@ -31,6 +35,10 @@ type FileExplorerVirtualRowsProps = {
   canCollapseFolderSubtree?: boolean
   loadingDirPaths: ReadonlySet<string>
   selectedPaths: Set<string>
+  /** The selection's active path; drives the highlighted indent guide. */
+  activePath?: string | null
+  /** Paths marked by Cut and waiting for Paste. */
+  cutPaths?: ReadonlySet<string>
   activeFileId: string | null
   flashingPath: string | null
   deleteShortcutLabel: string
@@ -39,12 +47,18 @@ type FileExplorerVirtualRowsProps = {
   /** Cached ownership for selected paths hidden by collapse or filtering. */
   dirCache?: Record<string, DirCache>
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
+  hoverStat?: FileExplorerHoverStatLoader
   canOpenInOrcaBrowser?: (filePath: string) => boolean
   onClick: (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => void
   onDoubleClick: (node: TreeNode) => void
   onViewFile: (node: TreeNode) => void
   onContextMenuSelect: (node: TreeNode) => void
+  onSelectPath: (path: string) => void
   onCopyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
+  onCut: (node: TreeNode) => void
+  onCopy: (node: TreeNode) => void
+  onPaste: (node: TreeNode) => void
+  canPaste: boolean
   onStartNew: (type: 'file' | 'folder', parentPath: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
@@ -119,6 +133,8 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     canCollapseFolderSubtree = true,
     loadingDirPaths,
     selectedPaths,
+    activePath = null,
+    cutPaths,
     activeFileId,
     flashingPath,
     deleteShortcutLabel,
@@ -126,12 +142,18 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     sourceWorkspaceId,
     dirCache,
     runtimeDownloadContext,
+    hoverStat,
     canOpenInOrcaBrowser = () => false,
     onClick,
     onDoubleClick,
     onViewFile,
     onContextMenuSelect,
+    onSelectPath,
     onCopyPaths,
+    onCut,
+    onCopy,
+    onPaste,
+    canPaste,
     onStartNew,
     onStartRename,
     onDuplicate,
@@ -156,9 +178,54 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
   // Resolve only at dragstart; row virtualization renders on every scroll frame.
   const resolveSourceOwner = (paths: readonly string[]) =>
     resolveDragSourceOwner(rowProjection, dirCache, paths)
+  const guideOwner = getActiveIndentGuideOwner(rowProjection, activePath, expanded)
+  const guideLevel = guideOwner ? guideOwner.depth - displayDepthOffset : null
 
   return (
-    <div className="relative w-full" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+    <div
+      className="group/file-explorer-rows relative w-full"
+      style={{ height: `${virtualizer.getTotalSize()}px` }}
+    >
+      <FileExplorerStickyRows
+        virtualizer={virtualizer}
+        rowProjection={rowProjection}
+        inlineInputIndex={inlineInputIndex}
+        displayDepthOffset={displayDepthOffset}
+        drop={{
+          dropTargetDir,
+          nativeDropTargetDir,
+          onMoveDrop,
+          onDragTargetChange,
+          onDragExpandDir,
+          onNativeDragTargetChange,
+          onNativeDragExpandDir
+        }}
+        menu={{
+          deleteShortcutLabel,
+          connectionId,
+          runtimeDownloadContext,
+          canCollapseFolderSubtree,
+          canPaste,
+          selectedPaths,
+          visibleSelectionCount,
+          onContextMenuSelect,
+          onViewFile,
+          onCopyPaths,
+          onCut,
+          onCopy,
+          onPaste,
+          onStartNew,
+          onStartRename,
+          onDuplicate,
+          onAddFolderAsProject,
+          canAddFolderAsProject,
+          onOpenInTerminal,
+          onRequestDelete,
+          onCollapseFolderSubtree,
+          onFindInFolder
+        }}
+        onSelect={(node) => onSelectPath(node.path)}
+      />
       {virtualizer.getVirtualItems().map((vItem) => {
         const isInlineRow = inlineInputIndex >= 0 && vItem.index === inlineInputIndex
         const rowIndex =
@@ -170,9 +237,12 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
           return null
         }
 
+        const rowPaths = node
+          ? (node.compactSegments?.map((segment) => segment.path) ?? [node.path])
+          : []
+        const renamePath = inlineInput?.type === 'rename' ? inlineInput.existingPath : undefined
         const showInline =
-          isInlineRow ||
-          (inlineInput?.type === 'rename' && node && inlineInput.existingPath === node.path)
+          isInlineRow || (renamePath !== undefined && rowPaths.includes(renamePath))
         const inlineDepth = isInlineRow ? inlineInput!.depth : (node?.depth ?? 0)
 
         if (showInline) {
@@ -208,11 +278,14 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
 
         const rowParentDir = n.isDirectory ? n.path : dirname(n.path)
         const sourceParentDir = dragSourcePath ? dirname(dragSourcePath) : null
+        const isRowDropDir = (dir: string): boolean =>
+          dir === rowParentDir || (n.isDirectory && rowPaths.includes(dir))
         const isInDropTarget =
           (dropTargetDir != null &&
-            dropTargetDir === rowParentDir &&
+            isRowDropDir(dropTargetDir) &&
             dropTargetDir !== sourceParentDir) ||
-          (nativeDropTargetDir != null && nativeDropTargetDir === rowParentDir)
+          (nativeDropTargetDir != null && isRowDropDir(nativeDropTargetDir))
+        const selectedRowPath = rowPaths.find((path) => selectedPaths.has(path))
         return (
           <div
             key={vItem.key}
@@ -227,9 +300,16 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               isExpanded={expanded.has(n.path)}
               isLoading={n.isDirectory && loadingDirPaths.has(n.path)}
               loadError={n.isDirectory ? (dirCache?.[n.path]?.error ?? null) : null}
-              isSelected={selectedPaths.has(n.path) || activeFileId === n.path}
+              isSelected={selectedRowPath !== undefined || activeFileId === n.path}
+              selectedSegmentPath={n.compactSegments ? selectedRowPath : null}
+              indentGuideActiveLevel={
+                guideOwner && guideOwner !== n && isPathInsideOrEqual(guideOwner.path, n.path)
+                  ? guideLevel
+                  : null
+              }
+              isCut={cutPaths !== undefined && rowPaths.some((path) => cutPaths.has(path))}
               selectedPaths={selectedPaths}
-              isFlashing={flashingPath === n.path}
+              isFlashing={flashingPath !== null && rowPaths.includes(flashingPath)}
               nodeStatus={nodeStatus}
               statusColor={nodeStatus ? STATUS_COLORS[nodeStatus] : null}
               isIgnored={isIgnored}
@@ -238,25 +318,31 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               sourceWorkspaceId={sourceWorkspaceId}
               resolveDragSourceOwner={resolveSourceOwner}
               runtimeDownloadContext={runtimeDownloadContext}
+              hoverStat={hoverStat}
               canOpenInOrcaBrowser={canOpenInOrcaBrowser(n.path)}
               canCollapseFolderSubtree={canCollapseFolderSubtree}
               targetDir={n.isDirectory ? n.path : dirname(n.path)}
               targetDepth={n.isDirectory ? n.depth + 1 : n.depth}
-              selectionSize={selectedPaths.has(n.path) ? visibleSelectionCount : 1}
+              selectionSize={selectedRowPath !== undefined ? visibleSelectionCount : 1}
               onClick={(event) => onClick(n, event)}
               onDoubleClick={() => onDoubleClick(n)}
               onViewFile={() => onViewFile(n)}
-              onContextMenuSelect={() => onContextMenuSelect(n)}
-              onCopyPaths={(pathKind) => onCopyPaths(n, pathKind)}
+              onContextMenuSelect={(target) => onContextMenuSelect(target ?? n)}
+              onSelectSegment={(segment) => onSelectPath(segment.path)}
+              onCopyPaths={(pathKind, target) => onCopyPaths(target ?? n, pathKind)}
+              onCut={(target) => onCut(target ?? n)}
+              onCopy={(target) => onCopy(target ?? n)}
+              onPaste={(target) => onPaste(target ?? n)}
+              canPaste={canPaste}
               onStartNew={onStartNew}
               onStartRename={onStartRename}
               onDuplicate={onDuplicate}
-              onAddFolderAsProject={() => onAddFolderAsProject(n)}
-              canAddAsProject={canAddFolderAsProject(n)}
-              onOpenInTerminal={() => onOpenInTerminal(n)}
-              onRequestDelete={() => onRequestDelete(n)}
-              onCollapseFolderSubtree={() => onCollapseFolderSubtree(n)}
-              onFindInFolder={() => onFindInFolder(n)}
+              onAddFolderAsProject={(target) => onAddFolderAsProject(target ?? n)}
+              canAddAsProject={canAddFolderAsProject}
+              onOpenInTerminal={(target) => onOpenInTerminal(target ?? n)}
+              onRequestDelete={(target) => onRequestDelete(target ?? n)}
+              onCollapseFolderSubtree={(target) => onCollapseFolderSubtree(target ?? n)}
+              onFindInFolder={(target) => onFindInFolder(target ?? n)}
               onMoveDrop={onMoveDrop}
               onDragTargetChange={onDragTargetChange}
               onDragSourceChange={onDragSourceChange}

@@ -56,27 +56,37 @@ function firstSelectedPathInTreeOrder(
   return orderedPaths.find((path) => selectedPaths.has(path)) ?? null
 }
 
+/** Rows between anchor and target; a compact segment at either end stays itself, not its row's last folder. */
 function getRangePaths(
   orderedPaths: readonly string[],
-  anchorPath: string | null,
-  targetPath: string
+  anchorPath: string,
+  targetPath: string,
+  rowPathOf: (path: string) => string
 ): string[] {
-  const targetIndex = orderedPaths.indexOf(targetPath)
-  const anchorIndex = anchorPath ? orderedPaths.indexOf(anchorPath) : -1
+  const targetIndex = orderedPaths.indexOf(rowPathOf(targetPath))
+  const anchorIndex = orderedPaths.indexOf(rowPathOf(anchorPath))
   if (targetIndex === -1 || anchorIndex === -1) {
     return [targetPath]
+  }
+  if (anchorIndex === targetIndex) {
+    return [...new Set([anchorPath, targetPath])]
   }
 
   const start = Math.min(anchorIndex, targetIndex)
   const end = Math.max(anchorIndex, targetIndex)
-  return orderedPaths.slice(start, end + 1)
+  return orderedPaths.slice(start, end + 1).map((path, offset) => {
+    const index = start + offset
+    return index === anchorIndex ? anchorPath : index === targetIndex ? targetPath : path
+  })
 }
 
 export function updateFileExplorerSelection(
   current: FileExplorerSelectionState,
   orderedPaths: readonly string[],
   targetPath: string,
-  mode: FileExplorerSelectionMode
+  mode: FileExplorerSelectionMode,
+  /** Maps a compact row's segment to the visual row path that `orderedPaths` lists. */
+  rowPathOf: (path: string) => string = (path) => path
 ): FileExplorerSelectionState {
   if (mode === 'replace') {
     return createSingleFileExplorerSelection(targetPath)
@@ -100,11 +110,9 @@ export function updateFileExplorerSelection(
     }
   }
 
-  const rangeAnchor =
-    current.anchorPath && orderedPaths.includes(current.anchorPath)
-      ? current.anchorPath
-      : targetPath
-  const rangePaths = getRangePaths(orderedPaths, rangeAnchor, targetPath)
+  const anchor = current.anchorPath
+  const rangeAnchor = anchor && orderedPaths.includes(rowPathOf(anchor)) ? anchor : targetPath
+  const rangePaths = getRangePaths(orderedPaths, rangeAnchor, targetPath, rowPathOf)
   const selectedPaths =
     mode === 'additive-range' ? new Set(current.selectedPaths) : new Set<string>()
   for (const path of rangePaths) {

@@ -26,6 +26,7 @@ import { FileExplorerQueryStrip } from './FileExplorerQueryStrip'
 import { FileExplorerToolbar } from './FileExplorerToolbar'
 import { SearchFilters } from '../content-search/SearchFilters'
 import { SearchQueryRow } from '../content-search/SearchQueryRow'
+import { SearchReplaceRow } from '../content-search/SearchReplaceRow'
 import { SearchResultsPane } from '../content-search/SearchResultsPane'
 import { useFileSearchPanel } from '../content-search/useFileSearchPanel'
 import {
@@ -34,6 +35,7 @@ import {
 } from '../tree/file-explorer-name-filter-projection'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
 import { useFileExplorerTree } from '../tree/useFileExplorerTree'
+import { useFileExplorerExpandedPersistence } from '../tree/use-file-explorer-expanded-persistence'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import { useFileExplorerVisibleRowProjection } from '../tree/useFileExplorerVisibleRowProjection'
@@ -108,6 +110,14 @@ function FileExplorerFiles(): React.JSX.Element {
     [expanded, visibleFilesWorktreePath, displayRootPath, worktreePath]
   )
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
+  useFileExplorerExpandedPersistence({
+    activeWorktreeId,
+    visibleWorktreePath: visibleFilesWorktreePath,
+    displayRootPath,
+    expanded,
+    dirCache: tree.dirCache,
+    loadingDirPaths: tree.loadingDirPaths
+  })
   const {
     nameFilterQuery,
     setNameFilterQuery,
@@ -308,6 +318,9 @@ function FileExplorerFiles(): React.JSX.Element {
               <SearchQueryRow {...searchPanel.queryRowProps} />
             </div>
             <div hidden={explorerView !== 'search'}>
+              <SearchReplaceRow key={activeWorktreeId} {...searchPanel.replaceRowProps} />
+            </div>
+            <div hidden={explorerView !== 'search'}>
               <SearchFilters key={activeWorktreeId} {...searchPanel.filtersProps} />
             </div>
           </div>
@@ -363,6 +376,8 @@ function FileExplorerFiles(): React.JSX.Element {
         worktreePath={displayRootPath ?? worktreePath}
         displayDepth={displayDepth}
         onStartNew={inlineInputState.startNew}
+        canPaste={paneState.nodeCommands.clipboard.canPaste}
+        onPaste={() => paneState.nodeCommands.clipboard.paste(null)}
       />
     </>
   )

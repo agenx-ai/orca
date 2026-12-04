@@ -134,6 +134,7 @@ export function InlineInputRow({
 
   return (
     <div
+      data-file-explorer-row=""
       className="flex items-center w-full h-[26px] px-2 gap-1"
       style={{ paddingLeft: `${depth * 16 + 8}px` }}
     >

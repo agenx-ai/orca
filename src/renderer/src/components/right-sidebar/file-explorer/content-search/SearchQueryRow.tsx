@@ -7,7 +7,8 @@ import {
   Regex,
   X,
   Loader2,
-  ListFilter
+  ListFilter,
+  Replace
 } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { ToggleButton } from './SearchResultItems'
@@ -28,6 +29,9 @@ export type SearchQueryRowProps = {
   /** Include/exclude patterns in effect, e.g. "Include: src/** · Exclude: dist/**"; empty when none. */
   filterSummary: string
   filtersRegionId?: string
+  replaceOpen: boolean
+  replaceRegionId?: string
+  onToggleReplace: () => void
   onQueryChange: (e: React.ChangeEvent<HTMLInputElement>) => void
   onKeyDown: (e: React.KeyboardEvent) => void
   onClearSearch: () => void
@@ -47,6 +51,9 @@ export function SearchQueryRow({
   filtersOpen,
   filterSummary,
   filtersRegionId,
+  replaceOpen,
+  replaceRegionId,
+  onToggleReplace,
   onQueryChange,
   onKeyDown,
   onClearSearch,
@@ -59,7 +66,13 @@ export function SearchQueryRow({
   const hasFilters = filterSummary.length > 0
   // Why: anything narrowing the results stays visible at rest so it never filters silently.
   const pinOptions =
-    query.length > 0 || caseSensitive || wholeWord || useRegex || filtersOpen || hasFilters
+    query.length > 0 ||
+    caseSensitive ||
+    wholeWord ||
+    useRegex ||
+    filtersOpen ||
+    hasFilters ||
+    replaceOpen
   const filtersLabel = t('fileSearch.filters.toggle', 'Toggle search details')
   const handleFieldKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     // Why: Escape clears and leaves from any control in the field, not only the input.
@@ -158,6 +171,15 @@ export function SearchQueryRow({
             )}
           >
             <Regex className="size-3.5" />
+          </ToggleButton>
+          <ToggleButton
+            highlighted={replaceOpen}
+            ariaExpanded={replaceOpen}
+            ariaControls={replaceRegionId}
+            onClick={onToggleReplace}
+            title={t('fileSearch.replace.toggle', 'Toggle Replace')}
+          >
+            <Replace className="size-3.5" />
           </ToggleButton>
           <ToggleButton
             highlighted={filtersOpen || hasFilters}

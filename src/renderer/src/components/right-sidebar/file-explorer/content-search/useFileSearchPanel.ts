@@ -1,5 +1,5 @@
 import type React from 'react'
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useDeferredValue, useEffect, useId, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useFileSearchScope } from './useFileSearchScope'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
@@ -8,18 +8,27 @@ import type {
   SearchMatch,
   SearchResult
 } from '../../../../../../shared/file-search/code-search-types'
-import { buildSearchRows } from './search-rows'
-import { cancelRevealFrame, openMatchResult } from './search-match-open'
+import type { FileSearchActiveRow } from '@/store/slices/editor/types/file-search-worktree-state'
+import { buildSearchRows, type SearchRow } from './search-rows'
 import type { SearchQueryRowProps } from './SearchQueryRow'
 import type { SearchFiltersProps } from './SearchFilters'
+import type { SearchReplaceRowProps } from './SearchReplaceRow'
+import { useFileSearchInputProps } from './file-search-input-props'
 import { useFileSearchRunner } from './useFileSearchRunner'
 import { useSearchFiltersDisclosure } from './use-search-filters-disclosure'
+import { useFileSearchStatePersistence } from './use-file-search-state-persistence'
+import { useFileSearchQueryKeys } from './use-file-search-query-keys'
+import { useFileSearchReplace, type FileSearchReplaceModel } from './use-file-search-replace'
+import { useFileSearchEditorHighlights } from './use-file-search-editor-highlights'
+import { useFileSearchResultOpen } from './use-file-search-result-open'
+import { useFileSearchSeedRequests } from './use-file-search-seed-requests'
 
 const EMPTY_COLLAPSED_FILES = new Set<string>()
 
 export type FileSearchPanelModel = {
   activeWorktreeId: string | null
   queryRowProps: SearchQueryRowProps
+  replaceRowProps: SearchReplaceRowProps
   filtersProps: SearchFiltersProps
   resultsProps: {
     results: SearchResult | null
@@ -31,6 +40,10 @@ export type FileSearchPanelModel = {
     scrollRef: React.RefObject<HTMLDivElement | null>
     onToggleCollapsedFile: (filePath: string) => void
     onMatchClick: (fileResult: SearchFileResult, match: SearchMatch) => void
+    activeRow: FileSearchActiveRow | null
+    onSelectRow: (row: SearchRow) => void
+    onFocusQuery: () => void
+    replace: FileSearchReplaceModel
   }
   focusQueryInput: () => void
 }
@@ -38,8 +51,9 @@ export type FileSearchPanelModel = {
 export function useFileSearchPanel(explorerView: 'files' | 'search'): FileSearchPanelModel {
   const activeWorktree = useActiveWorktree()
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const openFile = useAppStore((s) => s.openFile)
-  const setPendingEditorReveal = useAppStore((s) => s.setPendingEditorReveal)
+  const searchViewVisible = useAppStore(
+    (s) => s.rightSidebarOpen && s.rightSidebarTab === 'explorer' && explorerView === 'search'
+  )
 
   const searchState = useAppStore((s) =>
     activeWorktreeId ? s.fileSearchStateByWorktree[activeWorktreeId] : null
@@ -50,30 +64,30 @@ export function useFileSearchPanel(explorerView: 'files' | 'search'): FileSearch
   const fileSearchUseRegex = searchState?.useRegex ?? false
   const fileSearchIncludePattern = searchState?.includePattern ?? ''
   const fileSearchExcludePattern = searchState?.excludePattern ?? ''
+  const fileSearchReplaceText = searchState?.replaceText ?? ''
+  const fileSearchPreserveCase = searchState?.preserveCase ?? false
+  const fileSearchReplaceOpen = searchState?.replaceOpen ?? false
+  const fileSearchActiveRow = searchState?.activeRow ?? null
   const fileSearchResults = searchState?.results ?? null
   const fileSearchResultOwner = searchState?.resultOwner ?? null
   const fileSearchLoading = searchState?.loading ?? false
   const fileSearchCollapsedFiles = searchState?.collapsedFiles ?? EMPTY_COLLAPSED_FILES
-  const fileSearchSeedRequestId = searchState?.seedRequestId
-  const fileSearchFocusRequestId = searchState?.focusRequestId
 
   const updateFileSearchState = useAppStore((s) => s.updateFileSearchState)
-  const consumeFileSearchSeedRequest = useAppStore((s) => s.consumeFileSearchSeedRequest)
   const toggleFileSearchCollapsedFile = useAppStore((s) => s.toggleFileSearchCollapsedFile)
   const clearFileSearch = useAppStore((s) => s.clearFileSearch)
 
   const inputRef = useRef<HTMLInputElement>(null)
   const resultsScrollRef = useRef<HTMLDivElement>(null)
-  const revealRafRef = useRef<number | null>(null)
-  const revealInnerRafRef = useRef<number | null>(null)
-  const seededInputSelectionRafRef = useRef<number | null>(null)
   const includeInputRef = useRef<HTMLInputElement>(null)
   const excludeInputRef = useRef<HTMLInputElement>(null)
+  const replaceRegionId = useId()
   const filtersDisclosure = useSearchFiltersDisclosure(
     activeWorktreeId,
     fileSearchIncludePattern,
     fileSearchExcludePattern
   )
+  useFileSearchStatePersistence(activeWorktreeId, searchState)
 
   const updateActiveSearchState = useCallback(
     (updates: Partial<NonNullable<typeof searchState>>) => {
@@ -109,33 +123,9 @@ export function useFileSearchPanel(explorerView: 'files' | 'search'): FileSearch
     updateActiveSearchState
   })
 
-  const cancelSeededInputSelectionFrame = useCallback(() => {
-    if (seededInputSelectionRafRef.current !== null) {
-      cancelAnimationFrame(seededInputSelectionRafRef.current)
-      seededInputSelectionRafRef.current = null
-    }
-  }, [])
-
-  const scheduleSeededInputSelection = useCallback(() => {
-    cancelSeededInputSelectionFrame()
-    seededInputSelectionRafRef.current = requestAnimationFrame(() => {
-      seededInputSelectionRafRef.current = null
-      inputRef.current?.focus()
-      inputRef.current?.select()
-    })
-  }, [cancelSeededInputSelectionFrame])
-
   const focusQueryInput = useCallback(() => {
     inputRef.current?.focus()
   }, [])
-
-  useEffect(() => {
-    return () => {
-      cancelSeededInputSelectionFrame()
-      cancelRevealFrame(revealRafRef)
-      cancelRevealFrame(revealInnerRafRef)
-    }
-  }, [cancelSeededInputSelectionFrame])
 
   useEffect(() => {
     if (!worktreePath) {
@@ -156,9 +146,10 @@ export function useFileSearchPanel(explorerView: 'files' | 'search'): FileSearch
   const committedSearchResults = useMemo(
     () => ({
       results: resultsAreCurrent ? fileSearchResults : null,
-      owner: resultsAreCurrent ? fileSearchResultOwner : null
+      owner: resultsAreCurrent ? fileSearchResultOwner : null,
+      inputs: resultsAreCurrent ? (searchState?.resultInputs ?? null) : null
     }),
-    [fileSearchResultOwner, fileSearchResults, resultsAreCurrent]
+    [fileSearchResultOwner, fileSearchResults, resultsAreCurrent, searchState?.resultInputs]
   )
   const deferredSearchResults = useDeferredValue(committedSearchResults)
   const deferredResultsAreCurrent = isCurrentOwner(deferredSearchResults.owner)
@@ -179,31 +170,14 @@ export function useFileSearchPanel(explorerView: 'files' | 'search'): FileSearch
     ]
   )
 
-  useEffect(() => {
-    if (!activeWorktreeId || fileSearchSeedRequestId === undefined) {
-      return
-    }
-
-    if (fileSearchQuery.trim()) {
-      executeSearch(fileSearchQuery)
-    }
-    scheduleSeededInputSelection()
-    consumeFileSearchSeedRequest(activeWorktreeId, fileSearchSeedRequestId)
-  }, [
+  useFileSearchSeedRequests({
     activeWorktreeId,
-    consumeFileSearchSeedRequest,
-    executeSearch,
-    fileSearchQuery,
-    fileSearchSeedRequestId,
-    scheduleSeededInputSelection
-  ])
-
-  useEffect(() => {
-    if (!activeWorktreeId || fileSearchFocusRequestId === undefined) {
-      return
-    }
-    inputRef.current?.focus()
-  }, [activeWorktreeId, fileSearchFocusRequestId])
+    query: fileSearchQuery,
+    seedRequestId: searchState?.seedRequestId,
+    focusRequestId: searchState?.focusRequestId,
+    inputRef,
+    executeSearch
+  })
 
   const handleClearSearch = useCallback(() => {
     cancelPendingSearch()
@@ -220,96 +194,101 @@ export function useFileSearchPanel(explorerView: 'files' | 'search'): FileSearch
     }
   }, [executeSearch, activeWorktreeId])
 
-  const handleQueryChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const val = e.target.value
-      updateActiveSearchState({ query: val })
-      executeSearch(val)
+  const setQuery = useCallback(
+    (value: string) => {
+      updateActiveSearchState({ query: value })
+      executeSearch(value)
     },
     [updateActiveSearchState, executeSearch]
   )
 
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      if (e.nativeEvent.isComposing) {
-        return
-      }
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        inputRef.current?.blur()
-        if (fileSearchQuery) {
-          handleClearSearch()
-        }
-      }
-      if (e.key === 'Enter') {
-        executeSearch(fileSearchQuery)
-      }
-    },
-    [fileSearchQuery, handleClearSearch, executeSearch]
+  const searchOptions = useMemo(
+    () => ({
+      query: fileSearchQuery,
+      caseSensitive: fileSearchCaseSensitive,
+      wholeWord: fileSearchWholeWord,
+      useRegex: fileSearchUseRegex
+    }),
+    [fileSearchQuery, fileSearchCaseSensitive, fileSearchWholeWord, fileSearchUseRegex]
   )
+  const replaceOptions = useMemo(
+    () => ({ text: fileSearchReplaceText, preserveCase: fileSearchPreserveCase }),
+    [fileSearchReplaceText, fileSearchPreserveCase]
+  )
+  const currentResults = deferredResultsAreCurrent ? deferredSearchResults.results : null
+  const currentOwner = deferredResultsAreCurrent ? deferredSearchResults.owner : null
+  const replace = useFileSearchReplace({
+    replaceOpen: fileSearchReplaceOpen,
+    loading: fileSearchLoading,
+    inputs: {
+      ...searchOptions,
+      includePattern: fileSearchIncludePattern,
+      excludePattern: fileSearchExcludePattern
+    },
+    results: currentResults,
+    owner: currentOwner,
+    resultInputs: deferredResultsAreCurrent ? deferredSearchResults.inputs : null,
+    replace: replaceOptions,
+    rerunSearch
+  })
+  useFileSearchEditorHighlights({
+    enabled: searchViewVisible,
+    results: currentResults,
+    owner: currentOwner,
+    options: searchOptions
+  })
 
-  const handleMatchClick = useCallback(
-    (fileResult: SearchFileResult, match: SearchMatch) => {
-      if (!deferredResultsAreCurrent) {
-        return
-      }
-      openMatchResult({
-        resultOwner: deferredSearchResults.owner,
-        fileResult,
-        match,
-        openFile,
-        setPendingEditorReveal,
-        revealRafRef,
-        revealInnerRafRef
-      })
-    },
-    [deferredSearchResults.owner, openFile, setPendingEditorReveal, deferredResultsAreCurrent]
-  )
+  const resultOpen = useFileSearchResultOpen({
+    resultsAreCurrent: deferredResultsAreCurrent,
+    resultOwner: deferredSearchResults.owner,
+    rows: searchRows,
+    activeRow: fileSearchActiveRow,
+    replace,
+    resultsScrollRef,
+    updateActiveSearchState
+  })
+
+  const queryKeys = useFileSearchQueryKeys({
+    worktreeId: activeWorktreeId,
+    query: fileSearchQuery,
+    inputRef,
+    onClear: handleClearSearch,
+    onSubmit: () => executeSearch(fileSearchQuery),
+    onHistoryValue: setQuery,
+    onFocusResults: resultOpen.focusResults
+  })
 
   return {
     activeWorktreeId,
-    queryRowProps: {
-      inputRef,
-      query: fileSearchQuery,
-      loading: fileSearchLoading,
-      caseSensitive: fileSearchCaseSensitive,
-      wholeWord: fileSearchWholeWord,
-      useRegex: fileSearchUseRegex,
-      onQueryChange: handleQueryChange,
-      onKeyDown: handleKeyDown,
+    ...useFileSearchInputProps({
+      inputs: {
+        query: fileSearchQuery,
+        loading: fileSearchLoading,
+        caseSensitive: fileSearchCaseSensitive,
+        wholeWord: fileSearchWholeWord,
+        useRegex: fileSearchUseRegex,
+        includePattern: fileSearchIncludePattern,
+        excludePattern: fileSearchExcludePattern,
+        replaceText: fileSearchReplaceText,
+        preserveCase: fileSearchPreserveCase,
+        replaceOpen: fileSearchReplaceOpen
+      },
+      update: updateActiveSearchState,
+      rerunSearch,
+      onQueryChange: (value) => {
+        queryKeys.resetHistoryCursor()
+        setQuery(value)
+      },
+      onKeyDown: queryKeys.onKeyDown,
       onClearSearch: handleClearSearch,
-      onToggleCaseSensitive: () => {
-        updateActiveSearchState({ caseSensitive: !fileSearchCaseSensitive })
-        rerunSearch()
-      },
-      onToggleWholeWord: () => {
-        updateActiveSearchState({ wholeWord: !fileSearchWholeWord })
-        rerunSearch()
-      },
-      onToggleRegex: () => {
-        updateActiveSearchState({ useRegex: !fileSearchUseRegex })
-        rerunSearch()
-      },
-      ...filtersDisclosure.queryRow
-    },
-    filtersProps: {
-      ...filtersDisclosure.filters,
-      includePattern: fileSearchIncludePattern,
-      excludePattern: fileSearchExcludePattern,
+      inputRef,
       includeInputRef,
       excludeInputRef,
-      onIncludeChange: (value: string) => {
-        updateActiveSearchState({ includePattern: value })
-        rerunSearch()
-      },
-      onExcludeChange: (value: string) => {
-        updateActiveSearchState({ excludePattern: value })
-        rerunSearch()
-      }
-    },
+      replaceRegionId,
+      filtersDisclosure
+    }),
     resultsProps: {
-      results: deferredResultsAreCurrent ? deferredSearchResults.results : null,
+      results: currentResults,
       error: resultsAreCurrent ? searchState?.error : null,
       hasCommittedResults: resultsAreCurrent && fileSearchResults !== null,
       query: fileSearchQuery,
@@ -317,7 +296,11 @@ export function useFileSearchPanel(explorerView: 'files' | 'search'): FileSearch
       rows: searchRows,
       scrollRef: resultsScrollRef,
       onToggleCollapsedFile: toggleActiveCollapsedFile,
-      onMatchClick: handleMatchClick
+      onMatchClick: resultOpen.onMatchClick,
+      activeRow: fileSearchActiveRow,
+      onSelectRow: resultOpen.onSelectRow,
+      onFocusQuery: focusQueryInput,
+      replace
     },
     focusQueryInput
   }
