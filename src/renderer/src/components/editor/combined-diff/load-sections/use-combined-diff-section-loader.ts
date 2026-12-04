@@ -20,6 +20,7 @@ import {
 } from './combined-diff-section-load-state'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
+import { useCombinedDiffDeferredSectionLoader } from './use-combined-diff-deferred-section-loader'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
 import { useAppStore } from '@/store'
 import { gitDiffEncodingKey } from '../../../../../../shared/git/diff/git-diff-encoding'
@@ -85,7 +86,7 @@ export function useCombinedDiffSectionLoader({
       const readEncodingKey = gitDiffEncodingKey(expectedEncoding)
       const encodingChanged = section?.encodingKey !== readEncodingKey
       if (
-        section?.dirty ||
+        (section?.dirty && encodingChanged) ||
         (section?.diffResult && encodingChanged && !isVisible) ||
         (loadedIndicesRef.current.has(index) && !encodingChanged) ||
         loadingIndicesRef.current.has(index)
@@ -286,22 +287,12 @@ export function useCombinedDiffSectionLoader({
     [encodingKey, isVisible, loadedIndicesRef, loadSchedulerRef, sectionsRef]
   )
 
-  const loadDeferredSection = useCallback(
-    (index: number): void => {
-      const section = sectionsRef.current[index]
-      if (!section?.loadOnDemand) {
-        return
-      }
-      deferredLoadRequestsRef.current.add(index)
-      setSections((prev) =>
-        prev.map((item, itemIndex) =>
-          itemIndex === index ? { ...item, loadOnDemand: false, loading: true } : item
-        )
-      )
-      loadSchedulerRef.current.request(index)
-    },
-    [deferredLoadRequestsRef, loadSchedulerRef, sectionsRef, setSections]
-  )
+  const loadDeferredSection = useCombinedDiffDeferredSectionLoader({
+    deferredLoadRequestsRef,
+    loadSchedulerRef,
+    sectionsRef,
+    setSections
+  })
 
   useEffect(() => {
     // Queue initial rows deterministically so viewport loading cannot depend on IntersectionObserver delivery.

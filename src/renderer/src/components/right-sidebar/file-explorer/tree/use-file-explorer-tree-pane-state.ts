@@ -28,7 +28,7 @@ import { useFileExplorerWatch } from '../watching/useFileExplorerWatch'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
 import type { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { useFileExplorerTree } from './useFileExplorerTree'
-import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import { useFileExplorerTreeRuntimeValues } from './use-file-explorer-tree-runtime-values'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 
 // Why: a stable reference keeps the selector from re-rendering the pane when the active worktree has no status.
@@ -145,19 +145,12 @@ export function useFileExplorerTreePaneState({
   )
   const closeFile = useAppStore((s) => s.closeFile)
 
-  const runtimeDownloadContext = useMemo(
-    () =>
-      ownerRuntimeEnvironmentId && activeWorktreeId && worktreePath
-        ? {
-            target: runtimeTargetForOwnerEnvironment(ownerRuntimeEnvironmentId),
-            worktreeId: activeWorktreeId,
-            worktreePath,
-            connectionId: activeRepo?.connectionId ?? undefined
-          }
-        : null,
-    [activeRepo?.connectionId, ownerRuntimeEnvironmentId, activeWorktreeId, worktreePath]
-  )
-  const isWindows = useMemo(() => navigator.userAgent.includes('Windows'), [])
+  const { runtimeDownloadContext, isWindows } = useFileExplorerTreeRuntimeValues({
+    ownerRuntimeEnvironmentId,
+    activeWorktreeId,
+    worktreePath,
+    connectionId: activeRepo?.connectionId ?? undefined
+  })
 
   const statusByRelativePath = useMemo(() => buildStatusMap(entries), [entries])
   const folderStatusByRelativePath = useMemo(() => buildFolderStatusMap(entries), [entries])

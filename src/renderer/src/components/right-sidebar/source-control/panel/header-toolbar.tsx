@@ -44,10 +44,7 @@ export function renderSourceControlReviewControl({
     )
   }
   return visibleCreatePrHeaderAction ? (
-    <CreatePrHeaderButton
-      action={visibleCreatePrHeaderAction}
-      onClick={onCreatePrHeaderClick}
-    />
+    <CreatePrHeaderButton action={visibleCreatePrHeaderAction} onClick={onCreatePrHeaderClick} />
   ) : null
 }
 

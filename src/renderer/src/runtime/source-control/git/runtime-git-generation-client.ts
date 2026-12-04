@@ -46,12 +46,15 @@ export async function generateRuntimeCommitMessage(
     ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
     ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
   }
-  const compatibilityError = await antigravityGenerationCompatibilityError(
-    target.environmentId,
-    'commitMessage',
-    rpcParams,
-    context.repo
-  )
+  const compatibilityError =
+    target.kind === 'environment'
+      ? await antigravityGenerationCompatibilityError(
+          target.environmentId,
+          'commitMessage',
+          rpcParams,
+          context.repo
+        )
+      : null
   if (compatibilityError) {
     return { success: false, error: compatibilityError }
   }
@@ -141,12 +144,15 @@ export async function generateRuntimePullRequestFields(
     ...(overrides?.sourceControlAi ? { sourceControlAi: overrides.sourceControlAi } : {}),
     ...(overrides?.agentCmdOverrides ? { agentCmdOverrides: overrides.agentCmdOverrides } : {})
   }
-  const compatibilityError = await antigravityGenerationCompatibilityError(
-    target.environmentId,
-    'pullRequest',
-    rpcParams,
-    context.repo
-  )
+  const compatibilityError =
+    target.kind === 'environment'
+      ? await antigravityGenerationCompatibilityError(
+          target.environmentId,
+          'pullRequest',
+          rpcParams,
+          context.repo
+        )
+      : null
   if (compatibilityError) {
     return { success: false, error: compatibilityError }
   }

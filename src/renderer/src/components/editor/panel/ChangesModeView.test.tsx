@@ -44,7 +44,7 @@ describe('ChangesModeView loadError handling', () => {
       modifiedContent: 'Error loading diff: git failed',
       originalIsBinary: false,
       modifiedIsBinary: false,
-      loadError: true
+      loadError: 'Error loading diff: git failed'
     }
     render(
       <ChangesModeView

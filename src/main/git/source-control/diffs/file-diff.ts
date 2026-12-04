@@ -181,7 +181,7 @@ async function loadDiff(
           options,
           leftConversion
         ),
-        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
+        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion, true)
       ])
       originalContent = leftBlob.content
       originalIsBinary = leftBlob.isBinary
@@ -191,6 +191,7 @@ async function loadDiff(
       modifiedDeleted = !rightBlob.exists && !rightBlob.failed
       readFailed = leftBlob.failed === true || rightBlob.failed === true
       tooLarge = leftBlob.tooLarge === true || rightBlob.tooLarge === true
+      modifiedUtf8DiskSignature = rightBlob.utf8DiskSignature
     } else {
       // WSL Git can use a Linux cwd while Node needs its Win32 spelling.
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)

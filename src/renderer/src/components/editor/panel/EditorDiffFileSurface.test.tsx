@@ -147,7 +147,7 @@ describe('diff load error guard', () => {
       modifiedContent: 'Error loading diff: boom',
       originalIsBinary: false,
       modifiedIsBinary: false,
-      loadError: true
+      loadError: 'Error loading diff: boom'
     }
     const unstagedProps = renderSurface(unstagedFile, errorDiff)
     expect(unstagedProps?.editable).toBe(false)
@@ -176,6 +176,26 @@ describe('diff load error guard', () => {
     expect(props?.onSave).toBeTypeOf('function')
     expect(props?.hunkStaging).not.toBeNull()
     expect(viewer.writerEnabled).toEqual([true])
+  })
+
+  it('disables hunk staging and revert when the host decoded a side from another encoding', () => {
+    const decodedDiff: DiffContent = {
+      kind: 'text',
+      originalContent: 'old\n',
+      modifiedContent: 'new\n',
+      originalIsBinary: false,
+      modifiedIsBinary: false,
+      modifiedUtf8DiskSignature: 'utf8-baseline'
+    }
+    const unstagedProps = renderSurface(unstagedFile, decodedDiff)
+    expect(unstagedProps?.hunkStaging).toBeNull()
+    expect(unstagedProps?.disableRevert).toBe(true)
+    expect(viewer.writerEnabled).toEqual([false])
+
+    const stagedProps = renderSurface(stagedFile, decodedDiff)
+    expect(stagedProps?.hunkStaging).toBeNull()
+    expect(stagedProps?.disableRevert).toBe(true)
+    expect(viewer.writerEnabled).toEqual([false])
   })
 
   it('disables built-in revert controls when an unstaged diff tab loses its live status entry', () => {

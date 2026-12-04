@@ -10,19 +10,7 @@ import type { RuntimeGitRefActionCommands } from './runtime-git-ref-action-comma
 import type { RuntimeGitRepositoryViewCommands } from './runtime-git-repository-view-commands'
 import type { RuntimeGitRefWorkingTreeCommands } from './runtime-git-ref-working-tree-commands'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
-
-function lazyInstance<T>(factory: () => Promise<T>): () => Promise<T> {
-  let promise: Promise<T> | null = null
-  return () => {
-    if (!promise) {
-      promise = factory().catch((error: unknown) => {
-        promise = null
-        throw error
-      })
-    }
-    return promise
-  }
-}
+import { lazyInstance } from './runtime-git-lazy-instance'
 
 export class RuntimeGitCommands {
   readonly getRuntimeGitStatus: RuntimeGitStatusCommands['getRuntimeGitStatus']

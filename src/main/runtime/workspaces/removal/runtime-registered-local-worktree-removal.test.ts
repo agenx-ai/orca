@@ -48,6 +48,7 @@ it('waits for watcher closure and PTY stop before deleting a registered checkout
     },
     target: { id: `repo::${path}`, repoId: 'repo', path },
     registeredWorktree: worktree,
+    isArchive: false,
     removedPushTarget: undefined,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no push target or stored metadata is read.
     store: {} as RuntimeStore,

@@ -1,4 +1,5 @@
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { UiBrowserPageCommandEventApi } from './ui-browser-page-command-event-api'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type {
   RuntimeEditorTabReveal,
@@ -45,13 +46,6 @@ import type {
 } from '../../../shared/worktree/creation/launch-types'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
-import type { BrowserFindSource } from '../../../shared/browser/guest-lifecycle/browser-find-source'
-import type {
-  BrowserHistoryNavigateCommand,
-  BrowserPageCommandTarget,
-  BrowserPageTabShortcut
-} from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
-import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -78,7 +72,7 @@ import type {
   RemoteCliBrowserScopeReply
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 
-export type CloseActiveTabPayload = { sourceId: string }
+export type { CloseActiveTabPayload } from './ui-browser-page-command-event-api'
 
 export type UiCommandEventApi = {
   getJiraQuickFilters?: () => Promise<JiraQuickFilterState>
@@ -168,22 +162,6 @@ export type UiCommandEventApi = {
     error?: string
     code?: 'browser_tab_not_found'
   }) => void
-  onBrowserPageTabShortcut: (callback: (input: BrowserPageTabShortcut) => void) => () => void
-  onToggleProjectsCollapse: (callback: () => void) => () => void
-  onFocusBrowserAddressBar: (callback: (target: BrowserPageCommandTarget) => void) => () => void
-  onShowBrowserHistory: (callback: (target: BrowserPageCommandTarget) => void) => () => void
-  onFindInBrowserPage: (source: BrowserFindSource, callback: () => void) => () => void
-  onReloadBrowserPage: (callback: (target: BrowserPageCommandTarget) => void) => () => void
-  onBrowserHistoryNavigate: (
-    callback: (command: BrowserHistoryNavigateCommand) => void
-  ) => () => void
-  onBrowserPagePointerDown: (callback: (target: BrowserPageCommandTarget) => void) => () => void
-  onZoomBrowserPage: (callback: (command: BrowserPageZoomCommand) => void) => () => void
-  onScrollBrowserPage?: (
-    callback: (event: { browserPageId: string; deltaX: number; deltaY: number }) => void
-  ) => () => void
-  onHardReloadBrowserPage: (callback: (target: BrowserPageCommandTarget) => void) => () => void
-  onCloseActiveTab: (callback: (payload?: CloseActiveTabPayload) => void) => () => void
   onCloseFloatingItem: (callback: (payload: { sourceId: string }) => void) => () => void
   onSelectFloatingIndex: (callback: (payload: { index: number }) => void) => () => void
   onSwitchRecentTab: (callback: () => void) => () => void
@@ -316,4 +294,5 @@ export type UiCommandEventApi = {
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
-} & SleepingMailUiApi
+} & UiBrowserPageCommandEventApi &
+  SleepingMailUiApi

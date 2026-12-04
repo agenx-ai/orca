@@ -159,7 +159,7 @@ export function useEditorPanelContentState({
         file.mode === 'diff' ||
         (!fileContentsRef.current[file.id]?.loadError &&
           editorViewModeRef.current[file.id] === 'changes' &&
-          diffContentsRef.current[file.id]?.loadError === true)
+          diffContentsRef.current[file.id]?.loadError)
       ) {
         setDiffContents((prev) => {
           if (!prev[file.id]) {

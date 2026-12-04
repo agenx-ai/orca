@@ -7,7 +7,6 @@ import { fetchWorktreeGitHubPRLink } from '../../creation/mobile-pr-link'
 import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 import { shortRefLabel } from '../../../../../../src/shared/source-control/short-ref-label'
-import { MobileLinkPrForm } from '../sheets/MobileLinkPrForm'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 
 type Props = {

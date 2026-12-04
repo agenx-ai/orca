@@ -1,7 +1,7 @@
 import { vi } from 'vitest'
 import { create } from 'zustand'
 
-export const openBranchDiffMock = vi.fn()
+export const openBranchDiffMock = vi.fn<(...args: unknown[]) => void>()
 export const openDiffMock =
   vi.fn<
     (

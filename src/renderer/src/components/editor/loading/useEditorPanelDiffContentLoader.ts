@@ -286,8 +286,7 @@ export function useEditorPanelDiffContentLoader({
                   modifiedContent: message,
                   loadError: message,
                   originalIsBinary: false,
-                  modifiedIsBinary: false,
-                  loadError: true
+                  modifiedIsBinary: false
                 }
               }
             })

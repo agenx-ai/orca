@@ -302,7 +302,13 @@ test('folder branches open commit diffs, page history, compare, and check out', 
     timeout: 30_000
   })
   // The combined diff lists the commit's changed file, not just the tab title.
-  await expect(orcaPage.getByText('tip.txt', { exact: true }).first()).toBeVisible({
+  await expect(
+    orcaPage
+      .locator('[data-combined-diff-section-header]')
+      .filter({ hasText: 'tip.txt' })
+      .filter({ visible: true })
+      .first()
+  ).toBeVisible({
     timeout: 30_000
   })
   await expect(orcaPage.getByText(/Error loading diff/)).toHaveCount(0)
@@ -358,7 +364,13 @@ test('folder branches open commit diffs, page history, compare, and check out', 
   await expect(
     orcaPage.getByRole('button', { name: /Branch Changes \(origin\/main\)/ })
   ).toBeVisible({ timeout: 30_000 })
-  await expect(orcaPage.getByText('tip.txt', { exact: true }).first()).toBeVisible({
+  await expect(
+    orcaPage
+      .locator('[data-combined-diff-section-header]')
+      .filter({ hasText: 'tip.txt' })
+      .filter({ visible: true })
+      .first()
+  ).toBeVisible({
     timeout: 30_000
   })
   await expect(orcaPage.getByText(/Error loading diff/)).toHaveCount(0)
@@ -376,7 +388,13 @@ test('folder branches open commit diffs, page history, compare, and check out', 
   await orcaPage.getByRole('option', { name: 'feature/one', exact: true }).click()
   await compareDialog.getByTestId('folder-compare-submit').click()
   await expect(compareDialog).toHaveCount(0, { timeout: 30_000 })
-  await expect(orcaPage.getByText('feature.txt', { exact: true }).first()).toBeVisible({
+  await expect(
+    orcaPage
+      .locator('[data-combined-diff-section-header]')
+      .filter({ hasText: 'feature.txt' })
+      .filter({ visible: true })
+      .first()
+  ).toBeVisible({
     timeout: 30_000
   })
   await expect(orcaPage.getByText(/Error loading diff/)).toHaveCount(0)

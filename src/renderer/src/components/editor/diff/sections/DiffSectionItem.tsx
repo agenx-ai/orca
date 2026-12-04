@@ -24,6 +24,7 @@ import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 import { useDiffHunkStaging } from '../hunk-staging/use-diff-hunk-staging'
+import { isPartialStagingEncodingSafe } from '../hunk-staging/diff-content-staging-encoding'
 
 export function DiffSectionItem({
   section,
@@ -177,13 +178,14 @@ export function DiffSectionItem({
     section.diffResult?.kind === 'text' ? section.diffResult.originalMissing : undefined
   const originalConversionFailed =
     section.diffResult?.kind === 'text' && section.diffResult.originalConversionFailed === true
+  const sectionTextDiff = section.diffResult?.kind === 'text' ? section.diffResult : null
+  const canStageContent = isPartialStagingEncodingSafe(sectionTextDiff)
   const hunkMode =
-    section.area === 'staged'
+    canStageContent && section.area === 'staged'
       ? 'staged'
-      : section.area === 'unstaged' || section.area === 'untracked'
+      : canStageContent && (section.area === 'unstaged' || section.area === 'untracked')
         ? 'unstaged'
         : null
-  const sectionTextDiff = section.diffResult?.kind === 'text' ? section.diffResult : null
   useDiffHunkStaging(diffEditorRef, modifiedEditor, {
     mode: hunkMode,
     relativePath: section.path,

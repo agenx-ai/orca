@@ -13,6 +13,7 @@ import {
   useDiffHunkIndexWriter,
   useDiffTabLiveStatusEntry
 } from '../diff/hunk-staging/use-diff-hunk-staging'
+import { isPartialStagingEncodingSafe } from '../diff/hunk-staging/diff-content-staging-encoding'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 
@@ -53,10 +54,14 @@ export function EditorDiffFileSurface({
 }): React.JSX.Element {
   const t = useTranslate()
   const isLinkedWorktreeDiff = isLinkedWorktreeGitSelector(activeFile.worktreeId)
-  const isLoadError = diffContent?.loadError === true
+  const isLoadError = Boolean(diffContent?.loadError)
+  const canStageContent = isPartialStagingEncodingSafe(
+    diffContent?.kind === 'text' ? diffContent : null
+  )
   const hunkStageMode =
     !isLinkedWorktreeDiff &&
     !isLoadError &&
+    canStageContent &&
     (activeFile.diffSource === 'unstaged' || activeFile.diffSource === 'staged')
       ? activeFile.diffSource
       : null
@@ -193,7 +198,9 @@ export function EditorDiffFileSurface({
       onContentChange={isEditable ? onContentChange : undefined}
       onSave={isEditable ? (isMarkdown ? markdownDocuments.mdSave : onSave) : undefined}
       originalConversionFailed={diffContent.originalConversionFailed}
-      disableRevert={activeFile.diffSource === 'unstaged' && !hasLiveStatusEntry}
+      disableRevert={
+        !canStageContent || (activeFile.diffSource === 'unstaged' && !hasLiveStatusEntry)
+      }
       hunkStaging={
         hunkStageMode && hunkIndexWriter
           ? {

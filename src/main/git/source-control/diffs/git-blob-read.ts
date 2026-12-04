@@ -76,28 +76,22 @@ export function blobConversion(
   }
 }
 
-export async function readUnstagedLeftBlob(
-  worktreePath: string,
-  filePath: string,
-  options: GitDiffReadOptions = {},
-  conversion?: GitBlobConversion
-): Promise<GitBlobReadResult> {
-  const indexBlob = await readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
-  if (indexBlob.exists || indexBlob.failed) {
-    return indexBlob
-  }
-
-  return readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
-}
-
 /** Omitting `conversion` looks up the path's driver and applies textconv. */
 export function readGitBlobAtIndexPath(
   worktreePath: string,
   filePath: string,
   options: GitDiffReadOptions = {},
-  conversion?: GitBlobConversion
+  conversion?: GitBlobConversion,
+  retainUtf8DiskSignature = false
 ): Promise<GitBlobReadResult> {
-  return readGitBlob(worktreePath, undefined, filePath, options, conversion)
+  return readGitBlob(
+    worktreePath,
+    undefined,
+    filePath,
+    options,
+    conversion,
+    retainUtf8DiskSignature
+  )
 }
 
 export function readGitBlobAtOidPath(
@@ -115,7 +109,8 @@ async function readGitBlob(
   oid: string | undefined,
   filePath: string,
   options: GitDiffReadOptions,
-  conversion: GitBlobConversion | undefined
+  conversion: GitBlobConversion | undefined,
+  retainUtf8DiskSignature = false
 ): Promise<GitBlobReadResult> {
   // Git blob syntax requires forward slashes, including on Windows.
   const gitPath = filePath.replace(/\\/g, '/')
@@ -144,9 +139,9 @@ async function readGitBlob(
     return bufferToBlob(raw, filePath, undefined)
   }
   const { mode, hasDriver, filterDriver } = selectedConversion
-  const retainUtf8DiskSignature = mode === 'checkout'
+  const retainSignature = retainUtf8DiskSignature || mode === 'checkout'
   if (!(await hasDriver)) {
-    return bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
+    return bufferToBlob(raw, filePath, options, retainSignature)
   }
   const driver = mode === 'checkout' ? await filterDriver : undefined
   const requiredFilterArgs =
@@ -164,14 +159,14 @@ async function readGitBlob(
       ],
       readOptions
     )
-    return await bufferToBlob(stdout, filePath, options, retainUtf8DiskSignature)
+    return await bufferToBlob(stdout, filePath, options, retainSignature)
   } catch (error) {
     if (isMaxBufferOverflowError(error)) {
       return TOO_LARGE_BLOB
     }
     // A driver or filter missing from this host's PATH, or failing, must not hide the stored blob.
     return {
-      ...(await bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)),
+      ...(await bufferToBlob(raw, filePath, options, retainSignature)),
       exists: true,
       ...(mode === 'checkout' ? { conversionFailed: true } : {})
     }

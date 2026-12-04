@@ -147,8 +147,14 @@ export async function getRefWorkingTreeDiff(
   if (result.kind === 'binary' && !right.blob.exists) {
     return { ...result, modifiedDeleted: true, workingTreeEditable }
   }
-  if (result.kind === 'text' && left.conversionFailed === true) {
-    return { ...result, originalConversionFailed: true, workingTreeEditable }
+  if (result.kind === 'text') {
+    // A decoded non-UTF-8 disk side keeps its UTF-8 baseline so saves can prove the file unchanged.
+    if (!result.largeDiffRenderLimit && right.blob.utf8DiskSignature) {
+      result.modifiedUtf8DiskSignature = await right.blob.utf8DiskSignature()
+    }
+    if (left.conversionFailed === true) {
+      return { ...result, originalConversionFailed: true, workingTreeEditable }
+    }
   }
   return { ...result, workingTreeEditable }
 }

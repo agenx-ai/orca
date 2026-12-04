@@ -135,12 +135,12 @@ export function ManagedServerDetailLines({
   )
 }
 
-// Why not during a migration: an update restarting the server would race its cutover.
-function managedServerUpdateOffered(lifecycle: ManagedServerLifecycle): boolean {
+// Updates stay in the row menu; a terminal-blocked update also takes the row's action slot.
+function terminalBlockedUpdateOffered(lifecycle: ManagedServerLifecycle): boolean {
   return (
     lifecycle.recovery === null &&
     !lifecycle.status?.migration &&
-    (Boolean(lifecycle.status?.availableUpdate) || terminalBlockedDeferral(lifecycle.status))
+    terminalBlockedDeferral(lifecycle.status)
   )
 }
 
@@ -149,7 +149,7 @@ export function managedServerHasPrimaryAction(lifecycle: ManagedServerLifecycle)
   return (
     (recovery !== null &&
       (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)) ||
-    managedServerUpdateOffered(lifecycle)
+    terminalBlockedUpdateOffered(lifecycle)
   )
 }
 
@@ -161,7 +161,7 @@ export function ManagedServerPrimaryAction({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { recovery, busy, run } = lifecycle
-  if (!recovery && managedServerUpdateOffered(lifecycle)) {
+  if (!recovery && terminalBlockedUpdateOffered(lifecycle)) {
     return (
       <Button
         type="button"
@@ -173,9 +173,7 @@ export function ManagedServerPrimaryAction({
         {busy === 'update' || busy === 'endTerminalsAndUpdate' ? (
           <LoadingSpinner className="size-3" />
         ) : null}
-        {terminalBlockedDeferral(lifecycle.status)
-          ? t('auto.components.settings.managedServers.blockedUpdate.updateNow', 'Update now')
-          : t('auto.components.settings.managedServers.row.update', 'Update')}
+        {t('auto.components.settings.managedServers.blockedUpdate.updateNow', 'Update now')}
       </Button>
     )
   }

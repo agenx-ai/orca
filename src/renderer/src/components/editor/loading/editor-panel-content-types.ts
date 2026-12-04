@@ -58,12 +58,10 @@ export type FileContent = {
 
 export type DiffContent = GitDiffResult & {
   encodingKey?: string
-  /** Set when the diff read failed; the cache must not keep it. */
+  /** Set when the diff read failed; the cache must not keep it, and the error notice replaces the bytes. */
   loadError?: string
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean
-  /** The diff RPC failed; rendered text is an error notice rather than file or index bytes. */
-  loadError?: true
   /** Set on ref ↔ working tree diffs: the host found an editable regular text file on disk. */
   workingTreeEditable?: boolean
 }

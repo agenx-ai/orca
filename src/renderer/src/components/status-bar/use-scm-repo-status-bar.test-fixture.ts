@@ -2,7 +2,7 @@ import { vi } from 'vitest'
 import { create } from 'zustand'
 import type { AppState } from '@/store/types'
 
-export const listRuntimeGitRemotesMock = vi.fn()
+export const listRuntimeGitRemotesMock = vi.fn<(...args: unknown[]) => unknown>()
 
 type StatusBarTestState = Pick<
   AppState,
