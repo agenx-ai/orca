@@ -2,6 +2,9 @@
 export const ORCAD_TERMINAL_CENSUS_RUNTIME_CAPABILITY = 'orcad.terminal-census.v1' as const
 export const ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY = 'orcad.managed-stop-fence.v1' as const
 
+// orcad.terminalInventory names which provider runs each PTY; without it an update's blocked list guesses from counts.
+export const ORCAD_TERMINAL_INVENTORY_RUNTIME_CAPABILITY = 'orcad.terminal-inventory.v1' as const
+
 // Absent capability refuses migration operations instead of calling missing methods on older hosts.
 export const ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY = 'orcad.migration-catalog.v1' as const
 
@@ -51,6 +54,7 @@ export const ORCAD_RUNTIME_CAPABILITIES = [
   ORCAD_STALE_LOCK_RECLAIM_RUNTIME_CAPABILITY,
   ORCAD_TERMINAL_CENSUS_RUNTIME_CAPABILITY,
   ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY,
+  ORCAD_TERMINAL_INVENTORY_RUNTIME_CAPABILITY,
   ORCAD_MIGRATION_CATALOG_RUNTIME_CAPABILITY,
   ORCAD_MIGRATION_CATALOG_ABORT_BY_REFERENCE_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_LAUNCH_ENV_RUNTIME_CAPABILITY,

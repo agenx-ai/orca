@@ -160,7 +160,11 @@ export class RuntimeHostStatusOwner {
       return
     }
     const previous = this.snapshot.transport
-    this.update({ transport, ...(remoteControl !== undefined ? { remoteControl } : {}) })
+    this.update({
+      transport,
+      ...(transport === 'ready' ? { hasBeenReady: true } : {}),
+      ...(remoteControl !== undefined ? { remoteControl } : {})
+    })
     if (transport === previous) {
       return
     }

@@ -99,4 +99,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   FloatingWorkspaceRolloutSettings & {
     experimentalAccountSwitching?: boolean
     providerAccountOrder?: ProviderAccountOrder
+    editorInlineBlameDefaultedOn?: boolean
+    diffDefaultViewDefaultedToSideBySide?: boolean
   }
