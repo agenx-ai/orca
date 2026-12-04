@@ -89,6 +89,20 @@ declare module 'monaco-editor/esm/vs/base/common/async.js' {
   }
 }
 
+// The find widget's replace-string parser ($n groups, \u\l case ops, preserve case), reused by search replace.
+declare module 'monaco-editor/esm/vs/editor/contrib/find/browser/replacePattern.js' {
+  export class ReplacePattern {
+    static fromStaticValue(value: string): ReplacePattern
+    buildReplaceString(matches: string[] | null, preserveCase?: boolean): string
+  }
+  export function parseReplaceString(replaceString: string): ReplacePattern
+}
+
+// The editor worker's line diff, which quick diff shares with Monaco's diff editor.
+declare module 'monaco-editor/esm/vs/editor/common/services/editorWorker.js' {
+  export const IEditorWorkerService: unknown
+}
+
 declare module 'monaco-editor/esm/vs/base/common/lifecycle.js' {
   type Disposable = {
     dispose(): void
@@ -137,6 +151,39 @@ declare module 'monaco-editor/esm/vs/editor/browser/widget/diffEditor/utils/edit
     )
     dispose(): void
   }
+}
+
+// The diff editor's hunk toolbar menus, where hunk staging adds its Stage buttons.
+declare module 'monaco-editor/esm/vs/platform/actions/common/actions.js' {
+  export const MenuId: {
+    readonly DiffEditorHunkToolbar: unknown
+    readonly DiffEditorSelectionToolbar: unknown
+  }
+  export const MenuRegistry: {
+    appendMenuItem(
+      menu: unknown,
+      item: {
+        command: { id: string; title: string; icon?: { id: string } }
+        when?: unknown
+        group?: string
+        order?: number
+      }
+    ): { dispose(): void }
+  }
+}
+
+declare module 'monaco-editor/esm/vs/platform/commands/common/commands.js' {
+  export const CommandsRegistry: {
+    registerCommand(
+      id: string,
+      handler: (accessor: unknown, ...args: unknown[]) => unknown
+    ): { dispose(): void }
+  }
+}
+
+declare module 'monaco-editor/esm/vs/platform/contextkey/common/contextkey.js' {
+  export const IContextKeyService: unknown
+  export const ContextKeyExpr: { deserialize(expression: string): unknown }
 }
 
 declare global {

@@ -74,56 +74,33 @@ test('@golden keeps the sticky file filter in place while collapsing a section',
   await input.fill('settings-')
 
   const header = orcaPage.locator('[data-file-list-header]')
-  const expanded = orcaPage.getByRole('button', { name: /^Changes\b/i, expanded: true })
-  const collapsed = orcaPage.getByRole('button', { name: /^Changes\b/i, expanded: false })
+  // The pane header and the Changes group header both toggle "Changes"; this case means the group.
+  const changesPane = orcaPage.getByTestId('scm-changes-pane')
+  const expanded = changesPane.getByRole('button', { name: /^Changes\b/i, expanded: true })
+  const collapsed = changesPane.getByRole('button', { name: /^Changes\b/i, expanded: false })
   await expect(expanded).toBeVisible()
-  const geometry = await header.evaluate((node) => {
-    const scroller = node.parentElement!
-    scroller.scrollTop = 0
-    return {
-      naturalOffset: node.getBoundingClientRect().top - scroller.getBoundingClientRect().top,
-      maxScrollTop: scroller.scrollHeight - scroller.clientHeight
-    }
+  const restingTop = (await header.boundingBox())!.y
+  // The filter row leads the pane scroller and stays pinned while the lists scroll.
+  const maxScrollTop = await changesPane.evaluate((node) => node.scrollHeight - node.clientHeight)
+  expect(maxScrollTop).toBeGreaterThan(40)
+  await changesPane.evaluate((node) => {
+    node.scrollTop = node.scrollHeight
   })
-  const pinnedScroll = Math.ceil(geometry.naturalOffset + 16)
-  expect(geometry.maxScrollTop).toBeGreaterThan(pinnedScroll)
-  const scrollTo = (top: number) =>
-    header.evaluate(
-      (node, offset) =>
-        new Promise<void>((resolve) => {
-          const scroller = node.parentElement!
-          if (scroller.scrollTop === offset) {
-            resolve()
-          } else {
-            scroller.addEventListener('scroll', () => resolve(), { once: true })
-            scroller.scrollTop = offset
-          }
-        }),
-      top
-    )
-  await scrollTo(pinnedScroll - 8)
-  const headerTop = (await header.boundingBox())!.y
-  // Confirm we're pinned by scrolling farther and checking the header's actual position.
-  await scrollTo(pinnedScroll)
-  await expect.poll(async () => (await header.boundingBox())!.y).toBe(headerTop)
+  await expect.poll(() => changesPane.evaluate((node) => node.scrollTop)).toBeGreaterThan(40)
+  await expect.poll(async () => (await header.boundingBox())!.y).toBe(restingTop)
+
   await expanded.click()
   await expect(collapsed).toBeVisible()
   await expect(input).toHaveValue('settings-')
-  await expect.poll(async () => (await header.boundingBox())!.y).toBe(headerTop)
-
+  await expect.poll(async () => (await header.boundingBox())!.y).toBe(restingTop)
   await collapsed.click()
-  await scrollTo(Math.round(geometry.naturalOffset / 2))
-  const unpinnedTop = (await header.boundingBox())!.y
-  expect(unpinnedTop).toBeGreaterThan(headerTop)
-  await expanded.click()
-  await expect(collapsed).toBeVisible()
-  await expect.poll(async () => (await header.boundingBox())!.y).toBe(unpinnedTop)
+  await expect(expanded).toBeVisible()
+  await expect.poll(async () => (await header.boundingBox())!.y).toBe(restingTop)
 
   await orcaPage.getByRole('button', { name: 'Clear and close filter' }).click()
   await expect(search).toBeFocused()
-  const closedTop = (await header.boundingBox())!.y
-  expect(closedTop).toBeGreaterThan(unpinnedTop)
+  await expect(header).toHaveCount(0)
   await search.press('Enter')
   await expect(input).toBeFocused()
-  await expect.poll(async () => (await header.boundingBox())!.y).toBe(closedTop)
+  await expect(input).toHaveValue('')
 })

@@ -22,6 +22,7 @@ import {
   commandItemVariants,
   commandSeparatorVariants
 } from './command-list-variants'
+import { commandInputFieldVariants } from './command-input-field-variants'
 
 // Why outline-none: a list without a search field takes focus itself; its highlighted row shows focus.
 const commandVariants = cva('flex h-full w-full flex-col overflow-hidden rounded-md outline-none', {
@@ -172,6 +173,7 @@ function withoutTrailingEllipsis(value: string | undefined): string | undefined 
 function CommandInput({
   className,
   variant,
+  density,
   wrapperClassName,
   iconClassName,
   leading,
@@ -180,7 +182,8 @@ function CommandInput({
   ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.Input> &
-  VariantProps<typeof commandInputVariants> & {
+  VariantProps<typeof commandInputVariants> &
+  VariantProps<typeof commandInputFieldVariants> & {
     wrapperClassName?: string
     iconClassName?: string
     /** Rendered between the search icon and the field (e.g. a scope chip). */
@@ -199,7 +202,7 @@ function CommandInput({
       ref={ref}
       data-slot="command-input"
       className={cn(
-        'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
+        commandInputFieldVariants({ density }),
         variant === 'menu' && 'h-8 py-0 text-[13px]',
         className
       )}

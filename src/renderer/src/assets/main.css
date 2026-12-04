@@ -111,6 +111,8 @@
   --color-question-card-border: var(--question-card-border);
   --color-question-option-border: var(--question-option-border);
   --color-chat-focus-ring: var(--chat-focus-ring);
+  --color-git-ref-badge: var(--git-ref-badge);
+  --color-git-ref-badge-foreground: var(--git-ref-badge-foreground);
   --color-unread: var(--unread);
   --color-unread-inverse: var(--unread-inverse);
   --color-unread-bell: var(--unread-bell);
@@ -346,6 +348,8 @@
   --question-card-border-mix: 14%;
   --question-option-border-mix: 16%;
   /* A finished agent result the user hasn't seen; blue so it never reads as a state color. */
+  --git-ref-badge: var(--color-blue-700);
+  --git-ref-badge-foreground: var(--color-white);
   --unread: var(--color-blue-500);
   /* The unread dot on an inverted surface (tips): blue-500 keeps 3:1 on both the near-black and near-white inverse. */
   --unread-inverse: var(--color-blue-500);
@@ -507,6 +511,8 @@
   --agent-question-text: var(--color-orange-300);
   --question-card-border-mix: 16%;
   --question-option-border-mix: 12%;
+  --git-ref-badge: var(--color-blue-700);
+  --git-ref-badge-foreground: var(--color-white);
   --unread: var(--color-blue-400);
   --activity-bell-dot: hsl(215 40% 62%);
   --workspace-status-done: #c7a594;
@@ -609,6 +615,13 @@
   --git-decoration-untracked: #007100;
   --git-decoration-copied: #007acc;
   --git-decoration-ignored: #737373;
+  /* VS Code's editorGutter.* quick diff colors; keep in step with quick-diff-decorations.ts. */
+  --quick-diff-added: #48985d;
+  --quick-diff-modified: #2090d3;
+  --quick-diff-deleted: #e51400;
+  /* GitLens's gitlens.gutter* colors for whole-file blame. */
+  --git-blame-file-background: #0000000c;
+  --git-blame-file-foreground: #747474;
   --diff-added: var(--git-decoration-added);
   --diff-removed: var(--git-decoration-deleted);
   --diff-added-background: color-mix(in srgb, var(--diff-added) 13%, transparent);
@@ -649,6 +662,11 @@
   --git-decoration-untracked: #73c991;
   --git-decoration-copied: #73c991;
   --git-decoration-ignored: #808080;
+  --quick-diff-added: #487e02;
+  --quick-diff-modified: #1b81a8;
+  --quick-diff-deleted: #f14c4c;
+  --git-blame-file-background: #ffffff13;
+  --git-blame-file-foreground: #bebebe;
   --diff-added: var(--git-decoration-added);
   --diff-removed: var(--git-decoration-deleted);
   --diff-added-background: color-mix(in srgb, var(--diff-added) 16%, transparent);
@@ -2150,8 +2168,9 @@ html.native-shell .app-layout {
   flex: 0 1 auto;
 }
 
-/* The send button sits right after the path, so the hidden copy toast must not hold space before it. */
-.editor-header-text:has(+ [data-send-notes-slot]) .editor-header-copy-toast:not(.is-visible) {
+/* The hidden copy toast must not hold space: a crowded header would squeeze the path to nothing,
+   and a send button sitting right after the path would be pushed away from it. */
+.editor-header-copy-toast:not(.is-visible) {
   display: none;
 }
 
@@ -2227,6 +2246,23 @@ html.native-shell .app-layout {
 
 .editor-header-path--static:hover,
 .editor-header-path--static:focus-visible {
+  color: var(--muted-foreground);
+}
+
+.editor-header-breadcrumbs {
+  gap: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  cursor: default;
+}
+
+.editor-header-breadcrumbs::-webkit-scrollbar {
+  display: none;
+}
+
+.editor-header-breadcrumbs:hover,
+.editor-header-breadcrumbs:focus-visible {
   color: var(--muted-foreground);
 }
 
@@ -3879,12 +3915,153 @@ html.native-shell .app-layout {
   background: color-mix(in srgb, var(--destructive) 8%, transparent);
 }
 
-/* Inline git blame after the cursor line; injected text, so selection and copy ignore it. */
-.monaco-editor .orca-git-blame-inline {
-  color: var(--muted-foreground);
+/* Quick diff gutter marks and peek, after VS Code's dirtydiffDecorator.css with the gutter action on. */
+.monaco-editor .orca-quick-diff-glyph {
+  margin-left: 5px;
+  z-index: 5;
+  cursor: pointer;
+}
+
+.monaco-editor .orca-quick-diff-glyph::before {
+  position: absolute;
+  content: '';
+  height: 100%;
+  width: 0;
+  left: -2px;
+}
+
+.monaco-editor .margin-view-overlays .orca-quick-diff-glyph:hover::before {
+  height: 100%;
+  width: 6px;
+  left: -6px;
+}
+
+.monaco-editor .orca-quick-diff-add {
+  border-left: 3px solid var(--quick-diff-added);
+}
+
+.monaco-editor .orca-quick-diff-add::before {
+  background: var(--quick-diff-added);
+}
+
+.monaco-editor .orca-quick-diff-modify {
+  border-left: 3px solid var(--quick-diff-modified);
+}
+
+.monaco-editor .orca-quick-diff-modify::before {
+  background: var(--quick-diff-modified);
+}
+
+.monaco-editor .orca-quick-diff-delete::before {
+  background: var(--quick-diff-deleted);
+  margin-left: 3px;
+  height: 0;
+  bottom: 0;
+}
+
+.monaco-editor .orca-quick-diff-delete::after {
+  content: '';
+  position: absolute;
+  bottom: -4px;
+  box-sizing: border-box;
+  width: 4px;
+  height: 0;
+  z-index: 9;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 4px solid var(--quick-diff-deleted);
+  pointer-events: none;
+}
+
+.monaco-editor .margin-view-overlays .orca-quick-diff-delete:hover::after {
+  bottom: 0;
+  border-top-width: 0;
+  border-bottom-width: 0;
+}
+
+.monaco-editor .orca-quick-diff-peek {
+  position: absolute;
+  left: 0;
+  z-index: 10;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--background);
+  border-top: 1px solid var(--quick-diff-frame, var(--border));
+  border-bottom: 1px solid var(--quick-diff-frame, var(--border));
+}
+
+.monaco-editor .orca-quick-diff-peek[data-change-type='add'] {
+  --quick-diff-frame: var(--quick-diff-added);
+}
+
+.monaco-editor .orca-quick-diff-peek[data-change-type='modify'] {
+  --quick-diff-frame: var(--quick-diff-modified);
+}
+
+.monaco-editor .orca-quick-diff-peek[data-change-type='delete'] {
+  --quick-diff-frame: var(--quick-diff-deleted);
+}
+
+/* Inline git blame after the cursor line, styled as GitLens's current line annotation. Its text
+   is per-line `::after` content; the padding stands in for GitLens's no-break space each side. */
+.monaco-editor .orca-git-blame-inline::after {
+  color: #99999959;
   font-style: normal;
-  opacity: 0.75;
-  margin-left: 3em;
+  font-weight: normal;
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+  margin-inline-start: 3em;
+  padding-inline: 1ch;
+}
+
+.monaco-editor:is(.hc-black, .hc-light) .orca-git-blame-inline::after {
+  color: #99999999;
+}
+
+/* Whole-file blame: Monaco injected text before each line (git-file-blame-decorations), fixed-width
+   no-break text whose width word wrap counts. Nothing here may change its width: the avatar fills
+   its three leading blank columns, the heatmap bar sits before the trailing gap, and the background
+   stops there. Per-editor rules set each run's avatar and heat color. */
+.monaco-editor .orca-git-blame-file {
+  --orca-git-blame-avatar: none;
+  --orca-git-blame-heat: transparent;
+  background-image:
+    var(--orca-git-blame-avatar),
+    linear-gradient(var(--orca-git-blame-heat), var(--orca-git-blame-heat)),
+    linear-gradient(var(--git-blame-file-background), var(--git-blame-file-background));
+  background-repeat: no-repeat;
+  background-position:
+    0.2em center,
+    calc(100% - 1ch) 0,
+    0 0;
+  background-size:
+    1.1em 1.1em,
+    2px 100%,
+    calc(100% - 1ch) 100%;
+  color: var(--git-blame-file-foreground);
+  font-style: normal;
+  font-weight: normal;
+}
+
+.monaco-editor .orca-git-blame-file-lead {
+  text-decoration: overline solid rgba(0, 0, 0, 0.2);
+}
+
+.monaco-editor .orca-git-blame-file-uncommitted {
+  color: #00bcf299;
+}
+
+/* Blame hover Markdown may only color spans with --vscode-* variables. */
+.monaco-hover {
+  --vscode-orcaGitBlame-added: var(--git-decoration-added);
+  --vscode-orcaGitBlame-deleted: var(--git-decoration-deleted);
+  --vscode-orcaGitBlame-disabled: var(--muted-foreground);
+}
+
+/* Preflight makes images blocks; the blame avatar stays in its line, as VS Code does. */
+.monaco-hover .rendered-markdown span[style*='--vscode-orcaGitBlame-avatar'] img {
+  display: inline;
+  vertical-align: baseline;
 }
 
 .monaco-editor .orca-conflict-marker-label {
