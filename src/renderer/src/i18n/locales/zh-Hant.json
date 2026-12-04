@@ -1312,12 +1312,9 @@
         "effort": "推理強度",
         "agentDefault": "代理程式預設值",
         "effortDefault": "預設",
-        "savedModel": "「設定」中的模型：{{value0}}",
         "chatsOnly": "僅適用於聊天",
         "terminalsOnly": "僅適用於終端機",
-        "extraArgs": "額外的 CLI 參數",
-        "launchOptions": "模型與權限",
-        "savedLaunchOptions": "已儲存的選項：{{value0}}。舊版伺服器使用自身的權限設定。"
+        "launchOptions": "模型與權限"
       }
     },
     "mcp": {
@@ -14932,7 +14929,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "圖示主題",
-            "description": "來自已啟用外掛的檔案與資料夾圖示。",
             "builtIn": "內建",
             "search": "搜尋圖示主題…"
           },
@@ -15338,7 +15334,6 @@
           },
           "SourceControl": {
             "1406954883": "清除所有備註...",
-            "conflictsSection": "衝突",
             "cc05b2d088": "在檔案總管中開啟",
             "03194cfff4": "本機工作階段狀態源自你在此處開啟的衝突。",
             "27a50fe970": "審查衝突",
@@ -15472,7 +15467,6 @@
             "e283b50179": "提交訊息",
             "f394c6128a": "沒有可用於解釋此提交的代理程式",
             "04a5d7239b": "此存放庫沒有受支援的網頁遠端存放庫",
-            "15b6e834ac": "無法在瀏覽器中開啟提交",
             "d37e68f61d": "正在準備分支以供審查…",
             "8d8f5c6c94": "正在產生提交訊息…",
             "fda060d6ce": "請先檢查提交訊息，然後重試建立 PR。",
@@ -15495,7 +15489,6 @@
             "createPrIntentCreatingReview": "正在建立審查…",
             "a91f8e2b01": "以清單檢視",
             "b82e9f3c12": "以樹形檢視",
-            "f71c4a8d90": "更多原始碼控制操作",
             "c8e4a1f902": "篩選器：{{value0}}",
             "b3c8f1a902": "按檔名篩選",
             "d4f8c2a901": "清除並關閉篩選器",
@@ -15555,7 +15548,6 @@
             "markResolved": "標記為已解決",
             "keepFile": "保留檔案",
             "keepDeletion": "保留刪除",
-            "refreshAll": "全部重新整理",
             "rebaseResolveConflictsFirst": "請先解決衝突",
             "rebaseContinue": "繼續",
             "continueRebasePausedAgain": "重定基底在下一個衝突處暫停",
@@ -15580,7 +15572,6 @@
             "scopeUncommitted": "未提交",
             "scopeAllChanges": "所有變更",
             "scopeNone": "無",
-            "scopeShowAll": "顯示所有變更",
             "scopeBranchCommits": "此分支上的提交",
             "scopeRecentCommits": "最近提交",
             "scopeCompareTo": "與 {{ref}} 比較",
@@ -16057,6 +16048,7 @@
                   "titleCommitAndPush": "提交已暫存的變更並推送",
                   "commitForcePush": "提交並強制推送",
                   "commitPush": "提交並推送",
+                  "titleOperationInProgress": "操作進行中…",
                   "titleAbortRebaseInProgress": "中止進行中的變基",
                   "titleAbortMergeInProgress": "中止進行中的合併",
                   "titleNothingToPushTo": "沒有可推送至 {{upstreamName}} 的內容",
@@ -16209,7 +16201,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "衝突"
+                    "bdf8772106": "衝突",
+                    "completeMerge": "完成合併"
                   }
                 }
               },
@@ -20010,11 +20003,6 @@
           "loadFailedKeptLastGood": "{{value0}} 載入失敗。正在顯示上次成功載入的版本。",
           "pluginMessage": "來自 {{value0}} 的訊息：{{value1}}",
           "reloaded": "已重新載入"
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_other": "{{count}} 項變更",
-          "openWorktree": "開啟此工作樹",
-          "reconnect": "請重新連線以查看此工作樹的變更。"
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "建立工作樹",

@@ -2248,12 +2248,9 @@
         "model": "Modelo",
         "agentDefault": "Padrão do agente",
         "effortDefault": "Padrão",
-        "savedModel": "Modelo das Configurações: {{value0}}",
         "chatsOnly": "Aplica-se somente a chats",
         "terminalsOnly": "Aplica-se somente a terminais",
-        "extraArgs": "Argumentos de CLI extras",
         "launchOptions": "Modelo e permissões",
-        "savedLaunchOptions": "Opções salvas: {{value0}}. Servidores mais antigos usam as próprias configurações de permissão.",
         "effort": "Esforço"
       }
     },
@@ -11248,7 +11245,6 @@
           },
           "pluginIconTheme": {
             "title": "Tema de ícones",
-            "description": "Ícones de arquivos e pastas de um plugin ativado.",
             "builtIn": "Integrado",
             "search": "Buscar temas de ícones…"
           }
@@ -11615,7 +11611,6 @@
         "sidebar": {
           "SourceControl": {
             "1406954883": "Limpar todas as notas...",
-            "conflictsSection": "Conflitos",
             "cc05b2d088": "Abrir no Explorador de Arquivos",
             "03194cfff4": "Estado de sessão local derivado de um conflito que você abriu aqui.",
             "27a50fe970": "Revisar conflitos",
@@ -11749,7 +11744,6 @@
             "e283b50179": "Mensagem de commit",
             "f394c6128a": "Nenhum agente disponível para explicar este commit",
             "04a5d7239b": "Este repositório não tem um remote web suportado",
-            "15b6e834ac": "Falha ao abrir o commit no navegador",
             "d37e68f61d": "Preparando a branch para revisão…",
             "8d8f5c6c94": "Gerando mensagem de commit…",
             "fda060d6ce": "Revise a mensagem de commit e tente novamente Criar PR.",
@@ -11772,7 +11766,6 @@
             "createPrIntentCreatingReview": "Criando revisão…",
             "a91f8e2b01": "Ver como lista",
             "b82e9f3c12": "Ver como árvore",
-            "f71c4a8d90": "Mais ações de controle de versão",
             "c8e4a1f902": "Filtro: {{value0}}",
             "b3c8f1a902": "Filtrar arquivos por nome",
             "d4f8c2a901": "Limpar e fechar filtro",
@@ -11850,7 +11843,6 @@
             "markResolved": "Marcar como resolvido",
             "keepFile": "Manter arquivo",
             "keepDeletion": "Manter exclusão",
-            "refreshAll": "Atualizar tudo",
             "statusReadFailed": "O Git não conseguiu ler este espaço de trabalho. As alterações mostradas podem estar desatualizadas.",
             "rebaseResolveConflictsFirst": "Resolva os conflitos primeiro",
             "rebaseContinue": "Continuar",
@@ -11876,7 +11868,6 @@
             "scopeUncommitted": "Não commitadas",
             "scopeAllChanges": "Todas as alterações",
             "scopeNone": "Nenhuma",
-            "scopeShowAll": "Mostrar todas as alterações",
             "scopeBranchCommits": "Commits nesta branch",
             "scopeRecentCommits": "Commits recentes",
             "scopeCompareTo": "Comparar com {{ref}}",
@@ -12225,6 +12216,7 @@
                   "titleCommitAndPush": "Fazer commit das alterações staged e push",
                   "commitForcePush": "Commit e Force Push",
                   "commitPush": "Commit e Push",
+                  "titleOperationInProgress": "Operação em andamento…",
                   "titleAbortRebaseInProgress": "Abortar o rebase em andamento",
                   "titleAbortMergeInProgress": "Abortar o merge em andamento",
                   "titleNothingToPushTo": "Nada para fazer push para {{upstreamName}}",
@@ -12408,7 +12400,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "Conflitos"
+                    "bdf8772106": "Conflitos",
+                    "completeMerge": "Concluir mesclagem"
                   }
                 }
               },
@@ -20449,13 +20442,6 @@
           "actionsUnavailable": "As ações de plugin não estão disponíveis neste cliente.",
           "messageTooLarge": "A mensagem excede o limite de tamanho.",
           "tooManyRequests": "Muitas requisições."
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_one": "{{count}} alteração",
-          "changeCount_other": "{{count}} alterações",
-          "changeCount_many": "{{count}} alterações",
-          "openWorktree": "Abrir este worktree",
-          "reconnect": "Reconecte para ver as alterações deste worktree."
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "Criar worktree",

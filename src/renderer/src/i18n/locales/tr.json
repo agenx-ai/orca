@@ -1338,12 +1338,9 @@
         "model": "Model",
         "agentDefault": "Ajan varsayılanı",
         "effortDefault": "Varsayılan",
-        "savedModel": "Ayarlar bölümündeki model: {{value0}}",
         "chatsOnly": "Yalnızca sohbetler için geçerlidir",
         "terminalsOnly": "Yalnızca terminaller için geçerlidir",
-        "extraArgs": "Ek CLI argümanları",
         "launchOptions": "Model ve izinler",
-        "savedLaunchOptions": "Kaydedilen seçenekler: {{value0}}. Eski sunucular kendi izin ayarlarını kullanır.",
         "effort": "Çaba"
       }
     },
@@ -15054,7 +15051,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "Simge teması",
-            "description": "Etkin bir eklentiden gelen dosya ve klasör simgeleri.",
             "builtIn": "Yerleşik",
             "search": "Simge temalarında ara…"
           },
@@ -15503,7 +15499,6 @@
           },
           "SourceControl": {
             "1406954883": "Tüm notları temizle...",
-            "conflictsSection": "Conflict'ler",
             "cc05b2d088": "Dosya Gezgini'nde Aç",
             "03194cfff4": "Burada açtığınız bir conflict'ten türetilen yerel oturum durumu.",
             "27a50fe970": "Conflict'leri incele",
@@ -15637,7 +15632,6 @@
             "e283b50179": "Commit mesajı",
             "f394c6128a": "Bu commit'i açıklayacak bir ajan yok",
             "04a5d7239b": "Bu repository'nin desteklenen bir web remote'u yok",
-            "15b6e834ac": "Commit tarayıcıda açılamadı",
             "d37e68f61d": "Branch inceleme için hazırlanıyor…",
             "8d8f5c6c94": "Commit mesajı oluşturuluyor…",
             "fda060d6ce": "Commit mesajını gözden geçirin, ardından PR Oluştur'u tekrar deneyin.",
@@ -15660,7 +15654,6 @@
             "createPrIntentCreatingReview": "İnceleme oluşturuluyor…",
             "a91f8e2b01": "Liste olarak görüntüle",
             "b82e9f3c12": "Ağaç olarak görüntüle",
-            "f71c4a8d90": "Diğer Kaynak Kontrolü işlemleri",
             "c8e4a1f902": "Filtre: {{value0}}",
             "b3c8f1a902": "Dosyaları ada göre filtrele",
             "d4f8c2a901": "Filtreyi temizle ve kapat",
@@ -15728,7 +15721,6 @@
             "markResolved": "Çözüldü olarak işaretle",
             "keepFile": "Dosyayı koru",
             "keepDeletion": "Silmeyi koru",
-            "refreshAll": "Tümünü yenile",
             "statusReadFailed": "Git bu çalışma alanını okuyamadı. Gösterilen değişiklikler güncel olmayabilir.",
             "rebaseResolveConflictsFirst": "Önce çakışmaları çözün",
             "rebaseContinue": "Devam et",
@@ -15754,7 +15746,6 @@
             "scopeUncommitted": "Commit edilmemiş",
             "scopeAllChanges": "Tüm değişiklikler",
             "scopeNone": "Yok",
-            "scopeShowAll": "Tüm değişiklikleri göster",
             "scopeBranchCommits": "Bu daldaki commitler",
             "scopeRecentCommits": "Son commitler",
             "scopeCompareTo": "{{ref}} ile karşılaştır",
@@ -16235,6 +16226,7 @@
                   "titleCommitAndPush": "Stage edilen değişiklikleri commit'leyin ve push edin",
                   "commitForcePush": "Commit'le ve force push et",
                   "commitPush": "Commit'le ve push et",
+                  "titleOperationInProgress": "İşlem devam ediyor…",
                   "titleAbortRebaseInProgress": "Devam eden rebase işlemini iptal edin",
                   "titleAbortMergeInProgress": "Devam eden merge işlemini iptal edin",
                   "titleNothingToPushTo": "{{upstreamName}} hedefine push edilecek bir şey yok",
@@ -16388,7 +16380,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "Conflict'ler"
+                    "bdf8772106": "Conflict'ler",
+                    "completeMerge": "Birleştirmeyi tamamla"
                   }
                 }
               },
@@ -20235,12 +20228,6 @@
           "actionsUnavailable": "Eklenti işlemleri bu istemcide kullanılamıyor.",
           "messageTooLarge": "Mesaj boyut sınırını aşıyor.",
           "tooManyRequests": "Çok fazla istek."
-        },
-        "FolderWorkspaceSourceControl": {
-          "openWorktree": "Bu çalışma ağacını aç",
-          "reconnect": "Bu çalışma ağacının değişikliklerini görmek için yeniden bağlanın.",
-          "changeCount_one": "{{count}} değişiklik",
-          "changeCount_other": "{{count}} değişiklik"
         },
         "PluginDeclarativePanel": {
           "dismissLoadError": "Kapat",

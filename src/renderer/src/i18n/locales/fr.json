@@ -1003,12 +1003,9 @@
         "effort": "Effort",
         "agentDefault": "Par défaut de l'agent",
         "effortDefault": "Par défaut",
-        "savedModel": "Modèle des Réglages : {{value0}}",
         "chatsOnly": "S'applique uniquement aux chats",
         "terminalsOnly": "S'applique uniquement aux terminaux",
-        "extraArgs": "Arguments CLI supplémentaires",
-        "launchOptions": "Modèle et autorisations",
-        "savedLaunchOptions": "Options enregistrées : {{value0}}. Les anciens serveurs utilisent leurs propres réglages d’autorisations."
+        "launchOptions": "Modèle et autorisations"
       }
     },
     "ssh": {
@@ -14604,7 +14601,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "Thème d’icônes",
-            "description": "Icônes de fichiers et dossiers d’un plugin activé.",
             "builtIn": "Intégré",
             "search": "Rechercher des thèmes d’icônes…"
           },
@@ -15339,7 +15335,6 @@
           },
           "SourceControl": {
             "1406954883": "Effacer toutes les notes...",
-            "conflictsSection": "Conflits",
             "cc05b2d088": "Ouvrir dans l'explorateur de fichiers",
             "03194cfff4": "État de session local issu d'un conflit que vous avez ouvert ici.",
             "27a50fe970": "Examiner les conflits",
@@ -15473,7 +15468,6 @@
             "e283b50179": "Message de commit",
             "f394c6128a": "Aucun agent disponible pour expliquer ce commit",
             "04a5d7239b": "Ce dépôt n'a aucun remote web pris en charge",
-            "15b6e834ac": "Échec de l'ouverture du commit dans le navigateur",
             "d37e68f61d": "Préparation de la branche pour la revue…",
             "8d8f5c6c94": "Génération du message de commit…",
             "fda060d6ce": "Relisez le message de commit, puis réessayez Créer une PR.",
@@ -15496,7 +15490,6 @@
             "createPrIntentCreatingReview": "Création de la revue…",
             "a91f8e2b01": "Afficher en liste",
             "b82e9f3c12": "Afficher en arbre",
-            "f71c4a8d90": "Plus d'actions du contrôle de code source",
             "c8e4a1f902": "Filtre : {{value0}}",
             "b3c8f1a902": "Filtrer les fichiers par nom",
             "d4f8c2a901": "Effacer et fermer le filtre",
@@ -15575,7 +15568,6 @@
             "markResolved": "Marquer comme résolu",
             "keepFile": "Conserver le fichier",
             "keepDeletion": "Conserver la suppression",
-            "refreshAll": "Tout actualiser",
             "rebaseResolveConflictsFirst": "Résolvez d’abord les conflits",
             "rebaseContinue": "Continuer",
             "continueRebasePausedAgain": "Rebase en pause au conflit suivant",
@@ -15602,7 +15594,6 @@
             "scopeUncommitted": "Non validées",
             "scopeAllChanges": "Toutes les modifications",
             "scopeNone": "Aucune",
-            "scopeShowAll": "Afficher toutes les modifications",
             "scopeBranchCommits": "Commits sur cette branche",
             "scopeRecentCommits": "Commits récents",
             "scopeCompareTo": "Comparer à {{ref}}",
@@ -16070,6 +16061,7 @@
                   "titleCommitAndPush": "Committer les modifications indexées et pousser",
                   "commitForcePush": "Commit & Force Push",
                   "commitPush": "Commit & Push",
+                  "titleOperationInProgress": "Opération en cours…",
                   "titleAbortRebaseInProgress": "Abandonner le rebase en cours",
                   "titleAbortMergeInProgress": "Abandonner le merge en cours",
                   "titleNothingToPushTo": "Rien à pousser vers {{upstreamName}}",
@@ -16253,7 +16245,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "Conflits"
+                    "bdf8772106": "Conflits",
+                    "completeMerge": "Terminer la fusion"
                   }
                 }
               },
@@ -20152,13 +20145,6 @@
           "loadFailedKeptLastGood": "Échec du chargement de {{value0}}. Affichage de la dernière version chargée.",
           "pluginMessage": "Message de {{value0}} : {{value1}}",
           "reloaded": "Rechargé"
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_one": "{{count}} modification",
-          "changeCount_other": "{{count}} modifications",
-          "changeCount_many": "{{count}} modifications",
-          "openWorktree": "Ouvrir ce worktree",
-          "reconnect": "Reconnectez-vous pour voir les modifications de ce worktree."
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "Créer un worktree",

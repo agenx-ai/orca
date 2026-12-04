@@ -625,12 +625,9 @@
         "effort": "Esfuerzo",
         "agentDefault": "Predeterminado del agente",
         "effortDefault": "Predeterminado",
-        "savedModel": "Modelo de Configuración: {{value0}}",
         "chatsOnly": "Solo se aplica a los chats",
         "terminalsOnly": "Solo se aplica a las terminales",
-        "extraArgs": "Argumentos CLI adicionales",
-        "launchOptions": "Modelo y permisos",
-        "savedLaunchOptions": "Opciones guardadas: {{value0}}. Los servidores antiguos usan su propia configuración de permisos."
+        "launchOptions": "Modelo y permisos"
       }
     },
     "ssh": {
@@ -14232,7 +14229,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "Tema de iconos",
-            "description": "Iconos de archivos y carpetas de un plugin habilitado.",
             "builtIn": "Integrado",
             "search": "Buscar temas de iconos…"
           },
@@ -14967,7 +14963,6 @@
           },
           "SourceControl": {
             "1406954883": "Borrar todas las notas...",
-            "conflictsSection": "Conflictos",
             "cc05b2d088": "Abrir en el Explorador de archivos",
             "03194cfff4": "Estado de la sesión local derivado de un conflicto que abrió aquí.",
             "27a50fe970": "Revisar conflictos",
@@ -15101,7 +15096,6 @@
             "e283b50179": "Mensaje del commit",
             "f394c6128a": "No hay ningún agente disponible para explicar este commit",
             "04a5d7239b": "Este repositorio no tiene un remoto web compatible",
-            "15b6e834ac": "No se pudo abrir el commit en el navegador",
             "d37e68f61d": "Preparando la rama para revisión…",
             "8d8f5c6c94": "Generando mensaje de commit…",
             "fda060d6ce": "Revisa el mensaje de commit y vuelve a intentar Crear PR.",
@@ -15124,7 +15118,6 @@
             "createPrIntentCreatingReview": "Creando revisión…",
             "a91f8e2b01": "Ver como lista",
             "b82e9f3c12": "Ver como árbol",
-            "f71c4a8d90": "Más acciones de control de código fuente",
             "c8e4a1f902": "Filtro: {{value0}}",
             "b3c8f1a902": "Filtrar archivos por nombre",
             "d4f8c2a901": "Limpiar y cerrar filtro",
@@ -15203,7 +15196,6 @@
             "markResolved": "Marcar como resuelto",
             "keepFile": "Conservar archivo",
             "keepDeletion": "Mantener eliminación",
-            "refreshAll": "Actualizar todo",
             "rebaseResolveConflictsFirst": "Resuelve primero los conflictos",
             "rebaseContinue": "Continuar",
             "continueRebasePausedAgain": "Rebase en pausa en el siguiente conflicto",
@@ -15230,7 +15222,6 @@
             "scopeUncommitted": "Sin confirmar",
             "scopeAllChanges": "Todos los cambios",
             "scopeNone": "Ninguno",
-            "scopeShowAll": "Mostrar todos los cambios",
             "scopeBranchCommits": "Commits de esta rama",
             "scopeRecentCommits": "Commits recientes",
             "scopeCompareTo": "Comparar con {{ref}}",
@@ -15698,6 +15689,7 @@
                   "titleCommitAndPush": "Hacer commit de los cambios staged y push",
                   "commitForcePush": "Commit y Force Push",
                   "commitPush": "Commit y push",
+                  "titleOperationInProgress": "Operación en curso…",
                   "titleAbortRebaseInProgress": "Abortar el rebase en curso",
                   "titleAbortMergeInProgress": "Abortar el merge en curso",
                   "titleNothingToPushTo": "No hay nada para hacer push a {{upstreamName}}",
@@ -15881,7 +15873,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "Conflictos"
+                    "bdf8772106": "Conflictos",
+                    "completeMerge": "Completar fusión"
                   }
                 }
               },
@@ -19780,13 +19773,6 @@
           "loadFailedKeptLastGood": "{{value0}} no se pudo cargar. Se muestra la última versión que se cargó.",
           "pluginMessage": "Mensaje de {{value0}}: {{value1}}",
           "reloaded": "Recargado"
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_one": "{{count}} cambio",
-          "changeCount_other": "{{count}} cambios",
-          "changeCount_many": "{{count}} cambios",
-          "openWorktree": "Abrir este worktree",
-          "reconnect": "Vuelve a conectarte para ver los cambios de este worktree."
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "Crear worktree",
