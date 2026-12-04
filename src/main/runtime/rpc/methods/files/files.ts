@@ -26,7 +26,7 @@ import {
   FilePathSearch,
   FileReadChunk,
   FileDirRead,
-  FileTreePath,
+  FileStat,
   FileUnwatch,
   ResolveTerminalPath,
   ServerDirectoryBrowse
@@ -246,9 +246,13 @@ export const FILE_METHODS = [
   defineMethod({
     name: 'files.stat',
     permission: 'workspace',
-    params: FileTreePath,
+    params: FileStat,
     handler: async (params, { runtime }) =>
-      runtime.statRuntimeFile(params.worktree, params.relativePath)
+      params.allowOutsideWorkspace === true
+        ? runtime.statRuntimeFile(params.worktree, params.relativePath, {
+            allowOutsideWorkspace: true
+          })
+        : runtime.statRuntimeFile(params.worktree, params.relativePath)
   }),
   defineStreamingMethod({
     name: 'files.watch',

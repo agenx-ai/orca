@@ -17,11 +17,13 @@ import type {
 import type {
   RuntimeGitSwitchResult,
   RuntimeGitCheckoutResult,
-  RuntimeGitLocalBranches
+  RuntimeGitLocalBranches,
+  RuntimeRepoSearchRefs
 } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { GitProviderStatusOptions } from '../../../providers/git/status-options'
 import {
   localGitOptionsForTarget,
+  normalizeRuntimeGitRelativePath,
   requireLocalRuntimeGitRoute,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost,
@@ -30,9 +32,19 @@ import {
 import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
+import { isFolderNestedGitSelector } from '../../../../shared/folder-workspaces/folder-nested-git'
+import {
+  clampRepoSearchRefsLimit,
+  isRepoSearchRefsRequestLimit
+} from '../../../../shared/git/refs/repo-search-limits'
+import { searchRemoteRefPage } from '../../../git/refs/resolution/repo-remote-ref-search'
+import {
+  toGitShortRefSelectors,
+  type RepoSearchRefSelectorForm
+} from '../../../git/refs/resolution/legacy-ref-selectors'
 
 // Followers nobody is looking at: a stopped distro must stay stopped for them (E9).
-async function resolveGatedGitTarget(
+export async function resolveGatedGitTarget(
   host: RuntimeGitCommandHost,
   worktreeSelector: string
 ): Promise<RuntimeGitTarget> {
@@ -49,7 +61,9 @@ export class RuntimeGitStatusCommands {
     options?: GitProviderStatusOptions
   ): Promise<GitStatusResult> {
     // A client showing this workspace is a user act; its status is the implicit wake (E9).
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector, {
+      allowLinkedWorktree: true
+    })
     const provider = requireRuntimeGitProvider(target)
     return options
       ? provider.getStatus(target.worktree.path, options)
@@ -59,13 +73,15 @@ export class RuntimeGitStatusCommands {
   async getRuntimeGitSubmoduleStatus(
     worktreeSelector: string,
     submodulePath: string,
-    area: GitStagingArea = 'unstaged'
+    area: GitStagingArea = 'unstaged',
+    options?: { ignoreSubmodules?: 'all' | 'dirty' | 'untracked' }
   ): Promise<GitStatusResult> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).getSubmoduleStatus(
       target.worktree.path,
       submodulePath,
-      area
+      area,
+      options
     )
   }
 
@@ -82,12 +98,44 @@ export class RuntimeGitStatusCommands {
     return requireRuntimeGitProvider(target).getHistoryRefs(target.worktree.path, query)
   }
 
+  /** repo.searchRefs' remote page for a worktree selector; a nested repo has no catalog row. */
+  async searchRuntimeGitRemoteRefs(
+    worktreeSelector: string,
+    query: string,
+    limit: number,
+    selectorForm: RepoSearchRefSelectorForm,
+    signal?: AbortSignal
+  ): Promise<RuntimeRepoSearchRefs> {
+    if (!isRepoSearchRefsRequestLimit(limit)) {
+      throw new Error('invalid_limit')
+    }
+    const target = await resolveGatedGitTarget(this.host, worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    const path = target.worktree.path
+    const page = await searchRemoteRefPage(
+      path,
+      query,
+      clampRepoSearchRefsLimit(limit),
+      selectorForm !== 'unqualified'
+    )
+    const refDetails =
+      selectorForm === 'git-short'
+        ? await toGitShortRefSelectors(path, page.refDetails, signal)
+        : page.refDetails
+    return { ...page, refDetails, refs: refDetails.map((row) => row.refName), namespace: 'remote' }
+  }
+
   async getRuntimeGitHistory(
     worktreeSelector: string,
     options: GitHistoryOptions = {}
   ): Promise<GitHistoryResult> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
-    return requireRuntimeGitProvider(target).getHistory(target.worktree.path, options)
+    return requireRuntimeGitProvider(target).getHistory(
+      target.worktree.path,
+      options.path === undefined
+        ? options
+        : { ...options, path: normalizeRuntimeGitRelativePath(options.path) }
+    )
   }
 
   async getRuntimeGitConflictOperation(worktreeSelector: string): Promise<GitConflictOperation> {
@@ -140,7 +188,12 @@ export class RuntimeGitStatusCommands {
           }),
         checkout: () => provider.checkoutBranch(worktreePath, checkoutTarget, undefined, detached),
         getAgentBlocker: async () => this.host.getAgentSwitchBlocker?.(worktreePath) ?? null,
-        onSwitched: () => this.host.recordBranchSwitched?.(target.worktree, detached)
+        // Synthetic selectors own no metadata row; a write would target a fake worktree.
+        ...(isFolderNestedGitSelector(worktreeSelector)
+          ? {}
+          : {
+              onSwitched: () => this.host.recordBranchSwitched?.(target.worktree, detached)
+            })
       }
     )
     return { ok: true, branch: result.branch }
@@ -166,7 +219,9 @@ export class RuntimeGitStatusCommands {
               ? provider.checkoutBranch(path, branch, creation)
               : provider.checkoutBranch(path, branch),
           getAgentBlocker: async () => this.host.getAgentSwitchBlocker?.(path) ?? null,
-          onSwitched: () => this.host.recordBranchSwitched?.(target.worktree)
+          ...(isFolderNestedGitSelector(worktreeSelector)
+            ? {}
+            : { onSwitched: () => this.host.recordBranchSwitched?.(target.worktree) })
         }
       )
       return { ok: true, branch: result.branch, head: result.head }

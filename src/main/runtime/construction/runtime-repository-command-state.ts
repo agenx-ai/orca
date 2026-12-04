@@ -43,7 +43,7 @@ import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/wor
 
 export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithFileCommands {
   protected readonly gitCommands = new RuntimeGitCommands({
-    resolveRuntimeGitTarget: (selector) => this.resolveRuntimeGitTarget(selector),
+    resolveRuntimeGitTarget: (selector, options) => this.resolveRuntimeGitTarget(selector, options),
     getRuntimeSettings: () => this.requireStore().getSettings(),
     getCommitMessageAgentEnvironment: () => this.accounts.getCommitMessageAgentEnvironment(),
     // Override the resolver's one-second linked-issue cache so template generation sees link/unlink immediately.

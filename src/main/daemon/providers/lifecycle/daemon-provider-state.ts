@@ -1,5 +1,6 @@
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import {
   setKnownLocalDaemonPidReader,
   setLocalDaemonPidReader
@@ -181,15 +182,31 @@ export async function countInProcessFallbackTerminals(): Promise<number> {
 
 /** Every terminal that ends with this process: degraded fallback ones, or all of them when no daemon is installed. */
 export async function countInProcessTerminals(): Promise<number> {
+  return (await listInProcessTerminals()).length
+}
+
+/** The terminals countInProcessTerminals counts, with what their provider last observed. */
+export async function listInProcessTerminals(): Promise<PtyProcessInfo[]> {
   if (adapter) {
-    return countInProcessFallbackTerminals()
+    return adapter instanceof DegradedDaemonPtyProvider ? adapter.fallback.listProcesses() : []
   }
   const local = getLocalPtyProvider()
   // A disconnected daemon provider stays installed as the local provider; it cannot be counted here.
   if (!(local instanceof LocalPtyProvider)) {
     throw new Error('No daemon is installed, and terminals do not run on the in-process provider')
   }
-  return (await local.listProcesses()).length
+  return local.listProcesses()
+}
+
+/** Every daemon generation's terminals with the generation's protocol; [] with no daemon, null unless each generation answered. */
+export async function listLiveDaemonTerminals(): Promise<
+  (PtyProcessInfo & { protocolVersion: number })[] | null
+> {
+  return adapter
+    ? listEveryDaemonGeneration(adapter, async (a) =>
+        (await a.listProcesses()).map((info) => ({ ...info, protocolVersion: a.protocolVersion }))
+      )
+    : []
 }
 
 /** Atomically fence new daemon terminals and retire only an idle, single-generation daemon. */

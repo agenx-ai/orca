@@ -6,6 +6,12 @@ import {
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { isWatcherProcessFailure } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
 import { watchWindowsRuntimeFileExplorer } from './windows-file-watch'
+import {
+  notifyRuntimeWatcherEvents,
+  notifyRuntimeWatcherInterrupted,
+  registerRuntimeWatchedRoot,
+  unregisterRuntimeWatchedRoot
+} from './runtime-watcher-event-observers'
 
 type Subscriber = {
   onEvents: (events: FsChangeEvent[]) => void
@@ -13,6 +19,7 @@ type Subscriber = {
 }
 
 type WindowsRootWatch = {
+  rootPath: string
   subscribers: Set<Subscriber>
   close: () => Promise<void>
   closing: Promise<void> | null
@@ -68,6 +75,7 @@ export class WindowsRuntimeWatchPool {
     const close = watchWindowsRuntimeFileExplorer(
       rootPath,
       (events) => {
+        notifyRuntimeWatcherEvents(rootPath, events)
         for (const subscriber of Array.from(subscribers)) {
           if (subscribers.has(subscriber)) {
             subscriber.onEvents(events)
@@ -77,6 +85,8 @@ export class WindowsRuntimeWatchPool {
       (error) => {
         if (this.roots.get(key)?.subscribers === subscribers) {
           this.roots.delete(key)
+          unregisterRuntimeWatchedRoot(rootPath)
+          notifyRuntimeWatcherInterrupted(rootPath)
         }
         const failedSubscribers = Array.from(subscribers)
         subscribers.clear()
@@ -85,7 +95,8 @@ export class WindowsRuntimeWatchPool {
         }
       }
     )
-    return { subscribers, close, closing: null, closeError: null }
+    registerRuntimeWatchedRoot(rootPath)
+    return { rootPath, subscribers, close, closing: null, closeError: null }
   }
 
   private closeRoot(key: string, root: WindowsRootWatch): Promise<void> {
@@ -95,6 +106,8 @@ export class WindowsRuntimeWatchPool {
     const forget = (): void => {
       if (this.roots.get(key) === root) {
         this.roots.delete(key)
+        unregisterRuntimeWatchedRoot(root.rootPath)
+        notifyRuntimeWatcherInterrupted(root.rootPath)
       }
     }
     const attempt = root.close().then(forget)

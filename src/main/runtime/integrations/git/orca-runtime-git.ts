@@ -3,6 +3,12 @@ import type { RuntimeGitGenerationCommands } from './runtime-git-generation-comm
 import type { RuntimeGitStagingCommands } from './runtime-git-staging-commands'
 import type { RuntimeGitStatusCommands } from './runtime-git-status-commands'
 import type { RuntimeGitSyncCommands } from './runtime-git-sync-commands'
+import type { RuntimeGitStashCommands } from './runtime-git-stash-commands'
+import type { RuntimeGitTagCommands } from './runtime-git-tag-commands'
+import type { RuntimeGitRemoteCommands } from './runtime-git-remote-commands'
+import type { RuntimeGitRefActionCommands } from './runtime-git-ref-action-commands'
+import type { RuntimeGitRepositoryViewCommands } from './runtime-git-repository-view-commands'
+import type { RuntimeGitRefWorkingTreeCommands } from './runtime-git-ref-working-tree-commands'
 import type { RuntimeGitCommandHost } from './runtime-git-command-target'
 
 function lazyInstance<T>(factory: () => Promise<T>): () => Promise<T> {
@@ -23,6 +29,7 @@ export class RuntimeGitCommands {
   readonly getRuntimeGitSubmoduleStatus: RuntimeGitStatusCommands['getRuntimeGitSubmoduleStatus']
   readonly checkRuntimeGitIgnoredPaths: RuntimeGitStatusCommands['checkRuntimeGitIgnoredPaths']
   readonly getRuntimeGitRefs: RuntimeGitStatusCommands['getRuntimeGitRefs']
+  readonly searchRuntimeGitRemoteRefs: RuntimeGitStatusCommands['searchRuntimeGitRemoteRefs']
   readonly getRuntimeGitHistory: RuntimeGitStatusCommands['getRuntimeGitHistory']
   readonly getRuntimeGitConflictOperation: RuntimeGitStatusCommands['getRuntimeGitConflictOperation']
   readonly getRuntimeGitMutationInFlight: RuntimeGitStatusCommands['getRuntimeGitMutationInFlight']
@@ -37,11 +44,40 @@ export class RuntimeGitCommands {
   readonly getRuntimeGitCommitDiff: RuntimeGitDiffCommands['getRuntimeGitCommitDiff']
   readonly getRuntimeGitRemoteFileUrl: RuntimeGitDiffCommands['getRuntimeGitRemoteFileUrl']
   readonly getRuntimeGitRemoteCommitUrl: RuntimeGitDiffCommands['getRuntimeGitRemoteCommitUrl']
+  readonly getRuntimeGitCommitLineDiff: RuntimeGitDiffCommands['getRuntimeGitCommitLineDiff']
   readonly getRuntimeGitBlame: RuntimeGitDiffCommands['getRuntimeGitBlame']
   readonly abortRuntimeGitMerge: RuntimeGitSyncCommands['abortRuntimeGitMerge']
   readonly abortRuntimeGitRebase: RuntimeGitSyncCommands['abortRuntimeGitRebase']
   readonly continueRuntimeGitRebase: RuntimeGitSyncCommands['continueRuntimeGitRebase']
   readonly readRuntimeGitRebaseAutoStash: RuntimeGitSyncCommands['readRuntimeGitRebaseAutoStash']
+  readonly runRuntimeGitSubmoduleAction: RuntimeGitSyncCommands['runRuntimeGitSubmoduleAction']
+  readonly listRuntimeGitStashes: RuntimeGitStashCommands['listRuntimeGitStashes']
+  readonly createRuntimeGitStash: RuntimeGitStashCommands['createRuntimeGitStash']
+  readonly applyRuntimeGitStash: RuntimeGitStashCommands['applyRuntimeGitStash']
+  readonly dropRuntimeGitStash: RuntimeGitStashCommands['dropRuntimeGitStash']
+  readonly dropRuntimeGitStashes: RuntimeGitStashCommands['dropRuntimeGitStashes']
+  readonly listRuntimeGitTags: RuntimeGitTagCommands['listRuntimeGitTags']
+  readonly createRuntimeGitTag: RuntimeGitTagCommands['createRuntimeGitTag']
+  readonly deleteRuntimeGitTag: RuntimeGitTagCommands['deleteRuntimeGitTag']
+  readonly listRuntimeGitRemotes: RuntimeGitRemoteCommands['listRuntimeGitRemotes']
+  readonly addRuntimeGitRemote: RuntimeGitRemoteCommands['addRuntimeGitRemote']
+  readonly removeRuntimeGitRemote: RuntimeGitRemoteCommands['removeRuntimeGitRemote']
+  readonly fetchRuntimeGitRemote: RuntimeGitRemoteCommands['fetchRuntimeGitRemote']
+  readonly pruneRuntimeGitRemote: RuntimeGitRemoteCommands['pruneRuntimeGitRemote']
+  readonly pushRuntimeGitRef: RuntimeGitRemoteCommands['pushRuntimeGitRef']
+  readonly deleteRuntimeGitRemoteRef: RuntimeGitRemoteCommands['deleteRuntimeGitRemoteRef']
+  readonly fastForwardRuntimeGitBranch: RuntimeGitRemoteCommands['fastForwardRuntimeGitBranch']
+  readonly pushRuntimeGitCommit: RuntimeGitRemoteCommands['pushRuntimeGitCommit']
+  readonly getRuntimeGitRefWorkingTreeChanges: RuntimeGitRefWorkingTreeCommands['getRuntimeGitRefWorkingTreeChanges']
+  readonly getRuntimeGitRefWorkingTreeDiff: RuntimeGitRefWorkingTreeCommands['getRuntimeGitRefWorkingTreeDiff']
+  readonly undoRuntimeGitCommit: RuntimeGitRefActionCommands['undoRuntimeGitCommit']
+  readonly resetRuntimeGit: RuntimeGitRefActionCommands['resetRuntimeGit']
+  readonly mergeRuntimeGitRef: RuntimeGitRefActionCommands['mergeRuntimeGitRef']
+  readonly rebaseRuntimeGitOntoRef: RuntimeGitRefActionCommands['rebaseRuntimeGitOntoRef']
+  readonly deleteRuntimeGitBranch: RuntimeGitRefActionCommands['deleteRuntimeGitBranch']
+  readonly renameRuntimeGitBranch: RuntimeGitRefActionCommands['renameRuntimeGitBranch']
+  readonly listRuntimeGitWorktrees: RuntimeGitRepositoryViewCommands['listRuntimeGitWorktrees']
+  readonly listRuntimeGitContributors: RuntimeGitRepositoryViewCommands['listRuntimeGitContributors']
   readonly getRuntimeGitUpstreamStatus: RuntimeGitSyncCommands['getRuntimeGitUpstreamStatus']
   readonly fetchRuntimeGit: RuntimeGitSyncCommands['fetchRuntimeGit']
   readonly syncRuntimeGitForkDefaultBranch: RuntimeGitSyncCommands['syncRuntimeGitForkDefaultBranch']
@@ -65,6 +101,7 @@ export class RuntimeGitCommands {
   readonly cancelRuntimeGeneratePullRequestFields: RuntimeGitGenerationCommands['cancelRuntimeGeneratePullRequestFields']
   readonly discoverRuntimeCommitMessageModels: RuntimeGitGenerationCommands['discoverRuntimeCommitMessageModels']
   readonly stageRuntimeGitPath: RuntimeGitStagingCommands['stageRuntimeGitPath']
+  readonly stageRuntimeGitPathContent: RuntimeGitStagingCommands['stageRuntimeGitPathContent']
   readonly resolveRuntimeGitConflict: RuntimeGitStagingCommands['resolveRuntimeGitConflict']
   readonly unstageRuntimeGitPath: RuntimeGitStagingCommands['unstageRuntimeGitPath']
   readonly bulkStageRuntimeGitPaths: RuntimeGitStagingCommands['bulkStageRuntimeGitPaths']
@@ -98,6 +135,34 @@ export class RuntimeGitCommands {
         ({ RuntimeGitStagingCommands: Ctor }) => new Ctor(host)
       )
     )
+    const getStash = lazyInstance(() =>
+      import('./runtime-git-stash-commands').then(
+        ({ RuntimeGitStashCommands: Ctor }) => new Ctor(host)
+      )
+    )
+    const getTags = lazyInstance(() =>
+      import('./runtime-git-tag-commands').then(({ RuntimeGitTagCommands: Ctor }) => new Ctor(host))
+    )
+    const getRemotes = lazyInstance(() =>
+      import('./runtime-git-remote-commands').then(
+        ({ RuntimeGitRemoteCommands: Ctor }) => new Ctor(host)
+      )
+    )
+    const getRefActions = lazyInstance(() =>
+      import('./runtime-git-ref-action-commands').then(
+        ({ RuntimeGitRefActionCommands: Ctor }) => new Ctor(host)
+      )
+    )
+    const getRepositoryViews = lazyInstance(() =>
+      import('./runtime-git-repository-view-commands').then(
+        ({ RuntimeGitRepositoryViewCommands: Ctor }) => new Ctor(host)
+      )
+    )
+    const getRefWorkingTree = lazyInstance(() =>
+      import('./runtime-git-ref-working-tree-commands').then(
+        ({ RuntimeGitRefWorkingTreeCommands: Ctor }) => new Ctor(host)
+      )
+    )
 
     this.getRuntimeGitStatus = async (...args) => (await getStatus()).getRuntimeGitStatus(...args)
     this.getRuntimeGitSubmoduleStatus = async (...args) =>
@@ -105,6 +170,8 @@ export class RuntimeGitCommands {
     this.checkRuntimeGitIgnoredPaths = async (...args) =>
       (await getStatus()).checkRuntimeGitIgnoredPaths(...args)
     this.getRuntimeGitRefs = async (...args) => (await getStatus()).getRuntimeGitRefs(...args)
+    this.searchRuntimeGitRemoteRefs = async (...args) =>
+      (await getStatus()).searchRuntimeGitRemoteRefs(...args)
     this.getRuntimeGitHistory = async (...args) => (await getStatus()).getRuntimeGitHistory(...args)
     this.getRuntimeGitConflictOperation = async (...args) =>
       (await getStatus()).getRuntimeGitConflictOperation(...args)
@@ -132,6 +199,8 @@ export class RuntimeGitCommands {
       (await getDiff()).getRuntimeGitRemoteFileUrl(...args)
     this.getRuntimeGitRemoteCommitUrl = async (...args) =>
       (await getDiff()).getRuntimeGitRemoteCommitUrl(...args)
+    this.getRuntimeGitCommitLineDiff = async (...args) =>
+      (await getDiff()).getRuntimeGitCommitLineDiff(...args)
     this.getRuntimeGitBlame = async (...args) => (await getDiff()).getRuntimeGitBlame(...args)
 
     this.abortRuntimeGitMerge = async (...args) => (await getSync()).abortRuntimeGitMerge(...args)
@@ -140,6 +209,53 @@ export class RuntimeGitCommands {
       (await getSync()).continueRuntimeGitRebase(...args)
     this.readRuntimeGitRebaseAutoStash = async (...args) =>
       (await getSync()).readRuntimeGitRebaseAutoStash(...args)
+    this.runRuntimeGitSubmoduleAction = async (...args) =>
+      (await getSync()).runRuntimeGitSubmoduleAction(...args)
+    this.listRuntimeGitStashes = async (...args) =>
+      (await getStash()).listRuntimeGitStashes(...args)
+    this.createRuntimeGitStash = async (...args) =>
+      (await getStash()).createRuntimeGitStash(...args)
+    this.applyRuntimeGitStash = async (...args) => (await getStash()).applyRuntimeGitStash(...args)
+    this.dropRuntimeGitStash = async (...args) => (await getStash()).dropRuntimeGitStash(...args)
+    this.dropRuntimeGitStashes = async (...args) =>
+      (await getStash()).dropRuntimeGitStashes(...args)
+    this.listRuntimeGitTags = async (...args) => (await getTags()).listRuntimeGitTags(...args)
+    this.createRuntimeGitTag = async (...args) => (await getTags()).createRuntimeGitTag(...args)
+    this.deleteRuntimeGitTag = async (...args) => (await getTags()).deleteRuntimeGitTag(...args)
+    this.listRuntimeGitRemotes = async (...args) =>
+      (await getRemotes()).listRuntimeGitRemotes(...args)
+    this.addRuntimeGitRemote = async (...args) => (await getRemotes()).addRuntimeGitRemote(...args)
+    this.removeRuntimeGitRemote = async (...args) =>
+      (await getRemotes()).removeRuntimeGitRemote(...args)
+    this.fetchRuntimeGitRemote = async (...args) =>
+      (await getRemotes()).fetchRuntimeGitRemote(...args)
+    this.pruneRuntimeGitRemote = async (...args) =>
+      (await getRemotes()).pruneRuntimeGitRemote(...args)
+    this.pushRuntimeGitRef = async (...args) => (await getRemotes()).pushRuntimeGitRef(...args)
+    this.deleteRuntimeGitRemoteRef = async (...args) =>
+      (await getRemotes()).deleteRuntimeGitRemoteRef(...args)
+    this.fastForwardRuntimeGitBranch = async (...args) =>
+      (await getRemotes()).fastForwardRuntimeGitBranch(...args)
+    this.pushRuntimeGitCommit = async (...args) =>
+      (await getRemotes()).pushRuntimeGitCommit(...args)
+    this.getRuntimeGitRefWorkingTreeChanges = async (...args) =>
+      (await getRefWorkingTree()).getRuntimeGitRefWorkingTreeChanges(...args)
+    this.getRuntimeGitRefWorkingTreeDiff = async (...args) =>
+      (await getRefWorkingTree()).getRuntimeGitRefWorkingTreeDiff(...args)
+    this.undoRuntimeGitCommit = async (...args) =>
+      (await getRefActions()).undoRuntimeGitCommit(...args)
+    this.resetRuntimeGit = async (...args) => (await getRefActions()).resetRuntimeGit(...args)
+    this.mergeRuntimeGitRef = async (...args) => (await getRefActions()).mergeRuntimeGitRef(...args)
+    this.rebaseRuntimeGitOntoRef = async (...args) =>
+      (await getRefActions()).rebaseRuntimeGitOntoRef(...args)
+    this.deleteRuntimeGitBranch = async (...args) =>
+      (await getRefActions()).deleteRuntimeGitBranch(...args)
+    this.renameRuntimeGitBranch = async (...args) =>
+      (await getRefActions()).renameRuntimeGitBranch(...args)
+    this.listRuntimeGitWorktrees = async (...args) =>
+      (await getRepositoryViews()).listRuntimeGitWorktrees(...args)
+    this.listRuntimeGitContributors = async (...args) =>
+      (await getRepositoryViews()).listRuntimeGitContributors(...args)
     this.getRuntimeGitUpstreamStatus = async (...args) =>
       (await getSync()).getRuntimeGitUpstreamStatus(...args)
     this.fetchRuntimeGit = async (...args) => (await getSync()).fetchRuntimeGit(...args)
@@ -180,6 +296,8 @@ export class RuntimeGitCommands {
       (await getGeneration()).discoverRuntimeCommitMessageModels(...args)
 
     this.stageRuntimeGitPath = async (...args) => (await getStaging()).stageRuntimeGitPath(...args)
+    this.stageRuntimeGitPathContent = async (...args) =>
+      (await getStaging()).stageRuntimeGitPathContent(...args)
     this.resolveRuntimeGitConflict = async (...args) =>
       (await getStaging()).resolveRuntimeGitConflict(...args)
     this.unstageRuntimeGitPath = async (...args) =>

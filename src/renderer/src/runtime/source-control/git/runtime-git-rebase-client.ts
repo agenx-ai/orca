@@ -7,7 +7,11 @@ import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
+import {
+  resolveLocalWorktreePath,
+  usesRuntimeGitRpc,
+  type RuntimeGitContext
+} from './runtime-git-client-context'
 
 export async function continueRuntimeGitRebase(
   context: RuntimeGitContext,
@@ -16,7 +20,7 @@ export async function continueRuntimeGitRebase(
 ): Promise<ContinueRebaseResult> {
   const { expected } = request
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return window.api.git.continueRebase({
       worktreePath: resolveLocalWorktreePath(context),
       connectionId: context.connectionId,
@@ -55,7 +59,7 @@ export async function readRuntimeGitRebaseAutoStash(
   context: RuntimeGitContext
 ): Promise<boolean | 'unsupported'> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return window.api.git.rebaseAutoStash({
       worktreePath: resolveLocalWorktreePath(context),
       connectionId: context.connectionId

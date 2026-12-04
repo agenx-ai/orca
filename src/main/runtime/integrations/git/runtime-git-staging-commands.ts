@@ -19,6 +19,21 @@ export class RuntimeGitStagingCommands {
     return { ok: true }
   }
 
+  async stageRuntimeGitPathContent(
+    worktreeSelector: string,
+    filePath: string,
+    content: string
+  ): Promise<{ ok: true }> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const relativePath = normalizeRuntimeGitRelativePath(filePath)
+    await requireRuntimeGitProvider(target).stageFileContent(
+      target.worktree.path,
+      relativePath,
+      content
+    )
+    return { ok: true }
+  }
+
   async resolveRuntimeGitConflict(
     worktreeSelector: string,
     filePath: string,

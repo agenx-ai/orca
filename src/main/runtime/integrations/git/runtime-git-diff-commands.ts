@@ -3,7 +3,12 @@ import type {
   GitCommitCompareResult,
   GitDiffResult
 } from '../../../../shared/git/diff/git-diff-compare-types'
-import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
+import type {
+  GitBlameResult,
+  GitCommitLineDiffInput,
+  GitCommitLineDiffResult
+} from '../../../../shared/git/blame/git-blame-types'
+import { getCommitLineDiff } from '../../../git/source-control/blame/git-commit-line-diff'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { assertGitDiffWithinTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
 import { getBranchDiff } from '../../../git/source-control/comparisons/branch-diff'
@@ -30,7 +35,9 @@ export class RuntimeGitDiffCommands {
     oldPath?: string,
     encoding?: GitDiffEncodingOptions
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector, {
+      allowLinkedWorktree: true
+    })
     const relativePath = normalizeRuntimeGitRelativePath(filePath)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
     return assertGitDiffWithinTransportBudget(
@@ -48,12 +55,16 @@ export class RuntimeGitDiffCommands {
   async getRuntimeGitBranchCompare(
     worktreeSelector: string,
     baseRef: string,
-    admissionTier: GitAdmissionTier = 'interactive'
+    admissionTier: GitAdmissionTier = 'interactive',
+    headRef?: string
   ): Promise<GitBranchCompareResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    return requireRuntimeGitProvider(target).getBranchCompare(target.worktree.path, baseRef, {
-      admissionTier
-    })
+    return requireRuntimeGitProvider(target).getBranchCompare(
+      target.worktree.path,
+      baseRef,
+      { admissionTier },
+      headRef
+    )
   }
 
   async getRuntimeGitCommitCompare(
@@ -142,16 +153,36 @@ export class RuntimeGitDiffCommands {
     return requireRuntimeGitProvider(target).getRemoteCommitUrl(target.worktree.path, sha)
   }
 
+  async getRuntimeGitCommitLineDiff(
+    worktreeSelector: string,
+    args: GitCommitLineDiffInput
+  ): Promise<GitCommitLineDiffResult> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    return getCommitLineDiff(
+      target.worktree.path,
+      {
+        ...args,
+        path: normalizeRuntimeGitRelativePath(args.path)
+      },
+      localGitOptionsForTarget(target)
+    )
+  }
+
   async getRuntimeGitBlame(
     worktreeSelector: string,
     filePath: string,
-    knownHeadOid?: string
+    knownHeadOid?: string,
+    includeWorkingTree?: boolean,
+    revision?: string
   ): Promise<GitBlameResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     return requireRuntimeGitProvider(target).getBlame(
       target.worktree.path,
       normalizeRuntimeGitRelativePath(filePath),
-      knownHeadOid
+      knownHeadOid,
+      includeWorkingTree,
+      revision
     )
   }
 }

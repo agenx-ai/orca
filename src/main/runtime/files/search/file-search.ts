@@ -11,7 +11,6 @@ import {
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
 import { listQuickOpenFiles } from '../../../ipc/filesystem/search/filesystem-list-files'
-import { searchQuickOpenFilePaths as searchHostQuickOpenFilePaths } from '../../../ipc/filesystem/search/filesystem-search-file-paths'
 import { isMobileBinaryPath, isSafeMobileRelativePath } from '../mobile-file-kind'
 import {
   requireRuntimeFileProvider,
@@ -20,7 +19,13 @@ import {
   type ResolvedRuntimeFileTarget
 } from '../file-target'
 import { basenameFromRelativePath } from '../file-paths'
+import {
+  hasCoveringRuntimeWatchRoot,
+  observeRuntimeWatcherEvents
+} from '../watch/runtime-watcher-event-observers'
 import { RuntimeMobileFilePathSearchCache } from './mobile-path-search'
+import { QuickOpenFileInventoryCache } from './quick-open-file-inventory-cache'
+import { searchCachedQuickOpenPaths } from './quick-open-file-inventory-helpers'
 
 const MOBILE_FILE_LIST_LIMIT = 5000
 
@@ -46,7 +51,27 @@ export class RuntimeFileSearch {
     MOBILE_FILE_PATH_SEARCH_CACHE_TTL_MS
   )
 
-  constructor(private readonly host: RuntimeFileSearchHost) {}
+  private readonly quickOpenInventoryCache = new QuickOpenFileInventoryCache({
+    hasCoveringWatchRoot: hasCoveringRuntimeWatchRoot
+  })
+
+  private readonly unobserveWatchers: () => void
+
+  constructor(private readonly host: RuntimeFileSearchHost) {
+    this.unobserveWatchers = observeRuntimeWatcherEvents({
+      onEvents: (rootPath, events) => {
+        this.quickOpenInventoryCache.invalidateForWatchEvents(rootPath, events)
+      },
+      onInterrupted: (rootPath) => {
+        this.quickOpenInventoryCache.invalidateForWatchInterruption(rootPath)
+      }
+    })
+  }
+
+  dispose(): void {
+    this.unobserveWatchers()
+    this.quickOpenInventoryCache.dispose()
+  }
 
   async listMobileFiles(
     worktreeSelector: string,
@@ -152,16 +177,38 @@ export class RuntimeFileSearch {
     const { worktree } = target
     const route = runtimeFileRouteForTarget(target)
     const quickOpenSearchVersion = route.kind === 'ssh' ? 0 : QUICK_OPEN_SEARCH_VERSION
-    const result =
-      !query.trim() || isQuickOpenQueryTooLarge(query) || route.kind === 'ssh'
-        ? { paths: [], totalCount: 0, truncated: false }
-        : await searchHostQuickOpenFilePaths(worktree.path, this.host.requireStore(), {
-            ...options,
-            query,
-            limit,
-            excludePaths,
-            signal
-          })
+    const trimmedQuery = query.trim()
+    // Keep legacy empty-query `limit: 1` probes instant without triggering an inventory scan.
+    if (
+      isQuickOpenQueryTooLarge(query) ||
+      route.kind === 'ssh' ||
+      limit <= 0 ||
+      (!trimmedQuery && limit <= 1)
+    ) {
+      return {
+        worktree: worktree.id,
+        rootPath: worktree.path,
+        files: [],
+        totalCount: 0,
+        quickOpenSearchVersion,
+        truncated: false
+      }
+    }
+    const result = await searchCachedQuickOpenPaths({
+      cache: this.quickOpenInventoryCache,
+      executionHostId: target.executionHostId,
+      worktreeId: worktree.id,
+      rootPath: worktree.path,
+      store: this.host.requireStore(),
+      query,
+      trimmedQuery,
+      limit,
+      excludePaths,
+      signal,
+      includeIgnored: options.includeIgnored !== false,
+      followSymlinks: options.followSymlinks === true
+    })
+
     return {
       worktree: worktree.id,
       rootPath: worktree.path,

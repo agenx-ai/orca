@@ -471,7 +471,7 @@ import {
   FilePathsExist,
   FileReadChunk,
   FileSearch,
-  FileTreePath,
+  FileStat,
   FileUnwatch,
   ResolveTerminalPath,
   ServerDirectoryBrowse
@@ -489,6 +489,12 @@ import {
   TerminalArtifactFileChunk,
   TerminalArtifactFileWrite
 } from './filesystem/files-terminal-artifact-params'
+import {
+  FolderReposExclude,
+  FolderReposScan,
+  FolderReposScanQuery,
+  FolderReposSettings
+} from './folder-repos/folder-repos-params'
 import { BindableAccounts, ValidateAccountBinding } from './github/github-account-binding-params'
 import { UploadGitHubAttachment } from './github/github-attachment-params'
 import { CreateIssue, Issue, IssueComment, UpdateIssue } from './github/github-issue-params'
@@ -901,6 +907,7 @@ import {
   SkillsGetInstallProgressParams
 } from './skills/skills-params'
 import { BitbucketConnectParams } from './source-control/bitbucket-params'
+import { GitContributors } from './source-control/git-contributor-params'
 import {
   GitAbortOperation,
   GitBlame,
@@ -911,6 +918,7 @@ import {
   GitCommitAction,
   GitCommitCompare,
   GitCommitDiff,
+  GitCommitLineDiff,
   GitCreateBranch,
   GitDiff,
   GitFilePath,
@@ -918,8 +926,11 @@ import {
   GitRefs,
   GitResolveConflict,
   GitSequencer,
+  GitStageContent,
   GitStatusParams,
+  GitSubmoduleActionParams,
   GitSubmoduleStatus,
+  GitSubmoduleTaskParams,
   WorktreeSelector as WorktreeSelectorOfGitCoreParams
 } from './source-control/git-core-params'
 import {
@@ -940,6 +951,27 @@ import {
   GitSwitchBranch,
   GitTargetedRemote
 } from './source-control/git-params'
+import {
+  GitBranchDelete,
+  GitBranchFastForward,
+  GitBranchRename,
+  GitIntegrateRef,
+  GitPushRef,
+  GitPushToCommit,
+  GitRefWorkingTreeChanges,
+  GitRefWorkingTreeDiff,
+  GitRemoteRefDelete,
+  GitReset,
+  GitUndoCommit
+} from './source-control/git-ref-action-params'
+import { GitRemoteAdd, GitRemoteNameParams } from './source-control/git-remote-params'
+import {
+  GitStashApply,
+  GitStashCreate,
+  GitStashDrop,
+  GitStashDropMany
+} from './source-control/git-stash-params'
+import { GitTagCreate, GitTagDelete } from './source-control/git-tag-params'
 import {
   AddIssueComment,
   AddMRComment,
@@ -1731,7 +1763,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.saveCommit': FileSaveCommit,
   'files.search': FileSearch,
   'files.searchPaths': FilePathSearch,
-  'files.stat': FileTreePath,
+  'files.stat': FileStat,
   'files.statTerminalArtifact': TerminalArtifactFile,
   'files.unwatch': FileUnwatch,
   'files.uploadBegin': FileSaveBegin,
@@ -1742,6 +1774,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'files.writeBase64Chunk': FileWriteBase64Chunk,
   'files.writeIfUnchanged': FileWriteIfUnchanged,
   'files.writeTerminalArtifact': TerminalArtifactFileWrite,
+  'folderRepos.cancelScan': FolderReposScanQuery,
+  'folderRepos.exclude': FolderReposExclude,
+  'folderRepos.scan': FolderReposScan,
+  'folderRepos.scanProgress': FolderReposScanQuery,
+  'folderRepos.settings': FolderReposSettings,
   'folderWorkspace.create': FolderWorkspaceCreate,
   'folderWorkspace.delete': FolderWorkspaceDelete,
   'folderWorkspace.getPathStatus': FolderWorkspacePathStatus,
@@ -1753,7 +1790,10 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.atRiskLocalFiles': WorktreeSelectorOfGitCoreParams,
   'git.blame': GitBlame,
   'git.branchCompare': GitBranchCompare,
+  'git.branchDelete': GitBranchDelete,
   'git.branchDiff': GitBranchDiff,
+  'git.branchFastForward': GitBranchFastForward,
+  'git.branchRename': GitBranchRename,
   'git.bulkDiscard': GitBulkPaths,
   'git.bulkStage': GitBulkStage,
   'git.bulkUnstage': GitBulkPaths,
@@ -1765,9 +1805,11 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.commit': GitCommit,
   'git.commitCompare': GitCommitCompare,
   'git.commitDiff': GitCommitDiff,
+  'git.commitLineDiff': GitCommitLineDiff,
   'git.completeMerge': WorktreeSelectorOfGitCoreParams,
   'git.conflictOperation': WorktreeSelectorOfGitCoreParams,
   'git.continueRebase': GitContinueRebase,
+  'git.contributors': GitContributors,
   'git.createBranch': GitCreateBranch,
   'git.diff': GitDiff,
   'git.discard': GitFilePath,
@@ -1780,26 +1822,54 @@ export const RPC_PARAMS_BY_METHOD = {
   'git.history': GitHistory,
   'git.localBaseBranchSyncStatus': GitLocalBaseBranchSyncOperation,
   'git.localBranches': WorktreeSelectorOfGitCoreParams,
+  'git.merge': GitIntegrateRef,
   'git.mutationInFlight': WorktreeSelectorOfGitCoreParams,
   'git.pull': GitTargetedRemote,
   'git.push': GitPush,
+  'git.pushRef': GitPushRef,
+  'git.pushToCommit': GitPushToCommit,
+  'git.rebase': GitIntegrateRef,
   'git.rebaseAutoStash': WorktreeSelectorOfGitCoreParams,
   'git.rebaseFromBase': GitRebaseFromBase,
+  'git.refWorkingTreeChanges': GitRefWorkingTreeChanges,
+  'git.refWorkingTreeDiff': GitRefWorkingTreeDiff,
   'git.refs': GitRefs,
+  'git.remoteAdd': GitRemoteAdd,
   'git.remoteCommitUrl': GitRemoteCommitUrl,
+  'git.remoteFetch': GitRemoteNameParams,
   'git.remoteFileUrl': GitRemoteFileUrl,
+  'git.remoteList': WorktreeSelectorOfGitCoreParams,
+  'git.remotePrune': GitRemoteNameParams,
+  'git.remoteRefDelete': GitRemoteRefDelete,
+  'git.remoteRemove': GitRemoteNameParams,
+  'git.reset': GitReset,
   'git.resolveConflict': GitResolveConflict,
   'git.revert': GitCommitAction,
   'git.sequencerAbort': GitSequencer,
   'git.sequencerContinue': GitSequencer,
   'git.stage': GitFilePath,
+  'git.stageContent': GitStageContent,
+  'git.stashApply': GitStashApply,
+  'git.stashCreate': GitStashCreate,
+  'git.stashDrop': GitStashDrop,
+  'git.stashDropMany': GitStashDropMany,
+  'git.stashList': WorktreeSelectorOfGitCoreParams,
   'git.status': GitStatusParams,
+  'git.submoduleAction': GitSubmoduleActionParams,
+  'git.submoduleActionCancel': GitSubmoduleTaskParams,
+  'git.submoduleActionProgress': GitSubmoduleTaskParams,
+  'git.submoduleActionStart': GitSubmoduleActionParams,
   'git.submoduleStatus': GitSubmoduleStatus,
   'git.switchBranch': GitSwitchBranch,
   'git.syncLocalBaseBranch': GitLocalBaseBranchSync,
+  'git.tagCreate': GitTagCreate,
+  'git.tagDelete': GitTagDelete,
+  'git.tagList': WorktreeSelectorOfGitCoreParams,
+  'git.undoCommit': GitUndoCommit,
   'git.undoLocalBaseBranchSync': GitLocalBaseBranchSyncOperation,
   'git.unstage': GitFilePath,
   'git.upstreamStatus': GitTargetedRemote,
+  'git.worktreeList': WorktreeSelectorOfGitCoreParams,
   'github.addIssueComment': IssueComment,
   'github.addPRReviewComment': PRReviewComment,
   'github.addPRReviewCommentReply': PRReviewCommentReply,
@@ -2087,6 +2157,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'orcad.migration.stageCatalog': OrcadMigrationCatalogParams,
   'orcad.migration.stageSnapshotChunk': OrcadMigrationSnapshotChunkRequestSchema,
   'orcad.terminalCensus': OrcadTerminalCensusParamsSchema,
+  'orcad.terminalInventory': null,
   'orchestration.approvalAnswer': ApprovalAnswerParams,
   'orchestration.ask': AskParams,
   'orchestration.callerShow': null,

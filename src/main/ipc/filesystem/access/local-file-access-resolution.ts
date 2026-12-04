@@ -1,5 +1,6 @@
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import type { LocalFileAccess } from '../../../../shared/file-access/local-file-access'
 import {
@@ -36,10 +37,16 @@ export async function resolveDesktopAuthorizedPath(
   })
 }
 
-/** User-named absolute paths require no root and grant no persistent access. */
+/** User-named absolute (or home-relative `~/`) paths require no root and grant no persistent access. */
 function resolveUserNamedLocalPath(targetPath: string): string {
+  if (typeof targetPath !== 'string') {
+    throw new Error(USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE)
+  }
+  if ((targetPath.startsWith('~/') || targetPath.startsWith('~\\')) && targetPath.length > 2) {
+    return resolve(homedir(), targetPath.slice(2))
+  }
   // Reject raw relative and drive-relative paths before resolve can anchor them to main's cwd.
-  if (typeof targetPath !== 'string' || !isAbsolute(targetPath)) {
+  if (!isAbsolute(targetPath)) {
     throw new Error(USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE)
   }
   return resolve(targetPath)
@@ -168,6 +175,9 @@ function parseLocalFileAccess(access: unknown): LocalFileAccess | undefined {
   if (access.kind === 'user-file') {
     return { kind: 'user-file' }
   }
+  if (access.kind === 'user-directory') {
+    return { kind: 'user-directory' }
+  }
   if (access.kind === 'chat-image') {
     return { kind: 'chat-image' }
   }
@@ -210,6 +220,11 @@ function declaredKindRule(
     case 'user-file':
       // Only the opened document itself receives rename access; listings need a project folder link.
       return operation !== 'import-into' && operation !== 'list'
+        ? async (targetPath) => resolveUserNamedLocalPath(targetPath)
+        : undefined
+    case 'user-directory':
+      // Why: breadcrumb navigation names an absolute folder explicitly; it never widens other entry points.
+      return operation === 'list'
         ? async (targetPath) => resolveUserNamedLocalPath(targetPath)
         : undefined
     case 'document-resource':

@@ -4,9 +4,20 @@ import { defineMethod } from '../../../core'
 import { GIT_LOCAL_BASE_BRANCH_SYNC_METHODS } from './git-local-base-branch-sync-methods'
 import { GIT_COMMIT_MESSAGE_GENERATION_METHODS } from './git-commit-message-generation-methods'
 import { GIT_BRANCH_METHODS } from './git-branch-methods'
+import { GIT_RECOVERY_METHODS } from './git-recovery-methods'
+import { GIT_STASH_METHODS } from './git-stash-methods'
+import { GIT_TAG_METHODS } from './git-tag-methods'
+import { GIT_REMOTE_METHODS } from './git-remote-methods'
+import { GIT_REF_ACTION_METHODS } from './git-ref-action-methods'
+import { GIT_REPOSITORY_VIEW_METHODS } from './git-repository-view-methods'
 import { GIT_DIFF_METHODS } from './git-diff-methods'
+import { GIT_REF_WORKING_TREE_METHODS } from './git-ref-working-tree-methods'
 import {
-  GitAbortOperation,
+  cancelSubmoduleActionTask,
+  readSubmoduleActionTaskProgress,
+  startSubmoduleActionTask
+} from './submodule-action-tasks'
+import {
   GitBranchCompare,
   GitBulkPaths,
   GitBulkStage,
@@ -14,9 +25,9 @@ import {
   GitCheckout,
   GitCommit,
   GitCommitCompare,
-  GitContinueRebase,
   GitFilePath,
   GitResolveConflict,
+  GitStageContent,
   GitForkSync,
   GitHistory,
   GitRefs,
@@ -24,6 +35,8 @@ import {
   GitRebaseFromBase,
   GitRemoteCommitUrl,
   GitRemoteFileUrl,
+  GitSubmoduleActionParams,
+  GitSubmoduleTaskParams,
   GitTargetedRemote,
   WorktreeSelector
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
@@ -48,62 +61,52 @@ export const GIT_METHODS = [
     name: 'git.history',
     permission: 'workspace',
     params: GitHistory,
+    handler: async ({ worktree, ...options }, { runtime }) =>
+      runtime.getRuntimeGitHistory(worktree, options)
+  }),
+  ...GIT_RECOVERY_METHODS,
+  defineMethod({
+    name: 'git.submoduleAction',
+    permission: 'workspace',
+    params: GitSubmoduleActionParams,
     handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitHistory(params.worktree, {
-        limit: params.limit,
-        baseRef: params.baseRef,
-        branchOnly: params.branchOnly,
-        branchListOnly: params.branchListOnly,
-        refs: params.refs,
-        historyToken: params.historyToken,
-        skip: params.skip
+      runtime.runRuntimeGitSubmoduleAction(params.worktree, params.action)
+  }),
+  defineMethod({
+    name: 'git.submoduleActionStart',
+    permission: 'workspace',
+    params: GitSubmoduleActionParams,
+    handler: async (params, { runtime }) => ({
+      taskId: startSubmoduleActionTask({
+        worktreeSelector: params.worktree,
+        action: params.action,
+        run: ({ signal, onStderr }) =>
+          runtime.runRuntimeGitSubmoduleAction(params.worktree, params.action, {
+            signal,
+            onStderr
+          })
       })
+    })
   }),
   defineMethod({
-    name: 'git.mutationInFlight',
+    name: 'git.submoduleActionProgress',
     permission: 'workspace',
-    params: WorktreeSelector,
-    handler: async (params, { runtime }) => runtime.getRuntimeGitMutationInFlight(params.worktree)
+    params: GitSubmoduleTaskParams,
+    handler: async (params) => readSubmoduleActionTaskProgress(params.worktree, params.taskId)
   }),
   defineMethod({
-    name: 'git.abortMerge',
+    name: 'git.submoduleActionCancel',
     permission: 'workspace',
-    params: GitAbortOperation,
-    handler: async (params, { runtime }) =>
-      runtime.abortRuntimeGitMerge(params.worktree, {
-        expectedRunIdentity: params.expectedRunIdentity
-      })
+    params: GitSubmoduleTaskParams,
+    handler: async (params) => ({
+      cancelled: cancelSubmoduleActionTask(params.worktree, params.taskId)
+    })
   }),
-  defineMethod({
-    name: 'git.completeMerge',
-    permission: 'workspace',
-    params: WorktreeSelector,
-    handler: async (params, { runtime }) => runtime.completeRuntimeGitMerge(params.worktree)
-  }),
-  defineMethod({
-    name: 'git.abortRebase',
-    permission: 'workspace',
-    params: GitAbortOperation,
-    handler: async (params, { runtime }) =>
-      runtime.abortRuntimeGitRebase(params.worktree, {
-        expectedRunIdentity: params.expectedRunIdentity
-      })
-  }),
-  defineMethod({
-    name: 'git.continueRebase',
-    permission: 'workspace',
-    params: GitContinueRebase,
-    handler: async (params, { runtime }) =>
-      runtime.continueRuntimeGitRebase(params.worktree, params.action, {
-        expected: params.expected
-      })
-  }),
-  defineMethod({
-    name: 'git.rebaseAutoStash',
-    permission: 'workspace',
-    params: WorktreeSelector,
-    handler: async (params, { runtime }) => runtime.readRuntimeGitRebaseAutoStash(params.worktree)
-  }),
+  ...GIT_STASH_METHODS,
+  ...GIT_TAG_METHODS,
+  ...GIT_REMOTE_METHODS,
+  ...GIT_REF_ACTION_METHODS,
+  ...GIT_REPOSITORY_VIEW_METHODS,
   ...GIT_COMMIT_ACTION_METHODS,
   defineMethod({
     name: 'git.checkout',
@@ -120,12 +123,18 @@ export const GIT_METHODS = [
   }),
   ...GIT_BRANCH_METHODS,
   ...GIT_DIFF_METHODS,
+  ...GIT_REF_WORKING_TREE_METHODS,
   defineMethod({
     name: 'git.branchCompare',
     permission: 'workspace',
     params: GitBranchCompare,
     handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitBranchCompare(params.worktree, params.baseRef, params.admissionTier)
+      runtime.getRuntimeGitBranchCompare(
+        params.worktree,
+        params.baseRef,
+        params.admissionTier,
+        params.headRef
+      )
   }),
   defineMethod({
     name: 'git.commitCompare',
@@ -201,7 +210,7 @@ export const GIT_METHODS = [
     permission: 'workspace',
     params: GitCommit,
     handler: async (params, { runtime }) =>
-      runtime.commitRuntimeGit(params.worktree, params.message)
+      runtime.commitRuntimeGit(params.worktree, params.message, { amend: params.amend })
   }),
   ...GIT_COMMIT_MESSAGE_GENERATION_METHODS,
   defineMethod({
@@ -210,6 +219,13 @@ export const GIT_METHODS = [
     params: GitFilePath,
     handler: async (params, { runtime }) =>
       runtime.stageRuntimeGitPath(params.worktree, params.filePath)
+  }),
+  defineMethod({
+    name: 'git.stageContent',
+    permission: 'workspace',
+    params: GitStageContent,
+    handler: async (params, { runtime }) =>
+      runtime.stageRuntimeGitPathContent(params.worktree, params.filePath, params.content)
   }),
   defineMethod({
     name: 'git.bulkStage',

@@ -73,6 +73,7 @@ export type GitOperationApi = {
   commit: (args: {
     worktreePath: string
     message: string
+    amend?: boolean
     connectionId?: string
   }) => Promise<{ success: boolean; error?: string }>
   createBranch: (args: {
@@ -157,6 +158,12 @@ export type GitOperationApi = {
     connectionId?: string
   }) => Promise<void>
   stage: (args: { worktreePath: string; filePath: string; connectionId?: string }) => Promise<void>
+  stageContent: (args: {
+    worktreePath: string
+    filePath: string
+    content: string
+    connectionId?: string
+  }) => Promise<void>
   resolveConflict: (args: {
     worktreePath: string
     filePath: string

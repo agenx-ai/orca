@@ -1,9 +1,21 @@
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
-  GitDiffResult
+  GitDiffResult,
+  GitRefWorkingTreeChanges,
+  GitRefWorkingTreeDiffResult
 } from '../../../../../shared/git/diff/git-diff-compare-types'
-import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
+import {
+  FOLDER_BRANCH_COMPARE_RUNTIME_CAPABILITY,
+  GIT_REF_WORKING_TREE_COMPARE_RUNTIME_CAPABILITY,
+  GIT_VIEW_UPDATE_REQUIRED_MESSAGE
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import { assertRuntimeGitCapability } from './runtime-git-commit-actions-client'
+import {
+  resolveLocalWorktreePath,
+  usesRuntimeGitRpc,
+  type RuntimeGitContext
+} from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { GIT_DIFF_TOO_LARGE_CODE } from '../../../../../shared/git/diff/git-diff-transport-budget'
@@ -67,7 +79,7 @@ export async function getRuntimeGitDiff(
   options?: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return orTooLargeForConnection(
       window.api.git.diff({
         worktreePath: resolveLocalWorktreePath(context),
@@ -98,26 +110,38 @@ export async function getRuntimeGitDiff(
 export async function getRuntimeGitBranchCompare(
   context: RuntimeGitContext,
   baseRef: string,
-  admissionTier: 'interactive' | 'background' = 'interactive'
+  admissionTier: 'interactive' | 'background' = 'interactive',
+  headRef?: string
 ): Promise<GitBranchCompareResult> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return window.api.git.branchCompare({
       worktreePath: resolveLocalWorktreePath(context),
       baseRef,
       connectionId: context.connectionId,
-      admissionTier
+      admissionTier,
+      ...(headRef === undefined ? {} : { headRef })
     })
   }
+  // Older hosts drop headRef and compare HEAD, so the request is bound to a host proven to read it.
+  const pinned =
+    headRef === undefined
+      ? {}
+      : await assertRuntimeGitCapability(
+          context,
+          FOLDER_BRANCH_COMPARE_RUNTIME_CAPABILITY,
+          GIT_VIEW_UPDATE_REQUIRED_MESSAGE
+        )
   return callRuntimeRpc<GitBranchCompareResult>(
     target,
     'git.branchCompare',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       baseRef,
-      admissionTier
+      admissionTier,
+      ...(headRef === undefined ? {} : { headRef })
     },
-    { timeoutMs: 15_000 }
+    { timeoutMs: 15_000, ...pinned }
   )
 }
 
@@ -126,7 +150,7 @@ export async function getRuntimeGitCommitCompare(
   commitId: string
 ): Promise<GitCommitCompareResult> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return window.api.git.commitCompare({
       worktreePath: resolveLocalWorktreePath(context),
       commitId,
@@ -151,7 +175,7 @@ export async function getRuntimeGitBranchDiff(
   options?: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return orTooLargeForConnection(
       window.api.git.branchDiff({
         worktreePath: resolveLocalWorktreePath(context),
@@ -189,7 +213,7 @@ export async function getRuntimeGitCommitDiff(
   options?: GitDiffReadOptions
 ): Promise<GitDiffResult> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return orTooLargeForConnection(
       window.api.git.commitDiff({
         worktreePath: resolveLocalWorktreePath(context),
@@ -215,4 +239,60 @@ export async function getRuntimeGitCommitDiff(
       { timeoutMs: 15_000 }
     )
   )
+}
+
+/** Older hosts lack the ref ↔ working tree RPCs, so refuse before sending instead. */
+async function callRuntimeGitRefWorkingTree<TResult>(
+  context: RuntimeGitContext,
+  method: string,
+  params: Record<string, unknown>
+): Promise<TResult> {
+  if (!context.worktreeId) {
+    throw new Error('Missing worktree selector')
+  }
+  const pinned = await assertRuntimeGitCapability(
+    context,
+    GIT_REF_WORKING_TREE_COMPARE_RUNTIME_CAPABILITY,
+    GIT_VIEW_UPDATE_REQUIRED_MESSAGE
+  )
+  return callRuntimeRpc<TResult>(
+    context.target,
+    method,
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...params },
+    { timeoutMs: 30_000, ...pinned }
+  )
+}
+
+/**
+ * Files that differ between `ref` and the working tree, with the commit `ref` named when listed. A remote
+ * host answers a list past its reply budget with `tooLarge` and no entries.
+ */
+export function getRuntimeGitRefWorkingTreeChanges(
+  context: RuntimeGitContext,
+  ref: string
+): Promise<GitRefWorkingTreeChanges> {
+  return callRuntimeGitRefWorkingTree(context, 'git.refWorkingTreeChanges', { ref })
+}
+
+/** Left: `oldPath ?? filePath` at `commitOid`; right: the working-tree file. */
+export async function getRuntimeGitRefWorkingTreeDiff(
+  context: RuntimeGitContext,
+  args: { commitOid: string; filePath: string; oldPath?: string }
+): Promise<GitRefWorkingTreeDiffResult> {
+  try {
+    return await callRuntimeGitRefWorkingTree<GitRefWorkingTreeDiffResult>(
+      context,
+      'git.refWorkingTreeDiff',
+      {
+        commitOid: args.commitOid,
+        filePath: args.filePath,
+        ...(args.oldPath ? { oldPath: args.oldPath } : {})
+      }
+    )
+  } catch (error) {
+    if (error instanceof RuntimeRpcCallError && error.code === GIT_DIFF_TOO_LARGE_CODE) {
+      return { ...TOO_LARGE_FOR_CONNECTION, workingTreeEditable: false }
+    }
+    throw error
+  }
 }

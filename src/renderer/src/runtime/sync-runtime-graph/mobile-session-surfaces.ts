@@ -144,16 +144,23 @@ export function isMobilePublishableOpenFile(file: AppState['openFiles'][number])
   if (file.mirroredFromRuntimeSession === true) {
     return false
   }
+  // A revision tab would read as the working file, which other clients could then edit.
+  if (file.gitRevision) {
+    return false
+  }
   // Virtual review/check views use display labels as paths, not readable files.
   if (file.mode !== 'edit' && file.mode !== 'diff' && file.mode !== 'markdown-preview') {
     return false
   }
-  // Combined diff tabs use display labels as paths and need the desktop renderer.
+  // Combined diff tabs use display labels as paths and need the desktop renderer; a ref ↔ working
+  // tree file diff would read as a plain working-tree diff on clients that only know staged/unstaged.
   return !(
     file.diffSource === 'combined-all' ||
     file.diffSource === 'combined-uncommitted' ||
     file.diffSource === 'combined-branch' ||
-    file.diffSource === 'combined-commit'
+    file.diffSource === 'combined-commit' ||
+    file.diffSource === 'combined-ref-worktree' ||
+    file.diffSource === 'ref-worktree'
   )
 }
 

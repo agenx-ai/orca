@@ -4,6 +4,7 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
 import { PROJECT_GROUP_METHODS } from './project-group-rpc-methods'
+import { FOLDER_REPO_METHODS } from './folder-repos-rpc-methods'
 import { PROJECT_RUNTIME_METHODS } from './project-runtime-rpc-methods'
 import { FOLDER_WORKSPACE_METHODS } from '../workspaces/folder-workspace'
 import {
@@ -17,6 +18,7 @@ import {
 } from '../../../../../shared/rpc-contract/github/github-repo-target-params'
 import { hostQualifiedRepoSelector } from '../../../workspaces/catalog/runtime-repo-selector'
 import { repoHooksCheckIsBackground } from '../../../../../shared/workspace-setup/hooks/repo-hooks-check-wake'
+import { REPO_SEARCH_REFS_DEFAULT_LIMIT } from '../../../../../shared/git/refs/repo-search-limits'
 import {
   projectRepoResultVisibilityForClient,
   projectRepoVisibilityForClient
@@ -58,6 +60,7 @@ export const REPO_METHODS = [
   }),
   ...PROJECT_RUNTIME_METHODS,
   ...PROJECT_GROUP_METHODS,
+  ...FOLDER_REPO_METHODS,
   ...FOLDER_WORKSPACE_METHODS,
   defineMethod({
     name: 'repo.sparsePresets',
@@ -230,14 +233,22 @@ export const REPO_METHODS = [
     params: RepoSearchRefs,
     handler: async (params, { runtime, clientCapabilities, signal }) =>
       projectRepoSearchRefsForClient(
-        await runtime.searchRepoRefs(
-          params.repo,
-          params.query,
-          params.limit,
-          repoSearchRefSelectorForm(clientCapabilities),
-          params.namespace,
-          signal
-        ),
+        params.namespace === 'remote' && params.worktree
+          ? await runtime.searchRuntimeGitRemoteRefs(
+              params.worktree,
+              params.query,
+              params.limit ?? REPO_SEARCH_REFS_DEFAULT_LIMIT,
+              repoSearchRefSelectorForm(clientCapabilities),
+              signal
+            )
+          : await runtime.searchRepoRefs(
+              params.repo,
+              params.query,
+              params.limit,
+              repoSearchRefSelectorForm(clientCapabilities),
+              params.namespace,
+              signal
+            ),
         clientCapabilities
       )
   }),

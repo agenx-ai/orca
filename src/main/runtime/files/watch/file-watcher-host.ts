@@ -1,50 +1,41 @@
 import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
-import {
-  forgetRuntimeWatcherProcessRoot,
-  subscribeViaRuntimeWatcherProcess
-} from '../../../ipc/filesystem/watcher-process/parcel-watcher-process'
+import { forgetRuntimeWatcherProcessRoot } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process'
 import type { WatcherProcessEvent } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-protocol'
-import type { WatcherProcessSubscription } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-subscription'
-import {
-  isWatcherProcessFailure,
-  type WatcherProcessFailure
-} from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
-import { buildParcelWatcherIgnoreOptions } from '../../../ipc/filesystem/watchers/filesystem-watcher-ignore'
-import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
+import { isWatcherProcessFailure } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
 import { createRuntimeRootOwnershipReleaser } from './runtime-root-watch-ownership'
 import { closeRuntimeRootWatch } from './runtime-root-watch-teardown'
+import { subscribeRuntimeFileWatchProcess } from './runtime-file-watch-subscribe'
+import type { RuntimeFileWatchSubscriber, RuntimeRootWatch } from './runtime-root-watch-types'
 import {
   RUNTIME_FILE_WATCH_CRAWL_TIMEOUT_MS,
   RUNTIME_FILE_WATCH_MAX_SETUP_ATTEMPTS
 } from '../../../../shared/file-watch/runtime-file-watch-limits'
 import { PromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
+import {
+  notifyRuntimeWatcherEvents,
+  notifyRuntimeWatcherInterrupted,
+  registerRuntimeWatchedRoot,
+  unregisterRuntimeWatchedRoot
+} from './runtime-watcher-event-observers'
 
-const RUNTIME_FILE_WATCH_IGNORE_OPTIONS = buildParcelWatcherIgnoreOptions(WATCHER_IGNORE_DIRS)
 const RUNTIME_FILE_WATCH_EVENT_LIMIT = 200
-
-type RuntimeFileWatchSubscriber = {
-  onEvents: (events: FsChangeEvent[]) => void
-  onTerminalError: (error: Error) => void
-}
-
-type RuntimeRootWatch = {
-  rootPath: string
-  subscribers: Set<RuntimeFileWatchSubscriber>
-  startWaiters: PromiseSettlementWaiters<void>
-  subscription: WatcherProcessSubscription | null
-  abortController: AbortController
-  generation: number
-  closed: boolean
-  closePromise: Promise<void> | null
-  terminalReleaseError: WatcherProcessFailure | null
-}
 
 // Share each root across clients; distribute roots over the crash-isolated child pool.
 const runtimeRootWatches = new Map<string, RuntimeRootWatch>()
+const unregisteredRootObservers = new WeakSet<RuntimeRootWatch>()
 const {
   release: releaseRuntimeRootOwnership,
   releaseAfterFailure: releaseRuntimeRootAfterFailure
 } = createRuntimeRootOwnershipReleaser(runtimeRootWatches, forgetRuntimeWatcherProcessRoot)
+
+function unregisterRootObserverOnce(root: RuntimeRootWatch): void {
+  if (unregisteredRootObservers.has(root)) {
+    return
+  }
+  unregisteredRootObservers.add(root)
+  unregisterRuntimeWatchedRoot(root.rootPath)
+  notifyRuntimeWatcherInterrupted(root.rootPath)
+}
 
 function overflowEvent(rootPath: string): FsChangeEvent[] {
   return [{ kind: 'overflow', absolutePath: rootPath }]
@@ -62,6 +53,7 @@ function emitToSubscribers(root: RuntimeRootWatch, events: FsChangeEvent[]): voi
   if (root.closed) {
     return
   }
+  notifyRuntimeWatcherEvents(root.rootPath, events)
   for (const subscriber of root.subscribers) {
     subscriber.onEvents(events)
   }
@@ -74,6 +66,7 @@ function terminateRootWatch(root: RuntimeRootWatch, error: Error): void {
   root.closed = true
   root.generation++
   root.abortController.abort()
+  unregisterRootObserverOnce(root)
   releaseRuntimeRootAfterFailure(root, error)
   const subscribers = Array.from(root.subscribers)
   root.subscribers.clear()
@@ -86,6 +79,7 @@ function closeInitialRootWatch(root: RuntimeRootWatch, error: unknown): void {
   root.closed = true
   root.generation++
   root.abortController.abort()
+  unregisterRootObserverOnce(root)
   releaseRuntimeRootAfterFailure(
     root,
     error instanceof Error ? error : new Error('file watcher setup failed')
@@ -110,7 +104,7 @@ function subscribeRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
       emitToSubscribers(root, overflowEvent(root.rootPath))
     }
   }
-  return subscribeViaRuntimeWatcherProcess(
+  return subscribeRuntimeFileWatchProcess(
     root.rootPath,
     (err, events) => {
       if (root.generation !== generation || root.closed) {
@@ -126,7 +120,6 @@ function subscribeRuntimeRootWatch(root: RuntimeRootWatch): Promise<void> {
       }
       emitToSubscribers(root, mapWatcherEvents(events))
     },
-    RUNTIME_FILE_WATCH_IGNORE_OPTIONS,
     {
       delivery: {
         includeDirectoryMetadata: true,
@@ -202,6 +195,7 @@ function createRuntimeRootWatch(rootPath: string): RuntimeRootWatch {
     terminalReleaseError: null
   }
   runtimeRootWatches.set(rootPath, root)
+  registerRuntimeWatchedRoot(rootPath)
   root.startWaiters = new PromiseSettlementWaiters(startInitialRuntimeRootWatch(root))
   return root
 }
@@ -227,6 +221,9 @@ async function releaseRuntimeRootWatch(
 }
 
 function closeRuntimeRootWatchOnce(root: RuntimeRootWatch): Promise<void> {
+  if (!root.closePromise) {
+    unregisterRootObserverOnce(root)
+  }
   root.closePromise ??= closeRuntimeRootWatch(
     root,
     root.startWaiters.promise,

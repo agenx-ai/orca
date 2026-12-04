@@ -3,7 +3,7 @@ import type { RuntimeFileWatches } from './file-watches'
 
 type RuntimeFileWatchHost = Pick<
   RuntimeFileCommandHost,
-  'getRuntimeId' | 'requireStore' | 'resolveRuntimeFileTarget'
+  'getRuntimeId' | 'requireStore' | 'resolveRuntimeFileTarget' | 'resolveNestedRepoFileTarget'
 >
 
 export type RuntimeFileWatchesSurface = Pick<

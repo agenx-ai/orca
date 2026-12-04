@@ -1,4 +1,4 @@
-import { RuntimeWorkspaceSelectors } from '../../workspaces/workspace-selectors'
+import { RuntimeFolderNestedGitSelectors } from '../../workspaces/folder-nested-git-selectors'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { getProviderForPty } from '../../../ipc/pty/provider/registry'
 import { readTerminalKittyFile } from '../../terminal/output/terminal-kitty-file-read'
@@ -7,7 +7,7 @@ import type {
   TerminalKittyFileResult
 } from '../../../../shared/terminal/images/terminal-kitty-file'
 
-export abstract class OrcaRuntimeWithReadKittyFile extends RuntimeWorkspaceSelectors {
+export abstract class OrcaRuntimeWithReadKittyFile extends RuntimeFolderNestedGitSelectors {
   async readKittyFile(
     handle: string,
     request: TerminalKittyFileRequest,

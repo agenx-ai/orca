@@ -125,6 +125,10 @@ export type UiCommandEventApi = {
     callback: (data: { actionId: KeybindingActionId }) => void
   ) => () => void
   onOpenQuickOpen: (callback: () => void) => () => void
+  /** Runs a main-owned window chord's action (Go to File, zoom...) without its key. */
+  runWindowShortcutAction: (actionId: string) => void
+  /** Main matched Show All Commands while the window or the browser page `browserPageId` had the key. */
+  onOpenCommandPalette: (callback: (source: { browserPageId?: string }) => void) => () => void
   onToggleQuickCommandsMenu: (callback: () => void) => () => void
   onOpenNewWorkspace: (callback: () => void) => () => void
   onOpenWorkspaceBoard: (callback: () => void) => () => void

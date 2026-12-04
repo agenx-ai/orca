@@ -95,6 +95,8 @@ export const RepoSearchRefs = lazyZodSchema(() =>
   z.object({
     namespace: z.literal('remote').optional(),
     repo: requiredString('Missing repo selector'),
+    // With namespace remote, searches this worktree's repository instead (nested repos have no catalog row).
+    worktree: OptionalString,
     query: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : undefined))

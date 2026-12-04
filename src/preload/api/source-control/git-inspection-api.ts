@@ -1,4 +1,7 @@
-import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
+import type {
+  GitBlameResult,
+  GitCommitLineDiffResult
+} from '../../../shared/git/blame/git-blame-types'
 import type { GitDiffEncodingOptions } from '../../../shared/git/diff/git-diff-encoding'
 import type {
   GitBranchCompareResult,
@@ -25,6 +28,10 @@ import type {
 } from '../../../shared/source-control/ai/generation/commit-message-agent-spec'
 
 export type GitInspectionApi = {
+  /** Desktop-only: initial circuit status and future offline notification. */
+  onAvatarNetworkUnavailable?: (callback: (notify: boolean) => void) => () => void
+  /** Desktop-only: the cached author picture as a data URI; null when off, offline, or missing. */
+  authorAvatarDataUri?: (email: string) => Promise<string | null>
   status: (args: {
     worktreePath: string
     connectionId?: string
@@ -102,6 +109,7 @@ export type GitInspectionApi = {
     baseRef: string
     connectionId?: string
     admissionTier?: 'interactive' | 'status' | 'background'
+    headRef?: string
   }) => Promise<GitBranchCompareResult>
   commitCompare: (args: {
     worktreePath: string
@@ -167,6 +175,16 @@ export type GitInspectionApi = {
     worktreePath: string
     filePath: string
     knownHeadOid?: string
+    includeWorkingTree?: boolean
+    /** Full commit id; `filePath` is then the repo-relative path at that commit. */
+    revision?: string
     connectionId?: string
   }) => Promise<GitBlameResult>
+  commitLineDiff: (args: {
+    worktreePath: string
+    oid: string
+    path: string
+    originalLine: number
+    connectionId?: string
+  }) => Promise<GitCommitLineDiffResult>
 }

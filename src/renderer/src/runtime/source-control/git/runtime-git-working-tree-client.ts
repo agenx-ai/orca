@@ -2,19 +2,26 @@ import {
   requireGitStageWorktreeScopeReceipt,
   type GitStageWorktreeScope
 } from '../../../../../shared/git/paths/git-stage-worktree-scope'
-import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
+import {
+  resolveLocalWorktreePath,
+  usesRuntimeGitRpc,
+  type RuntimeGitContext
+} from './runtime-git-client-context'
 import type { ConflictResolution } from '../../../../../shared/source-control/listing/source-control-entry-actions'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { assertRuntimeGitCapability } from './runtime-git-commit-actions-client'
+import { GIT_STAGE_CONTENT_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
 export async function stageRuntimeGitPath(
   context: RuntimeGitContext,
   filePath: string
 ): Promise<void> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     await window.api.git.stage({
       worktreePath: resolveLocalWorktreePath(context),
       filePath,
@@ -30,13 +37,59 @@ export async function stageRuntimeGitPath(
   )
 }
 
+const stageContentNeedsNewerHost = (): string =>
+  translate(
+    'editor.hunkStaging.needsNewerHost',
+    'Staging selected ranges needs a newer Orca on this host. Update Orca on that host.'
+  )
+
+/** Whether `stageRuntimeGitContent` can reach the target: the proof its send asserts. */
+export function runtimeGitTargetCanStageContent(target: RuntimeClientTarget): Promise<boolean> {
+  return assertRuntimeGitCapability(
+    { target },
+    GIT_STAGE_CONTENT_RUNTIME_CAPABILITY,
+    stageContentNeedsNewerHost()
+  ).then(
+    () => true,
+    () => false
+  )
+}
+
+/** Writes `content` as the path's index entry: staging or unstaging selected ranges. */
+export async function stageRuntimeGitContent(
+  context: RuntimeGitContext,
+  filePath: string,
+  content: string
+): Promise<void> {
+  const pinned = await assertRuntimeGitCapability(
+    context,
+    GIT_STAGE_CONTENT_RUNTIME_CAPABILITY,
+    stageContentNeedsNewerHost()
+  )
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
+    await window.api.git.stageContent({
+      worktreePath: resolveLocalWorktreePath(context),
+      filePath,
+      content,
+      connectionId: context.connectionId
+    })
+    return
+  }
+  await callRuntimeRpc(
+    context.target,
+    'git.stageContent',
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePath, content },
+    { timeoutMs: 15_000, ...pinned }
+  )
+}
+
 export async function resolveRuntimeGitConflict(
   context: RuntimeGitContext,
   filePath: string,
   resolution: ConflictResolution
 ): Promise<void> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     await window.api.git.resolveConflict({
       worktreePath: resolveLocalWorktreePath(context),
       filePath,
@@ -70,7 +123,7 @@ export async function bulkStageRuntimeGitPaths(
   filePaths: string[]
 ): Promise<void> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     await window.api.git.bulkStage({
       worktreePath: resolveLocalWorktreePath(context),
       filePaths,
@@ -93,7 +146,7 @@ export async function stageRuntimeGitWorktreeScope(
 ): Promise<void> {
   const target = context.target
   // Why no paths: an older host strips `scope` and stages `filePaths`, so an empty list makes that a no-op.
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     await window.api.git.bulkStage({
       worktreePath: resolveLocalWorktreePath(context),
       filePaths: [],
@@ -116,7 +169,7 @@ export async function unstageRuntimeGitPath(
   filePath: string
 ): Promise<void> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     await window.api.git.unstage({
       worktreePath: resolveLocalWorktreePath(context),
       filePath,
@@ -137,7 +190,7 @@ export async function bulkUnstageRuntimeGitPaths(
   filePaths: string[]
 ): Promise<void> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     await window.api.git.bulkUnstage({
       worktreePath: resolveLocalWorktreePath(context),
       filePaths,
@@ -158,7 +211,7 @@ export async function bulkDiscardRuntimeGitPaths(
   filePaths: string[]
 ): Promise<void> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     await window.api.git.bulkDiscard({
       worktreePath: resolveLocalWorktreePath(context),
       filePaths,
@@ -179,7 +232,7 @@ export async function discardRuntimeGitPath(
   filePath: string
 ): Promise<void> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     await window.api.git.discard({
       worktreePath: resolveLocalWorktreePath(context),
       filePath,
@@ -200,7 +253,7 @@ export async function getRuntimeGitRemoteFileUrl(
   args: { relativePath: string; line: number; endLine?: number }
 ): Promise<string | null> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return window.api.git.remoteFileUrl({
       worktreePath: resolveLocalWorktreePath(context),
       relativePath: args.relativePath,
@@ -227,7 +280,7 @@ export async function getRuntimeGitRemoteCommitUrl(
   args: { sha: string }
 ): Promise<string | null> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
+  if (!usesRuntimeGitRpc(context) || !context.worktreeId) {
     return window.api.git.remoteCommitUrl({
       worktreePath: resolveLocalWorktreePath(context),
       sha: args.sha,

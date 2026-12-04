@@ -30,6 +30,8 @@ import {
 } from '../files/lazy-runtime-file-transfer-commands'
 import { LazyRuntimeFileWatches } from '../files/watch/lazy-runtime-file-watches'
 import type { RuntimeFileCommandHost } from '../files/file-command-host'
+import { parseFolderNestedGitSelector } from '../../../shared/folder-workspaces/folder-nested-git'
+import { joinWorktreeRelativePath } from '../files/paths/runtime-relative-paths'
 
 export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreservedBranchCleanup {
   protected abstract hydrateHeadlessMobileSessionTabsFromWorkspaceSession(
@@ -52,7 +54,10 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
   } | null>
   abstract resolveTerminalCwd(handle: string): Promise<string | null>
   abstract resolveTerminalFileUriHostname(handle: string): string | null
-  protected abstract resolveRuntimeGitTarget(worktreeSelector: string): Promise<{
+  protected abstract resolveRuntimeGitTarget(
+    worktreeSelector: string,
+    options?: { allowLinkedWorktree?: boolean }
+  ): Promise<{
     worktree: ResolvedWorktree
     repo?: Repo
     executionHostId: ExecutionHostId
@@ -95,6 +100,25 @@ export abstract class OrcaRuntimeWithFileCommands extends OrcaRuntimeWithPreserv
             executionHostId: LOCAL_EXECUTION_HOST_ID
           }
         : this.resolveRuntimeFileTarget(selector)
+    },
+    resolveNestedRepoFileTarget: async (selector) => {
+      const parsed = parseFolderNestedGitSelector(selector)
+      if (!parsed) {
+        throw new Error('selector_not_found')
+      }
+      // The Git resolver proves a repo inside the folder root and returns its canonical path.
+      const { worktree, executionHostId } = await this.resolveRuntimeGitTarget(selector)
+      // Authorization matches registered roots as spelled, so a linked folder root must keep its spelling.
+      const folder = await this.resolveRuntimeFileTarget(parsed.folderSelector)
+      return {
+        worktree: {
+          ...worktree,
+          id: selector.startsWith('id:') ? selector.slice(3) : selector,
+          path: joinWorktreeRelativePath(folder.worktree.path, parsed.relativePath)
+        },
+        executionHostId,
+        repoRealPath: worktree.path
+      }
     },
     resolveKnownWorkspaceFileTarget: (absolutePath, executionHostId) =>
       this.resolveKnownWorkspaceFileTarget(absolutePath, executionHostId),

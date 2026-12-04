@@ -12,6 +12,7 @@ import type {
   RebaseFromBaseResult
 } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type { GitSubmoduleAction } from '../../../../shared/git/submodules/git-submodule-action'
 import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
 import type { LocalGitProvider } from '../../../providers/git/local-provider'
@@ -110,6 +111,20 @@ export class RuntimeGitSyncCommands {
     return {
       autoStash: await requireRuntimeGitProvider(target).readRebaseAutoStash(target.worktree.path)
     }
+  }
+
+  async runRuntimeGitSubmoduleAction(
+    worktreeSelector: string,
+    action: GitSubmoduleAction,
+    options?: { signal?: AbortSignal; onStderr?: (chunk: string) => void }
+  ): Promise<{ ok: true }> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    await requireRuntimeGitProvider(target).runSubmoduleAction(
+      target.worktree.path,
+      action,
+      options
+    )
+    return { ok: true }
   }
 
   async getRuntimeGitUpstreamStatus(
@@ -239,13 +254,14 @@ export class RuntimeGitSyncCommands {
 
   async commitRuntimeGit(
     worktreeSelector: string,
-    message: string
+    message: string,
+    options?: { amend?: boolean }
   ): Promise<{ success: boolean; error?: string }> {
     if (message.trim().length === 0) {
       throw new Error('Commit message is required')
     }
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    return requireRuntimeGitProvider(target).commit(target.worktree.path, message)
+    return requireRuntimeGitProvider(target).commit(target.worktree.path, message, options)
   }
 
   async createRuntimeGitBranch(worktreeSelector: string, name: string, startPoint: string) {

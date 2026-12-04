@@ -219,6 +219,9 @@ export function createWebUiApi(): WebUiApi {
     onToggleFloatingTerminal: () => noopUnsubscribe,
     onTerminalShortcutCaptured: () => noopUnsubscribe,
     onOpenQuickOpen: () => noopUnsubscribe,
+    // No desktop main process owns window chords here.
+    runWindowShortcutAction: () => {},
+    onOpenCommandPalette: () => noopUnsubscribe,
     onToggleQuickCommandsMenu: () => noopUnsubscribe,
     onOpenTasks: () => noopUnsubscribe,
     onOpenNewWorkspace: () => noopUnsubscribe,
