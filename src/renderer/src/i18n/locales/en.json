@@ -814,6 +814,7 @@
       "loading": "Loading...",
       "emptyFolder": "Empty folder",
       "loadFailed": "Unable to list directory",
+      "openFailed": "Unable to open file",
       "loadMore": "Load more..."
     },
     "gitRevision": {

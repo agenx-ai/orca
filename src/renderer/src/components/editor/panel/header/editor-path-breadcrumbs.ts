@@ -53,7 +53,7 @@ function isCombinedDiffFile(file: Pick<OpenFile, 'mode' | 'diffSource'>): boolea
   )
 }
 
-/** Virtual tabs, untitled buffers, combined diffs, and outside-project tabs do not show breadcrumb pickers. */
+/** Virtual tabs, untitled buffers, combined diffs, and outside-project tabs (without support) do not show breadcrumb pickers. */
 export function isBreadcrumbEligibleFile(
   file: Pick<
     OpenFile,
@@ -68,7 +68,8 @@ export function isBreadcrumbEligibleFile(
     | 'readOnly'
     | 'liveTail'
     | 'runtimeEnvironmentId'
-  >
+  >,
+  options: { allowOutsideProjectPath?: boolean } = {}
 ): boolean {
   if (isVirtualEditorFile(file)) {
     return false
@@ -79,11 +80,17 @@ export function isBreadcrumbEligibleFile(
   if (file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID || isClientLocalReadOnlyTab(file)) {
     return false
   }
-  if (file.externalSshTargetId !== undefined || file.terminalArtifactGrantId !== undefined) {
+  if (file.externalSshTargetId !== undefined) {
+    return false
+  }
+  if (file.terminalArtifactGrantId !== undefined && options.allowOutsideProjectPath !== true) {
     return false
   }
   // Files opened outside the project (including via escaping in-project symlinks) store absolute relativePath.
-  if (file.relativePath === file.filePath || isRuntimePathAbsolute(file.relativePath)) {
+  if (
+    (file.relativePath === file.filePath || isRuntimePathAbsolute(file.relativePath)) &&
+    options.allowOutsideProjectPath !== true
+  ) {
     return false
   }
   return !isCombinedDiffFile(file)

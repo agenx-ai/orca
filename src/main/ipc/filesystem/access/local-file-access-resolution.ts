@@ -178,6 +178,9 @@ function parseLocalFileAccess(access: unknown): LocalFileAccess | undefined {
   if (access.kind === 'user-file') {
     return { kind: 'user-file' }
   }
+  if (access.kind === 'user-directory') {
+    return { kind: 'user-directory' }
+  }
   if (access.kind === 'chat-image') {
     return { kind: 'chat-image' }
   }
@@ -220,6 +223,11 @@ function declaredKindRule(
     case 'user-file':
       // Only the opened document itself receives rename access; listings need a project folder link.
       return operation !== 'import-into' && operation !== 'list'
+        ? async (targetPath) => resolveUserNamedLocalPath(targetPath)
+        : undefined
+    case 'user-directory':
+      // Why: breadcrumb navigation names an absolute folder explicitly; it never widens other entry points.
+      return operation === 'list'
         ? async (targetPath) => resolveUserNamedLocalPath(targetPath)
         : undefined
     case 'document-resource':

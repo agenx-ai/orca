@@ -11,6 +11,7 @@ import {
   getFileExplorerOperationRoute
 } from '../../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
 import type { TreeNode } from '../../../right-sidebar/file-explorer/tree/file-explorer-types'
+import { openQuickOpenFile } from '../../../file-actions/quick-open/quick-open-file-navigation'
 
 const getAppStoreState = () => useAppStore.getState()
 
@@ -18,7 +19,8 @@ export async function statBreadcrumbSymlinkTarget(
   ownerWorktreeId: string,
   worktreePath: string,
   nodePath: string,
-  executionHostId?: ExecutionHostId
+  executionHostId?: ExecutionHostId,
+  outsideProject = false
 ): Promise<{ isDirectory: boolean; escapesWorktree?: boolean } | null> {
   try {
     const owner = getFileExplorerOperationOwner(ownerWorktreeId, executionHostId)
@@ -33,7 +35,8 @@ export async function statBreadcrumbSymlinkTarget(
         worktreePath,
         connectionId: route.connectionId
       },
-      nodePath
+      nodePath,
+      { allowOutsideWorkspace: outsideProject }
     )
   } catch {
     // Let the editor report unresolved target errors instead of dead-ending the click.
@@ -60,6 +63,29 @@ export function openBreadcrumbFileInCurrentGroup(args: {
     openFile: state.openFile,
     openOptions: placement
   })
+}
+
+/** Opens an outside-project file through the direct-path flow, in the group the breadcrumb was opened from. */
+export async function openOutsideProjectBreadcrumbFile(args: {
+  activeFile: OpenFile
+  viewStateId?: string
+  ownerWorktreeId: string
+  worktreePath: string
+  node: TreeNode
+  /** Fails the pending open once a newer click or a closed dropdown supersedes it. */
+  assertInteractionCurrent?: () => void
+}): Promise<void> {
+  const state = getAppStoreState()
+  const placement = editorViewPlacement(state, args.activeFile, args.viewStateId)
+  await openQuickOpenFile(
+    args.node.path,
+    args.ownerWorktreeId,
+    args.worktreePath,
+    { pathQuery: args.node.path },
+    undefined,
+    args.assertInteractionCurrent,
+    { openOptions: { ...placement, preview: true, focusEditor: true } }
+  )
 }
 
 export function showSymlinkOpenErrorToast(t: Translate): void {

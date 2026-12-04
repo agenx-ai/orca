@@ -24534,6 +24534,7 @@
       "loading": "正在加载...",
       "emptyFolder": "空文件夹",
       "loadFailed": "无法读取目录",
+      "openFailed": "无法打开文件",
       "loadMore": "加载更多..."
     },
     "gitRevision": {

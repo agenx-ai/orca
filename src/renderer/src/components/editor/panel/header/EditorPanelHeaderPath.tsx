@@ -12,7 +12,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
-import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
@@ -20,7 +19,6 @@ import {
   hasOpenFileExecutionHostEvidence
 } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
@@ -28,12 +26,10 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-a
 import { workingFileOwner } from '../editor-working-file-owner'
 import { useEditorHeaderFileRename } from './editor-header-file-rename'
 import { getEditorHeaderCopyState } from './editor-header'
-import {
-  buildBreadcrumbSegments,
-  getBreadcrumbFileSuffix,
-  isBreadcrumbEligibleFile
-} from './editor-path-breadcrumbs'
+import { buildBreadcrumbSegments, getBreadcrumbFileSuffix } from './editor-path-breadcrumbs'
+import { buildOutsideProjectBreadcrumbSegments } from './editor-path-breadcrumbs-outside'
 import { splitPathForDisplay } from './editor-path-display'
+import { useOutsideProjectBreadcrumb } from './use-outside-project-breadcrumb'
 import { EditorBreadcrumbPicker } from './EditorBreadcrumbPicker'
 import { EditorFileLocationMenuItems } from './EditorFileLocationMenuItems'
 
@@ -76,15 +72,30 @@ export function EditorPanelHeaderPath({
     : undefined
   const worktree = useWorktreeById(owner.worktreeId, executionHostId)
   const worktreePath = worktree?.path ?? null
-  const isOutsideProjectLocalTab = useAppStore(
-    (state) => editorTabFileAccess(state, activeFile) !== undefined
-  )
-  const eligibleForBreadcrumbs = !isOutsideProjectLocalTab && isBreadcrumbEligibleFile(activeFile)
-  const breadcrumbSegments = useMemo(
-    () =>
-      eligibleForBreadcrumbs ? buildBreadcrumbSegments(worktreePath, activeFile.filePath) : null,
-    [activeFile.filePath, eligibleForBreadcrumbs, worktreePath]
-  )
+  const {
+    normalizedFilePath,
+    outsideProjectPathSupported,
+    outsideProjectPathFlavor,
+    outsideProjectEnvironmentId,
+    eligibleForBreadcrumbs
+  } = useOutsideProjectBreadcrumb({ activeFile, worktreePath })
+  const breadcrumbSegments = useMemo(() => {
+    if (!eligibleForBreadcrumbs) {
+      return null
+    }
+    if (!outsideProjectPathSupported) {
+      return buildBreadcrumbSegments(worktreePath, normalizedFilePath)
+    }
+    return outsideProjectPathFlavor === null
+      ? null
+      : buildOutsideProjectBreadcrumbSegments(normalizedFilePath, outsideProjectPathFlavor)
+  }, [
+    eligibleForBreadcrumbs,
+    normalizedFilePath,
+    outsideProjectPathFlavor,
+    outsideProjectPathSupported,
+    worktreePath
+  ])
   const lastSegment = breadcrumbSegments?.at(-1)
   const lastSegmentPath = lastSegment?.path ?? null
   const fileSuffix = lastSegment ? getBreadcrumbFileSuffix(activeFile, lastSegment.name, t) : ''
@@ -255,6 +266,13 @@ export function EditorPanelHeaderPath({
                           executionHostId={executionHostId}
                           worktreePath={worktreePath}
                           segment={segment}
+                          outsideProject={outsideProjectPathSupported}
+                          {...(outsideProjectEnvironmentId === null
+                            ? {}
+                            : { outsideProjectEnvironmentId })}
+                          {...(outsideProjectPathSupported && outsideProjectPathFlavor !== null
+                            ? { outsideProjectPathFlavor }
+                            : {})}
                           onClose={() => setOpenTarget(null)}
                         />
                       ) : null}

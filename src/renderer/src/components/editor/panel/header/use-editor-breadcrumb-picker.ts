@@ -1,25 +1,29 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { getFileExplorerOperationOwner } from '../../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
-import { readFileExplorerDirectory } from '../../../right-sidebar/file-explorer/tree/file-explorer-directory-listing'
+import type { FilesystemPathFlavor } from '../../../../../../shared/file-access/filesystem-path-flavor'
 import type { TreeNode } from '../../../right-sidebar/file-explorer/tree/file-explorer-types'
 import {
   openBreadcrumbFileInCurrentGroup,
+  openOutsideProjectBreadcrumbFile,
   showSymlinkOpenErrorToast,
   statBreadcrumbSymlinkTarget
 } from './editor-breadcrumb-open-action'
 import {
-  breadcrumbEntriesToTreeNodes,
   flattenBreadcrumbTree,
-  markBreadcrumbSymlinkAsDirectory,
-  mergeUniqueBreadcrumbNodes,
   type BreadcrumbSegment,
   type BreadcrumbTreeDirState,
   type BreadcrumbVisibleRow
 } from './editor-path-breadcrumbs'
+import { shouldOpenBreadcrumbNodeDirectly } from './editor-path-breadcrumbs-outside'
+import {
+  BreadcrumbInteractionQueue,
+  BreadcrumbInteractionSupersededError
+} from './breadcrumb-interaction-guard'
+import { useBreadcrumbDirectoryTree } from './use-breadcrumb-directory-tree'
 
 export type UseEditorBreadcrumbPickerParams = {
   activeFile: OpenFile
@@ -28,6 +32,12 @@ export type UseEditorBreadcrumbPickerParams = {
   executionHostId?: ExecutionHostId
   worktreePath: string
   segment: BreadcrumbSegment
+  /** The active file lies outside the project; every listed directory does too. */
+  outsideProject?: boolean
+  /** Owner environment for an outside-project file; its server directory browser lists the folders. */
+  outsideProjectEnvironmentId?: string
+  /** Spelling the owner host uses for paths, so server reads keep it. */
+  outsideProjectPathFlavor?: FilesystemPathFlavor
   onClose: () => void
 }
 
@@ -50,193 +60,60 @@ export function useEditorBreadcrumbPicker({
   executionHostId,
   worktreePath,
   segment,
+  outsideProject = false,
+  outsideProjectEnvironmentId,
+  outsideProjectPathFlavor,
   onClose
 }: UseEditorBreadcrumbPickerParams): UseEditorBreadcrumbPickerResult {
   const t = useTranslate()
-  const [dirCache, setDirCache] = useState<Record<string, BreadcrumbTreeDirState>>(() => ({
-    [segment.parentDirPath]: { children: [], loading: true }
-  }))
-  const [expandedDirs, setExpandedDirs] = useState<Set<string>>(() => new Set())
-  const [focusedPath, setFocusedPath] = useState<string | null>(segment.path)
-  const mountedRef = useRef(true)
-
+  const {
+    dirCache,
+    expandedDirs,
+    focusedPath,
+    setFocusedPath,
+    mountedRef,
+    rootLoading,
+    loadDirectory,
+    loadMoreDirectory,
+    toggleFolder,
+    markDirectoryFromSymlink
+  } = useBreadcrumbDirectoryTree({
+    ownerWorktreeId,
+    executionHostId,
+    worktreePath,
+    segment,
+    outsideProject,
+    ...(outsideProjectEnvironmentId === undefined ? {} : { outsideProjectEnvironmentId }),
+    ...(outsideProjectPathFlavor === undefined ? {} : { outsideProjectPathFlavor })
+  })
+  const interactionQueueRef = useRef<BreadcrumbInteractionQueue | null>(null)
+  if (interactionQueueRef.current === null) {
+    interactionQueueRef.current = new BreadcrumbInteractionQueue()
+  }
   useEffect(() => {
-    mountedRef.current = true
-    return () => {
-      mountedRef.current = false
-    }
+    const queue = interactionQueueRef.current
+    return () => queue?.invalidate()
   }, [])
-
-  const loadDirectory = useCallback(
-    async (
-      dirPath: string,
-      parentDepth: number,
-      options?: { followProjectFolderLink?: boolean; parentOutsideProject?: boolean }
-    ): Promise<boolean> => {
-      setDirCache((prev) => ({
-        ...prev,
-        [dirPath]: {
-          children: prev[dirPath]?.children ?? [],
-          loading: true,
-          more: prev[dirPath]?.more,
-          operationOwner: prev[dirPath]?.operationOwner,
-          outsideProject: prev[dirPath]?.outsideProject
-        }
-      }))
-      try {
-        const operationOwner = getFileExplorerOperationOwner(ownerWorktreeId, executionHostId)
-        const listing = await readFileExplorerDirectory(ownerWorktreeId, worktreePath, dirPath, {
-          wakeWslDistro: true,
-          operationOwner,
-          ...(options?.followProjectFolderLink ? { followProjectFolderLink: true } : {})
-        })
-        if (!mountedRef.current) {
-          return false
-        }
-        const outsideProject =
-          options?.parentOutsideProject === true || listing.outsideProject === true
-        const children = breadcrumbEntriesToTreeNodes(
-          listing.entries,
-          dirPath,
-          parentDepth,
-          worktreePath,
-          listing.operationOwner,
-          segment.path,
-          outsideProject
-        )
-        const nextEntry: BreadcrumbTreeDirState = {
-          children,
-          loading: false,
-          more: listing.more,
-          operationOwner: listing.operationOwner
-        }
-        if (outsideProject) {
-          nextEntry.outsideProject = true
-        }
-        setDirCache((prev) => ({ ...prev, [dirPath]: nextEntry }))
-        return true
-      } catch (error) {
-        if (!mountedRef.current) {
-          return false
-        }
-        const message = extractIpcErrorMessage(
-          error,
-          t('editor.breadcrumbs.loadFailed', 'Unable to list directory')
-        )
-        setDirCache((prev) => ({
-          ...prev,
-          [dirPath]: { children: prev[dirPath]?.children ?? [], loading: false, error: message }
-        }))
-        return false
-      }
-    },
-    [executionHostId, ownerWorktreeId, segment.path, t, worktreePath]
-  )
-
-  const loadMoreDirectory = useCallback(
-    async (dirPath: string, depth: number): Promise<void> => {
-      const current = dirCache[dirPath]
-      if (!current?.more || current.loading) {
-        return
-      }
-      setDirCache((prev) => ({
-        ...prev,
-        [dirPath]: { ...current, loading: true, error: undefined }
-      }))
-      try {
-        const operationOwner = getFileExplorerOperationOwner(ownerWorktreeId, executionHostId)
-        const listing = await readFileExplorerDirectory(ownerWorktreeId, worktreePath, dirPath, {
-          paged: true,
-          after: current.more.after,
-          wakeWslDistro: true,
-          operationOwner
-        })
-        if (!mountedRef.current) {
-          return
-        }
-        const outsideProject = current.outsideProject === true || listing.outsideProject === true
-        const incoming = breadcrumbEntriesToTreeNodes(
-          listing.entries,
-          dirPath,
-          depth - 1,
-          worktreePath,
-          listing.operationOwner,
-          segment.path,
-          outsideProject
-        )
-        setDirCache((prev) => {
-          const latest = prev[dirPath]
-          const nextEntry: BreadcrumbTreeDirState = {
-            children: mergeUniqueBreadcrumbNodes(latest?.children ?? [], incoming),
-            loading: false,
-            more: listing.more,
-            operationOwner: listing.operationOwner
-          }
-          if (outsideProject) {
-            nextEntry.outsideProject = true
-          }
-          return { ...prev, [dirPath]: nextEntry }
-        })
-      } catch (error) {
-        if (!mountedRef.current) {
-          return
-        }
-        const message = extractIpcErrorMessage(
-          error,
-          t('editor.breadcrumbs.loadFailed', 'Unable to list directory')
-        )
-        setDirCache((prev) => ({
-          ...prev,
-          [dirPath]: { ...(prev[dirPath] ?? current), loading: false, error: message }
-        }))
-      }
-    },
-    [dirCache, executionHostId, ownerWorktreeId, segment.path, t, worktreePath]
-  )
-
-  useEffect(() => {
-    void loadDirectory(segment.parentDirPath, -1)
-  }, [loadDirectory, segment.parentDirPath])
-
-  const toggleFolder = useCallback(
-    (node: TreeNode): void => {
-      setFocusedPath(node.path)
-      if (expandedDirs.has(node.path)) {
-        setExpandedDirs((prev) => {
-          const next = new Set(prev)
-          next.delete(node.path)
-          return next
-        })
-        return
-      }
-      setExpandedDirs((prev) => new Set(prev).add(node.path))
-      const existing = dirCache[node.path]
-      if (!existing || existing.error !== undefined) {
-        void loadDirectory(node.path, node.depth, {
-          followProjectFolderLink: node.isSymlink === true || node.outsideProject === true,
-          parentOutsideProject: node.outsideProject === true
-        })
-      }
-    },
-    [dirCache, expandedDirs, loadDirectory]
-  )
 
   const activateNode = useCallback(
     async (node: TreeNode): Promise<void> => {
+      const interaction = interactionQueueRef.current!.begin()
       setFocusedPath(node.path)
       if (node.isDirectory) {
         toggleFolder(node)
         return
       }
+      const isCurrent = (): boolean => mountedRef.current && interaction.isCurrent()
       let escapesWorktree = false
       if (node.isSymlink) {
         const target = await statBreadcrumbSymlinkTarget(
           ownerWorktreeId,
           worktreePath,
           node.path,
-          executionHostId
+          executionHostId,
+          outsideProject
         )
-        if (!mountedRef.current) {
+        if (!isCurrent()) {
           return
         }
         escapesWorktree = target?.escapesWorktree === true
@@ -245,16 +122,47 @@ export function useEditorBreadcrumbPicker({
             followProjectFolderLink: true,
             parentOutsideProject: node.outsideProject === true || escapesWorktree
           })
+          if (!isCurrent()) {
+            return
+          }
           if (loaded) {
-            setDirCache((prev) => markBreadcrumbSymlinkAsDirectory(prev, node.path))
-            setExpandedDirs((prev) => new Set(prev).add(node.path))
+            markDirectoryFromSymlink(node.path)
           } else {
             showSymlinkOpenErrorToast(t)
           }
           return
         }
       }
+      if (shouldOpenBreadcrumbNodeDirectly(outsideProject)) {
+        // Why: outside-project files need the host grant or user-named access the direct-path open mints.
+        try {
+          await openOutsideProjectBreadcrumbFile({
+            activeFile,
+            ...(viewStateId === undefined ? {} : { viewStateId }),
+            ownerWorktreeId,
+            worktreePath,
+            node,
+            assertInteractionCurrent: interaction.assertCurrent
+          })
+        } catch (error) {
+          if (error instanceof BreadcrumbInteractionSupersededError) {
+            return
+          }
+          if (!isCurrent()) {
+            return
+          }
+          toast.error(
+            extractIpcErrorMessage(error, t('editor.breadcrumbs.openFailed', 'Unable to open file'))
+          )
+          return
+        }
+        if (isCurrent()) {
+          onClose()
+        }
+        return
+      }
       if (
+        interaction.isCurrent() &&
         openBreadcrumbFileInCurrentGroup({
           activeFile,
           viewStateId,
@@ -271,8 +179,12 @@ export function useEditorBreadcrumbPicker({
       activeFile,
       executionHostId,
       loadDirectory,
+      markDirectoryFromSymlink,
+      mountedRef,
       onClose,
+      outsideProject,
       ownerWorktreeId,
+      setFocusedPath,
       t,
       toggleFolder,
       viewStateId,
@@ -290,7 +202,7 @@ export function useEditorBreadcrumbPicker({
     expandedDirs,
     focusedPath,
     setFocusedPath,
-    rootLoading: dirCache[segment.parentDirPath]?.loading === true,
+    rootLoading,
     rows,
     toggleFolder,
     activateNode,

@@ -7,6 +7,7 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import type { FilesystemPathFlavor } from '../../../../../../shared/file-access/filesystem-path-flavor'
 import {
   findBreadcrumbRowIndexByPath,
   type BreadcrumbSegment,
@@ -21,6 +22,12 @@ type EditorBreadcrumbPickerProps = {
   executionHostId?: ExecutionHostId
   worktreePath: string
   segment: BreadcrumbSegment
+  /** The active file lies outside the project; every listed directory does too. */
+  outsideProject?: boolean
+  /** Owner environment for an outside-project file; its server directory browser lists the folders. */
+  outsideProjectEnvironmentId?: string
+  /** Spelling the owner host uses for paths, so server reads keep it. */
+  outsideProjectPathFlavor?: FilesystemPathFlavor
   onClose: () => void
 }
 
@@ -31,6 +38,9 @@ export function EditorBreadcrumbPicker({
   executionHostId,
   worktreePath,
   segment,
+  outsideProject = false,
+  outsideProjectEnvironmentId,
+  outsideProjectPathFlavor,
   onClose
 }: EditorBreadcrumbPickerProps): React.JSX.Element {
   const t = useTranslate()
@@ -51,6 +61,9 @@ export function EditorBreadcrumbPicker({
     executionHostId,
     worktreePath,
     segment,
+    outsideProject,
+    ...(outsideProjectEnvironmentId === undefined ? {} : { outsideProjectEnvironmentId }),
+    ...(outsideProjectPathFlavor === undefined ? {} : { outsideProjectPathFlavor }),
     onClose
   })
   const listRef = useRef<HTMLDivElement | null>(null)

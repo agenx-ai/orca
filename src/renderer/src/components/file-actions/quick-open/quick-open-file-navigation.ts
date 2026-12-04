@@ -26,7 +26,18 @@ import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
 } from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+import type { OpenFileOptions } from '@/store/slices/editor/types/editor-files-slice'
 import { translate } from '@/i18n/i18n'
+
+type QuickOpenFileOpenOptions = Pick<
+  OpenFileOptions,
+  | 'placementWorkspaceId'
+  | 'targetGroupId'
+  | 'executionHostId'
+  | 'preview'
+  | 'focusEditor'
+  | 'suppressActiveRuntimeFallback'
+>
 
 export async function openQuickOpenFile(
   selectedPath: string,
@@ -35,7 +46,7 @@ export async function openQuickOpenFile(
   navigation: QuickOpenQueryTarget,
   rawQuery?: string,
   assertInteractionCurrent: () => void = () => {},
-  options: { allowDirectAbsolute?: boolean } = {}
+  options: { allowDirectAbsolute?: boolean; openOptions?: QuickOpenFileOpenOptions } = {}
 ): Promise<void> {
   const guard = captureFileExplorerOperationGuard(
     worktreeId,
@@ -162,7 +173,7 @@ export async function openQuickOpenFile(
   }
   assertCurrent()
   const store = useAppStore.getState()
-  const fileId = store.openFile({
+  const file = {
     filePath,
     relativePath,
     worktreeId,
@@ -174,8 +185,11 @@ export async function openQuickOpenFile(
       ? { terminalArtifactGrantId, ...(grantReadOnly ? { readOnly: true } : {}) }
       : {}),
     language: detectLanguage(filePath),
-    mode: 'edit'
-  })
+    mode: 'edit' as const
+  }
+  const fileId = options.openOptions
+    ? store.openFile(file, options.openOptions)
+    : store.openFile(file)
   if (!literalSelected && navigation.line !== undefined) {
     if (detectLanguage(filePath) === 'markdown') {
       useAppStore.getState().setMarkdownViewMode(fileId, 'source')
