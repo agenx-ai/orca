@@ -11857,7 +11857,6 @@
             "scopeUncommitted": "Não commitadas",
             "scopeAllChanges": "Todas as alterações",
             "scopeNone": "Nenhuma",
-            "scopeShowAll": "Mostrar todas as alterações",
             "scopeBranchCommits": "Commits nesta branch",
             "scopeRecentCommits": "Commits recentes",
             "scopeCompareTo": "Comparar com {{ref}}",

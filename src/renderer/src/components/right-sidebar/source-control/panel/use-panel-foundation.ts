@@ -39,7 +39,6 @@ export function useSourceControlPanelFoundation() {
     gitStatusLoaded,
     isBranchVisible,
     isFolder,
-    isMac,
     openSettingsPage,
     openSettingsTarget,
     refreshActiveGitStatusAfterMutation,
@@ -74,7 +73,6 @@ export function useSourceControlPanelFoundation() {
     isFolder,
     // History feeds only the scope menu and a picked commit's existence check.
     isGitHistoryNeeded: changeScopeMenuOpen || changeScope.kind === 'commit',
-    isMac,
     refreshActiveGitStatusAfterMutation,
     remoteActionError,
     repositoryHuge,

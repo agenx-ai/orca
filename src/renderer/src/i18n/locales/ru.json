@@ -16164,7 +16164,6 @@
             "scopeUncommitted": "Незакоммиченные",
             "scopeAllChanges": "Все изменения",
             "scopeNone": "Нет",
-            "scopeShowAll": "Показать все изменения",
             "scopeBranchCommits": "Коммиты в этой ветке",
             "scopeRecentCommits": "Последние коммиты",
             "scopeCompareTo": "Сравнить с {{ref}}",

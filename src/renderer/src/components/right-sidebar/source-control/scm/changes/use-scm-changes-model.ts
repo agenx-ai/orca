@@ -112,6 +112,7 @@ export function useScmChangesModel(
       amendBlocked,
       upstream: model.remoteStatusForActions ?? model.remoteStatus,
       syncAction: statusBar.view?.sync?.action ?? null,
+      publishBlocked: statusBar.view?.sync?.blockedReason === 'no-remote',
       operation: operationState,
       writeBlockedReason
     },

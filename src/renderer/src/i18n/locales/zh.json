@@ -14959,7 +14959,6 @@
             "scopeUncommitted": "未提交",
             "scopeAllChanges": "所有更改",
             "scopeNone": "无",
-            "scopeShowAll": "显示所有更改",
             "scopeBranchCommits": "此分支上的提交",
             "scopeRecentCommits": "最近提交",
             "scopeCompareTo": "与 {{ref}} 比较",
@@ -24841,7 +24840,6 @@
       "mergeChanges": "合并更改",
       "openFile": "打开文件",
       "messagePlaceholder": "消息（按 {{shortcut}} 在“{{branch}}”上提交）",
-      "noChanges": "没有可提交的更改。",
       "stageAllAndCommitTitle": "暂存所有更改并提交",
       "smartCommitTitle": "没有可提交的暂存更改。",
       "smartCommitDescription": "是否要暂存所有更改并直接提交？",
@@ -24856,7 +24854,9 @@
       "addToGitignore": "添加到 .gitignore",
       "addToGitignoreFailed": "无法添加到 .gitignore",
       "gitignoreSymlink": "仓库的 .gitignore 是符号链接，未做修改。",
-      "gitignoreNotUtf8": "仓库的 .gitignore 不是 UTF-8 文本，未做修改。"
+      "gitignoreNotUtf8": "仓库的 .gitignore 不是 UTF-8 文本，未做修改。",
+      "noRemote": "此仓库没有配置远程仓库。",
+      "scopeMenu": "范围"
     },
     "statusBar": {
       "syncWithCounts": "{{action}} {{counts}}"

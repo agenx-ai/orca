@@ -1,10 +1,14 @@
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { selectScmPersistKey, useScmSelection } from '@/lib/source-control/scm-view/scm-view-store'
+import {
+  selectScmPersistKey,
+  useScmActiveRepo,
+  useScmSelection
+} from '@/lib/source-control/scm-view/scm-view-store'
 import { normalizeSourceControlViewMode } from '../../commit/commit-drafts'
 import {
   SourceControlBranchCompareMenuItems,
@@ -12,11 +16,20 @@ import {
   type SourceControlBranchCompareMenuActions
 } from '../../panel/header-overflow-menu'
 import { getNextSourceControlViewMode } from '../../panel/header-toolbar'
-import { SourceControlFilterRow, SourceControlFilterToggle } from '../../panel/file-filter-controls'
+import {
+  SourceControlFilterRow,
+  SourceControlFilterToggle,
+  useSourceControlFilterToggleFocus
+} from '../../panel/file-filter-controls'
 import type { ScmPaneSpec } from '../panes/scm-pane-stack'
 import type { ScmRepo } from '../repos/scm-repo-types'
 import { ScmChangesPaneContext, type ScmChangesPaneState } from './scm-changes-context'
 import { ScmChangesRepoNode } from './scm-changes-repo-node'
+import {
+  ScmChangesScopeSubMenu,
+  scmChangesScopeLabel,
+  type ScmChangesScopeMenuData
+} from './scm-changes-scope-menu'
 
 // VS Code's SCM decoration colors, scoped to this view so the rest of the app keeps the theme's.
 const SCM_CHANGES_DECORATION_COLORS =
@@ -24,7 +37,7 @@ const SCM_CHANGES_DECORATION_COLORS =
 
 export type ScmChangesPane = Pick<
   ScmPaneSpec,
-  'title' | 'actions' | 'persistentActions' | 'menu' | 'children'
+  'title' | 'description' | 'actions' | 'persistentActions' | 'menu' | 'children'
 >
 
 /**
@@ -41,6 +54,7 @@ export function useScmChangesPane({
 }): ScmChangesPane {
   const t = useTranslate()
   const { selectedKeys } = useScmSelection()
+  const activeRepo = useScmActiveRepo()
   const persistKey = useAppStore(selectScmPersistKey)
   const viewMode = useAppStore((state) =>
     normalizeSourceControlViewMode(state.settings?.sourceControlViewMode)
@@ -48,9 +62,31 @@ export function useScmChangesPane({
   const settingsLoaded = useAppStore((state) => state.settings !== null)
   const [filterQuery, setFilterQuery] = useState('')
   const [filterExpanded, setFilterExpanded] = useState(false)
+  const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const [titleSlot, setTitleSlot] = useState<HTMLSpanElement | null>(null)
   const [menuActions, setMenuActions] = useState<SourceControlBranchCompareMenuActions | null>(null)
+  const [scopeMenus, setScopeMenus] = useState<ReadonlyMap<string, ScmChangesScopeMenuData>>(
+    () => new Map()
+  )
+  const publishScopeMenu = useCallback((repoKey: string, data: ScmChangesScopeMenuData | null) => {
+    setScopeMenus((previous) => {
+      if (data === null) {
+        if (!previous.has(repoKey)) {
+          return previous
+        }
+        const next = new Map(previous)
+        next.delete(repoKey)
+        return next
+      }
+      if (previous.get(repoKey) === data) {
+        return previous
+      }
+      const next = new Map(previous)
+      next.set(repoKey, data)
+      return next
+    })
+  }, [])
   // The filter belongs to the workspace whose repos it narrows.
   const [filterScope, setFilterScope] = useState(persistKey)
   if (filterScope !== persistKey) {
@@ -62,6 +98,10 @@ export function useScmChangesPane({
   const selected = new Set(selectedKeys)
   const visible = repos.filter((repo) => selected.has(repo.key))
   const single = visible.length === 1
+  // The focused repo owns the pane's scope submenu; with no focus, the first shown repo does.
+  const scopeRepoKey =
+    visible.find((repo) => repo.key === activeRepo?.key)?.key ?? visible[0]?.key ?? null
+  const scopeMenu = scopeRepoKey ? (scopeMenus.get(scopeRepoKey) ?? null) : null
   const refreshVisible = (): void => {
     for (const repo of visible) {
       void refreshRepo(repo.key)
@@ -73,13 +113,19 @@ export function useScmChangesPane({
       setFilterQuery,
       scroller,
       titleSlot: single ? titleSlot : null,
-      publishMenu: single ? setMenuActions : null
+      publishMenu: single ? setMenuActions : null,
+      scopeMenu,
+      publishScopeMenu
     }),
-    [filterQuery, scroller, single, titleSlot]
+    [filterQuery, scroller, single, titleSlot, scopeMenu, publishScopeMenu]
   )
 
   return {
     title: t('sourceControl.changes.title', 'Changes'),
+    description:
+      scopeMenu && scopeMenu.scope.kind !== 'all'
+        ? scmChangesScopeLabel(t, scopeMenu.scope)
+        : undefined,
     actions: (
       <>
         <SourceControlFilterToggle
@@ -87,6 +133,7 @@ export function useScmChangesPane({
           filterExpanded={filterExpanded}
           embedded
           onFilterExpandedChange={setFilterExpanded}
+          ref={toggleRef}
         />
         <Button
           type="button"
@@ -106,6 +153,7 @@ export function useScmChangesPane({
     ) : undefined,
     menu: (
       <>
+        {scopeMenu ? <ScmChangesScopeSubMenu data={scopeMenu} /> : null}
         <SourceControlViewModeMenuItem
           mode={viewMode}
           disabled={!settingsLoaded}
@@ -128,15 +176,21 @@ export function useScmChangesPane({
         <div
           ref={setScroller}
           data-testid="scm-changes-pane"
-          className={`scrollbar-sleek h-full overflow-auto ${SCM_CHANGES_DECORATION_COLORS}`}
+          // scroll-pt keeps rows scrolled into view clear of the sticky filter row.
+          className={`scrollbar-sleek h-full overflow-auto ${filterExpanded ? 'scroll-pt-8' : ''} ${SCM_CHANGES_DECORATION_COLORS}`}
         >
           {filterExpanded ? (
-            <div className="flex min-w-0 items-center gap-1.5 border-b border-border px-3 py-1">
+            // Sticky so the filter stays in reach while the repo lists scroll or collapse.
+            <div
+              data-file-list-header=""
+              className="sticky top-0 z-10 flex min-w-0 items-center gap-1.5 border-b border-border bg-sidebar px-3 py-1"
+            >
               <SourceControlFilterRow
                 filterQuery={filterQuery}
                 filterExpanded={filterExpanded}
                 onFilterQueryChange={setFilterQuery}
                 onFilterExpandedChange={setFilterExpanded}
+                onCollapsed={onCollapsed}
               />
             </div>
           ) : null}
@@ -147,6 +201,7 @@ export function useScmChangesPane({
                   repo={repo}
                   single={single}
                   persistKey={persistKey}
+                  scopeMenuOpen={scopeMenus.get(repo.key)?.menuOpen ?? false}
                   onRefresh={(target) => void refreshRepo(target.key)}
                 />
               ))

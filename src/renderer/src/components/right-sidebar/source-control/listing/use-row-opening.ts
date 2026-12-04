@@ -22,16 +22,17 @@ import {
   shouldOpenSourceControlRowAsPreview,
   type SourceControlRowOpenEvent
 } from './split-open'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 
 export function useSourceControlRowOpening({
-  isMac,
+  splitOpenModifier,
   activeWorktreeId,
   worktreePath,
   visibleSelectionEntries,
   visibleBranchRowKeys,
   branchSummary
 }: {
-  isMac: boolean
+  splitOpenModifier: (event: SourceControlRowOpenEvent) => boolean
   activeWorktreeId: string | null
   worktreePath: string | null
   visibleSelectionEntries: FlatEntry[]
@@ -43,11 +44,15 @@ export function useSourceControlRowOpening({
   const placementWorkspaceId = scope?.placementWorkspaceId
   const placementId = placementWorkspaceId ?? activeWorktreeId
   const runtimeEnvironmentId = sourceControlScopeRuntimeEnvironmentId(scope)
+  const isMac = getShortcutPlatform() === 'darwin'
 
   // Modifier-click opens a right split to preserve the current pane.
-  const resolveSplitTargetGroupId = useCallback(
-    (event?: SourceControlRowOpenEvent): string | undefined => {
-      if (!event || !activeWorktreeId || !isSourceControlSplitOpenModifier(event, isMac)) {
+  const resolveSplitTargetGroupIdWith = useCallback(
+    (
+      event: SourceControlRowOpenEvent | undefined,
+      accepts: (event: SourceControlRowOpenEvent) => boolean
+    ): string | undefined => {
+      if (!event || !activeWorktreeId || !accepts(event)) {
         return undefined
       }
       const state = useAppStore.getState()
@@ -62,7 +67,20 @@ export function useSourceControlRowOpening({
         undefined
       )
     },
-    [placementId, activeWorktreeId, isMac]
+    [placementId, activeWorktreeId]
+  )
+  const resolveSplitTargetGroupId = useCallback(
+    (event?: SourceControlRowOpenEvent): string | undefined =>
+      resolveSplitTargetGroupIdWith(event, splitOpenModifier),
+    [resolveSplitTargetGroupIdWith, splitOpenModifier]
+  )
+  // Rows in a single-select list use the platform primary, Shift or Alt, as on upstream.
+  const resolveSingleSelectSplitTargetGroupId = useCallback(
+    (event?: SourceControlRowOpenEvent): string | undefined =>
+      resolveSplitTargetGroupIdWith(event, (candidate) =>
+        isSourceControlSplitOpenModifier(candidate, isMac)
+      ),
+    [resolveSplitTargetGroupIdWith, isMac]
   )
 
   // Use a primitive signature so unrelated store writes do not rerender; return null for non-editor tabs.
@@ -138,7 +156,8 @@ export function useSourceControlRowOpening({
           runtimeEnvironmentId
         },
         {
-          targetGroupId: resolveSplitTargetGroupId(event),
+          // Inline buttons sit outside the multi-select list rows, like committed rows.
+          targetGroupId: resolveSingleSelectSplitTargetGroupId(event),
           preview: false,
           placementWorkspaceId,
           executionHostId
@@ -151,7 +170,7 @@ export function useSourceControlRowOpening({
       runtimeEnvironmentId,
       activeWorktreeId,
       worktreePath,
-      resolveSplitTargetGroupId
+      resolveSingleSelectSplitTargetGroupId
     ]
   )
 
@@ -165,7 +184,8 @@ export function useSourceControlRowOpening({
       ) {
         return
       }
-      const targetGroupId = resolveSplitTargetGroupId(event)
+      // Committed rows sit outside `visibleSelectionEntries`, so they never multi-select.
+      const targetGroupId = resolveSingleSelectSplitTargetGroupId(event)
       useAppStore
         .getState()
         .openBranchDiff(
@@ -189,13 +209,14 @@ export function useSourceControlRowOpening({
       runtimeEnvironmentId,
       activeWorktreeId,
       branchSummary,
-      resolveSplitTargetGroupId,
+      resolveSingleSelectSplitTargetGroupId,
       worktreePath
     ]
   )
 
   return {
     resolveSplitTargetGroupId,
+    resolveSingleSelectSplitTargetGroupId,
     activeOpenRowKeys,
     handleOpenDiff,
     handleOpenFile,

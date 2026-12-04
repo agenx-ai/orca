@@ -15586,7 +15586,6 @@
             "scopeUncommitted": "未提交",
             "scopeAllChanges": "所有變更",
             "scopeNone": "無",
-            "scopeShowAll": "顯示所有變更",
             "scopeBranchCommits": "此分支上的提交",
             "scopeRecentCommits": "最近提交",
             "scopeCompareTo": "與 {{ref}} 比較",

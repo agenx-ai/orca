@@ -28,6 +28,7 @@ import {
   type ScmRemotePresence,
   type ScmStatusBarView
 } from './scm-repo-status-view'
+import { subscribeUnchangedGitStatusReads } from '@/store/slices/editor/git/unchanged-git-status-reads'
 
 // Fetch refreshes refs without moving the branch; it neither spins nor reads as syncing.
 const SYNC_BUSY_KINDS: ReadonlySet<RemoteOpKind> = new Set<RemoteOpKind>([
@@ -97,15 +98,59 @@ function refreshAfterWrite(repo: ScmRepo, copy: WorktreeGitCopy, refreshGraph: b
   ).catch((error: unknown) => console.warn('[ScmStatusBar] status refresh failed', error))
 }
 
+/**
+ * Bumps whenever a status read lands for this worktree, changed or unchanged. An absent remote list
+ * must re-read after one: `git remote add` writes no ref or entry that the status bar otherwise sees.
+ */
+function useStatusReadRevision(worktreeId: string, enabled: boolean): number {
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    if (!enabled) {
+      return
+    }
+    const bump = (readWorktreeId: string): void => {
+      if (readWorktreeId === worktreeId) {
+        setRevision((current) => current + 1)
+      }
+    }
+    const unsubscribeUnchanged = subscribeUnchangedGitStatusReads(bump)
+    const unsubscribeStore = useAppStore.subscribe((state, previous) => {
+      if (
+        state.gitStatusByWorktree[worktreeId] !== previous.gitStatusByWorktree[worktreeId] ||
+        state.gitStatusHeadByWorktree[worktreeId] !== previous.gitStatusHeadByWorktree[worktreeId]
+      ) {
+        setRevision((current) => current + 1)
+      }
+    })
+    return () => {
+      unsubscribeUnchanged()
+      unsubscribeStore()
+    }
+  }, [enabled, worktreeId])
+  return revision
+}
+
 /** Lists remotes only while Publish is the candidate action; older hosts cannot answer. */
-function useRemotePresence(repo: ScmRepo, needed: boolean, head: string | null): ScmRemotePresence {
+function useRemotePresence(
+  repo: ScmRepo,
+  needed: boolean,
+  head: string | null,
+  statusRevision: number
+): ScmRemotePresence {
   const supported = useRuntimeTargetCapability(
     needed ? repo.target : null,
     GIT_REMOTES_RUNTIME_CAPABILITY
   )
-  const [listed, setListed] = useState<{ key: string; presence: ScmRemotePresence } | null>(null)
-  // HEAD in the key: a commit is the usual moment a remote was just added.
-  const key = `${repo.key}\0${head ?? ''}`
+  const [listed, setListed] = useState<{
+    baseKey: string
+    presence: ScmRemotePresence
+    revision: number
+  } | null>(null)
+  // HEAD in the base key: a commit is the usual moment a remote was just added. Only an absent
+  // list retries on a status refresh; a present list keeps its result and reads no more.
+  const baseKey = `${repo.key}\0${head ?? ''}`
+  const readRevision =
+    listed?.baseKey === baseKey && listed.presence !== 'absent' ? listed.revision : statusRevision
   useEffect(() => {
     if (!needed || supported !== true) {
       return
@@ -118,23 +163,28 @@ function useRemotePresence(repo: ScmRepo, needed: boolean, head: string | null):
     void listRuntimeGitRemotes({ target: copy.transport, worktreeId: repo.worktreeId }).then(
       (remotes) => {
         if (!stale) {
-          setListed({ key, presence: remotes.length > 0 ? 'present' : 'absent' })
+          setListed({
+            baseKey,
+            presence: remotes.length > 0 ? 'present' : 'absent',
+            revision: readRevision
+          })
         }
       },
       () => {
         if (!stale) {
-          setListed({ key, presence: 'unknown' })
+          setListed({ baseKey, presence: 'unknown', revision: readRevision })
         }
       }
     )
     return () => {
       stale = true
     }
-  }, [key, needed, repo, supported])
+  }, [baseKey, needed, readRevision, repo, supported])
   if (supported === false) {
     return 'unknown'
   }
-  return listed?.key === key ? listed.presence : 'pending'
+  // A re-read keeps the last result for this repo and HEAD; only a new base key is pending.
+  return listed?.baseKey === baseKey ? listed.presence : 'pending'
 }
 
 export type ScmRepoStatusBarModel = {
@@ -188,7 +238,8 @@ export function useScmRepoStatusBar(repo: ScmRepo): ScmRepoStatusBarModel {
   const reachable = useScmRepoReachable(repo)
   const needsRemotes =
     typeof statusBranch === 'string' && upstream !== undefined && !upstream.hasUpstream
-  const remotes = useRemotePresence(repo, needsRemotes, statusHead)
+  const statusRevision = useStatusReadRevision(id, owns && needsRemotes)
+  const remotes = useRemotePresence(repo, needsRemotes, statusHead, statusRevision)
   const view = scmStatusBarView({
     statusBranch,
     statusHead,
@@ -204,7 +255,7 @@ export function useScmRepoStatusBar(repo: ScmRepo): ScmRepoStatusBarModel {
     const state = useAppStore.getState()
     const copy = scmRepoGitCopy(state, repo)
     const action = view?.sync?.action
-    if (!copy || !action) {
+    if (!copy || !action || view?.sync?.blockedReason) {
       return
     }
     const pushTarget = scmRepoPushTarget(state, repo, copy)
@@ -225,7 +276,7 @@ export function useScmRepoStatusBar(repo: ScmRepo): ScmRepoStatusBarModel {
       () => refreshAfterWrite(repo, copy, true),
       () => {}
     )
-  }, [id, repo, view?.sync?.action])
+  }, [id, repo, view?.sync?.action, view?.sync?.blockedReason])
 
   const onBranchLanded = useCallback(() => {
     clearLandedBranchSwitchError(getWorktreeOperationStore(id, repo.executionHostId, undefined))

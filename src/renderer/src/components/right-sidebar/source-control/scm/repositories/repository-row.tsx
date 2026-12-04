@@ -198,8 +198,12 @@ function RepositorySyncButton({
     return null
   }
   const label = syncLabel(sync, t)
+  const blockedTitle = sync.blockedReason
+    ? t('sourceControl.changes.noRemote', 'No remote is configured for this repository.')
+    : null
   const running = busy || status.busyKind !== null
-  const enabled = gate.writable && status.canWrite && repo.target !== null && !running
+  const enabled =
+    gate.writable && status.canWrite && repo.target !== null && !running && !blockedTitle
   const Icon = running
     ? Loader2
     : sync.action === 'publish'
@@ -229,7 +233,7 @@ function RepositorySyncButton({
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
-        {gate.reason ?? label}
+        {gate.reason ?? blockedTitle ?? label}
       </TooltipContent>
     </Tooltip>
   )

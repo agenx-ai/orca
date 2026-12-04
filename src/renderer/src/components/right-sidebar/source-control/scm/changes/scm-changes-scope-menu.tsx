@@ -1,33 +1,89 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronsUpDown, GitGraph } from 'lucide-react'
 import {
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
-  DropdownMenuSeparator
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger
 } from '@/components/ui/dropdown-menu'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
-import type { GitHistoryPanelState } from '../sync/use-git-history'
-import { formatGitHistoryAge } from '../sync/git-history-format'
-import { formatSourceControlRefLabel } from './branch-context-stats'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import type { GitHistoryItem } from '../../../../../../../shared/git/history/git-history-types'
+import type { GitHistoryPanelState } from '../../sync/use-git-history'
+import { formatGitHistoryAge } from '../../sync/git-history-format'
+import { formatSourceControlRefLabel } from '../../panel/branch-context-stats'
 import {
   ALL_CHANGES_SCOPE,
   changeScopeKey,
   commitScopeFromPage,
   shortCommitId,
   type SourceControlChangeScope
-} from './change-scope'
+} from '../../panel/change-scope'
 
 const COMMIT_FILTER_THRESHOLD = 10
 const MENU_ITEM_SELECTOR = '[role="menuitemradio"], [role="menuitem"]'
+
+/** What the pane's scope submenu renders; the focused repo's section publishes it. */
+export type ScmChangesScopeMenuData = {
+  scope: SourceControlChangeScope
+  onScopeChange: (scope: SourceControlChangeScope) => void
+  /** Whether this repo's submenu is open; its section stays live while it is. */
+  menuOpen: boolean
+  onOpenChange: (open: boolean) => void
+  baseRef: string | null
+  onChangeBaseRef: () => void
+  allDetail: string
+  uncommittedDetail: string
+  historyContextKey: string
+  historyState: GitHistoryPanelState
+  graphSupported: boolean
+  onOpenGitGraph: () => void
+  onRetry: () => void
+}
+
+export function fileCountLabel(t: Translate, count: number): string {
+  return t('auto.components.right.sidebar.SourceControl.scopeFileCount', '{{count}} files', {
+    count,
+    defaultValue_one: '{{count}} file'
+  })
+}
+
+function commitCountLabel(t: Translate, count: number): string {
+  return t('auto.components.right.sidebar.SourceControl.scopeCommitCount', '{{count}} commits', {
+    count,
+    defaultValue_one: '{{count}} commit'
+  })
+}
+
+export function allScopeDetail(t: Translate, files: number, commitsAhead: number): string {
+  return commitsAhead > 0
+    ? `${fileCountLabel(t, files)} · ${commitCountLabel(t, commitsAhead)}`
+    : fileCountLabel(t, files)
+}
+
+export function uncommittedScopeDetail(t: Translate, files: number): string {
+  return files > 0
+    ? fileCountLabel(t, files)
+    : t('auto.components.right.sidebar.SourceControl.scopeNone', 'None')
+}
 
 export function commitMetaLine(item: GitHistoryItem, intlLocale: string): string {
   return [shortCommitId(item), item.author, formatGitHistoryAge(item.timestamp, intlLocale)]
     .filter(Boolean)
     .join(' · ')
+}
+
+/** The current scope in words, for the pane title and the submenu trigger. */
+export function scmChangesScopeLabel(t: Translate, scope: SourceControlChangeScope): string {
+  if (scope.kind === 'commit') {
+    return scope.commit.subject
+  }
+  return scope.kind === 'uncommitted'
+    ? t('auto.components.right.sidebar.SourceControl.scopeUncommitted', 'Uncommitted')
+    : t('auto.components.right.sidebar.SourceControl.scopeAllChanges', 'All changes')
 }
 
 function ScopeItemText({ title, detail }: { title: string; detail?: string }): React.JSX.Element {
@@ -79,41 +135,22 @@ function moveThroughCommitFilter(
   }
 }
 
-export function SourceControlChangeScopeMenuContent({
-  scope,
-  onScopeChange,
-  baseRef,
-  onChangeBaseRef,
-  allDetail,
-  uncommittedDetail,
-  historyContextKey,
-  historyState,
-  graphSupported,
-  onOpenGitGraph,
-  onRetry
+/** The scope radio group and commit picker; shared by the submenu and its tests. */
+export function ScmChangesScopeMenuContent({
+  data
 }: {
-  scope: SourceControlChangeScope
-  onScopeChange: (scope: SourceControlChangeScope) => void
-  baseRef: string | null
-  onChangeBaseRef: () => void
-  allDetail: string
-  uncommittedDetail: string
-  historyContextKey: string
-  historyState: GitHistoryPanelState
-  graphSupported: boolean
-  onOpenGitGraph: () => void
-  onRetry: () => void
+  data: ScmChangesScopeMenuData
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const [query, setQuery] = useState('')
-  const [queryContextKey, setQueryContextKey] = useState(historyContextKey)
-  if (queryContextKey !== historyContextKey) {
-    setQueryContextKey(historyContextKey)
+  const [queryContextKey, setQueryContextKey] = useState(data.historyContextKey)
+  if (queryContextKey !== data.historyContextKey) {
+    setQueryContextKey(data.historyContextKey)
     setQuery('')
   }
   const filterRef = useRef<HTMLInputElement>(null)
-  const result = historyState.result
+  const result = data.historyState.result
   const commits = useMemo(() => result?.items ?? [], [result])
   const normalizedQuery = query.trim().toLowerCase()
   const visibleCommits = useMemo(
@@ -135,36 +172,18 @@ export function SourceControlChangeScopeMenuContent({
     : t('auto.components.right.sidebar.SourceControl.scopeRecentCommits', 'Recent commits')
 
   return (
-    <DropdownMenuContent
-      align="start"
-      density="compact"
-      collisionPadding={8}
-      className="w-[min(340px,calc(100vw-16px))]"
-      data-testid="source-control-change-scope-menu"
+    <div
+      data-testid="scm-changes-scope-menu"
       onKeyDownCapture={(event) => moveThroughCommitFilter(event, filterRef.current)}
-      onOpenAutoFocus={(event) => {
-        // Start on the checked scope, like a native select.
-        const content = event.currentTarget
-        const checked =
-          content instanceof HTMLElement
-            ? content.querySelector<HTMLElement>('[aria-checked="true"]')
-            : null
-        if (checked) {
-          event.preventDefault()
-          checked.focus()
-        }
-      }}
     >
-      {baseRef ? (
+      {data.baseRef ? (
         <>
-          <DropdownMenuItem onSelect={onChangeBaseRef}>
+          <DropdownMenuItem onSelect={data.onChangeBaseRef}>
             <span className="min-w-0 flex-1 truncate">
               {t(
                 'auto.components.right.sidebar.SourceControl.scopeCompareTo',
                 'Compare to {{ref}}',
-                {
-                  ref: formatSourceControlRefLabel(baseRef)
-                }
+                { ref: formatSourceControlRefLabel(data.baseRef) }
               )}
             </span>
             <ChevronsUpDown className="size-3 text-muted-foreground" />
@@ -173,16 +192,16 @@ export function SourceControlChangeScopeMenuContent({
         </>
       ) : null}
       <DropdownMenuRadioGroup
-        value={changeScopeKey(scope)}
+        value={changeScopeKey(data.scope)}
         onValueChange={(value) => {
           if (value === 'all') {
-            onScopeChange(ALL_CHANGES_SCOPE)
+            data.onScopeChange(ALL_CHANGES_SCOPE)
           } else if (value === 'uncommitted') {
-            onScopeChange({ kind: 'uncommitted' })
+            data.onScopeChange({ kind: 'uncommitted' })
           } else {
             const commit = commitsById.get(value.slice('commit:'.length))
             if (commit && result) {
-              onScopeChange(commitScopeFromPage(commit, result))
+              data.onScopeChange(commitScopeFromPage(commit, result))
             }
           }
         }}
@@ -190,13 +209,13 @@ export function SourceControlChangeScopeMenuContent({
         <DropdownMenuRadioItem value="all" className="items-start">
           <ScopeItemText
             title={t('auto.components.right.sidebar.SourceControl.scopeAllChanges', 'All changes')}
-            detail={allDetail}
+            detail={data.allDetail}
           />
         </DropdownMenuRadioItem>
         <DropdownMenuRadioItem value="uncommitted" className="items-start">
           <ScopeItemText
             title={t('auto.components.right.sidebar.SourceControl.scopeUncommitted', 'Uncommitted')}
-            detail={uncommittedDetail}
+            detail={data.uncommittedDetail}
           />
         </DropdownMenuRadioItem>
         <DropdownMenuSeparator />
@@ -232,9 +251,9 @@ export function SourceControlChangeScopeMenuContent({
           </DropdownMenuRadioItem>
         ))}
       </DropdownMenuRadioGroup>
-      {historyState.status === 'error' ? (
+      {data.historyState.status === 'error' ? (
         <div className="flex items-center gap-2 px-2.5 py-1 text-xs text-muted-foreground">
-          <span className="min-w-0 flex-1 truncate" title={historyState.error}>
+          <span className="min-w-0 flex-1 truncate" title={data.historyState.error}>
             {t(
               'auto.components.right.sidebar.SourceControl.scopeCommitsFailed',
               "Couldn't load commits."
@@ -245,7 +264,7 @@ export function SourceControlChangeScopeMenuContent({
             onSelect={(event) => {
               // Retry in place; closing the menu would hide the result it fetches.
               event.preventDefault()
-              onRetry()
+              data.onRetry()
             }}
           >
             {t('auto.components.right.sidebar.SourceControl.scopeRetryCommits', 'Retry')}
@@ -275,13 +294,42 @@ export function SourceControlChangeScopeMenuContent({
         </div>
       ) : null}
       <DropdownMenuSeparator />
-      <DropdownMenuItem disabled={!graphSupported} onSelect={onOpenGitGraph}>
+      <DropdownMenuItem disabled={!data.graphSupported} onSelect={data.onOpenGitGraph}>
         <GitGraph className="size-3.5 text-muted-foreground" />
         {t(
           'auto.components.right.sidebar.SourceControl.scopeOlderHistory',
           'Older history in Git Graph'
         )}
       </DropdownMenuItem>
-    </DropdownMenuContent>
+    </div>
+  )
+}
+
+/** The Changes pane "…" menu's Scope submenu: all changes, uncommitted, or a picked commit. */
+export function ScmChangesScopeSubMenu({
+  data
+}: {
+  data: ScmChangesScopeMenuData
+}): React.JSX.Element {
+  const t = useTranslate()
+  const { onOpenChange } = data
+  // Unmounting with the parent menu does not always report a close; the section must go idle.
+  useEffect(() => () => onOpenChange(false), [onOpenChange])
+  return (
+    <DropdownMenuSub onOpenChange={data.onOpenChange}>
+      <DropdownMenuSubTrigger data-testid="scm-changes-scope-trigger">
+        {t('sourceControl.changes.scopeMenu', 'Scope')}
+        <span className="min-w-0 truncate text-muted-foreground">
+          {scmChangesScopeLabel(t, data.scope)}
+        </span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent
+        scrollable
+        collisionPadding={8}
+        className="w-[min(340px,calc(100vw-16px))]"
+      >
+        <ScmChangesScopeMenuContent data={data} />
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   )
 }

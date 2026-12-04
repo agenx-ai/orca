@@ -1,13 +1,18 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
 import { SourceControlBranchContextRow } from '../../panel/branch-context-row'
-import { resolveSourceControlDisplayedBaseRef } from '../../panel/branch-context-stats'
+import {
+  resolveSourceControlDisplayedBaseRef,
+  formatSourceControlRefLabel
+} from '../../panel/branch-context-stats'
 import { renderSourceControlReviewControl } from '../../panel/header-toolbar'
 import { SourceControlPanelBody } from '../../panel/panel-ready'
 import { useSectionOnScreen } from '../../panel/section-viewport-presence'
 import { useSourceControlPanelModel } from '../../panel/use-panel-model'
-import { SourceControlScopeProvider } from '../../panel/worktree-scope'
+import { SourceControlScopeProvider, useSourceControlScope } from '../../panel/worktree-scope'
+import { openGitGraph } from '@/lib/source-control/graph/git-graph-tab'
+import { useGitGraphSupport } from '../../sync/git-graph-open-button'
 import { useScmRepoStatusBar } from '../../../../status-bar/use-scm-repo-status-bar'
 import { ScmWriteGateProvider, useScmWriteGate } from '../repos/scm-write-gate'
 import type { ScmRepo } from '../repos/scm-repo-types'
@@ -17,7 +22,14 @@ import {
   useScmChangesRepoExpansion
 } from './scm-changes-context'
 import { ScmChangesRepoRow } from './scm-changes-repo-row'
+import { isScmChangesRepoSectionActive } from './scm-changes-repo-active'
+import {
+  allScopeDetail,
+  uncommittedScopeDetail,
+  type ScmChangesScopeMenuData
+} from './scm-changes-scope-menu'
 import { useScmChangesModel, type ScmChangesModel } from './use-scm-changes-model'
+import { summarizeChangeScopeEntries } from '../../panel/change-scope'
 import {
   focusScmCommitInput,
   registerScmChangesNode,
@@ -110,7 +122,94 @@ function ScmChangesRepoSection({
   const { activeRepo, activeWorktree, isFolder, worktreePath } = model
   const ready = activeRepo && activeWorktree && worktreePath && !isFolder
   const latestModel = useLatest(model)
+  const expandRef = useLatest(onExpand)
+  const placementWorkspaceId = useSourceControlScope()?.placementWorkspaceId
   const canCommit = expanded && Boolean(ready)
+  // The pane's Scope submenu reads this repo's live counts and history while it is open.
+  const menuOpen = model.changeScopeMenuOpen
+  // Probe with the body it used to share, plus while the Scope submenu is open for a collapsed node.
+  const graphSupport = useGitGraphSupport(
+    repo.worktreeId,
+    expanded || menuOpen,
+    repo.executionHostId
+  )
+  const branchSummary = model.branchSummary
+  const branchReady = branchSummary?.status === 'ready'
+  const allSummary = useMemo(
+    () =>
+      menuOpen
+        ? summarizeChangeScopeEntries(
+            branchReady ? [...model.entries, ...model.branchEntries] : model.entries
+          )
+        : null,
+    [menuOpen, branchReady, model.entries, model.branchEntries]
+  )
+  const uncommittedSummary = useMemo(
+    () => (menuOpen ? summarizeChangeScopeEntries(model.entries) : null),
+    [menuOpen, model.entries]
+  )
+  const refreshGitHistory = model.refreshGitHistory
+  const setChangeScope = model.setChangeScope
+  const setChangeScopeMenuOpen = model.setChangeScopeMenuOpen
+  const scopeMenuData = useMemo<ScmChangesScopeMenuData>(() => {
+    const allDetail = !allSummary
+      ? ''
+      : branchSummary?.status === 'no-merge-base' && branchSummary.baseRef === model.compareBaseRef
+        ? t(
+            'auto.components.right.sidebar.SourceControl.scopeNoSharedHistory',
+            'No shared history with {{ref}}',
+            { ref: formatSourceControlRefLabel(branchSummary.baseRef) }
+          )
+        : allScopeDetail(t, allSummary.files, branchReady ? (branchSummary.commitsAhead ?? 0) : 0)
+    return {
+      scope: model.changeScope,
+      onScopeChange: setChangeScope,
+      menuOpen,
+      onOpenChange: setChangeScopeMenuOpen,
+      baseRef: branchSummary?.baseRef ?? null,
+      onChangeBaseRef: () => {
+        // The base ref dialog lives in the repo body, which a collapsed node has not mounted.
+        expandRef.current()
+        latestModel.current.setBaseRefDialogOpen(true)
+      },
+      allDetail,
+      uncommittedDetail: uncommittedSummary
+        ? uncommittedScopeDetail(t, uncommittedSummary.files)
+        : '',
+      historyContextKey: model.gitHistoryContextKey,
+      historyState: model.gitHistoryState,
+      graphSupported: graphSupport.support === true,
+      onOpenGitGraph: () => {
+        void openGitGraph(repo.worktreeId, undefined, placementWorkspaceId, repo.executionHostId)
+      },
+      onRetry: () => void refreshGitHistory({ wakeWslDistro: true })
+    }
+  }, [
+    allSummary,
+    uncommittedSummary,
+    branchSummary,
+    branchReady,
+    menuOpen,
+    model.changeScope,
+    model.compareBaseRef,
+    model.gitHistoryContextKey,
+    model.gitHistoryState,
+    setChangeScope,
+    setChangeScopeMenuOpen,
+    refreshGitHistory,
+    graphSupport.support,
+    expandRef,
+    latestModel,
+    placementWorkspaceId,
+    repo.worktreeId,
+    repo.executionHostId,
+    t
+  ])
+  const publishScopeMenu = pane?.publishScopeMenu ?? null
+  useEffect(() => {
+    publishScopeMenu?.(repo.key, scopeMenuData)
+  }, [publishScopeMenu, repo.key, scopeMenuData])
+  useEffect(() => () => publishScopeMenu?.(repo.key, null), [publishScopeMenu, repo.key])
   useEffect(() => {
     if (!canCommit) {
       return
@@ -197,17 +296,20 @@ function ScmChangesRepoSection({
 
 /**
  * One repository in the Changes pane. Several repos each get a collapsible node; a lone repo shows
- * its body directly. A node's Git and review work runs only while it is expanded and on screen.
+ * its body directly. A node's Git and review work runs only while it is expanded and on screen,
+ * or while the pane's Scope menu targets it.
  */
 export function ScmChangesRepoNode({
   repo,
   single,
   persistKey,
+  scopeMenuOpen,
   onRefresh
 }: {
   repo: ScmRepo
   single: boolean
   persistKey: string | null
+  scopeMenuOpen: boolean
   onRefresh: (repo: ScmRepo) => void
 }): React.JSX.Element {
   const pane = useScmChangesPaneState()
@@ -232,7 +334,10 @@ export function ScmChangesRepoNode({
     <section ref={sectionRef} data-scm-changes-repo={repo.key}>
       <ScmWriteGateProvider repo={repo}>
         {repo.scope ? (
-          <SourceControlScopeProvider owner={repo.scope} active={expanded && onScreen}>
+          <SourceControlScopeProvider
+            owner={repo.scope}
+            active={isScmChangesRepoSectionActive(expanded, onScreen, scopeMenuOpen)}
+          >
             {section}
           </SourceControlScopeProvider>
         ) : (

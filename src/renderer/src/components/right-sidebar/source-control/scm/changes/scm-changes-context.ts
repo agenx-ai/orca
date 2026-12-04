@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from 'react'
 import type { SourceControlBranchCompareMenuActions } from '../../panel/header-overflow-menu'
+import type { ScmChangesScopeMenuData } from './scm-changes-scope-menu'
 import {
   loadScmChangesExpansion,
   saveScmChangesExpansion,
@@ -15,6 +16,9 @@ export type ScmChangesPaneState = {
   titleSlot: HTMLElement | null
   /** The lone repo's branch-compare items, shown in the pane's "…" menu. */
   publishMenu: ((actions: SourceControlBranchCompareMenuActions | null) => void) | null
+  /** The focused repo's scope submenu; fed by that repo's section. */
+  scopeMenu: ScmChangesScopeMenuData | null
+  publishScopeMenu: ((repoKey: string, data: ScmChangesScopeMenuData | null) => void) | null
 }
 
 export const ScmChangesPaneContext = createContext<ScmChangesPaneState | null>(null)

@@ -14987,7 +14987,6 @@
             "scopeUncommitted": "커밋되지 않음",
             "scopeAllChanges": "모든 변경 사항",
             "scopeNone": "없음",
-            "scopeShowAll": "모든 변경 사항 표시",
             "scopeBranchCommits": "이 브랜치의 커밋",
             "scopeRecentCommits": "최근 커밋",
             "scopeCompareTo": "{{ref}}과(와) 비교",

@@ -152,15 +152,20 @@ function ScmRepoStatusItems({ repo }: { repo: ScmRepo }): React.JSX.Element | nu
   const sync = view.sync
   const copy = sync ? syncCopy(sync, t) : null
   const busy = busyKind !== null
-  const canSync = reachable && canWrite && repo.target !== null && !busy
+  const noRemoteTitle = sync?.blockedReason
+    ? t('sourceControl.changes.noRemote', 'No remote is configured for this repository.')
+    : null
+  const canSync = reachable && canWrite && repo.target !== null && !busy && !sync?.blockedReason
   const syncTitle = copy
-    ? busy
-      ? t(
-          'auto.components.right.sidebar.source.control.primary.action.484f45c439',
-          '{{value0}} in progress…',
-          { value0: copy.label }
-        )
-      : copy.title
+    ? noRemoteTitle
+      ? noRemoteTitle
+      : busy
+        ? t(
+            'auto.components.right.sidebar.source.control.primary.action.484f45c439',
+            '{{value0}} in progress…',
+            { value0: copy.label }
+          )
+        : copy.title
     : null
   const SyncIcon = sync?.action === 'publish' ? CloudUpload : RefreshCw
 

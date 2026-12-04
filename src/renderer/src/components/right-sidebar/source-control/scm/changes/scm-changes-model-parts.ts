@@ -105,7 +105,11 @@ export function scmChangesPrimaryCopy(t: Translate): ScmChangesPrimaryCopy {
       'sourceControl.changes.stageAllAndCommitTitle',
       'Stage all changes and commit'
     ),
-    noChanges: t('sourceControl.changes.noChanges', 'There are no changes to commit.'),
+    nothingToCommit: t(
+      'auto.components.right.sidebar.source.control.primary.action.nothingToCommit',
+      'Nothing to commit'
+    ),
+    noRemote: t('sourceControl.changes.noRemote', 'No remote is configured for this repository.'),
     syncChanges: (behind, ahead) =>
       t('sourceControl.changes.syncChanges', 'Sync Changes {{behind}}↓ {{ahead}}↑', {
         behind,

@@ -15954,7 +15954,6 @@
             "scopeUncommitted": "Uncommitted",
             "scopeAllChanges": "All changes",
             "scopeNone": "None",
-            "scopeShowAll": "Show all changes",
             "scopeBranchCommits": "Commits on this branch",
             "scopeRecentCommits": "Recent commits",
             "scopeCompareTo": "Compare to {{ref}}",
@@ -25240,7 +25239,6 @@
       "mergeChanges": "Merge Changes",
       "openFile": "Open File",
       "messagePlaceholder": "Message ({{shortcut}} to commit on \"{{branch}}\")",
-      "noChanges": "There are no changes to commit.",
       "stageAllAndCommitTitle": "Stage all changes and commit",
       "smartCommitTitle": "There are no staged changes to commit.",
       "smartCommitDescription": "Would you like to stage all your changes and commit them directly?",
@@ -25255,7 +25253,9 @@
       "addToGitignore": "Add to .gitignore",
       "addToGitignoreFailed": "Could not add to .gitignore",
       "gitignoreSymlink": "The repository .gitignore is a symbolic link, so it was left unchanged.",
-      "gitignoreNotUtf8": "The repository .gitignore is not UTF-8 text, so it was left unchanged."
+      "gitignoreNotUtf8": "The repository .gitignore is not UTF-8 text, so it was left unchanged.",
+      "noRemote": "No remote is configured for this repository.",
+      "scopeMenu": "Scope"
     },
     "statusBar": {
       "syncWithCounts": "{{action}} {{counts}}"

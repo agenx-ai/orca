@@ -11,7 +11,8 @@ const copy: ScmChangesPrimaryCopy = {
   commitAmend: 'Commit (Amend)',
   enterMessage: 'Enter a message',
   stageAllAndCommit: 'Stage all and commit',
-  noChanges: 'No changes',
+  nothingToCommit: 'Nothing to commit',
+  noRemote: 'No remote is configured for this repository.',
   syncChanges: (behind, ahead) => `Sync ${behind}↓ ${ahead}↑`,
   syncTitle: 'Sync'
 }
@@ -21,6 +22,7 @@ const inputs: ScmChangesPrimaryInputs = {
   amendBlocked: false,
   upstream: { hasUpstream: true, ahead: 1, behind: 2 },
   syncAction: 'sync',
+  publishBlocked: false,
   operation: null,
   writeBlockedReason: null
 }
@@ -50,7 +52,8 @@ describe('resolveScmChangesPrimaryAction', () => {
     )
     expect(resolveScmChangesPrimaryAction(action('publish'), inputs, copy)).toMatchObject({
       kind: 'commit',
-      disabled: true
+      disabled: true,
+      title: 'Nothing to commit'
     })
     expect(resolveScmChangesPrimaryAction(action('push'), inputs, copy)).toMatchObject({
       kind: 'sync',
@@ -58,6 +61,21 @@ describe('resolveScmChangesPrimaryAction', () => {
     })
     const force = { ...inputs, syncAction: 'force_push' as const }
     expect(resolveScmChangesPrimaryAction(action('push'), force, copy).kind).toBe('push')
+  })
+
+  it('keeps Publish while the remote list is pending and disables it only without a remote', () => {
+    // Status bar: pending/unreadable remote lists still yield `publish`.
+    expect(
+      resolveScmChangesPrimaryAction(action('publish'), { ...inputs, syncAction: 'publish' }, copy)
+    ).toMatchObject({ kind: 'publish', disabled: false })
+
+    expect(
+      resolveScmChangesPrimaryAction(
+        action('publish'),
+        { ...inputs, syncAction: 'publish', publishBlocked: true },
+        copy
+      )
+    ).toMatchObject({ kind: 'publish', disabled: true, title: copy.noRemote })
   })
 
   it('lets a paused merge or rebase own the button', () => {

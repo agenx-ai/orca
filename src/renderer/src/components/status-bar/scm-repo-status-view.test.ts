@@ -27,7 +27,14 @@ describe('scmStatusBarView', () => {
       detached: false,
       operation: 'unknown',
       rebasing: false,
-      sync: { action: 'sync', ahead: 1, behind: 3, upstreamName: 'origin/main', counts: '3↓ 1↑' }
+      sync: {
+        action: 'sync',
+        ahead: 1,
+        behind: 3,
+        upstreamName: 'origin/main',
+        counts: '3↓ 1↑',
+        blockedReason: null
+      }
     })
   })
 
@@ -56,14 +63,14 @@ describe('scmStatusBarView', () => {
     ).toBe('publish')
   })
 
-  it('offers no publish without a remote, keeping the branch', () => {
+  it('keeps a branch with no remote but disables publishing', () => {
     const view = scmStatusBarView({
       ...read,
       upstream: { hasUpstream: false, ahead: 0, behind: 0 },
       remotes: 'absent'
     })
     expect(view?.branch).toBe('main')
-    expect(view?.sync).toBeNull()
+    expect(view?.sync).toMatchObject({ action: 'publish', blockedReason: 'no-remote' })
   })
 
   it('offers no publish on an unborn branch', () => {
@@ -88,11 +95,17 @@ describe('scmStatusBarView', () => {
     expect(scmStatusBarView({ ...read, markers: '+', operation: 'revert' })?.markers).toBe('+')
   })
 
-  it('offers no publish while the remote list is still pending or the upstream is unread', () => {
+  it('disables Publish without a remote and keeps it while the remote list is pending or unreadable', () => {
     const unpublished = { hasUpstream: false, ahead: 0, behind: 0 }
     expect(
+      scmStatusBarView({ ...read, upstream: unpublished, remotes: 'absent' })?.sync
+    ).toMatchObject({ action: 'publish', blockedReason: 'no-remote' })
+    expect(
       scmStatusBarView({ ...read, upstream: unpublished, remotes: 'pending' })?.sync
-    ).toBeNull()
+    ).toMatchObject({ action: 'publish', blockedReason: null })
+    expect(
+      scmStatusBarView({ ...read, upstream: unpublished, remotes: 'unknown' })?.sync
+    ).toMatchObject({ action: 'publish', blockedReason: null })
     expect(scmStatusBarView({ ...read, upstream: undefined })?.sync).toBeNull()
   })
 

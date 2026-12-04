@@ -7,7 +7,8 @@ export type ScmChangesPrimaryCopy = {
   commitAmend: string
   enterMessage: string
   stageAllAndCommit: string
-  noChanges: string
+  nothingToCommit: string
+  noRemote: string
   syncChanges: (behind: number, ahead: number) => string
   syncTitle: string
 }
@@ -30,6 +31,8 @@ export type ScmChangesPrimaryInputs = {
   upstream: GitUpstreamStatus | undefined
   /** The status bar's upstream action: Publish needs a commit and a remote, Force Push wins. */
   syncAction: ScmStatusBarSync['action'] | null
+  /** Publishing is possible but no remote is configured. */
+  publishBlocked: boolean
   /** A paused merge or rebase owns the button. */
   operation: { label: string; title: string; disabled: boolean } | null
   writeBlockedReason: string | null
@@ -59,6 +62,7 @@ function mapPrimaryAction(
     amendBlocked,
     upstream,
     syncAction,
+    publishBlocked,
     operation
   }: ScmChangesPrimaryInputs,
   copy: ScmChangesPrimaryCopy
@@ -88,9 +92,13 @@ function mapPrimaryAction(
         stageAll: true
       }
     case 'publish':
+      if (publishBlocked) {
+        return { ...base, title: copy.noRemote, disabled: true }
+      }
+      // Pending or unreadable remote lists keep the upstream Publish button.
       return syncAction === 'publish'
         ? base
-        : { kind: 'commit', label: copy.commit, title: copy.noChanges, disabled: true }
+        : { kind: 'commit', label: copy.commit, title: copy.nothingToCommit, disabled: true }
     case 'pull':
     case 'push':
     case 'sync':

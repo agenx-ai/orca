@@ -15199,7 +15199,6 @@
             "scopeUncommitted": "Sin confirmar",
             "scopeAllChanges": "Todos los cambios",
             "scopeNone": "Ninguno",
-            "scopeShowAll": "Mostrar todos los cambios",
             "scopeBranchCommits": "Commits de esta rama",
             "scopeRecentCommits": "Commits recientes",
             "scopeCompareTo": "Comparar con {{ref}}",

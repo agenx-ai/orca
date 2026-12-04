@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { deriveSourceControlPushRecovery } from '../sync/push-recovery'
-import type { SourceControlRowOpenEvent } from './split-open'
+import { isSourceControlAltSplitOpenModifier } from './split-open'
 import { useSourceControlSelection } from './use-selection'
 import { useSourceControlSubmoduleStatus } from './use-submodule-status'
 import type { SourceControlActionError } from '../sync/action-error'
@@ -16,11 +16,6 @@ import {
   type SourceControlChangeScope,
   type SourceControlCommitScopeFiles
 } from '../panel/change-scope'
-
-// As in VS Code lists, Ctrl/Cmd+click and Shift+click select rows; Alt+click opens to the side.
-function openRowToSide(event: SourceControlRowOpenEvent): boolean {
-  return event.altKey
-}
 
 export function useSourceControlFileListing({
   activeRemoteActionSequence,
@@ -40,7 +35,6 @@ export function useSourceControlFileListing({
   isBranchVisible,
   isFolder,
   isGitHistoryNeeded,
-  isMac,
   refreshActiveGitStatusAfterMutation,
   remoteActionError,
   repositoryHuge,
@@ -68,7 +62,6 @@ export function useSourceControlFileListing({
   isBranchVisible: boolean
   isFolder: boolean
   isGitHistoryNeeded: boolean
-  isMac: boolean
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   remoteActionError: SourceControlActionError | null
   repositoryHuge: SourceControlWorktreeContext['repositoryHuge']
@@ -155,15 +148,15 @@ export function useSourceControlFileListing({
     filteredBranchEntries
   ])
 
-  // Modifier-click opens a right split to preserve the current pane.
   const {
     resolveSplitTargetGroupId,
+    resolveSingleSelectSplitTargetGroupId,
     activeOpenRowKeys,
     handleOpenDiff,
     handleOpenFile,
     openCommittedDiff
   } = useSourceControlRowOpening({
-    isMac,
+    splitOpenModifier: isSourceControlAltSplitOpenModifier,
     activeWorktreeId,
     worktreePath,
     visibleSelectionEntries,
@@ -175,7 +168,7 @@ export function useSourceControlFileListing({
     useSourceControlSelection({
       flatEntries: visibleSelectionEntries,
       onOpenDiff: handleOpenDiff,
-      shouldOpenAsSplit: openRowToSide,
+      shouldOpenAsSplit: isSourceControlAltSplitOpenModifier,
       containerRef: sourceControlRef
     })
 
@@ -278,6 +271,7 @@ export function useSourceControlFileListing({
     refreshGitHistory,
     refreshGitHistoryRef,
     resolveSplitTargetGroupId,
+    resolveSingleSelectSplitTargetGroupId,
     selectedEntries,
     selectedKeySet,
     selectedKeys,

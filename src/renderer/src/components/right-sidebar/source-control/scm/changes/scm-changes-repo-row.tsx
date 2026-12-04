@@ -128,8 +128,13 @@ export function ScmChangesRepoRow({
         <button
           type="button"
           className={ROW_BUTTON}
-          disabled={!writable || !statusBar.canWrite || syncBusy}
-          title={reason ?? syncLabel}
+          disabled={!writable || !statusBar.canWrite || syncBusy || sync.blockedReason !== null}
+          title={
+            reason ??
+            (sync.blockedReason
+              ? t('sourceControl.changes.noRemote', 'No remote is configured for this repository.')
+              : syncLabel)
+          }
           aria-label={syncLabel}
           onClick={statusBar.runSync}
         >

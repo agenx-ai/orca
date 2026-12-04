@@ -16,6 +16,8 @@ export type ScmStatusBarSync = {
   upstreamName: string | undefined
   /** `N↓ M↑`, empty when level with the upstream or unpublished. */
   counts: string
+  /** Why the action cannot run; Publish has no remote to push to. */
+  blockedReason: 'no-remote' | null
 }
 
 export type ScmStatusBarView = {
@@ -122,8 +124,8 @@ export function scmStatusBarView(input: {
   const { upstream } = input
   // A detached HEAD or an unread upstream offers nothing to sync.
   const action = detached || !read || !upstream ? null : upstreamAction(upstream, true)
-  const publishable =
-    !!head && head !== UNBORN_HEAD && (input.remotes === 'present' || input.remotes === 'unknown')
+  // Publishing needs a born branch; an absent remote still shows the action, disabled with a reason.
+  const publishable = !!head && head !== UNBORN_HEAD
   if (!upstream || !action || (action === 'publish' && !publishable)) {
     return { branch, markers, detached, operation: input.operation, rebasing, sync: null }
   }
@@ -142,7 +144,8 @@ export function scmStatusBarView(input: {
       ahead: upstream.ahead,
       behind: upstream.behind,
       upstreamName: upstream.upstreamName,
-      counts
+      counts,
+      blockedReason: action === 'publish' && input.remotes === 'absent' ? 'no-remote' : null
     }
   }
 }
