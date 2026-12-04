@@ -1,4 +1,14 @@
-import { loadGitHistoryRefs, validateHistoryRefs } from './git-history-revisions'
+import { resolveFileHistoryArgs } from './git-history-pathspec'
+import { filterGitHistoryByAuthor, gitHistoryAuthorArgs } from './git-history-author-filter'
+import {
+  getFixedGitHistoryRange,
+  isGitHistoryRefName,
+  loadGitHistoryRefs,
+  resolveCommit,
+  resolveGitHistoryCommitIds,
+  resolveNamedRef,
+  validateHistoryRefs
+} from './git-history-revisions'
 import { gitHistoryTokens } from './git-history-token-store'
 import {
   GIT_HISTORY_COMMIT_FORMAT,
@@ -8,14 +18,16 @@ import {
 } from './git-history-log-parser'
 import {
   GIT_HISTORY_DEFAULT_LIMIT,
+  GIT_HISTORY_FOLLOW_MAX_COMMITS,
   GIT_HISTORY_MAX_LIMIT,
   type GitHistoryExecutor,
+  type GitHistoryItem,
   type GitHistoryItemRef,
   type GitHistoryOptions,
   type GitHistoryResult
 } from './git-history-types'
 import { getGitCurrentBranchName } from '../refs/git-current-branch'
-import { isBaseOfItself, resolveBranchRange } from './git-history-branch-range'
+import { isBaseOfItself, resolveBranchRange, resolveMergeBases } from './git-history-branch-range'
 
 function clampHistoryLimit(limit: number | undefined): number {
   if (!Number.isFinite(limit)) {
@@ -25,51 +37,6 @@ function clampHistoryLimit(limit: number | undefined): number {
     GIT_HISTORY_MAX_LIMIT,
     Math.max(1, Math.trunc(limit ?? GIT_HISTORY_DEFAULT_LIMIT))
   )
-}
-
-async function resolveCommit(
-  git: GitHistoryExecutor,
-  cwd: string,
-  ref: string
-): Promise<string | null> {
-  if (!ref || ref.startsWith('-')) {
-    return null
-  }
-  try {
-    const { stdout } = await git(
-      ['rev-parse', '--verify', '--end-of-options', `${ref}^{commit}`],
-      cwd
-    )
-    const oid = stdout.trim()
-    return oid || null
-  } catch {
-    return null
-  }
-}
-
-async function resolveSymbolicFullName(
-  git: GitHistoryExecutor,
-  cwd: string,
-  ref: string
-): Promise<string | null> {
-  if (!ref || ref.startsWith('-')) {
-    return null
-  }
-  try {
-    const { stdout } = await git(
-      ['rev-parse', '--symbolic-full-name', '--end-of-options', ref],
-      cwd
-    )
-    // --symbolic-full-name echoes --end-of-options; skip it or branches/tags fall through ref-prefix checks as commits.
-    return (
-      stdout
-        .trim()
-        .split(/\r?\n/)
-        .find((line) => line && line !== '--end-of-options') ?? null
-    )
-  } catch {
-    return null
-  }
 }
 
 async function resolveCurrentRef(
@@ -128,29 +95,14 @@ async function resolveUpstreamRef(
   }
 }
 
-async function resolveNamedRef(
-  git: GitHistoryExecutor,
-  cwd: string,
-  ref: string | null | undefined
-): Promise<GitHistoryItemRef | undefined> {
-  const normalized = ref?.trim()
-  if (!normalized || normalized.startsWith('-')) {
-    return undefined
-  }
-  const [revision, fullName] = await Promise.all([
-    resolveCommit(git, cwd, normalized),
-    resolveSymbolicFullName(git, cwd, normalized)
-  ])
-  return revision ? gitHistoryRefFromFullName(fullName, normalized, revision) : undefined
-}
-
 export async function loadGitHistoryFromExecutor(
   git: GitHistoryExecutor,
   cwd: string,
   options: GitHistoryOptions = {}
 ): Promise<GitHistoryResult> {
   const limit = clampHistoryLimit(options.limit)
-  const refs = options.branchOnly ? 'head' : (options.refs ?? 'head')
+  const fixedRange = getFixedGitHistoryRange(options)
+  const refs = options.branchOnly && !fixedRange ? 'head' : (options.refs ?? 'head')
   validateHistoryRefs(refs)
   const empty = {
     items: [],
@@ -167,13 +119,15 @@ export async function loadGitHistoryFromExecutor(
   if (requestedToken !== undefined && !pinned) {
     return { ...empty, historyChanged: true }
   }
-  const headOid = await resolveCommit(git, cwd, 'HEAD')
+  const headOid = fixedRange ? null : await resolveCommit(git, cwd, 'HEAD')
   const current = headOid ? await resolveCurrentRef(git, cwd, headOid) : undefined
   const currentRef = current?.currentRef
   const branchName = current?.branchName ?? null
   const [remoteRef, rawBaseRef] = await Promise.all([
     resolveUpstreamRef(git, cwd, branchName),
-    resolveNamedRef(git, cwd, options.baseRef)
+    fixedRange
+      ? gitHistoryRefFromFullName(null, fixedRange.base, fixedRange.base)
+      : resolveNamedRef(git, cwd, options.baseRef)
   ])
 
   const baseRef =
@@ -182,12 +136,11 @@ export async function loadGitHistoryFromExecutor(
       : undefined
 
   // The base may equal the upstream here (a branch tracking main), unlike the graph's comparison base.
+  const sameBranchBase = options.ancestryPath
+    ? rawBaseRef?.revision === headOid
+    : Boolean(rawBaseRef && currentRef && (await isBaseOfItself(git, cwd, rawBaseRef, currentRef)))
   const branchBase =
-    headOid &&
-    currentRef &&
-    options.branchOnly &&
-    rawBaseRef?.revision &&
-    !(await isBaseOfItself(git, cwd, rawBaseRef, currentRef))
+    headOid && currentRef && options.branchOnly && rawBaseRef?.revision && !sameBranchBase
       ? options.branchListOnly
         ? // The list needs only the base to cut at; its counts cost several Git commands per read.
           { range: { baseRef: rawBaseRef }, unpushedIds: null }
@@ -201,18 +154,30 @@ export async function loadGitHistoryFromExecutor(
       ? [headOid]
       : []
   let resolvedRefs: string[] | undefined
-  if (pinned) {
+  if (fixedRange) {
+    const resolved = await resolveGitHistoryCommitIds(git, cwd, [fixedRange.tip, fixedRange.base])
+    if (!resolved.includes(fixedRange.tip) || !resolved.includes(fixedRange.base)) {
+      return empty
+    }
+    historyRevisions = [fixedRange.tip, `^${fixedRange.base}`]
+    resolvedRefs = [fixedRange.tip]
+  } else if (pinned) {
     historyRevisions = pinned.revisions
     resolvedRefs = pinned.resolvedRefs
   } else if (refs !== 'head') {
-    const catalog = await loadGitHistoryRefs(git, cwd)
+    // A detached HEAD's commit alone needs no ref catalog.
+    const [catalog, commits] = await Promise.all([
+      refs === 'all' || refs.some(isGitHistoryRefName) ? loadGitHistoryRefs(git, cwd) : [],
+      refs === 'all' ? [] : resolveGitHistoryCommitIds(git, cwd, refs)
+    ])
     const selected = Array.isArray(refs) ? new Set(refs) : undefined
     const chosen = selected ? catalog.filter((ref) => selected.has(ref.id)) : catalog
-    resolvedRefs = selected ? chosen.map((ref) => ref.id).sort() : undefined
+    resolvedRefs = selected ? [...chosen.map((ref) => ref.id), ...commits].sort() : undefined
     historyRevisions = [
       ...new Set([
         ...(refs === 'all' && headOid ? [headOid] : []),
-        ...chosen.flatMap((ref) => (ref.revision ? [ref.revision] : []))
+        ...chosen.flatMap((ref) => (ref.revision ? [ref.revision] : [])),
+        ...commits
       ])
     ]
   }
@@ -222,20 +187,32 @@ export async function loadGitHistoryFromExecutor(
       ? gitHistoryTokens.put(cwd, refs, historyRevisions, resolvedRefs)
       : undefined)
   const echo = { refs, ...(resolvedRefs ? { resolvedRefs } : {}), historyToken }
+  // An ancestry-path query with base === tip (or an unresolved base) is an empty range, never full HEAD.
+  const emptyAncestryRange =
+    options.ancestryPath === true &&
+    ((fixedRange !== undefined && fixedRange.tip === fixedRange.base) ||
+      (options.branchOnly === true && !fixedRange && !branchBase))
+  if (emptyAncestryRange) {
+    return {
+      ...empty,
+      ...echo,
+      currentRef,
+      remoteRef,
+      baseRef,
+      ...(options.skip !== undefined ? { skip: clampHistorySkip(options.skip) } : {})
+    }
+  }
   if (!historyRevisions.length) {
     return { ...empty, ...echo }
   }
   const skip = clampHistorySkip(options.skip)
+  const { follow, pathArgs } = await resolveFileHistoryArgs(git, cwd, options)
 
-  let mergeBase: string | undefined
-  if (remoteRef?.revision && currentRef?.revision && remoteRef.revision !== currentRef?.revision) {
-    try {
-      const { stdout } = await git(['merge-base', currentRef?.revision, remoteRef.revision], cwd)
-      mergeBase = stdout.trim() || undefined
-    } catch {
-      mergeBase = undefined
-    }
-  }
+  const mergeBases =
+    remoteRef?.revision && currentRef?.revision && remoteRef.revision !== currentRef.revision
+      ? await resolveMergeBases(git, cwd, currentRef.revision, remoteRef.revision)
+      : []
+  const mergeBase = mergeBases[0]
 
   let stdout: string
   try {
@@ -247,11 +224,17 @@ export async function loadGitHistoryFromExecutor(
         `--format=${GIT_HISTORY_COMMIT_FORMAT}`,
         '-z',
         '--topo-order',
+        ...(options.ancestryPath && (fixedRange || branchBase) ? ['--ancestry-path'] : []),
         '--decorate=full',
         ...(branchBase && !options.branchListOnly ? ['--shortstat'] : []),
-        ...(skip > 0 ? [`--skip=${skip}`] : []),
-        `-n${limit + 1}`,
-        ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin'])
+        // --follow filters after --skip/--author apply, so those run below in Node instead.
+        ...(skip > 0 && !follow ? [`--skip=${skip}`] : []),
+        `-n${follow ? GIT_HISTORY_FOLLOW_MAX_COMMITS : limit + 1}`,
+        ...(options.author && !follow
+          ? gitHistoryAuthorArgs(options.author, options.authorExact)
+          : []),
+        ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin']),
+        ...pathArgs
       ],
       cwd,
       refs === 'head' && !pinned ? undefined : `${historyRevisions.join('\n')}\n`
@@ -263,7 +246,9 @@ export async function loadGitHistoryFromExecutor(
     }
     throw error
   }
-  const parsed = parseGitHistoryLog(stdout)
+  const parsed = follow
+    ? followedHistoryPage(parseGitHistoryLog(stdout), options, skip, limit)
+    : parseGitHistoryLog(stdout)
   const items = parsed.slice(0, limit)
   if (branchBase && !options.branchListOnly) {
     for (const item of items) {
@@ -283,6 +268,7 @@ export async function loadGitHistoryFromExecutor(
     remoteRef,
     baseRef,
     mergeBase,
+    ...(mergeBases.length ? { mergeBases } : {}),
     hasIncomingChanges,
     hasOutgoingChanges,
     hasMore: parsed.length > limit,
@@ -290,6 +276,16 @@ export async function loadGitHistoryFromExecutor(
     ...(branchBase ? { branch: branchBase.range } : {}),
     ...(options.skip !== undefined ? { skip } : {})
   }
+}
+
+/** One page plus a look-ahead row, matching what `--skip`/`-n` return without --follow. */
+function followedHistoryPage(
+  commits: GitHistoryItem[],
+  options: Pick<GitHistoryOptions, 'author' | 'authorExact'>,
+  skip: number,
+  limit: number
+): GitHistoryItem[] {
+  return filterGitHistoryByAuthor(commits, options).slice(skip, skip + limit + 1)
 }
 
 function clampHistorySkip(skip: number | undefined): number {

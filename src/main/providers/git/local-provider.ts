@@ -30,17 +30,51 @@ import {
   stageWorktreeChanges,
   unstageFile
 } from '../../git/source-control/mutations/staging'
+import { stageFileContent } from '../../git/source-control/mutations/stage-content'
 import { commitChanges, completeMerge } from '../../git/source-control/mutations/commit-changes'
+import {
+  mergeRef,
+  rebaseOntoRef,
+  resetToCommit,
+  undoLastCommit
+} from '../../git/worktrees/checkout/head-ref-actions'
+import {
+  deleteLocalBranch,
+  renameLocalBranch
+} from '../../git/worktrees/checkout/local-branch-mutations'
 import { getBranchCompare } from '../../git/source-control/comparisons/branch-compare'
 import { getCommitCompare } from '../../git/source-control/comparisons/commit-compare'
 import { getCommitDiff } from '../../git/source-control/comparisons/commit-diff'
+import { getRefWorkingTreeChanges } from '../../git/source-control/comparisons/ref-working-tree-compare'
+import { getRefWorkingTreeDiff } from '../../git/source-control/comparisons/ref-working-tree-diff'
+import { fetchGitBranch, pushGitCommit } from '../../git/remotes/remote-branch-updates'
 import { getDiff } from '../../git/source-control/diffs/file-diff'
 import { getBlame } from '../../git/source-control/blame/git-blame-read'
 import { getStagedCommitContext } from '../../git/source-control/mutations/staged-commit-context'
 import { getStatus } from '../../git/source-control/status/status-read'
 import { getSubmoduleStatus } from '../../git/source-control/submodules/submodule-status'
+import { runSubmoduleAction } from '../../git/source-control/submodules/submodule-actions'
+import {
+  applyGitStash,
+  createGitStash,
+  dropGitStash,
+  dropGitStashes,
+  listGitStashes
+} from '../../git/source-control/stash/git-stash'
+import { createGitTag, deleteGitTag, listGitTags } from '../../git/source-control/tags/git-tag'
+import {
+  addGitRemote,
+  deleteGitRemoteRef,
+  fetchGitRemote,
+  listGitRemotes,
+  pruneGitRemote,
+  pushGitRef,
+  removeGitRemote
+} from '../../git/remotes/remote-management'
 import { getUpstreamStatus } from '../../git/source-control/upstream/upstream'
 import { listWorktrees } from '../../git/worktrees/catalog/worktree-scan-cache'
+import { listGitWorktreeEntries } from '../../git/worktrees/catalog/git-worktree-entries'
+import { listGitContributors } from '../../git/source-control/contributors/git-contributors'
 import type { IGitProvider } from './provider-contract'
 import type { GitDiffEncodingOptions } from '../../../shared/git/diff/git-diff-encoding'
 
@@ -77,17 +111,72 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         ...(sharedLinkPaths.length > 0 ? { sharedLinkPaths } : {})
       })
     },
-    getSubmoduleStatus: (worktreePath, submodulePath, area = 'unstaged') =>
+    getSubmoduleStatus: (worktreePath, submodulePath, area = 'unstaged', statusOptions) =>
       getSubmoduleStatus(worktreePath, submodulePath, {
         ...interactive,
+        ...(statusOptions?.ignoreSubmodules
+          ? { ignoreSubmodules: statusOptions.ignoreSubmodules }
+          : {}),
         ...(area === 'staged' ? { staged: true } : {})
       }),
+    runSubmoduleAction: (worktreePath, action, actionOptions) =>
+      runSubmoduleAction(worktreePath, action, {
+        ...interactive,
+        ...(actionOptions?.signal ? { signal: actionOptions.signal } : {}),
+        ...(actionOptions?.onStderr ? { onStderr: actionOptions.onStderr } : {})
+      }),
+    listStashes: (worktreePath) => listGitStashes(worktreePath, base),
+    createStash: (worktreePath, stashOptions) =>
+      createGitStash(worktreePath, stashOptions ?? {}, interactive),
+    applyStash: (worktreePath, index, applyOptions) =>
+      applyGitStash(
+        worktreePath,
+        index,
+        applyOptions?.pop === true,
+        interactive,
+        applyOptions?.commit
+      ),
+    dropStash: (worktreePath, index, commit) =>
+      dropGitStash(worktreePath, index, interactive, commit),
+    dropStashes: (worktreePath, commits) => dropGitStashes(worktreePath, commits, interactive),
+    listTags: (worktreePath) => listGitTags(worktreePath, base),
+    createTag: (worktreePath, name, message, target) =>
+      createGitTag(worktreePath, name, message, target, interactive),
+    deleteTag: (worktreePath, name) => deleteGitTag(worktreePath, name, interactive),
+    listRemotes: (worktreePath) => listGitRemotes(worktreePath, base),
+    addRemote: (worktreePath, name, url) => addGitRemote(worktreePath, name, url, interactive),
+    removeRemote: (worktreePath, name) => removeGitRemote(worktreePath, name, interactive),
+    fetchNamedRemote: (worktreePath, name) => fetchGitRemote(worktreePath, name, interactive),
+    pruneRemote: (worktreePath, name) => pruneGitRemote(worktreePath, name, interactive),
+    pushRef: (worktreePath, remote, ref, pushOptions) =>
+      pushGitRef(worktreePath, remote, ref, pushOptions?.setUpstream === true, interactive),
+    deleteRemoteRef: (worktreePath, remote, ref) =>
+      deleteGitRemoteRef(worktreePath, remote, ref, interactive),
+    fetchBranch: (worktreePath, target) => fetchGitBranch(worktreePath, target, interactive),
+    pushCommit: (worktreePath, target) => pushGitCommit(worktreePath, target, interactive),
+    getRefWorkingTreeChanges: (worktreePath, ref) =>
+      getRefWorkingTreeChanges(worktreePath, ref, interactive),
+    getRefWorkingTreeDiff: (worktreePath, args) =>
+      getRefWorkingTreeDiff(worktreePath, args, interactive),
+    undoCommit: (worktreePath, commitId) => undoLastCommit(worktreePath, commitId, interactive),
+    resetToCommit: (worktreePath, commitId, mode) =>
+      resetToCommit(worktreePath, commitId, mode, interactive),
+    mergeRef: (worktreePath, ref) => mergeRef(worktreePath, ref, interactive),
+    rebaseOntoRef: (worktreePath, ref) => rebaseOntoRef(worktreePath, ref, interactive),
+    deleteBranch: (worktreePath, name, deleteOptions) =>
+      deleteLocalBranch(worktreePath, name, deleteOptions?.force === true, interactive),
+    renameBranch: (worktreePath, name, newName) =>
+      renameLocalBranch(worktreePath, name, newName, interactive),
     checkIgnoredPaths: (worktreePath, relativePaths) =>
       checkIgnoredPaths(worktreePath, relativePaths, interactive),
     getHistoryRefs: (worktreePath, query) => getHistoryRefs(worktreePath, query, interactive),
     getHistory: (worktreePath, historyOptions = {}) =>
       getHistory(worktreePath, { ...historyOptions, ...interactive }),
-    commit: (worktreePath, message) => commitChanges(worktreePath, message, interactive),
+    listContributors: (worktreePath, scope) =>
+      listGitContributors(worktreePath, scope, interactive),
+    listWorktreeEntries: (worktreePath) => listGitWorktreeEntries(worktreePath, interactive),
+    commit: (worktreePath, message, commitOptions) =>
+      commitChanges(worktreePath, message, { ...interactive, ...commitOptions }),
     createBranch: (worktreePath, name, startPoint) =>
       createBranch(worktreePath, name, startPoint, interactive),
     applyCommit: (worktreePath, operation, commitId) =>
@@ -102,9 +191,11 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         ...diffEncoding,
         ...(oldPath ? { oldPath } : {})
       }),
-    getBlame: (worktreePath, filePath, knownHeadOid) =>
-      getBlame(worktreePath, filePath, base, knownHeadOid),
+    getBlame: (worktreePath, filePath, knownHeadOid, includeWorkingTree, revision) =>
+      getBlame(worktreePath, filePath, base, knownHeadOid, includeWorkingTree, revision),
     stageFile: (worktreePath, filePath) => stageFile(worktreePath, filePath, interactive),
+    stageFileContent: (worktreePath, filePath, content) =>
+      stageFileContent(worktreePath, filePath, content, interactive),
     resolveConflict: (worktreePath, filePath, resolution) =>
       resolveConflict(worktreePath, filePath, resolution, interactive),
     unstageFile: (worktreePath, filePath) => unstageFile(worktreePath, filePath, interactive),
@@ -137,11 +228,16 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
         creation
       ),
     listLocalBranches: (worktreePath) => listLocalBranches(worktreePath, base),
-    getBranchCompare: (worktreePath, baseRef, compareOptions) =>
-      getBranchCompare(worktreePath, baseRef, {
-        ...base,
-        admissionTier: compareOptions?.admissionTier ?? 'interactive'
-      }),
+    getBranchCompare: (worktreePath, baseRef, compareOptions, headRef) =>
+      getBranchCompare(
+        worktreePath,
+        baseRef,
+        {
+          ...base,
+          admissionTier: compareOptions?.admissionTier ?? 'interactive'
+        },
+        headRef
+      ),
     getCommitCompare: (worktreePath, commitId) =>
       getCommitCompare(worktreePath, commitId, interactive),
     getUpstreamStatus: (worktreePath, pushTarget) =>

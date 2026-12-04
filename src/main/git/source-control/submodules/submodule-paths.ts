@@ -114,7 +114,7 @@ export async function listSubmodulePaths(
   } catch {
     paths = []
   }
-  if (cacheGeneration === submodulePathsCacheGeneration) {
+  if (!options.signal?.aborted && cacheGeneration === submodulePathsCacheGeneration) {
     rememberSubmodulePaths(cacheKey, paths, Date.now())
   }
   return paths
@@ -167,6 +167,50 @@ export async function withoutPathsInsideSubmodules(
     : relativePaths.filter(
         (_, index) => !gitlinks.some((gitlink) => gitPaths[index].startsWith(`${gitlink}/`))
       )
+}
+
+/** Which of `submodulePaths` (Git paths, e.g. from .gitmodules) are gitlinks in the index. */
+export async function listIndexedGitlinks(
+  worktreePath: string,
+  submodulePaths: readonly string[],
+  options: GitRuntimeOptions = {}
+): Promise<string[]> {
+  const wanted = new Set(submodulePaths)
+  const gitlinks: string[] = []
+  for (const args of bulkPathspecCommands(
+    ['ls-files', '--stage', '-z', '--'],
+    submodulePaths,
+    worktreePath,
+    options,
+    'git'
+  )) {
+    const { stdout } = await gitExecFileAsync(args, {
+      ...gitOptionsForWorktree(worktreePath, options),
+      env: gitOptionalLocksDisabledEnv()
+    })
+    for (const record of iterateNulDelimitedFields(stdout)) {
+      const entryPath = record.slice(record.indexOf('\t') + 1)
+      if (record.startsWith('160000 ') && wanted.has(entryPath)) {
+        gitlinks.push(entryPath)
+      }
+    }
+  }
+  return gitlinks
+}
+
+/** `.gitmodules` paths the index records as gitlinks, in declaration order; all of them if the index is unreadable. */
+export async function listGitlinkSubmodulePaths(
+  worktreePath: string,
+  options: GitRuntimeOptions = {}
+): Promise<string[]> {
+  const submodulePaths = await listSubmodulePaths(worktreePath, options)
+  const gitlinks = await listIndexedGitlinks(worktreePath, submodulePaths, options).then(
+    (paths) => new Set(paths),
+    () => null
+  )
+  return gitlinks
+    ? submodulePaths.filter((submodulePath) => gitlinks.has(submodulePath))
+    : submodulePaths
 }
 
 export function findContainingSubmodule(submodulePaths: string[], filePath: string): string | null {

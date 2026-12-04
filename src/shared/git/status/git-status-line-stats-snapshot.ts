@@ -8,6 +8,7 @@ export type GitStatusLineStatsEntry = {
   conflictKind?: unknown
   conflictStatus?: unknown
   conflictStatusSource?: unknown
+  indexOid?: unknown
   submodule?: {
     commitChanged?: boolean
     trackedChanges?: boolean
@@ -42,6 +43,7 @@ export function createInputIdentity(
       entry.conflictKind ?? null,
       entry.conflictStatus ?? null,
       entry.conflictStatusSource ?? null,
+      entry.indexOid ?? null,
       entry.submodule?.commitChanged ?? null,
       entry.submodule?.trackedChanges ?? null,
       entry.submodule?.untrackedChanges ?? null

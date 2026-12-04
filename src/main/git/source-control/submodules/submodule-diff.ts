@@ -23,7 +23,9 @@ export async function buildSubmodulePointerDiff(
   compareAgainstHead: boolean,
   options: GitRuntimeOptions,
   // Default to the validated resolver to prevent submodule path escape.
-  submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, submodulePath)
+  submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, submodulePath),
+  /** The tree a `compareAgainstHead` diff starts from. */
+  baseTree = 'HEAD'
 ): Promise<GitDiffResult> {
   let leftOid = ''
   let rightOid = ''
@@ -31,7 +33,7 @@ export async function buildSubmodulePointerDiff(
     leftOid = await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
     rightOid = await readGitlinkOidFromIndex(worktreePath, submodulePath, options)
   } else if (compareAgainstHead) {
-    leftOid = await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
+    leftOid = await readGitlinkOidFromTree(worktreePath, baseTree, submodulePath, options)
     rightOid = await readWorkingSubmoduleHead(submoduleWorktreePath, options)
   } else {
     leftOid =
@@ -62,6 +64,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   let modifiedContent = ''
   let originalIsBinary = false
   let modifiedIsBinary = false
+  let originalConversionFailed = false
   let tooLarge = false
   let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   try {
@@ -74,6 +77,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     )
     originalContent = left.content
     originalIsBinary = left.isBinary
+    originalConversionFailed = left.conversionFailed === true
     const right = await readGitBlobAtOidPath(
       submoduleWorktreePath,
       toOid,
@@ -94,9 +98,14 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     innerPath,
     tooLarge
   )
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
-    result.modifiedFromCommit = true
+  if (result.kind === 'text') {
+    if (!result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
+      result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
+      result.modifiedFromCommit = true
+    }
+    if (originalConversionFailed) {
+      return { ...result, originalConversionFailed: true }
+    }
   }
   return result
 }

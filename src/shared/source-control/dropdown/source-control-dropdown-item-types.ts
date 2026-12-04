@@ -23,6 +23,7 @@ export type DropdownActionKind =
   | 'commit'
   | 'commit_push'
   | 'commit_sync'
+  | 'commit_amend'
   | 'abort_merge'
   | 'abort_rebase'
   | 'continue_rebase'

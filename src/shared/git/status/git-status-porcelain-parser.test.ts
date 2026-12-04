@@ -2,12 +2,29 @@ import { describe, expect, it } from 'vitest'
 import { StatusPorcelainParser } from './git-status-porcelain-parser'
 
 describe('StatusPorcelainParser', () => {
-  it('parses type-2 rename records with old path after the tab', () => {
+  it('parses type-2 rename records with old path after the tab and preserves staged indexOid', () => {
     const parser = new StatusPorcelainParser()
     parser.update('2 R. N... 100644 100644 100644 aaaa bbbb R100 new.ts\told.ts\n', 0)
     parser.finish()
     expect(parser.entries).toEqual([
-      { path: 'new.ts', status: 'renamed', area: 'staged', oldPath: 'old.ts' }
+      { path: 'new.ts', status: 'renamed', area: 'staged', oldPath: 'old.ts', indexOid: 'bbbb' }
+    ])
+  })
+
+  it('preserves porcelain v2 indexOid on staged type-1 entries and omits it on unstaged entries', () => {
+    const parser = new StatusPorcelainParser()
+    parser.update(
+      '1 M. N... 100644 100644 100644 1111 2222 staged-only.ts\n' +
+        '1 MM N... 100644 100644 100644 3333 4444 both.ts\n' +
+        '1 .M N... 100644 100644 100644 5555 6666 unstaged-only.ts\n',
+      0
+    )
+    parser.finish()
+    expect(parser.entries).toEqual([
+      { path: 'staged-only.ts', status: 'modified', area: 'staged', indexOid: '2222' },
+      { path: 'both.ts', status: 'modified', area: 'staged', indexOid: '4444' },
+      { path: 'both.ts', status: 'modified', area: 'unstaged' },
+      { path: 'unstaged-only.ts', status: 'modified', area: 'unstaged' }
     ])
   })
 

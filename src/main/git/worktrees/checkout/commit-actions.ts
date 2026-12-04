@@ -8,7 +8,8 @@ import type {
   GitCommitActionResult
 } from '../../../../shared/git/commands/git-commit-action'
 import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
-import { gitFailureLine, withCheckoutLock } from './branch-switch'
+import { withCheckoutLock } from './branch-switch'
+import { gitFailureError, isLocalChangesRefusal } from '../../command-runner/git-failure-diagnostic'
 import {
   gitOptionsForWorktree,
   type GitRuntimeOptions
@@ -19,9 +20,9 @@ import { bulkPathspecCommands } from '../../source-control/git-pathspec'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 
 function throwSequencerFailure(error: unknown): never {
-  throw new Error(
-    gitFailureLine(readGitCommandFailureStderr(error) ?? '') ??
-      'Could not finish the operation. Refresh Source Control and try again.'
+  throw gitFailureError(
+    error,
+    'Could not finish the operation. Refresh Source Control and try again.'
   )
 }
 
@@ -188,9 +189,7 @@ export async function applyCommit(
     }
     return {
       outcome: 'refused',
-      message: /would be overwritten|local changes.*would|commit your changes or stash/i.test(
-        stderr
-      )
+      message: isLocalChangesRefusal(stderr)
         ? 'Commit or stash your changes, then try again.'
         : 'Git did not create a commit. Check the checkout and try again.'
     }

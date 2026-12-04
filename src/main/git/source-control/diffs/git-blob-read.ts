@@ -11,7 +11,11 @@ import { gitExecFileAsyncBuffer } from '../../command-runner/git-exec-file'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { literalPathspec } from '../git-pathspec'
-import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
+import {
+  hasTextconvDriver,
+  isImageOrPdfPreviewPath,
+  resolveCheckoutFilter
+} from './textconv-driver'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
@@ -27,6 +31,8 @@ export type GitBlobReadResult = {
   failed?: boolean
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
+  /** Checkout conversion (`cat-file --filters`) failed, so `content` is the raw blob for display only. */
+  conversionFailed?: boolean
 }
 
 const TOO_LARGE_BLOB: GitBlobReadResult = {
@@ -37,10 +43,16 @@ const TOO_LARGE_BLOB: GitBlobReadResult = {
 }
 
 /**
- * How a path with a textconv driver is shown: `textconv` is the text `git diff` shows (read-only
- * sides); `checkout` is what checkout writes, so reverts into an editable side restore real bytes.
+ * How a converted path is shown: `textconv` is the text `git diff` shows (read-only sides);
+ * `checkout` is what checkout writes (clean/smudge filters and textconv fallback), so reverts
+ * into an editable side restore real bytes.
  */
-export type BlobConversion = { mode: 'textconv' | 'checkout'; hasDriver: Promise<boolean> }
+export type BlobConversion = {
+  mode: 'textconv' | 'checkout'
+  hasDriver: Promise<boolean>
+  /** Named `filter=<driver>` on checkout mode so optional filters fail closed via `-c filter.<driver>.required=true`. */
+  filterDriver?: Promise<string | undefined>
+}
 type GitBlobConversion = BlobConversion | { mode: 'raw' }
 
 /** Start one driver lookup to share between both sides of a diff. */
@@ -50,14 +62,25 @@ export function blobConversion(
   options: GitRuntimeOptions,
   mode: BlobConversion['mode'] = 'textconv'
 ): BlobConversion {
-  return { mode, hasDriver: hasTextconvDriver(worktreePath, filePath, options) }
+  if (mode === 'checkout') {
+    const info = resolveCheckoutFilter(worktreePath, filePath, options)
+    return {
+      mode,
+      hasDriver: info.then((result) => result.hasDriver),
+      filterDriver: info.then((result) => result.filterDriver)
+    }
+  }
+  return {
+    mode,
+    hasDriver: hasTextconvDriver(worktreePath, filePath, options)
+  }
 }
 
 export async function readUnstagedLeftBlob(
   worktreePath: string,
   filePath: string,
   options: GitDiffReadOptions = {},
-  conversion?: BlobConversion
+  conversion?: GitBlobConversion
 ): Promise<GitBlobReadResult> {
   const indexBlob = await readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
   if (indexBlob.exists || indexBlob.failed) {
@@ -72,7 +95,7 @@ export function readGitBlobAtIndexPath(
   worktreePath: string,
   filePath: string,
   options: GitDiffReadOptions = {},
-  conversion?: BlobConversion
+  conversion?: GitBlobConversion
 ): Promise<GitBlobReadResult> {
   return readGitBlob(worktreePath, undefined, filePath, options, conversion)
 }
@@ -120,14 +143,25 @@ async function readGitBlob(
   if (selectedConversion.mode === 'raw') {
     return bufferToBlob(raw, filePath, undefined)
   }
-  const { mode, hasDriver } = selectedConversion
+  const { mode, hasDriver, filterDriver } = selectedConversion
   const retainUtf8DiskSignature = mode === 'checkout'
   if (!(await hasDriver)) {
     return bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
   }
+  const driver = mode === 'checkout' ? await filterDriver : undefined
+  const requiredFilterArgs =
+    driver && !driver.includes('=') && !driver.includes('\n')
+      ? ['-c', `filter.${driver}.required=true`]
+      : []
   try {
     const { stdout } = await gitExecFileAsyncBuffer(
-      ['cat-file', mode === 'checkout' ? '--filters' : '--textconv', '--', spec],
+      [
+        ...requiredFilterArgs,
+        'cat-file',
+        mode === 'checkout' ? '--filters' : '--textconv',
+        '--',
+        spec
+      ],
       readOptions
     )
     return await bufferToBlob(stdout, filePath, options, retainUtf8DiskSignature)
@@ -136,7 +170,11 @@ async function readGitBlob(
       return TOO_LARGE_BLOB
     }
     // A driver or filter missing from this host's PATH, or failing, must not hide the stored blob.
-    return bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
+    return {
+      ...(await bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)),
+      exists: true,
+      ...(mode === 'checkout' ? { conversionFailed: true } : {})
+    }
   }
 }
 
@@ -162,16 +200,33 @@ async function verifyMissingBlobPath(
   ) {
     return false
   }
+  const readOptions = {
+    ...gitReadOptionsForWorktree(worktreePath, options),
+    maxBuffer: MAX_GIT_SHOW_BYTES
+  }
   // Older cat-file omits path diagnostics; only an empty successful listing proves absence.
   try {
     const { stdout } = await gitExecFileAsyncBuffer(
       oid === undefined
         ? ['ls-files', '--stage', '-z', '--', literalPathspec(gitPath, worktreePath, options)]
         : ['ls-tree', '-z', oid, '--', literalPathspec(gitPath, worktreePath, options)],
-      { ...gitReadOptionsForWorktree(worktreePath, options), maxBuffer: MAX_GIT_SHOW_BYTES }
+      readOptions
     )
     return stdout.length === 0
-  } catch {
+  } catch (listError) {
+    // An unborn HEAD has no commit tree yet, so every path is absent from HEAD.
+    if (
+      oid === 'HEAD' &&
+      readGitCommandFailureStderr(listError)?.replace(/\r?\n$/, '') ===
+        'fatal: Not a valid object name HEAD'
+    ) {
+      try {
+        await gitExecFileAsyncBuffer(['symbolic-ref', '--quiet', 'HEAD'], readOptions)
+        return true
+      } catch {
+        return false
+      }
+    }
     return false
   }
 }

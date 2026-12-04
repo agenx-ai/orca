@@ -18,7 +18,7 @@ import { runWithGitReadCacheInvalidation } from '../git-read-cache-invalidation'
 import { readRebaseIndexObservation } from './rebase-index-observation'
 import { resolveGitDir } from '../resolve-git-dir'
 import { readRebaseDirIdentity } from './operation-run-identity'
-import { AUTOSTASH_REAPPLY_CONFLICT, detectConflictOperation } from './git-conflict-operation'
+import { AUTOSTASH_REAPPLY_CONFLICT, isRebaseInProgress } from './git-conflict-operation'
 import { takeOrcaRebaseProvenance } from './orca-rebase-provenance'
 import { joinGitOutput, readGitErrorOutput } from './git-command-output'
 
@@ -54,7 +54,7 @@ async function inspectRebaseStop(
   worktreePath: string,
   options: GitRuntimeOptions
 ): Promise<ContinueRebaseResult> {
-  if ((await detectConflictOperation(worktreePath, options)) !== 'rebase') {
+  if (!(await isRebaseInProgress(worktreePath, options))) {
     return { outcome: 'not_rebasing' }
   }
   const before = await readRebaseStopToken(worktreePath, options)
@@ -79,7 +79,7 @@ async function continueRebaseUnlocked(
   expected: RebaseStopToken | undefined,
   options: GitRuntimeOptions
 ): Promise<ContinueRebaseResult> {
-  if ((await detectConflictOperation(worktreePath, options)) !== 'rebase') {
+  if (!(await isRebaseInProgress(worktreePath, options))) {
     return { outcome: 'not_rebasing' }
   }
   // Why: picks open the commit-message editor and Orca has no TTY; this keeps Git's prepared message.
@@ -111,7 +111,7 @@ async function continueRebaseUnlocked(
     exitedCleanly = false
   }
 
-  if ((await detectConflictOperation(worktreePath, options)) !== 'rebase') {
+  if (!(await isRebaseInProgress(worktreePath, options))) {
     if (!exitedCleanly) {
       return { outcome: 'failed', message: output, branch }
     }

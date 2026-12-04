@@ -2,10 +2,13 @@ import type {
   GitCommitAction,
   GitCommitActionResult
 } from '../../../shared/git/commands/git-commit-action'
+import type { GitPushRefTarget, GitResetMode } from '../../../shared/git/commands/git-ref-actions'
 import type {
   GitBranchCompareResult,
   GitCommitCompareResult,
-  GitDiffResult
+  GitDiffResult,
+  GitRefWorkingTreeChanges,
+  GitRefWorkingTreeDiffResult
 } from '../../../shared/git/diff/git-diff-compare-types'
 import type {
   GitForkSyncExpectedUpstream,
@@ -37,18 +40,93 @@ import type { BranchSwitchCreation } from '../../../shared/git/branch-switch-tar
 import type { RuntimeGitLocalBranches } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
 import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
+import type { GitSubmoduleAction } from '../../../shared/git/submodules/git-submodule-action'
+import type {
+  GitStashApplyResult,
+  GitStashCreateOptions,
+  GitStashDropManyResult,
+  GitStashEntry
+} from '../../../shared/git/stash/git-stash'
+import type { GitTagEntry } from '../../../shared/git/tags/git-tag'
+import type { GitRemoteEntry } from '../../../shared/git/remotes/git-remote-entry'
+import type {
+  GitContributor,
+  GitContributorScope
+} from '../../../shared/git/contributors/git-contributor'
+import type { GitWorktreeListEntry } from '../../../shared/git/worktrees/git-worktree-list-entry'
 
 export type IGitProvider = {
   getStatus(worktreePath: string, options?: GitProviderStatusOptions): Promise<GitStatusResult>
   getSubmoduleStatus(
     worktreePath: string,
     submodulePath: string,
-    area?: GitStagingArea
+    area?: GitStagingArea,
+    options?: { ignoreSubmodules?: 'all' | 'dirty' | 'untracked' }
   ): Promise<GitStatusResult>
+  runSubmoduleAction(
+    worktreePath: string,
+    action: GitSubmoduleAction,
+    options?: { signal?: AbortSignal; onStderr?: (chunk: string) => void }
+  ): Promise<void>
+  listStashes(worktreePath: string): Promise<GitStashEntry[]>
+  createStash(worktreePath: string, options?: GitStashCreateOptions): Promise<void>
+  /** `commit` names the entry instead of `index`, which another writer may shift. */
+  applyStash(
+    worktreePath: string,
+    index: number,
+    options?: { pop?: boolean; commit?: string }
+  ): Promise<GitStashApplyResult>
+  dropStash(worktreePath: string, index: number, commit?: string): Promise<void>
+  /** Drops these entries by commit; one pushed since they were listed is kept. */
+  dropStashes(worktreePath: string, commits: readonly string[]): Promise<GitStashDropManyResult>
+  listTags(worktreePath: string): Promise<GitTagEntry[]>
+  createTag(worktreePath: string, name: string, message?: string, target?: string): Promise<void>
+  deleteTag(worktreePath: string, name: string): Promise<void>
+  listRemotes(worktreePath: string): Promise<GitRemoteEntry[]>
+  addRemote(worktreePath: string, name: string, url: string): Promise<void>
+  removeRemote(worktreePath: string, name: string): Promise<void>
+  fetchNamedRemote(worktreePath: string, name: string): Promise<void>
+  pruneRemote(worktreePath: string, name: string): Promise<void>
+  pushRef(
+    worktreePath: string,
+    remote: string,
+    ref: GitPushRefTarget,
+    options?: { setUpstream?: boolean }
+  ): Promise<void>
+  deleteRemoteRef(worktreePath: string, remote: string, ref: GitPushRefTarget): Promise<void>
+  fetchBranch(
+    worktreePath: string,
+    target: { remote: string; remoteBranch: string; branch?: string }
+  ): Promise<void>
+  pushCommit(
+    worktreePath: string,
+    target: { remote: string; commitId: string; remoteBranch: string }
+  ): Promise<void>
+  getRefWorkingTreeChanges(worktreePath: string, ref: string): Promise<GitRefWorkingTreeChanges>
+  getRefWorkingTreeDiff(
+    worktreePath: string,
+    args: { commitOid: string; filePath: string; oldPath?: string }
+  ): Promise<GitRefWorkingTreeDiffResult>
+  undoCommit(worktreePath: string, commitId: string): Promise<void>
+  resetToCommit(worktreePath: string, commitId: string, mode: GitResetMode): Promise<void>
+  mergeRef(worktreePath: string, ref: string): Promise<GitCommitActionResult>
+  rebaseOntoRef(worktreePath: string, ref: string): Promise<GitCommitActionResult>
+  deleteBranch(worktreePath: string, name: string, options?: { force?: boolean }): Promise<void>
+  renameBranch(
+    worktreePath: string,
+    name: string,
+    newName: string
+  ): Promise<{ renamedCurrent: boolean }>
   checkIgnoredPaths(worktreePath: string, relativePaths: string[]): Promise<string[]>
   getHistoryRefs(worktreePath: string, query?: string): Promise<GitHistoryItemRef[]>
   getHistory(worktreePath: string, options?: GitHistoryOptions): Promise<GitHistoryResult>
-  commit(worktreePath: string, message: string): Promise<{ success: boolean; error?: string }>
+  listContributors(worktreePath: string, scope?: GitContributorScope): Promise<GitContributor[]>
+  listWorktreeEntries(worktreePath: string): Promise<GitWorktreeListEntry[]>
+  commit(
+    worktreePath: string,
+    message: string,
+    options?: { amend?: boolean }
+  ): Promise<{ success: boolean; error?: string }>
   createBranch(
     worktreePath: string,
     name: string,
@@ -74,8 +152,16 @@ export type IGitProvider = {
     compareAgainstHead?: boolean,
     oldPath?: string
   ): Promise<GitDiffResult>
-  getBlame(worktreePath: string, filePath: string, knownHeadOid?: string): Promise<GitBlameResult>
+  getBlame(
+    worktreePath: string,
+    filePath: string,
+    knownHeadOid?: string,
+    includeWorkingTree?: boolean,
+    revision?: string
+  ): Promise<GitBlameResult>
   stageFile(worktreePath: string, filePath: string): Promise<void>
+  /** Writes `content` as the path's index entry (partial staging). */
+  stageFileContent(worktreePath: string, filePath: string, content: string): Promise<void>
   resolveConflict(
     worktreePath: string,
     filePath: string,
@@ -110,7 +196,8 @@ export type IGitProvider = {
   getBranchCompare(
     worktreePath: string,
     baseRef: string,
-    options?: { admissionTier?: GitAdmissionTier }
+    options?: { admissionTier?: GitAdmissionTier },
+    headRef?: string
   ): Promise<GitBranchCompareResult>
   getCommitCompare(worktreePath: string, commitId: string): Promise<GitCommitCompareResult>
   getUpstreamStatus(worktreePath: string, pushTarget?: GitPushTarget): Promise<GitUpstreamStatus>

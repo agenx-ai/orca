@@ -13,7 +13,6 @@ import {
   type GitDiffReadOptions,
   readGitBlobAtIndexPath,
   readGitBlobAtOidPath,
-  readUnstagedLeftBlob,
   readWorkingTreeFile
 } from './git-blob-read'
 import {
@@ -153,6 +152,8 @@ async function loadDiff(
   let modifiedContent = ''
   let originalIsBinary = false
   let modifiedIsBinary = false
+  let originalMissing = false
+  let originalConversionFailed = false
   let modifiedDeleted = false
   let readFailed = false
   let tooLarge = false
@@ -184,25 +185,27 @@ async function loadDiff(
       ])
       originalContent = leftBlob.content
       originalIsBinary = leftBlob.isBinary
+      originalMissing = !leftBlob.exists && !leftBlob.failed
       modifiedContent = rightBlob.content
       modifiedIsBinary = rightBlob.isBinary
       modifiedDeleted = !rightBlob.exists && !rightBlob.failed
       readFailed = leftBlob.failed === true || rightBlob.failed === true
       tooLarge = leftBlob.tooLarge === true || rightBlob.tooLarge === true
     } else {
-      // The index-to-HEAD fallback is sequential internally, but independent of the working-tree read.
       // WSL Git can use a Linux cwd while Node needs its Win32 spelling.
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
       const [leftBlob, workingTreeBlob] = await Promise.all([
         compareAgainstHead
           ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
-          : readUnstagedLeftBlob(worktreePath, filePath, options, conversion),
+          : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
         hostWorktreePath
           ? readWorkingTreeFile(path.join(hostWorktreePath, filePath), options)
           : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)
       ])
       originalContent = leftBlob.content
       originalIsBinary = leftBlob.isBinary
+      originalMissing = !leftBlob.exists && !leftBlob.failed
+      originalConversionFailed = leftBlob.conversionFailed === true
       modifiedContent = workingTreeBlob.content
       modifiedIsBinary = workingTreeBlob.isBinary
       modifiedDeleted = !workingTreeBlob.exists
@@ -228,8 +231,20 @@ async function loadDiff(
   if (result.kind === 'binary' && modifiedDeleted) {
     return { result: { ...result, modifiedDeleted: true }, reusable }
   }
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
+  if (result.kind === 'text') {
+    if (!result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
+      result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
+    }
+    if (originalMissing || originalConversionFailed) {
+      return {
+        result: {
+          ...result,
+          ...(originalMissing ? { originalMissing: true } : {}),
+          ...(originalConversionFailed ? { originalConversionFailed: true } : {})
+        },
+        reusable
+      }
+    }
   }
   return { result, reusable }
 }

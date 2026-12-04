@@ -160,12 +160,13 @@ export class StatusPorcelainParser {
   }
 
   private parseChangedEntry(line: string): void {
-    // Changed entries: "1 XY sub mH mI mW hH path" or
-    // "2 XY sub mH mI mW hH X<score> path\torigPath"
+    // Changed entries: "1 XY sub mH mI mW hH hI path" or
+    // "2 XY sub mH mI mW hH hI X<score> path\torigPath"
     const parts = line.split(' ')
     const xy = parts[1]
     const indexStatus = xy[0]
     const worktreeStatus = xy[1]
+    const indexOid = parts[7] || undefined
 
     if (line.startsWith('2 ')) {
       // Type-2 paths follow nine fixed fields, with oldPath after TAB; retain spaces for row actions and numstat keys.
@@ -178,6 +179,7 @@ export class StatusPorcelainParser {
           status: parseStatusChar(indexStatus),
           area: 'staged',
           oldPath,
+          ...(indexOid ? { indexOid } : {}),
           ...submoduleStatusField(parts[2], indexStatus)
         })
       }
@@ -199,6 +201,7 @@ export class StatusPorcelainParser {
         path,
         status: parseStatusChar(indexStatus),
         area: 'staged',
+        ...(indexOid ? { indexOid } : {}),
         ...submoduleStatusField(parts[2], indexStatus)
       })
     }

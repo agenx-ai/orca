@@ -50,6 +50,21 @@ export async function detectConflictOperation(
   return 'unknown'
 }
 
+/**
+ * Whether a rebase directory exists. A merge replayed by `--rebase-merges` also leaves MERGE_HEAD,
+ * so detectConflictOperation reports merge while `git rebase --continue` is still the next step.
+ */
+export async function isRebaseInProgress(
+  worktreePath: string,
+  options: Pick<GitRuntimeOptions, 'wslDistro'> = {}
+): Promise<boolean> {
+  const gitDir = await resolveGitDir(worktreePath, options)
+  const found = await Promise.all(
+    ['rebase-merge', 'rebase-apply'].map((name) => pathExists(path.join(gitDir, name)))
+  )
+  return found.includes(true)
+}
+
 /** Treat inaccessible paths as absent without throwing. */
 async function pathExists(target: string): Promise<boolean> {
   try {

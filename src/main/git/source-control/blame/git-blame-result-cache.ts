@@ -20,7 +20,19 @@ export class GitBlameResultCache {
   }
 
   set(key: string, result: GitBlameResult): void {
-    const size = result.kind === 'ready' ? result.headText.length + result.ranges.length * 4 : 0
+    const size =
+      result.kind === 'ready'
+        ? result.headText.length +
+          result.ranges.length * 4 +
+          (result.origins?.reduce(
+            (total, { originalPath, previous }) =>
+              total +
+              4 +
+              originalPath.length +
+              (previous ? previous.oid.length + previous.path.length : 0),
+            0
+          ) ?? 0)
+        : 0
     if (size > MAX_RETAINED_CODE_UNITS) {
       return
     }
