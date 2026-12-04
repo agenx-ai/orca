@@ -22,6 +22,7 @@ const STATIC_TITLE_COPY = {
   'worktree.quickOpen': () => translate('keybindings.title.1d1d2ec47b', 'Go to file'),
   'app.settings': () => translate('keybindings.title.e316152321', 'Open settings'),
   'app.forceReload': () => translate('keybindings.title.8a1982d598', 'Force reload'),
+  'app.commandPalette': () => translate('keybindings.title.showAllCommands', 'Show all commands'),
   'worktree.palette': () => translate('keybindings.title.worktreePalette', 'Search everything'),
   'worktree.navigateUp': () =>
     translate('keybindings.title.worktreeNavigateUp', 'Previous worktree'),
@@ -115,7 +116,24 @@ const STATIC_TITLE_COPY = {
   'editor.copyContext': () => translate('keybindings.title.258e7f75ec', 'Copy context'),
   'editor.previousChange': () => translate('keybindings.title.324e886c0f', 'Go to previous change'),
   'editor.nextChange': () => translate('keybindings.title.7055c70bdb', 'Go to next change'),
+  'editor.quickDiff.goToPreviousChange': () =>
+    translate(
+      'keybindings.title.quickDiffGoToPreviousChange',
+      'Go to previous change (quick diff)'
+    ),
+  'editor.quickDiff.goToNextChange': () =>
+    translate('keybindings.title.quickDiffGoToNextChange', 'Go to next change (quick diff)'),
+  'editor.quickDiff.showPreviousChange': () =>
+    translate('keybindings.title.quickDiffShowPreviousChange', 'Show previous change'),
+  'editor.quickDiff.showNextChange': () =>
+    translate('keybindings.title.quickDiffShowNextChange', 'Show next change'),
+  'editor.goToSymbol': () =>
+    translate('keybindings.title.goToSymbolInEditor', 'Go to symbol in editor'),
   'editor.addReviewNote': () => translate('keybindings.title.9cb1023d40', 'Add review note'),
+  'search.nextResult': () =>
+    translate('keybindings.title.searchNextResult', 'Go to next search result'),
+  'search.previousResult': () =>
+    translate('keybindings.title.searchPreviousResult', 'Go to previous search result'),
   'sourceControl.sendReviewNotes': () =>
     translate('keybindings.title.e9da9f872a', 'Send review notes to agent'),
   'fileExplorer.undo': () => translate('keybindings.title.fileExplorerUndo', 'Undo file operation'),
@@ -127,6 +145,9 @@ const STATIC_TITLE_COPY = {
   'fileExplorer.delete': () => translate('keybindings.title.fileExplorerDelete', 'Delete file'),
   'fileExplorer.toggleDotfiles': () =>
     translate('keybindings.title.fileExplorerToggleDotfiles', 'Toggle dotfiles'),
+  'fileExplorer.cut': () => translate('keybindings.title.fileExplorerCut', 'Cut files'),
+  'fileExplorer.copy': () => translate('keybindings.title.fileExplorerCopy', 'Copy files'),
+  'fileExplorer.paste': () => translate('keybindings.title.fileExplorerPaste', 'Paste files'),
   'settings.search': () => translate('keybindings.title.3acf4e9eb1', 'Search settings'),
   'page.search': () => translate('keybindings.title.pageSearch', 'Search this page'),
   'terminal.copySelection': () =>

@@ -10,15 +10,13 @@ import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
+import { openQuickOpenFromShortcut } from '@/components/file-actions/quick-open/use-quick-open-shortcut'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
 
 export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     window.api.ui.onOpenQuickOpen(() => {
-      const store = useAppStore.getState()
-      if (store.activeView === 'terminal' && store.activeWorktreeId !== null) {
-        store.openModal('quick-open')
-      }
+      openQuickOpenFromShortcut()
     })
   )
 

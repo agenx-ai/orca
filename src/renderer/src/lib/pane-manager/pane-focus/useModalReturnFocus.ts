@@ -27,6 +27,13 @@ export function useModalReturnFocus(
   } = {}
 ): {
   captureReturnFocus: () => void
+  /**
+   * Capture `element` instead of the current focus, e.g. the surface an earlier dialog opened from.
+   * `browserPageId` names the browser page that had the key when it opened the dialog.
+   */
+  captureReturnFocusFrom: (element: Element | null, browserPageId?: string) => void
+  /** The element captured at open, if any; lets a dialog that hands off to another pass it on. */
+  capturedReturnElement: () => HTMLElement | null
   skipReturnFocus: () => void
   rearmReturnFocus: () => void
 } {
@@ -110,41 +117,54 @@ export function useModalReturnFocus(
     window.dispatchEvent(new CustomEvent(ORCA_BROWSER_FOCUS_REQUEST_EVENT, { detail }))
   }, [])
 
-  const captureReturnFocus = useCallback((): void => {
-    const state = useAppStore.getState()
-    const worktreeId = state.activeWorktreeId
-    const tabType = state.activeTabType
-    const activeElement =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const browserPageId =
-      worktreeId && tabType === 'browser'
-        ? ((state.browserTabsByWorktree[worktreeId] ?? []).find(
-            (workspace) => workspace.id === state.activeBrowserTabId
-          )?.activePageId ?? null)
+  const captureReturnFocusFrom = useCallback(
+    (element: Element | null, sourceBrowserPageId?: string): void => {
+      const state = useAppStore.getState()
+      const worktreeId = state.activeWorktreeId
+      const tabType = sourceBrowserPageId ? 'browser' : state.activeTabType
+      const activeElement = element instanceof HTMLElement ? element : null
+      const browserPageId =
+        sourceBrowserPageId ??
+        (worktreeId && tabType === 'browser'
+          ? ((state.browserTabsByWorktree[worktreeId] ?? []).find(
+              (workspace) => workspace.id === state.activeBrowserTabId
+            )?.activePageId ?? null)
+          : null)
+      const terminalTabId =
+        worktreeId && tabType === 'terminal'
+          ? (state.activeTabIdByWorktree[worktreeId] ?? state.activeTabId)
+          : null
+      const terminalLeafId = terminalTabId
+        ? (state.terminalLayoutsByTabId[terminalTabId]?.activeLeafId ?? null)
         : null
-    const terminalTabId =
-      worktreeId && tabType === 'terminal'
-        ? (state.activeTabIdByWorktree[worktreeId] ?? state.activeTabId)
-        : null
-    const terminalLeafId = terminalTabId
-      ? (state.terminalLayoutsByTabId[terminalTabId]?.activeLeafId ?? null)
-      : null
-    // Capture from onOpenAutoFocus before Radix changes focus, preserving address-bar/editor/simulator identity.
-    const browserTarget =
-      tabType === 'browser' && activeElement?.closest('[data-orca-browser-address-bar="true"]')
-        ? 'address-bar'
-        : 'webview'
-    capturedElementRef.current = isRestorableFocusedElement(activeElement) ? activeElement : null
-    capturedRef.current = {
-      tabType,
-      worktreeId,
-      browserPageId,
-      browserTarget,
-      terminalTabId,
-      terminalLeafId
-    }
-    skipRef.current = false
-  }, [])
+      // Capture from onOpenAutoFocus before Radix changes focus, preserving address-bar/editor/simulator identity.
+      const browserTarget =
+        tabType === 'browser' && activeElement?.closest('[data-orca-browser-address-bar="true"]')
+          ? 'address-bar'
+          : 'webview'
+      capturedElementRef.current = isRestorableFocusedElement(activeElement) ? activeElement : null
+      capturedRef.current = {
+        tabType,
+        worktreeId,
+        browserPageId,
+        browserTarget,
+        terminalTabId,
+        terminalLeafId
+      }
+      skipRef.current = false
+    },
+    []
+  )
+
+  const captureReturnFocus = useCallback(
+    (): void => captureReturnFocusFrom(document.activeElement),
+    [captureReturnFocusFrom]
+  )
+
+  const capturedReturnElement = useCallback(
+    (): HTMLElement | null => capturedElementRef.current,
+    []
+  )
 
   useEffect(() => {
     if (visible && !wasVisibleRef.current) {
@@ -206,5 +226,11 @@ export function useModalReturnFocus(
     skipRef.current = false
   }, [])
 
-  return { captureReturnFocus, skipReturnFocus, rearmReturnFocus }
+  return {
+    captureReturnFocus,
+    captureReturnFocusFrom,
+    capturedReturnElement,
+    skipReturnFocus,
+    rearmReturnFocus
+  }
 }

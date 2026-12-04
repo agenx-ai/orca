@@ -3,6 +3,10 @@ import type { KeybindingPlatform } from '../../../../../../shared/keybindings/ty
 import type { KeyboardHandlersDeps } from './terminal-keyboard-dependencies'
 import { createTerminalKeyboardRuntime } from './terminal-keyboard-runtime'
 import { createTerminalKeyboardEventHandlers } from './terminal-keyboard-event-handlers'
+import { dispatchTerminalShortcutAction } from './terminal-keyboard-action-dispatch'
+import { synchronizeTerminalKeyboardPane } from './terminal-keyboard-pane-resolution'
+import { registerTerminalCommandTarget } from './terminal-command-targets'
+import { isSyntheticCommandKeyEvent } from '@/lib/keyboard/synthetic-command-key-event'
 import { prefetchLayoutCharacters } from '@/lib/keyboard-layout/layout-base-character'
 import { useAppStore } from '@/store/index'
 
@@ -82,7 +86,7 @@ export function useTerminalKeyboardShortcuts({
       onModifierDown
     } = runtime
 
-    const eventHandlers = createTerminalKeyboardEventHandlers({
+    const handlerContext = {
       tabId,
       worktreeId,
       isActive,
@@ -119,14 +123,35 @@ export function useTerminalKeyboardShortcuts({
         useAppStore.getState().activeContextualTourId === 'workspace-agent-sessions'
           ? 'contextual_tour'
           : 'keyboard'
+    }
+    const eventHandlers = createTerminalKeyboardEventHandlers(handlerContext)
+    // The command palette runs these actions on this tab directly. The event is never dispatched;
+    // the key handlers call preventDefault on it only when they act, which reports the run.
+    const unregisterCommandTarget = registerTerminalCommandTarget({
+      tabId,
+      getScope: () => keyboardScopeRef.current,
+      run: (action, focusTarget) => {
+        const manager = managerRef.current
+        if (!manager) {
+          return false
+        }
+        synchronizeTerminalKeyboardPane(manager, focusTarget)
+        const event = new KeyboardEvent('keydown', { cancelable: true })
+        dispatchTerminalShortcutAction(action, event, manager, {
+          ...handlerContext,
+          armNativeOnlyShortcut: () => {}
+        })
+        return event.defaultPrevented
+      }
     })
-    const {
-      onKeyDown,
-      onKeyUp,
-      onNativeOnlyShortcutCompanion,
-      onNativeOnlyBeforeInput,
-      onNativeOnlyBlur
-    } = eventHandlers
+    const { onKeyUp, onNativeOnlyShortcutCompanion, onNativeOnlyBeforeInput, onNativeOnlyBlur } =
+      eventHandlers
+    // A palette-pressed chord is for app owners; this pane runs palette actions directly above.
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (!isSyntheticCommandKeyEvent(event)) {
+        eventHandlers.onKeyDown(event)
+      }
+    }
 
     window.addEventListener('keydown', onModifierDown, { capture: true })
     window.addEventListener('keyup', onKeyUp, { capture: true })
@@ -136,6 +161,7 @@ export function useTerminalKeyboardShortcuts({
     window.addEventListener('beforeinput', onNativeOnlyBeforeInput, { capture: true })
     window.addEventListener('blur', onNativeOnlyBlur)
     return () => {
+      unregisterCommandTarget()
       optionKittyReleases.clear()
       modifiedEnterChordOwner.clear()
       deferredNewlineSender.clearRedispatchedEnters()

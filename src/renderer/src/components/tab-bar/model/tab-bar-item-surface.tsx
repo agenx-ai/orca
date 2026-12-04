@@ -11,6 +11,7 @@ import type { TabBarProps } from '../tab-bar-props'
 import type { TabBarRuntimeModel } from './use-tab-bar-runtime-model'
 import type { TabBarItemActions } from './use-tab-bar-item-actions'
 import TabBarItemRow from './TabBarItemRow'
+import { computeEditorTabDescriptions } from './tab-label-descriptions'
 import { TAB_STRIP_WINDOW_SLOT_PX, type TabStripSegment } from '../strip/tab-strip-window'
 
 export type TabBarItemSurfaceProps = Pick<
@@ -105,6 +106,9 @@ export function renderTabBarItems({
   }
 
   const unpinnedCount = items.filter((item) => !item.isPinned).length
+  const editorDescriptions = computeEditorTabDescriptions(
+    items.flatMap((item) => (item.type === 'editor' ? [{ id: item.id, file: item.data }] : []))
+  )
 
   function renderRow(item: TabBarItem, index: number): React.ReactNode {
     // "Close others" enables at tabCount > 1: count what it closes, pinned never.
@@ -157,6 +161,7 @@ export function renderTabBarItems({
         gitStatus={
           item.type === 'editor' ? resolveEditorTabGitStatus(item.data, statusByRelativePath) : null
         }
+        labelDescription={editorDescriptions.get(item.id) ?? ''}
       />
     )
   }

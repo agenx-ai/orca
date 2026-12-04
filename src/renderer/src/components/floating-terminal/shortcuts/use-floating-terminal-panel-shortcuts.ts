@@ -88,7 +88,19 @@ export function useFloatingTerminalPanelShortcuts({
         state.keybindings,
         matchOptions
       )
-      if (ownedAction !== null && ownedAction !== 'tab.close') {
+      // Why: as in VS Code, a focused editor's Go to Symbol outranks the tab chord it shares.
+      const editorOwnsChord =
+        ownedAction === 'tab.openMarkdown' &&
+        input.target instanceof Element &&
+        input.target.closest('.monaco-editor') !== null &&
+        keybindingMatchesAction(
+          'editor.goToSymbol',
+          input,
+          platform,
+          state.keybindings,
+          matchOptions
+        )
+      if (ownedAction !== null && ownedAction !== 'tab.close' && !editorOwnsChord) {
         return { kind: 'create', action: ownedAction }
       }
       const focusedFloatingTerminal =

@@ -43,6 +43,9 @@ export function sendResolvedWindowShortcutAction(
     case 'openQuickOpen':
       mainWindow.webContents.send('ui:openQuickOpen')
       return
+    case 'openCommandPalette':
+      mainWindow.webContents.send('ui:openCommandPalette', {})
+      return
     case 'toggleQuickCommandsMenu':
       mainWindow.webContents.send('ui:toggleQuickCommandsMenu')
       return

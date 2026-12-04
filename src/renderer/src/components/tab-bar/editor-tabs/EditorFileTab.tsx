@@ -31,7 +31,7 @@ import { canOpenMarkdownPreview } from '@/components/editor/view-mode/markdown-p
 import { getEditorFileTabModeIcon } from './editor-file-tab-mode-icon'
 import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-lazy'
 import { useTranslate } from '@/i18n/use-translate'
-import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { EditorFileTabLabel } from './EditorFileTabLabel'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
 import { useTabStripPointerActivation } from '../strip/tab-strip-pointer-activation'
@@ -60,7 +60,8 @@ export default function EditorFileTab({
   onTogglePin,
   dragData,
   dropIndicator,
-  includeTopTabBorder = true
+  includeTopTabBorder = true,
+  labelDescription
 }: EditorFileTabProps): React.JSX.Element {
   const t = useTranslate()
   const placedElsewhere = useAppStore((state) =>
@@ -309,8 +310,9 @@ export default function EditorFileTab({
             onBlur={commitRename}
           />
         ) : (
-          <span
-            className={`${TAB_LABEL_WIDTH_CLASSES}${isPreviewTab ? ' italic' : ''}${isMissingFileMutation ? ' line-through' : ''}`}
+          <EditorFileTabLabel
+            description={labelDescription}
+            className={`${isPreviewTab ? ' italic' : ''}${isMissingFileMutation ? ' line-through' : ''}`}
             style={tabStatusStyle}
             onDoubleClick={(e) => {
               if (isPreviewTab && onMakePermanent) {
@@ -328,7 +330,7 @@ export default function EditorFileTab({
           >
             {getEditorDisplayLabel(file, undefined, t)}
             {placedElsewhere && repo ? ` · ${repo.displayName}` : ''}
-          </span>
+          </EditorFileTabLabel>
         )}
         {isMissingFileMutation && !isRenaming && (
           <span
