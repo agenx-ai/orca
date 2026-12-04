@@ -11,7 +11,7 @@ export type NestedRepoScanFilesystem = {
   readTextFile?: (filePath: string) => Promise<string>
   joinPath: (parentPath: string, childName: string) => string
   basename: (path: string) => string
-  hasGitMarker: (path: string) => Promise<boolean> | boolean
+  hasGitMarker: (path: string, checkoutOnly?: boolean) => Promise<boolean> | boolean
   isSelectedPathGitRepo: (path: string) => Promise<boolean> | boolean
 }
 
@@ -31,6 +31,8 @@ export type TraversalFolder = {
   depth: number
   segments: string[]
   ignoreRules: IgnoreRule[]
+  /** Entries read when the folder was checked for a repository, so it is not listed twice. */
+  entries?: NestedRepoDirectoryEntry[]
 }
 
 export type NormalizedNestedRepoScanOptions = {
@@ -61,7 +63,9 @@ export function normalizeNestedRepoScanOptions(options: unknown): NormalizedNest
   return {
     maxDepth:
       typeof raw.maxDepth === 'number' && Number.isFinite(raw.maxDepth)
-        ? Math.max(1, Math.min(8, Math.floor(raw.maxDepth)))
+        ? Math.trunc(raw.maxDepth) === -1
+          ? -1
+          : Math.max(0, Math.trunc(raw.maxDepth))
         : DEFAULT_MAX_DEPTH,
     maxRepos:
       typeof raw.maxRepos === 'number' && Number.isFinite(raw.maxRepos)
@@ -76,14 +80,28 @@ export function normalizeNestedRepoScanOptions(options: unknown): NormalizedNest
   }
 }
 
-function shouldSkipDirectory(name: string, depth: number): boolean {
+function shouldSkipDirectory(
+  name: string,
+  depth: number,
+  extraIgnoredFolders?: ReadonlySet<string>
+): boolean {
   if (VCS_METADATA_DIRS.has(name)) {
     return true
   }
-  if (SKIPPED_DIRS.has(name)) {
+  if (SKIPPED_DIRS.has(name) || extraIgnoredFolders?.has(name)) {
     return true
   }
   return depth > 0 && name.startsWith('.')
+}
+
+/** Built-in skips apply even to explicit git.scanRepositories candidates. */
+export function isHardSkippedNestedRepoPath(segments: readonly string[]): boolean {
+  return segments.some((segment, depth) => shouldSkipDirectory(segment, depth))
+}
+
+/** Windows paths compare case-insensitively for repository config matching. */
+export function nestedRepoPathKey(path: string): string {
+  return process.platform === 'win32' ? path.toLowerCase() : path
 }
 
 function compileGlobSegment(pattern: string): GlobSegment {
@@ -207,11 +225,19 @@ function parseGitignoreRules(content: string, baseSegments: string[]): IgnoreRul
     .filter((rule) => rule.pattern.length > 0)
 }
 
-export function isIgnoredNestedRepoDirectory(
+/**
+ * 'skipped' for built-in and configured folder skips; 'gitignored' when only .gitignore rules hide
+ * it (folder scans still check such a folder itself for a repository, as VS Code does).
+ */
+export function nestedRepoDirectoryIgnore(
   name: string,
   segments: string[],
-  rules: IgnoreRule[]
-): boolean {
+  rules: IgnoreRule[],
+  extraIgnoredFolders?: ReadonlySet<string>
+): 'skipped' | 'gitignored' | null {
+  if (shouldSkipDirectory(name, segments.length - 1, extraIgnoredFolders)) {
+    return 'skipped'
+  }
   let ignored = false
   for (const rule of rules) {
     if (segments.length <= rule.baseSegments.length) {
@@ -225,7 +251,7 @@ export function isIgnoredNestedRepoDirectory(
       ignored = !rule.negate
     }
   }
-  return ignored || shouldSkipDirectory(name, segments.length - 1)
+  return ignored ? 'gitignored' : null
 }
 
 export async function readNestedRepoGitignoreRules(args: {
