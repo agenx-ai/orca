@@ -55,7 +55,8 @@ export function RebaseOperationRow({
   notes = NO_NOTES,
   ai,
   abortTargetKey,
-  abortChoice = DEFAULT_ABORT_CHOICE
+  abortChoice = DEFAULT_ABORT_CHOICE,
+  continuePrimary
 }: {
   actions: BaseRebaseActions
   paused: PausedRebase
@@ -64,6 +65,8 @@ export function RebaseOperationRow({
   ai: OperationRowAi
   abortTargetKey: string
   abortChoice?: AbortChoice
+  /** The host's Continue (the Changes pane's) in place of the row's own; null shows none. */
+  continuePrimary?: OperationRowPrimary | null
 }): React.JSX.Element {
   const t = useTranslate()
   const conflict = useConflictPrimary(paused.unresolvedCount, ai)
@@ -79,11 +82,14 @@ export function RebaseOperationRow({
   } else if (conflict) {
     ;({ primary, note } = conflict)
   } else if (paused.continueState === 'ready' || actions.isContinuingRebase) {
-    primary = {
-      kind: 'continue',
-      busy: actions.isContinuingRebase,
-      onPress: actions.onContinueRebase
-    }
+    primary =
+      continuePrimary !== undefined
+        ? continuePrimary
+        : {
+            kind: 'continue',
+            busy: actions.isContinuingRebase,
+            onPress: actions.onContinueRebase
+          }
   } else {
     // No step to take here: Git stopped for its own reason, or the step is still being read.
     note =

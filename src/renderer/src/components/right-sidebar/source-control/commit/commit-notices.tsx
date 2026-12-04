@@ -31,14 +31,15 @@ export function CommitNotices({
   onSaveLaunchActionDefault,
   onOpenSourceControlAiSettings,
   onFixCommitFailureWithAI,
-  onFixPushFailureWithAI
+  onFixPushFailureWithAI,
+  idPrefix
 }: CommitNoticesProps): React.JSX.Element {
   const t = useTranslate()
   return (
     <>
       {commitError && commitFailureSummary ? (
         <SourceControlRecoveryNotice
-          id="commit-area-error"
+          id={`${idPrefix}-error`}
           recoveryKind="commit"
           title={t('auto.components.right.sidebar.SourceControl.011f9713fc', 'Commit blocked')}
           detailsTitle={t(
@@ -65,7 +66,7 @@ export function CommitNotices({
       ) : null}
       {pushRecovery ? (
         <SourceControlRecoveryNotice
-          id="commit-area-push-error"
+          id={`${idPrefix}-push-error`}
           recoveryKind="push"
           title={t(
             'auto.components.right.sidebar.SourceControl.pushRecovery.011f9713fc',
@@ -94,10 +95,10 @@ export function CommitNotices({
         />
       ) : null}
       {remoteActionError && isPullPolicyRemoteActionError(remoteActionError) ? (
-        <PullPolicyRemoteActionNotice id="commit-area-remote-error" />
+        <PullPolicyRemoteActionNotice id={`${idPrefix}-remote-error`} />
       ) : remoteActionError ? (
         <p
-          id="commit-area-remote-error"
+          id={`${idPrefix}-remote-error`}
           role="alert"
           aria-live="polite"
           className="mt-1 text-[11px] text-destructive"
@@ -107,7 +108,7 @@ export function CommitNotices({
       ) : null}
       {createPrIntentNotice && (
         <div
-          id="commit-area-create-pr-intent"
+          id={`${idPrefix}-create-pr-intent`}
           role={createPrIntentNotice.tone === 'destructive' ? 'alert' : 'status'}
           aria-live="polite"
           className={cn(
@@ -137,7 +138,7 @@ export function CommitNotices({
       )}
       {generateError && (
         <p
-          id="commit-area-generate-error"
+          id={`${idPrefix}-generate-error`}
           role="alert"
           aria-live="polite"
           className="mt-1 text-[11px] text-destructive"

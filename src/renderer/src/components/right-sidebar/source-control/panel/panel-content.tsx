@@ -14,6 +14,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { CommitScopeFilesStatus } from './commit-scope-files-status'
 import { useSourceControlScope } from './worktree-scope'
 import { cn } from '@/lib/class-names'
+import { useScmWriteGate } from '../scm/repos/scm-write-gate'
+import {
+  SourceControlEntryBatchActionsProvider,
+  useSourceControlEntryBatchActionsValue
+} from '../listing/entry-batch-actions'
 
 const NO_COMMENT_COUNTS = new Map<string, number>()
 
@@ -26,6 +31,7 @@ export function SourceControlPanelContent({
   const t = useTranslate()
   const commitFilesHeaderRef = useRef<HTMLButtonElement>(null)
   const fileListHeaderRef = useRef<HTMLDivElement>(null)
+  const { writable } = useScmWriteGate()
   const {
     activeConnectionId,
     activeOpenRowKeys,
@@ -46,6 +52,7 @@ export function SourceControlPanelContent({
     filteredBranchEntries,
     handleContextMenu,
     handleOpenDiff,
+    handleOpenFile,
     handleResolveConflictsWithAI,
     handleSelect,
     handleResolveConflict,
@@ -93,6 +100,17 @@ export function SourceControlPanelContent({
   const recovery = useGitCommitActionsSupport(
     conflictOperation === 'revert' ? model.activeRepoTarget : null
   )
+  const entryBatchActions = useSourceControlEntryBatchActionsValue({
+    selectedEntries: model.selectedEntries,
+    stageEntries: model.stageEntries,
+    unstageEntries: model.unstageEntries,
+    requestDiscardPaths,
+    activeRepoTarget: model.activeRepoTarget,
+    activeWorktreeId: model.activeWorktreeId,
+    worktreePath,
+    head: model.activeGitStatusHead,
+    refreshActiveGitStatusAfterMutation: model.refreshActiveGitStatusAfterMutation
+  })
   const hasFilteredUncommittedEntries = displaySections.length > 0
   const hasFilteredBranchEntries = filteredBranchEntries.length > 0
   const scopeKind = changeScope.kind
@@ -122,42 +140,44 @@ export function SourceControlPanelContent({
 
   return (
     <>
-      <SourceControlContentStatus
-        unresolvedConflictCount={unresolvedConflictReviewEntries.length}
-        conflictOperation={conflictOperation}
-        sourceControlAiActionsVisible={sourceControlAiActionsVisible}
-        isRecoveryBusy={isCheckingRecoveryAdmission || isResolvingConflictsWithAI}
-        onResolveWithAi={() => void handleResolveConflictsWithAI()}
-        onReviewConflicts={() => {
-          openConflictReview(
-            currentWorktreeId,
-            worktreePath,
-            unresolvedConflictReviewEntries,
-            'live-summary'
-          )
-        }}
-        repositoryHuge={repositoryHuge}
-        statusReadError={statusReadError}
-        worktreeId={currentWorktreeId}
-        onRetryStatus={refreshActiveGitStatus}
-        onStageAllChanges={handleStageWorktreeChanges}
-        isExecutingBulk={isExecutingBulk}
-        showGenericEmptyState={showGenericEmptyState}
-        normalizedFilter={normalizedFilter}
-        branchBaseRef={branchSummary?.baseRef ?? null}
-        filterTooLarge={fileFilterState.tooLarge}
-        hasFilteredUncommittedEntries={hasFilteredUncommittedEntries}
-        hasFilteredBranchEntries={hasFilteredBranchEntries || commitFilesPending}
-        filterQuery={filterQuery}
-        filterFeedbackInline={!fileListHeader}
-      />
+      <fieldset disabled={!writable} className="contents">
+        <SourceControlContentStatus
+          unresolvedConflictCount={unresolvedConflictReviewEntries.length}
+          conflictOperation={conflictOperation}
+          sourceControlAiActionsVisible={sourceControlAiActionsVisible}
+          isRecoveryBusy={isCheckingRecoveryAdmission || isResolvingConflictsWithAI}
+          onResolveWithAi={() => void handleResolveConflictsWithAI()}
+          onReviewConflicts={() => {
+            openConflictReview(
+              currentWorktreeId,
+              worktreePath,
+              unresolvedConflictReviewEntries,
+              'live-summary'
+            )
+          }}
+          repositoryHuge={repositoryHuge}
+          statusReadError={statusReadError}
+          worktreeId={currentWorktreeId}
+          onRetryStatus={refreshActiveGitStatus}
+          onStageAllChanges={handleStageWorktreeChanges}
+          isExecutingBulk={isExecutingBulk}
+          showGenericEmptyState={showGenericEmptyState}
+          normalizedFilter={normalizedFilter}
+          branchBaseRef={branchSummary?.baseRef ?? null}
+          filterTooLarge={fileFilterState.tooLarge}
+          hasFilteredUncommittedEntries={hasFilteredUncommittedEntries}
+          hasFilteredBranchEntries={hasFilteredBranchEntries || commitFilesPending}
+          filterQuery={filterQuery}
+          filterFeedbackInline={!fileListHeader}
+        />
 
-      {/* Keep CommitArea through clean/mid-commit states (#1448); only active conflict operations replace the action surface. */}
-      <SourceControlForkPushNotice pushTarget={activeWorktree.pushTarget ?? null} />
+        {/* Keep CommitArea through clean/mid-commit states (#1448); only active conflict operations replace the action surface. */}
+        <SourceControlForkPushNotice pushTarget={activeWorktree.pushTarget ?? null} />
 
-      {commitSurfaceShown && (
-        <SourceControlCommitSurface {...props} showGenericEmptyState={showGenericEmptyState} />
-      )}
+        {commitSurfaceShown && (
+          <SourceControlCommitSurface {...props} showGenericEmptyState={showGenericEmptyState} />
+        )}
+      </fieldset>
 
       {fileListHeader ? (
         <div
@@ -186,59 +206,62 @@ export function SourceControlPanelContent({
       ) : null}
 
       {hasFilteredUncommittedEntries && (
-        <SourceControlUncommittedSections
-          displaySections={displaySections}
-          unfilteredDisplaySectionsById={unfilteredDisplaySectionsById}
-          normalizedFilter={normalizedFilter}
-          collapsedSections={collapsedSections}
-          toggleSection={toggleSection}
-          onViewSection={(sectionViewAction) => {
-            if (sectionViewAction.kind === 'conflict-review') {
-              openConflictReview(
-                currentWorktreeId,
-                worktreePath,
-                sectionViewAction.entries,
-                'live-summary'
-              )
-            } else {
-              openAllDiffs(
-                currentWorktreeId,
-                worktreePath,
-                undefined,
-                sectionViewAction.area,
-                sectionViewAction.entries
-              )
-            }
-          }}
-          isExecutingBulk={isExecutingBulk}
-          requestDiscardAllInArea={requestDiscardAllInArea}
-          handleStageAllPaths={handleStageAllPaths}
-          handleStageSectionPaths={handleStageSectionPaths}
-          handleUnstagePaths={handleUnstagePaths}
-          sourceControlViewMode={sourceControlViewMode}
-          visibleTreeRowsBySection={visibleTreeRowsBySection}
-          visibleListRowsBySection={visibleListRowsBySection}
-          fileListScrollElement={fileListScrollElement}
-          collapsedTreeDirs={collapsedTreeDirs}
-          toggleTreeDir={toggleTreeDir}
-          requestDiscardPaths={requestDiscardPaths}
-          expandedSubmoduleKeys={expandedSubmoduleKeys}
-          toggleSubmodule={toggleSubmodule}
-          currentWorktreeId={currentWorktreeId}
-          worktreePath={worktreePath}
-          selectedKeySet={selectedKeySet}
-          activeOpenRowKeys={activeOpenRowKeys}
-          handleSelect={handleSelect}
-          handleContextMenu={handleContextMenu}
-          revealInExplorer={revealInExplorer}
-          activeConnectionId={activeConnectionId}
-          handleOpenDiff={handleOpenDiff}
-          handleStage={handleStage}
-          handleResolveConflict={handleResolveConflict}
-          handleUnstage={handleUnstage}
-          requestDiscardEntry={requestDiscardEntry}
-          diffCommentCountByPath={diffCommentCountByPath}
-        />
+        <SourceControlEntryBatchActionsProvider value={entryBatchActions}>
+          <SourceControlUncommittedSections
+            displaySections={displaySections}
+            unfilteredDisplaySectionsById={unfilteredDisplaySectionsById}
+            normalizedFilter={normalizedFilter}
+            collapsedSections={collapsedSections}
+            toggleSection={toggleSection}
+            onViewSection={(sectionViewAction) => {
+              if (sectionViewAction.kind === 'conflict-review') {
+                openConflictReview(
+                  currentWorktreeId,
+                  worktreePath,
+                  sectionViewAction.entries,
+                  'live-summary'
+                )
+              } else {
+                openAllDiffs(
+                  currentWorktreeId,
+                  worktreePath,
+                  undefined,
+                  sectionViewAction.area,
+                  sectionViewAction.entries
+                )
+              }
+            }}
+            isExecutingBulk={isExecutingBulk}
+            requestDiscardAllInArea={requestDiscardAllInArea}
+            handleStageAllPaths={handleStageAllPaths}
+            handleStageSectionPaths={handleStageSectionPaths}
+            handleUnstagePaths={handleUnstagePaths}
+            sourceControlViewMode={sourceControlViewMode}
+            visibleTreeRowsBySection={visibleTreeRowsBySection}
+            visibleListRowsBySection={visibleListRowsBySection}
+            fileListScrollElement={fileListScrollElement}
+            collapsedTreeDirs={collapsedTreeDirs}
+            toggleTreeDir={toggleTreeDir}
+            requestDiscardPaths={requestDiscardPaths}
+            expandedSubmoduleKeys={expandedSubmoduleKeys}
+            toggleSubmodule={toggleSubmodule}
+            currentWorktreeId={currentWorktreeId}
+            worktreePath={worktreePath}
+            selectedKeySet={selectedKeySet}
+            activeOpenRowKeys={activeOpenRowKeys}
+            handleSelect={handleSelect}
+            handleContextMenu={handleContextMenu}
+            revealInExplorer={revealInExplorer}
+            activeConnectionId={activeConnectionId}
+            handleOpenDiff={handleOpenDiff}
+            handleOpenFile={handleOpenFile}
+            handleStage={handleStage}
+            handleResolveConflict={handleResolveConflict}
+            handleUnstage={handleUnstage}
+            requestDiscardEntry={requestDiscardEntry}
+            diffCommentCountByPath={diffCommentCountByPath}
+          />
+        </SourceControlEntryBatchActionsProvider>
       )}
 
       {scopeKind === 'uncommitted' &&
@@ -252,6 +275,8 @@ export function SourceControlPanelContent({
           )}
         </div>
       ) : null}
+
+      {props.branchContext}
 
       {scopeKind === 'all' &&
       shouldShowSourceControlCompareUnavailableCard(

@@ -34,12 +34,15 @@ export function useSourceControlEntryMutations({
   activeRepoTarget,
   activeWorktreeId,
   worktreePath,
-  refreshActiveGitStatusAfterMutation
+  refreshActiveGitStatusAfterMutation,
+  ownerConnectionId
 }: {
   activeRepoTarget: RuntimeClientTarget | null
   activeWorktreeId: string | null
   worktreePath: string | null
   refreshActiveGitStatusAfterMutation: () => Promise<void>
+  /** The caller's routed connection; omitted, the Source Control scope decides. */
+  ownerConnectionId?: string | null
 }) {
   // Name the callback so Retry can reenter the same attempt.
   const scope = useSourceControlScope()
@@ -53,7 +56,11 @@ export function useSourceControlEntryMutations({
         return
       }
       try {
-        const connectionId = sourceControlConnectionId(scope, activeWorktreeId ?? null)
+        const connectionId = sourceControlConnectionId(
+          scope,
+          activeWorktreeId ?? null,
+          ownerConnectionId
+        )
         await mutate(
           {
             // Route mutations through workspace ownership rather than focused runtime.
@@ -83,7 +90,14 @@ export function useSourceControlEntryMutations({
       // Refresh outside the mutation catch so its errors cannot be mislabeled as stage failures.
       await refreshActiveGitStatusAfterMutation()
     },
-    [activeRepoTarget, worktreePath, activeWorktreeId, refreshActiveGitStatusAfterMutation, scope]
+    [
+      activeRepoTarget,
+      worktreePath,
+      activeWorktreeId,
+      refreshActiveGitStatusAfterMutation,
+      scope,
+      ownerConnectionId
+    ]
   )
 
   const handleStage = useCallback(
@@ -176,7 +190,7 @@ export function useSourceControlEntryMutations({
       // Release in finally so every workspace holds autosave until Git finishes.
       await runWithFinally(
         async () => {
-          const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
+          const connectionId = sourceControlConnectionId(scope, activeWorktreeId, ownerConnectionId)
           await discardRuntimeGitPath(
             {
               // Route discard through workspace ownership rather than focused runtime.
@@ -199,7 +213,7 @@ export function useSourceControlEntryMutations({
         }
       )
     },
-    [activeRepoTarget, activeWorktreeId, scope, worktreePath]
+    [activeRepoTarget, activeWorktreeId, ownerConnectionId, scope, worktreePath]
   )
 
   const discardMany = useCallback(
@@ -233,7 +247,7 @@ export function useSourceControlEntryMutations({
       }
       await runWithFinally(
         async () => {
-          const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
+          const connectionId = sourceControlConnectionId(scope, activeWorktreeId, ownerConnectionId)
           await bulkDiscardRuntimeGitPaths(
             {
               // Route discard through workspace ownership rather than focused runtime.
@@ -260,7 +274,7 @@ export function useSourceControlEntryMutations({
         }
       )
     },
-    [activeRepoTarget, activeWorktreeId, scope, worktreePath]
+    [activeRepoTarget, activeWorktreeId, ownerConnectionId, scope, worktreePath]
   )
 
   return {

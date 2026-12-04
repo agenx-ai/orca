@@ -142,8 +142,13 @@ export function useSourceControlSelection({
           return next
         })
       } else {
+        // As in VS Code, the plainly clicked (anchor) row joins the first Ctrl/Cmd-click selection.
+        const anchor = anchorKeyRef.current
         setSelectedKeys((prev) => {
           const next = new Set(prev)
+          if (prev.size === 0 && anchor !== null && anchor !== key) {
+            next.add(anchor)
+          }
           next.add(key)
           return next
         })

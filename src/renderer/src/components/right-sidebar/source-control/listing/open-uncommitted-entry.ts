@@ -2,6 +2,7 @@ import type { GitStatusEntry } from '../../../../../../shared/git/status/git-sta
 import type { AppState } from '@/store/types'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { joinPath } from '@/lib/path'
+import { workingFileOwner } from '@/components/editor/panel/editor-working-file-owner'
 
 export function openUncommittedEntry(
   state: Pick<AppState, 'trackConflictPath' | 'openConflictFile' | 'openFile' | 'openDiff'>,
@@ -27,8 +28,7 @@ export function openUncommittedEntry(
     state.openFile(
       {
         filePath,
-        relativePath: entry.path,
-        worktreeId,
+        ...workingFileOwner({ worktreeId, relativePath: entry.path }),
         language,
         mode: 'edit',
         runtimeEnvironmentId: options.runtimeEnvironmentId

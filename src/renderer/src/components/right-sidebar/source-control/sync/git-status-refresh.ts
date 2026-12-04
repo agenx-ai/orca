@@ -14,6 +14,7 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { GitStatusReadHost } from '@/store/slices/editor/git/unchanged-git-status-reads'
 import {
   beginAutomaticUpstreamRefresh,
   beginStrictUpstreamRefresh,
@@ -24,7 +25,7 @@ import {
 } from './git-status-refresh-ordering'
 
 export type GitStatusRefreshDeps = {
-  setGitStatus: (worktreeId: string, status: GitStatusResult) => void
+  setGitStatus: (worktreeId: string, status: GitStatusResult, readHost?: GitStatusReadHost) => void
   updateWorktreeGitIdentity: (
     worktreeId: string,
     identity: { head?: string; branch?: string | null },
@@ -132,6 +133,9 @@ export async function refreshGitStatusForWorktree({
       { target, worktreeId, worktreePath, connectionId },
       {
         admissionTier: request?.admissionTier ?? 'status',
+        ...(request?.admissionTier === 'interactive'
+          ? { bypassEffectiveUpstreamNegativeCache: true }
+          : {}),
         ...(request?.reuseLineStats === true ? { reuseLineStats: true } : {}),
         ...(request?.signal ? { signal: request.signal } : {}),
         ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {}),
@@ -143,7 +147,7 @@ export async function refreshGitStatusForWorktree({
       return
     }
 
-    deps.setGitStatus(worktreeId, status)
+    deps.setGitStatus(worktreeId, status, { target, connectionId: connectionId ?? null })
     // Read shell-driven branch changes from git status --branch without another worktree-list poll.
     deps.updateWorktreeGitIdentity(
       worktreeId,
@@ -261,12 +265,7 @@ export async function refreshGitStatusForWorktreeStrict({
   clearAutomaticPushTargetUpstreamStatusCache()
   const strictBranchLineTotalMergeBase = getBranchLineTotalMergeBase(worktreeId)
   const status = await getRuntimeGitStatus(
-    {
-      target,
-      worktreeId,
-      worktreePath,
-      connectionId
-    },
+    { target, worktreeId, worktreePath, connectionId },
     {
       admissionTier: 'interactive',
       // User-triggered reconciliation bypasses automatic polling's no-upstream backoff.
@@ -278,7 +277,7 @@ export async function refreshGitStatusForWorktreeStrict({
     }
   )
 
-  deps.setGitStatus(worktreeId, status)
+  deps.setGitStatus(worktreeId, status, { target, connectionId: connectionId ?? null })
   // Read shell-driven branch changes from git status --branch without another worktree-list poll.
   deps.updateWorktreeGitIdentity(
     worktreeId,
@@ -289,14 +288,17 @@ export async function refreshGitStatusForWorktreeStrict({
     },
     ownerHostId
   )
-  if (pushTarget) {
-    // Use Orca's explicit publish target for PR-created worktrees rather than Git's configured upstream.
+  const readUpstream = async (targetOverride?: GitPushTarget) => {
     const upstreamStatus = await getRuntimeGitUpstreamStatus(
       { target, worktreeId, worktreePath, connectionId },
-      pushTarget
+      targetOverride
     )
     deps.setUpstreamStatus(worktreeId, upstreamStatus)
     return { status, upstreamStatus }
+  }
+  if (pushTarget) {
+    // Use Orca's explicit publish target for PR-created worktrees rather than Git's configured upstream.
+    return readUpstream(pushTarget)
   }
   if (status.upstreamStatus) {
     if (
@@ -305,20 +307,10 @@ export async function refreshGitStatusForWorktreeStrict({
       status.upstreamStatus.behindCommitsArePatchEquivalent === undefined
     ) {
       // Porcelain counts cannot identify stale post-rebase commits; compare first to avoid Sync/Force Push flicker.
-      const upstreamStatus = await getRuntimeGitUpstreamStatus(
-        { target, worktreeId, worktreePath, connectionId },
-        undefined
-      )
-      deps.setUpstreamStatus(worktreeId, upstreamStatus)
-      return { status, upstreamStatus }
+      return readUpstream(undefined)
     }
     deps.setUpstreamStatus(worktreeId, status.upstreamStatus)
     return { status, upstreamStatus: status.upstreamStatus }
   }
-  const upstreamStatus = await getRuntimeGitUpstreamStatus(
-    { target, worktreeId, worktreePath, connectionId },
-    undefined
-  )
-  deps.setUpstreamStatus(worktreeId, upstreamStatus)
-  return { status, upstreamStatus }
+  return readUpstream(undefined)
 }

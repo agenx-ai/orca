@@ -12,6 +12,7 @@ import { sourceControlConnectionId, useSourceControlScope } from '../panel/workt
 import { GIT_HISTORY_DEFAULT_LIMIT } from '../../../../../../shared/git/history/git-history-types'
 import { getRuntimeGitHistory } from '@/runtime/source-control/git/runtime-git-status-client'
 import { takeRecentWorkspaceSwitchWake } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { useFolderRepoRefsRevision } from '../folder/folder-repo-refs-invalidation'
 
 import {
   EMPTY_GIT_HISTORY_STATE,
@@ -106,9 +107,14 @@ export function useSourceControlGitHistory({
   const entry = useSyncExternalStore(subscribeSlot, () =>
     activeWorktreeId ? gitHistorySlots.get(slotKey) : undefined
   )
-  const gitHistoryState = activeWorktreeId
-    ? presentGitHistoryEntry(entry, historyFence)
-    : EMPTY_GIT_HISTORY_STATE
+  const gitHistoryState = useMemo(
+    () =>
+      activeWorktreeId ? presentGitHistoryEntry(entry, historyFence) : EMPTY_GIT_HISTORY_STATE,
+    // Same inputs must return the same object: the Changes scope menu publishes this state.
+    [activeWorktreeId, entry, historyFence]
+  )
+  // Nested folder repos publish ref moves (fetch, autofetch, tag edits) that leave the branch name unchanged.
+  const refsRevision = useFolderRepoRefsRevision(activeWorktreeId)
 
   const consumesSlot = activeWorktreeId !== null && worktreeMap.has(activeWorktreeId)
   useEffect(() => {
@@ -241,13 +247,20 @@ export function useSourceControlGitHistory({
   // within the same worktree counts as the user opening the scope menu.
   const lastExpandedRef = useRef({ slotKey, expanded: isGitHistoryNeeded })
   useEffect(() => {
-    const last = lastExpandedRef.current
-    const userExpanded = isGitHistoryNeeded && !last.expanded && last.slotKey === slotKey
-    lastExpandedRef.current = { slotKey, expanded: isGitHistoryNeeded }
-    // Defer Git subprocesses until the menu or a picked commit needs them, especially for large/remote repos.
-    if (!isBranchVisible || !isGitHistoryNeeded || !isGitHistoryVisible) {
+    // A close counts even while hidden, so reopening the menu wakes again.
+    if (!isGitHistoryNeeded) {
+      lastExpandedRef.current = { slotKey, expanded: false }
       return
     }
+    // A collapsed section becomes readable one commit after the menu opens. Hold the expansion
+    // signal until then, so the first real read knows it came from the user's act.
+    if (!isBranchVisible || !isGitHistoryVisible) {
+      return
+    }
+    const last = lastExpandedRef.current
+    const userExpanded = !last.expanded && last.slotKey === slotKey
+    lastExpandedRef.current = { slotKey, expanded: true }
+    // Defer Git subprocesses until the menu or a picked commit needs them, especially for large/remote repos.
     // Only the user's own act may start a stopped WSL distro: opening the scope menu, or switching to this
     // workspace (once per switch). A remount, restore or Orca's own re-show stays background (E9).
     const userAct =
@@ -270,6 +283,7 @@ export function useSourceControlGitHistory({
     slotKey,
     // A same-name base that moved (fetch) changes the range even with HEAD unchanged.
     compareBaseOid,
+    refsRevision,
     worktreePath
   ])
 

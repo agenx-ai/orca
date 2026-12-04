@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { requireGitOwnerTarget } from './worktree-git-owner-target'
 import {
   commitCompareKey,
@@ -8,13 +8,13 @@ import {
   type CommitCompareReads
 } from './git-history-commit-compare'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { getRuntimeGitCommitCompare } from '@/runtime/source-control/git/runtime-git-diff-client'
 import { getRuntimeGitRemoteCommitUrl } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { sourceControlConnectionId, useSourceControlScope } from '../panel/worktree-scope'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
-
 import { translate } from '@/i18n/i18n'
 import { explainCommitWithDefaultAgent } from './explain-commit-with-agent'
 import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
@@ -27,7 +27,12 @@ import {
   type SourceControlRowOpenEvent
 } from '../listing/split-open'
 import type { GitHistoryCommitAction } from './git-history-commit-context-menu'
-import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
+import { formatGitCommitDetails } from '@/lib/source-control/git-commit-details-format'
+import { copyCommitText } from '@/lib/source-control/git-commit-text-copy'
+import {
+  gitRemoteCommitOpenFailureMessage,
+  openGitRemoteCommitPage
+} from '@/lib/source-control/git-remote-commit-open'
 
 const EMPTY_BRANCH_CHANGE_ENTRIES: GitBranchChangeEntry[] = []
 
@@ -51,7 +56,9 @@ export function useGitHistoryCommitActions({
   ownerConnectionId,
   resolveSplitTargetGroupId,
   isSurfaceOpen,
-  placementWorkspaceId: placementOverride
+  placementWorkspaceId: placementOverride,
+  runtimeEnvironmentId: runtimeEnvironmentIdOverride,
+  executionHostId: executionHostIdOverride
 }: {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
@@ -62,11 +69,14 @@ export function useGitHistoryCommitActions({
   isSurfaceOpen?: () => boolean
   /** The workspace showing the view when no source control scope provides it, e.g. a Git Graph tab. */
   placementWorkspaceId?: string
+  /** The repo owner's runtime environment when no source control scope provides it. */
+  runtimeEnvironmentId?: string | null
+  executionHostId?: ExecutionHostId | null
 }): GitHistoryCommitActions {
   const scope = useSourceControlScope()
-  const executionHostId = scope?.executionHostId
+  const executionHostId = executionHostIdOverride ?? scope?.executionHostId
   const placementWorkspaceId = placementOverride ?? scope?.placementWorkspaceId
-  const runtimeEnvironmentId = scope?.runtimeOwnerEnvironmentId
+  const runtimeEnvironmentId = runtimeEnvironmentIdOverride ?? scope?.runtimeOwnerEnvironmentId
 
   // One generation per worktree + repo-owner authority; its cache shares compare results across loads and opens.
   const generationKey = JSON.stringify([
@@ -115,7 +125,6 @@ export function useGitHistoryCommitActions({
     },
     [activeRepoTarget, activeWorktreeId, scope, worktreePath, ownerConnectionId]
   )
-
   const loadCommitFiles = useCallback(
     async (item: GitHistoryItem): Promise<GitBranchChangeEntry[]> =>
       (await loadCommitCompare(item))?.entries ?? EMPTY_BRANCH_CHANGE_ENTRIES,
@@ -207,32 +216,13 @@ export function useGitHistoryCommitActions({
     ]
   )
 
-  const copyCommitText = useCallback(async (text: string, label: string): Promise<void> => {
-    try {
-      await window.api.ui.writeClipboardText(text)
-      toast.success(
-        translate('auto.components.right.sidebar.SourceControl.bf5082de46', '{{value0}} copied', {
-          value0: label
-        })
-      )
-    } catch {
-      toast.error(
-        translate(
-          'auto.components.right.sidebar.SourceControl.c06193ef57',
-          'Failed to copy {{value0}}',
-          { value0: label.toLowerCase() }
-        )
-      )
-    }
-  }, [])
-
   const handleCommitAction = useCallback(
     (action: GitHistoryCommitAction, item: GitHistoryItem): void => {
-      if (action === 'open-remote') {
+      if (action === 'open-remote' || action === 'copy-remote-url') {
         if (!activeWorktreeId || !worktreePath) {
           return
         }
-        // Resolve the real origin in main; renderer origin identity is unreliable.
+        // The repo's host picks the hosted remote (branch upstream, then origin, then by name); renderer remote identity is unreliable.
         void getRuntimeGitRemoteCommitUrl(
           {
             target: requireGitOwnerTarget(activeRepoTarget),
@@ -242,7 +232,7 @@ export function useGitHistoryCommitActions({
           },
           { sha: item.id }
         )
-          .then((url) => {
+          .then(async (url) => {
             if (!url) {
               toast.error(
                 translate(
@@ -252,18 +242,22 @@ export function useGitHistoryCommitActions({
               )
               return
             }
-            return openWorkspaceBrowserTab({
-              workspaceId: activeWorktreeId,
-              url,
-              intent: { kind: 'url' }
-            })
-          })
-          .catch(() => {
-            toast.error(
-              translate(
-                'auto.components.right.sidebar.SourceControl.15b6e834ac',
-                'Failed to open commit in browser'
+            if (action === 'copy-remote-url') {
+              return copyCommitText(
+                url,
+                translate('sourceControl.views.inlineActions.remoteCommitUrl', 'Remote commit URL')
               )
+            }
+            return openGitRemoteCommitPage(placementWorkspaceId ?? activeWorktreeId, url)
+          })
+          .catch((error: unknown) => {
+            toast.error(
+              action === 'copy-remote-url'
+                ? translate(
+                    'sourceControl.views.inlineActions.copyRemoteFailed',
+                    'Failed to copy the remote commit URL.'
+                  )
+                : gitRemoteCommitOpenFailureMessage(error)
             )
           })
         return
@@ -282,6 +276,13 @@ export function useGitHistoryCommitActions({
         )
         return
       }
+      if (action === 'copy-details') {
+        void copyCommitText(
+          formatGitCommitDetails(item),
+          translate('sourceControl.views.commitDetails', 'Commit details')
+        )
+        return
+      }
       if (action !== 'explain') {
         return
       }
@@ -290,8 +291,18 @@ export function useGitHistoryCommitActions({
       }
       void explainCommitWithDefaultAgent(activeWorktreeId, item)
     },
-    [activeRepoTarget, activeWorktreeId, copyCommitText, scope, worktreePath, ownerConnectionId]
+    [
+      activeRepoTarget,
+      activeWorktreeId,
+      placementWorkspaceId,
+      scope,
+      worktreePath,
+      ownerConnectionId
+    ]
   )
 
-  return { loadCommitFiles, openHistoryCommitDiff, openCommitFile, handleCommitAction }
+  return useMemo(
+    () => ({ loadCommitFiles, openHistoryCommitDiff, openCommitFile, handleCommitAction }),
+    [loadCommitFiles, openHistoryCommitDiff, openCommitFile, handleCommitAction]
+  )
 }

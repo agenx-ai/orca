@@ -18,6 +18,8 @@ import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
 
+type CommitOptions = Parameters<SourceControlCommitAction['handleCommit']>[1]
+
 export type SourceControlRemoteActionKind =
   | 'push'
   | 'force_push'
@@ -122,6 +124,7 @@ export function useSourceControlRemoteActionRunner({
           operationStore.setState({ orcaRebase: null })
         }
       }
+      let actionLanded = true
       return runWithFinally(
         async () => {
           try {
@@ -223,9 +226,7 @@ export function useSourceControlRemoteActionRunner({
               target.worktreePath,
               target.connectionId,
               target.pushTarget,
-              {
-                runtimeTarget: target.target
-              }
+              { runtimeTarget: target.target }
             )
             retireOrcaRebaseMarker()
             if (operationStore.getState().remoteActionSequence === sequence) {
@@ -233,6 +234,7 @@ export function useSourceControlRemoteActionRunner({
             }
             return { status: 'ok' }
           } catch (error) {
+            actionLanded = false
             // Keep failures inline after dropdowns close; store actions already own the toast.
             if (operationStore.getState().remoteActionSequence !== sequence) {
               return { status: 'superseded' }
@@ -258,7 +260,8 @@ export function useSourceControlRemoteActionRunner({
               worktreeId: target.worktreeId,
               refreshGitStatus: refreshActiveGitStatusAfterMutation,
               refreshBranchCompare: refreshBranchCompareRef.current,
-              refreshGitHistory: refreshGitHistoryRef.current
+              refreshGitHistory: refreshGitHistoryRef.current,
+              actionLanded
             })
           }
         }
@@ -290,8 +293,8 @@ export function useSourceControlRemoteActionRunner({
 
   // Run remote follow-ups only after commit succeeds.
   const runCompoundCommitAction = useCallback(
-    async (remoteKind: 'push' | 'sync'): Promise<void> => {
-      const ok = await handleCommit()
+    async (remoteKind: 'push' | 'sync', commitOptions?: CommitOptions): Promise<void> => {
+      const ok = await handleCommit(undefined, commitOptions)
       if (!ok) {
         return
       }

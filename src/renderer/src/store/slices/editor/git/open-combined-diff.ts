@@ -10,6 +10,7 @@ import { editorOpenOwner, qualifyEditorContentId } from './editor-open-owner'
 import { toBranchCompareSnapshot, toCommitCompareSnapshot } from './git-status-reconciliation'
 import { openWorkspaceEditorItem } from '../tabs/workspace-editor-item'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { formatSourceControlRefLabel } from '@/components/right-sidebar/source-control/panel/branch-context-stats'
 
 function hasCombinableBranchCompare(
   summary: GitBranchCompareSummary | null | undefined
@@ -140,7 +141,14 @@ export function createOpenCombinedDiff(
         openWorkspaceEditorItem(get(), id, placementId, label, 'diff', false, groupId)
       )
     },
-    openBranchAllDiffs: (worktreeId, worktreePath, compare, alternate, options) => {
+    openBranchAllDiffs: (
+      worktreeId,
+      worktreePath,
+      compare,
+      alternate,
+      options,
+      entriesSnapshot
+    ) => {
       const contentOwner = editorOpenOwner(get(), worktreeId, options)
       const branchCompare = toBranchCompareSnapshot(compare)
       const id = qualifyEditorContentId(
@@ -152,7 +160,8 @@ export function createOpenCombinedDiff(
       const intent = editorPlacementIntent(get, placementId)
       const groupId = resolveEditorOpenTargetGroupId(get(), placementId, options?.targetGroupId)
       set((s) => {
-        const branchEntriesSnapshot = s.gitBranchChangesByWorktree[worktreeId] ?? []
+        const branchEntriesSnapshot =
+          entriesSnapshot ?? s.gitBranchChangesByWorktree[worktreeId] ?? []
         intent.register(id)
         const existing = s.openFiles.find((f) => f.id === id)
         if (existing) {
@@ -177,7 +186,7 @@ export function createOpenCombinedDiff(
         const newFile: OpenFile = {
           id,
           filePath: worktreePath,
-          relativePath: `Branch Changes (${compare.baseRef})`,
+          relativePath: `Branch Changes (${formatSourceControlRefLabel(compare.baseRef)})`,
           worktreeId,
           language: 'plaintext',
           isDirty: false,
@@ -201,7 +210,7 @@ export function createOpenCombinedDiff(
           get(),
           id,
           placementId,
-          `Branch Changes (${compare.baseRef})`,
+          `Branch Changes (${formatSourceControlRefLabel(compare.baseRef)})`,
           'diff',
           false,
           groupId

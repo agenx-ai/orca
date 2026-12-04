@@ -27,15 +27,22 @@ export function editorOpenOwner(
       /* Legacy records can precede their catalog. */
     }
   }
-  const hostId = operationProvenance?.generation.route.executionHostId
+  const route = operationProvenance?.generation.route
+  const hostId = route?.executionHostId
 
   return {
     runtimeEnvironmentId:
-      operationProvenance?.generation.route.runtimeEnvironmentId ??
+      route?.runtimeEnvironmentId ??
       resolveDiffRuntimeEnvironmentId(state, worktreeId, options?.runtimeEnvironmentId),
-    ...(operationProvenance ? { operationProvenance } : {}),
-    ...(hostId?.startsWith('ssh:')
-      ? { externalSshTargetId: decodeURIComponent(hostId.slice(4)) }
+    ...(operationProvenance
+      ? {
+          operationProvenance,
+          // Only direct SSH names the target; an explicit undefined clears a reused tab's stale marker.
+          externalSshTargetId:
+            hostId?.startsWith('ssh:') && route?.runtimeEnvironmentId === null
+              ? decodeURIComponent(hostId.slice(4))
+              : undefined
+        }
       : {})
   }
 }

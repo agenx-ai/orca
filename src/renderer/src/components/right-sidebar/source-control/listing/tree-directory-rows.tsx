@@ -16,28 +16,51 @@ import {
   SOURCE_CONTROL_TREE_INDENT_PX
 } from './row-layout'
 
-function SourceControlTreeDirectoryHeader({
+export function SourceControlTreeDirectoryHeader({
   node,
   isCollapsed,
   onToggle,
+  onKeyDown,
+  basePaddingPx = SOURCE_CONTROL_TREE_DIRECTORY_PADDING_PX,
+  selected = false,
+  hoverClassName = 'hover:bg-accent/40',
+  title,
+  testId,
+  dirPath,
   children
 }: {
   node: Pick<SourceControlTreeDirectoryNode, 'depth' | 'name' | 'fileCount'>
   isCollapsed: boolean
   onToggle: () => void
+  onKeyDown?: React.KeyboardEventHandler<HTMLButtonElement>
+  basePaddingPx?: number
+  selected?: boolean
+  hoverClassName?: string
+  title?: string
+  testId?: string
+  dirPath?: string
   children?: React.ReactNode
 }): React.JSX.Element {
   return (
     <div
-      className="group relative flex w-full items-center gap-1 pr-3 py-1 text-xs text-muted-foreground transition-colors hover:bg-accent/40 hover:text-foreground"
+      className={cn(
+        'group relative flex w-full items-center gap-1 pr-3 py-1 text-xs text-muted-foreground transition-colors hover:text-foreground',
+        hoverClassName,
+        selected && 'bg-accent text-foreground'
+      )}
       style={{
-        paddingLeft: `${node.depth * SOURCE_CONTROL_TREE_INDENT_PX + SOURCE_CONTROL_TREE_DIRECTORY_PADDING_PX}px`
+        paddingLeft: `${node.depth * SOURCE_CONTROL_TREE_INDENT_PX + basePaddingPx}px`
       }}
+      data-current={selected || undefined}
     >
       <button
         type="button"
-        className="flex min-w-0 flex-1 items-center gap-1 text-left"
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-1 text-left"
+        title={title}
+        data-testid={testId}
+        data-dir-path={dirPath}
         onClick={onToggle}
+        onKeyDown={onKeyDown}
         aria-expanded={!isCollapsed}
       >
         <ChevronDown

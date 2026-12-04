@@ -1,14 +1,27 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import type { GitStatusRefreshScheduler } from './git-status-refresh-scheduler'
+import type { WorktreeGitSshStatus } from './use-worktree-git-ssh-status'
 
 /** Pause the status scheduler while hidden, catch up on reveal, and re-time it on window focus. */
 export function useGitStatusWindowPresence(
   schedulerRef: { readonly current: GitStatusRefreshScheduler | null },
   canFetch: boolean,
-  pollScope: string | null
+  pollScope: string | null,
+  { key, status, probe }: WorktreeGitSshStatus
 ): void {
+  const previousSsh = useRef({ key, status, canProbe: false })
   useEffect(() => {
+    const previous = previousSsh.current
+    const regained =
+      key !== null &&
+      key === previous.key &&
+      previous.status !== undefined &&
+      previous.status !== 'connected' &&
+      status === 'connected'
+    const canProbe = probe && canFetch
+    const firstProbe = canProbe && (key !== previous.key || !previous.canProbe)
+    previousSsh.current = { key, status, canProbe }
     const reconcile = (catchUp: boolean): void => {
       const scheduler = schedulerRef.current
       if (!scheduler) {
@@ -27,7 +40,7 @@ export function useGitStatusWindowPresence(
         scheduler.refreshNow()
       }
     }
-    reconcile(false)
+    reconcile(regained || firstProbe)
     if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') {
       return
     }
@@ -50,5 +63,5 @@ export function useGitStatusWindowPresence(
       window.removeEventListener('focus', handleWindowFocus)
       stopResume?.()
     }
-  }, [schedulerRef, canFetch, pollScope])
+  }, [schedulerRef, canFetch, pollScope, key, status, probe])
 }

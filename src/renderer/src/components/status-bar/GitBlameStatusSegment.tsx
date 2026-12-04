@@ -50,7 +50,7 @@ export function GitBlameStatusSegment(): React.JSX.Element | null {
   if (!blame || !visible) {
     return null
   }
-  const summary = formatLineBlameSummary(blame.line)
+  const summary = formatLineBlameSummary(blame.line, blame.currentUser)
   const details = blame.line.kind === 'commit' ? formatBlameCommitDetails(blame.line.commit) : null
   const canOpen = details !== null && !blame.stale && blame.git?.worktreeId != null
   const failureMessage = t('editor.gitBlame.openCommitFailed', 'Failed to load commit diff')

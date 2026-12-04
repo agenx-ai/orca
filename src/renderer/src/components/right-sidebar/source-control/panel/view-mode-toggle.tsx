@@ -2,16 +2,17 @@ import React from 'react'
 import { List, ListTree } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { SourceControlHeaderIconButton } from './header-icon-button'
-import type { SourceControlPanelActions } from './header-overflow-menu'
+import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 
 export function SourceControlViewModeToggle({
   panelActions,
   className
 }: {
-  panelActions: Pick<
-    SourceControlPanelActions,
-    'sourceControlViewMode' | 'viewModeToggleDisabled' | 'onToggleViewMode'
-  >
+  panelActions: {
+    sourceControlViewMode: SourceControlViewMode
+    viewModeToggleDisabled: boolean
+    onToggleViewMode: () => void
+  }
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()

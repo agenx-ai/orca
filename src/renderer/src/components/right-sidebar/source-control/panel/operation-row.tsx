@@ -17,7 +17,7 @@ export type OperationRowOperation = Exclude<GitConflictOperation, 'unknown'>
 /** The one next step; absent when there is nothing to press (e.g. conflicts left with AI off). */
 export type OperationRowPrimary =
   | { kind: 'resolve'; busy: boolean; onPress: () => void }
-  | { kind: 'continue' | 'retry'; busy: boolean; onPress: () => void }
+  | { kind: 'continue' | 'retry'; busy: boolean; onPress: () => void; label?: string }
 
 export type OperationRowProps = {
   operation: OperationRowOperation
@@ -151,7 +151,8 @@ function PrimaryButton({ primary }: { primary: OperationRowPrimary }): React.JSX
       ? t('auto.components.right.sidebar.SourceControl.operationResolve', 'Resolve')
       : primary.kind === 'retry'
         ? t('auto.components.right.sidebar.SourceControl.rebaseRetryInspect', 'Retry')
-        : t('auto.components.right.sidebar.SourceControl.rebaseContinue', 'Continue')
+        : (primary.label ??
+          t('auto.components.right.sidebar.SourceControl.rebaseContinue', 'Continue'))
   // The short visible word keeps the row calm; the accessible name says what it does.
   const ariaLabel =
     primary.kind === 'resolve'

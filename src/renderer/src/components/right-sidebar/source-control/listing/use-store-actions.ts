@@ -5,6 +5,8 @@ import { useSourceControlScope } from '../panel/worktree-scope'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { sourceControlRouting } from './source-control-file-open-actions'
+import { resolveWorkspaceDirectory } from '@/lib/workspace/paths/workspace-directory'
+import { workingFileOwner } from '@/components/editor/panel/editor-working-file-owner'
 
 const commands = {
   allocateCommitMessageGenerationRequestId: (
@@ -113,8 +115,17 @@ export function useSourceControlStoreActions() {
       useAppStore
         .getState()
         .openAllDiffs(id, path, alternate, filter, entries, { ...options, ...extra })
-    const openBranchAllDiffs: AppState['openBranchAllDiffs'] = (id, path, compare, alternate) =>
-      useAppStore.getState().openBranchAllDiffs(id, path, compare, alternate, options)
+    const openBranchAllDiffs: AppState['openBranchAllDiffs'] = (
+      id,
+      path,
+      compare,
+      alternate,
+      _options,
+      entriesSnapshot
+    ) =>
+      useAppStore
+        .getState()
+        .openBranchAllDiffs(id, path, compare, alternate, options, entriesSnapshot)
     const openConflictReview: AppState['openConflictReview'] = (id, path, entries, source) =>
       useAppStore.getState().openConflictReview(id, path, entries, source, options)
     const updateRepo: AppState['updateRepo'] = (id, updates, options) =>
@@ -134,12 +145,17 @@ export function useSourceControlStoreActions() {
       }
       const latest = useAppStore.getState()
       const groupId = latest.activeGroupIdByWorktree[placementWorkspaceId]
-      const root = latest.getKnownWorktreeById(id, executionHostId)?.path ?? null
+      // A nested repo has no catalog row; its file opens under the folder, as in Explorer.
+      const root =
+        latest.getKnownWorktreeById(id, executionHostId)?.path ??
+        resolveWorkspaceDirectory(latest, id, executionHostId)
       useAppStore.getState().openFile(
         {
           filePath: path,
-          relativePath: getRelativePathInsideRoot(path, root) ?? basename(path),
-          worktreeId: id,
+          ...workingFileOwner({
+            worktreeId: id,
+            relativePath: getRelativePathInsideRoot(path, root) ?? basename(path)
+          }),
           language: detectLanguage(path),
           mode: 'edit',
           runtimeEnvironmentId
