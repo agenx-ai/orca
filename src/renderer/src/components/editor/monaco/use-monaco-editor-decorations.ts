@@ -7,6 +7,7 @@ import {
 } from '../markdown-source-tools/monaco/monaco-markdown-doc-completions'
 import type { MarkdownDocLinkDecorationController } from '../markdown-source-tools/monaco/monaco-markdown-doc-link-decorations'
 import { buildGitConflictDecorations } from './monaco-conflict-decorations'
+import { trackConflictCodeLensEditor } from './monaco-conflict-codelens'
 
 export type MonacoEditorDecorations = {
   markdownDocLinkDecorationsRef: MutableRefObject<MarkdownDocLinkDecorationController | null>
@@ -81,6 +82,15 @@ export function useMonacoEditorDecorations(params: {
     }
     conflictDecorationsRef.current.set(decorations)
   }, [conflictDecorationsEnabled, content, mountedEditor])
+
+  // As VS Code: every editor offers accept lenses; the file's own conflict blocks decide if any show.
+  useEffect(() => {
+    if (!mountedEditor) {
+      return
+    }
+    const codeLens = trackConflictCodeLensEditor(mountedEditor)
+    return () => codeLens.dispose()
+  }, [mountedEditor])
 
   useEffect(() => {
     updateMarkdownCompletionDocuments()

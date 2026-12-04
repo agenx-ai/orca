@@ -8,6 +8,8 @@ export type DiffSection = {
   path: string
   status: string
   area?: GitStatusEntry['area']
+  /** Its modified side is the working-tree file, editable like an unstaged section. */
+  editsWorkingTree?: true
   oldPath?: string
   added?: number
   removed?: number

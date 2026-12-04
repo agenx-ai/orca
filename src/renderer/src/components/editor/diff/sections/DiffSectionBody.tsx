@@ -76,6 +76,8 @@ export function DiffSectionBody({
   const language = usePluginSyntaxLanguage(section.path, coreLanguage)
   const monacoTheme = useMonacoTheme(isDark)
   const renderLimit = section.largeDiffRenderLimit?.limited ? section.largeDiffRenderLimit : null
+  const disableRevert =
+    section.diffResult?.kind === 'text' && section.diffResult.originalConversionFailed === true
   const diffEditorRef = useRef<editor.IStandaloneDiffEditor | null>(null)
   const wordWrapOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const wordWrapMountFrameRef = useRef(0)
@@ -89,6 +91,8 @@ export function DiffSectionBody({
       readOnly: !isEditable,
       originalEditable: false,
       renderSideBySide: sideBySide,
+      renderGutterMenu: !disableRevert,
+      renderMarginRevertIcon: !disableRevert,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       ...PLUGIN_SYNTAX_EDITOR_OPTIONS,
@@ -103,7 +107,7 @@ export function DiffSectionBody({
       find: monacoFindOptions,
       unicodeHighlight: buildEditorUnicodeHighlightOptions(language)
     }),
-    [isEditable, sideBySide, typography, diffWordWrap, diffShowWhitespace, language]
+    [isEditable, sideBySide, disableRevert, typography, diffWordWrap, diffShowWhitespace, language]
   )
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap

@@ -44,8 +44,9 @@ export function editorTabContent(
   placementWorkspaceId = file.worktreeId
 ): Pick<Extract<WindowLayoutCommand, { type: 'openEditorTab' }>, 'file' | 'view'> {
   const view = layoutEditorViewOfOpenFile(file, placementWorkspaceId)
+  // Records are keyed by path: a revision tab's would overwrite the working file's.
   return {
-    ...(file.mode === 'edit' && placementWorkspaceId === file.worktreeId
+    ...(file.mode === 'edit' && !file.gitRevision && placementWorkspaceId === file.worktreeId
       ? { file: restorableEditorFile(file) }
       : {}),
     ...(view ? { view } : {})

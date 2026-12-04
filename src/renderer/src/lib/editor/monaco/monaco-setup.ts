@@ -30,6 +30,9 @@ import { installMonacoDiffEditorDisposalGuard } from './monaco-diff-editor-dispo
 import { installMonacoDiffViewportTokenization } from './monaco-diff-viewport-tokenization'
 import { installMonacoPeekReferencesPreviewOptions } from './monaco-peek-preview-options'
 import { installMonacoContextMenuPaste } from '@/components/editor/monaco/install-monaco-context-menu-paste'
+import { installGitBlameHover } from '@/components/editor/blame/git-blame-hover'
+import { installMergeConflictCodeLens } from '@/components/editor/monaco/monaco-conflict-codelens'
+import { installMonacoDiffGoToSymbolShortcut } from '@/components/editor/commands/editor-shortcuts'
 import { runMonacoSetupSteps } from './monaco-setup-steps'
 import { installMonacoTsWorkerIdleStop } from './monaco-ts-worker-idle-stop'
 import { onPluginFontLoadsChanged } from '@/store/plugins/appearance/plugin-fonts'
@@ -100,6 +103,19 @@ runMonacoSetupSteps([
   // Sandboxed navigator.clipboard blocks Monaco Paste; use trusted IPC as native Cmd+V does.
   ['context-menu paste', () => installMonacoContextMenuPaste(monaco)],
   ['TS worker idle stop', () => installMonacoTsWorkerIdleStop(monaco)],
+  ['git blame hover', () => installGitBlameHover(monaco)],
+  ['merge conflict code lens', () => installMergeConflictCodeLens(monaco)],
+  // Orca's `editor.goToSymbol` binding owns Go to Symbol, so a remapped chord frees Monaco's default.
+  // File editors install it with their input bindings; diff editors get it on both sides.
+  [
+    'quick outline default chord',
+    () => {
+      monaco.editor.addKeybindingRule({ keybinding: 0, command: '-editor.action.quickOutline' })
+      monaco.editor.onDidCreateDiffEditor((diffEditor) => {
+        installMonacoDiffGoToSymbolShortcut(diffEditor)
+      })
+    }
+  ],
   // Monaco caches glyph widths, so a plugin font that loads after first paint must re-measure.
   ['plugin font remeasure', () => onPluginFontLoadsChanged(() => monaco.editor.remeasureFonts())]
 ])

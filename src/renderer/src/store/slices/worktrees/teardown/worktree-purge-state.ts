@@ -209,6 +209,7 @@ export function buildFullWorktreePurgeState(
       s.gitRebaseIndexObservationByWorktree ?? {}
     ),
     gitOperationRunIdentityByWorktree: omitByWorktree(s.gitOperationRunIdentityByWorktree ?? {}),
+    gitStatusBranchByWorktree: omitByWorktree(s.gitStatusBranchByWorktree),
     gitBranchLineTotalByWorktree: omitByWorktree(s.gitBranchLineTotalByWorktree),
     gitIgnoredPathsByWorktree: omitByWorktree(s.gitIgnoredPathsByWorktree),
     gitConflictOperationByWorktree: omitByWorktree(s.gitConflictOperationByWorktree),

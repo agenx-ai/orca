@@ -136,7 +136,9 @@ class IndexedOpenFileLookup {
     const matchesOtherSpellings = !isCaseInsensitiveRuntimeRoot(scope.worktreePath)
     let hasCombinedDiffConsumer = false
     for (const [index, file] of openFiles.entries()) {
+      // A revision tab shows a commit, which disk changes at its path do not touch.
       if (
+        file.gitRevision ||
         file.worktreeId !== scope.worktreeId ||
         openFileRuntimeOwner(file) !== scope.runtimeEnvironmentId
       ) {
@@ -144,13 +146,19 @@ class IndexedOpenFileLookup {
       }
       if (
         file.mode === 'diff' &&
-        (file.diffSource === 'combined-uncommitted' || file.diffSource === 'combined-all')
+        (file.diffSource === 'combined-uncommitted' ||
+          file.diffSource === 'combined-all' ||
+          file.diffSource === 'combined-ref-worktree')
       ) {
         hasCombinedDiffConsumer = true
         continue
       }
       if (file.mode === 'diff') {
-        if (file.diffSource === 'unstaged' || file.diffSource === 'staged') {
+        if (
+          file.diffSource === 'unstaged' ||
+          file.diffSource === 'staged' ||
+          file.diffSource === 'ref-worktree'
+        ) {
           const indexedDiff: IndexedOpenFile = { file, index, identity: null }
           addToListMap(this.diffsByRelativePath, file.relativePath, indexedDiff)
           if (matchesOtherSpellings && !file.isDirty && NON_ASCII.test(file.relativePath)) {

@@ -13,6 +13,10 @@ import { diffSectionPreviewTarget } from '../../diff/sections/diff-section-previ
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import type { CombinedDiffScrollThumb } from './use-combined-diff-scrollbar'
 import { useTranslate } from '@/i18n/use-translate'
+import { useDiffTabGitActions } from '../../git-actions/use-editor-git-entry-actions'
+import { findDiffSectionStatusEntry } from '../../git-actions/editor-git-entry-route'
+import { EditorGitEntryButtons } from '../../git-actions/EditorGitEntryButtons'
+import { useDiffHunkIndexWriter } from '../../diff/hunk-staging/use-diff-hunk-staging'
 
 export function CombinedDiffSectionList({
   activeGroupId,
@@ -74,6 +78,10 @@ export function CombinedDiffSectionList({
   virtualizer: Virtualizer<HTMLDivElement, Element>
 }): React.JSX.Element {
   const t = useTranslate()
+  const uncommitted =
+    file.diffSource === 'combined-uncommitted' || file.diffSource === 'combined-all'
+  const git = useDiffTabGitActions(file, uncommitted)
+  const hunkIndexWriter = useDiffHunkIndexWriter(file, uncommitted)
   // Index comments once by file instead of rescanning all worktree comments per visible row.
   const commentCountByFilePath = useMemo(() => {
     const counts = new Map<string, number>()
@@ -125,7 +133,10 @@ export function CombinedDiffSectionList({
                   toggleSection={toggleSection}
                   openSection={openSection}
                   openSectionTitle={
-                    isAllMode || isBranchMode || isCommitMode
+                    isAllMode ||
+                    isBranchMode ||
+                    isCommitMode ||
+                    file.diffSource === 'combined-ref-worktree'
                       ? t('auto.components.editor.CombinedDiffViewer.openDiff', 'Open diff')
                       : t(
                           'auto.components.editor.CombinedDiffViewer.openInEditor',
@@ -147,19 +158,32 @@ export function CombinedDiffSectionList({
                   setSections={setSections}
                   modifiedEditorsRef={modifiedEditorsRef}
                   handleSectionSaveRef={handleSectionSaveRef}
+                  hunkIndexWriter={hunkIndexWriter}
                   renderHeaderTrailingContent={(section) => {
                     const fileNoteCount = commentCountByFilePath.get(section.path) ?? 0
-                    return fileNoteCount > 0 ? (
-                      <DiffNotesSendMenu
-                        owner={commentOwner}
-                        worktreeId={file.worktreeId}
-                        groupId={activeGroupId ?? file.worktreeId}
-                        comments={diffCommentsForWorktree}
-                        filePath={section.path}
-                        showFileScope
-                        triggerClassName="p-0.5 can-hover:opacity-0 group-hover:opacity-100"
-                      />
-                    ) : null
+                    const statusEntry = findDiffSectionStatusEntry(git.entries, section)
+                    return (
+                      <>
+                        {statusEntry ? (
+                          <EditorGitEntryButtons
+                            entry={statusEntry}
+                            actions={git.actions}
+                            variant="section"
+                          />
+                        ) : null}
+                        {fileNoteCount > 0 ? (
+                          <DiffNotesSendMenu
+                            owner={commentOwner}
+                            worktreeId={file.worktreeId}
+                            groupId={activeGroupId ?? file.worktreeId}
+                            comments={diffCommentsForWorktree}
+                            filePath={section.path}
+                            showFileScope
+                            triggerClassName="p-0.5 can-hover:opacity-0 group-hover:opacity-100"
+                          />
+                        ) : null}
+                      </>
+                    )
                   }}
                 />
               </div>
@@ -167,6 +191,7 @@ export function CombinedDiffSectionList({
           })}
         </div>
       </div>
+      {git.actions.dialog}
       {scrollThumb.visible && (
         <div
           aria-hidden="true"

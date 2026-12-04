@@ -9,6 +9,7 @@ import type { getEditorPanelRenderModel } from './editor-panel-render-model'
 import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
 import type { EditorToggleValue } from '../view-mode/EditorViewToggle'
 import { shouldShowEditorPanelHeader } from './header/editor-header'
+import { isMonacoSourceView } from '../revision-history/monaco-source-view'
 import { getUntitledFileRoot } from './untitled-rename/untitled-file-rename-path'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ArtifactWriteRequest } from '../../../../../shared/artifacts/artifacts'
@@ -37,7 +38,7 @@ type EditorPanelShellProps = {
   renameError: string | null
   disableRenameBrowse: boolean
   onCopyPath: () => void
-  onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich') => void
+  onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich' | 'source', revealLine?: number) => void
   onOpenPreview: () => void
   onOpenMarkdownPreview: () => void
   onToggleSideBySide: () => void
@@ -139,6 +140,11 @@ export function EditorPanelShell({
           onExportMarkdownToPdf={onExportMarkdownToPdf}
           createArtifactRequest={createArtifactRequest}
           onReloadFromDisk={onReloadFromDisk}
+          monacoSourceView={isMonacoSourceView(activeFile, fileContents[activeFile.id], {
+            toggle: model.effectiveToggleValue,
+            isMarkdown: model.isMarkdown,
+            markdownRenderMode: model.inlineMarkdownRenderState?.renderMode
+          })}
         />
       )}
       <Suspense fallback={<EditorLoadingFallback />}>

@@ -1,4 +1,7 @@
+import type { editor } from 'monaco-editor'
 import { diffArrays } from 'diff'
+import type { GitBlameResult } from '../../../../../shared/git/blame/git-blame-types'
+import type { LineBlame } from './git-blame-line-store'
 
 /** Pathological diffs give up rather than stall typing; blame then hides until the next edit. */
 const DIFF_TIMEOUT_MS = 50
@@ -37,6 +40,78 @@ export function mapBufferLinesToHead(
         mapping[bufferLine++] = headLine++
       }
     }
+  }
+  return mapping
+}
+
+function rangeIndexForHeadLine(ranges: number[], headLine: number): number {
+  const line = headLine + 1
+  let low = 0
+  let high = ranges.length / 3 - 1
+  while (low <= high) {
+    const mid = (low + high) >> 1
+    const start = ranges[mid * 3]
+    if (line < start) {
+      high = mid - 1
+    } else if (line >= start + ranges[mid * 3 + 1]) {
+      low = mid + 1
+    } else {
+      return mid
+    }
+  }
+  return -1
+}
+
+export function blameForMappedHeadLine(
+  blame: Extract<GitBlameResult, { kind: 'ready' }> | undefined,
+  headLine: number | undefined
+): LineBlame | null {
+  if (!blame || headLine === undefined) {
+    return null
+  }
+  // Below UNCOMMITTED_LINE: a line edited from a HEAD line (blame-line-edits).
+  if (headLine <= UNCOMMITTED_LINE) {
+    return { kind: 'uncommitted' }
+  }
+  const range = rangeIndexForHeadLine(blame.ranges, headLine)
+  const commit = range === -1 ? undefined : blame.commits[blame.ranges[range * 3 + 2]]
+  if (!commit) {
+    return null
+  }
+  const origin = blame.origins?.[range]
+  return {
+    kind: 'commit',
+    commit,
+    origin: origin && {
+      originalLine: origin.originalStartLine + headLine + 1 - blame.ranges[range * 3],
+      originalPath: origin.originalPath,
+      previous: origin.previous
+    }
+  }
+}
+
+export type BlameBufferMapping = {
+  versionId: number
+  lines: Int32Array | null
+  index?: Int32Array | null
+}
+
+export function updateBlameBufferMapping(
+  previous: BlameBufferMapping | null,
+  model: editor.ITextModel,
+  headLines?: string[],
+  indexLines?: string[]
+): BlameBufferMapping {
+  const versionId = model.getAlternativeVersionId()
+  const mapping =
+    previous?.versionId === versionId
+      ? previous
+      : {
+          versionId,
+          lines: headLines ? mapBufferLinesToHead(headLines, model.getLinesContent()) : null
+        }
+  if (indexLines && mapping.index === undefined) {
+    mapping.index = mapBufferLinesToHead(indexLines, model.getLinesContent())
   }
   return mapping
 }

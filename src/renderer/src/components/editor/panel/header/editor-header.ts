@@ -5,6 +5,7 @@ import { getEditorDisplayLabel } from './editor-labels'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
+import { isLinkedWorktreeGitSelector } from '../../../../../../shared/git/worktrees/git-linked-worktree-selector'
 
 export type EditorHeaderCopyState = {
   copyText: string | null
@@ -15,6 +16,10 @@ export type EditorHeaderCopyState = {
 
 export type EditorHeaderOpenFileState = {
   canOpen: boolean
+  /** A commit or ref diff opens the working-tree file, which is confirmed gone. */
+  missingInWorktree?: boolean
+  /** Diffs of linked worktrees outside the workspace are read-only and cannot open an edit tab. */
+  externalWorktreeReadOnly?: boolean
 }
 
 /** Whether the panel shows its own path header; virtual tabs name the document themselves. */
@@ -66,7 +71,8 @@ export function getEditorHeaderCopyState(
     (file.diffSource === 'combined-all' ||
       file.diffSource === 'combined-uncommitted' ||
       file.diffSource === 'combined-branch' ||
-      file.diffSource === 'combined-commit')
+      file.diffSource === 'combined-commit' ||
+      file.diffSource === 'combined-ref-worktree')
 
   if (isCombinedDiff) {
     return {
@@ -93,7 +99,9 @@ export function getEditorHeaderCopyState(
 export function getEditorHeaderOpenFileState(
   file: OpenFile,
   worktreeEntry?: GitStatusEntry | null,
-  branchEntry?: GitBranchChangeEntry | null
+  branchEntry?: GitBranchChangeEntry | null,
+  /** Whether the working-tree file exists; null while unknown. */
+  worktreeFileExists: boolean | null = null
 ): EditorHeaderOpenFileState {
   const isSingleDiff =
     file.mode === 'diff' &&
@@ -101,17 +109,24 @@ export function getEditorHeaderOpenFileState(
     file.diffSource !== 'combined-all' &&
     file.diffSource !== 'combined-uncommitted' &&
     file.diffSource !== 'combined-branch' &&
-    file.diffSource !== 'combined-commit'
+    file.diffSource !== 'combined-commit' &&
+    file.diffSource !== 'combined-ref-worktree'
 
   if (!isSingleDiff) {
     return { canOpen: false }
+  }
+  if (isLinkedWorktreeGitSelector(file.worktreeId)) {
+    return { canOpen: false, externalWorktreeReadOnly: true }
   }
 
   if (file.diffSource === 'branch') {
     return { canOpen: branchEntry?.status !== 'deleted' || !branchEntry }
   }
-  if (file.diffSource === 'commit') {
-    return { canOpen: false }
+  // History diffs open today's working-tree file; only a confirmed absence disables it.
+  if (file.diffSource === 'commit' || file.diffSource === 'ref-worktree') {
+    return worktreeFileExists === false
+      ? { canOpen: false, missingInWorktree: true }
+      : { canOpen: true }
   }
 
   // Diff snapshots outlive status rows; missing live entries must not hide an otherwise valid open-file action.

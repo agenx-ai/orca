@@ -43,6 +43,8 @@ type EditorPanelRenderModelParams = {
   markdownRichModeSizeOverridden: boolean
   isChangesMode: boolean
   canOpenWorkspaceFileBrowser: boolean
+  /** Whether a commit or ref diff's working-tree file exists; null while unknown. */
+  worktreeFileExists?: boolean | null
   /** Enabled plugins' editors for this file, in priority order. */
   customEditors?: readonly ActivePluginCustomEditor[]
   customEditorChoice?: CustomEditorViewChoice
@@ -59,6 +61,7 @@ export function getEditorPanelRenderModel({
   markdownRichModeSizeOverridden,
   isChangesMode,
   canOpenWorkspaceFileBrowser,
+  worktreeFileExists = null,
   customEditors = [],
   customEditorChoice
 }: EditorPanelRenderModelParams) {
@@ -68,13 +71,15 @@ export function getEditorPanelRenderModel({
     activeFile.diffSource !== 'combined-all' &&
     activeFile.diffSource !== 'combined-uncommitted' &&
     activeFile.diffSource !== 'combined-branch' &&
-    activeFile.diffSource !== 'combined-commit'
+    activeFile.diffSource !== 'combined-commit' &&
+    activeFile.diffSource !== 'combined-ref-worktree'
   const isCombinedDiff =
     activeFile.mode === 'diff' &&
     (activeFile.diffSource === 'combined-all' ||
       activeFile.diffSource === 'combined-uncommitted' ||
       activeFile.diffSource === 'combined-branch' ||
-      activeFile.diffSource === 'combined-commit')
+      activeFile.diffSource === 'combined-commit' ||
+      activeFile.diffSource === 'combined-ref-worktree')
   // Why: diff drafts vanish on save, so shebang detection there would flicker; diffs stay name-based.
   const resolvedLanguage =
     activeFile.mode === 'diff'
@@ -108,7 +113,8 @@ export function getEditorPanelRenderModel({
   const openFileState = getEditorHeaderOpenFileState(
     activeFile,
     matchingWorktreeEntry,
-    matchingBranchEntry
+    matchingBranchEntry,
+    worktreeFileExists
   )
   const markdownViewModes = getMarkdownViewModes({
     language: viewerLanguage,
@@ -243,7 +249,8 @@ export function getEditorPanelRenderModel({
     canOpenPreview:
       canOpenWorkspaceFileBrowser &&
       canPreviewLanguage(viewerLanguage) &&
-      (activeFile.mode === 'edit' || (isSingleDiff && openFileState.canOpen)),
+      (activeFile.mode === 'edit' ||
+        (isSingleDiff && openFileState.canOpen && activeFile.diffSource !== 'commit')),
     mdViewMode,
     hasViewModeToggle,
     availableEditorToggleModes: toggleModes,

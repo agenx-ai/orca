@@ -136,6 +136,7 @@ export function resolveEditorFileIdForOwner(
   const existing = state.openFiles.find(
     (file) =>
       file.filePath === filePath &&
+      !file.gitRevision &&
       matchesEditorMode(file, modes) &&
       isSameEditorOwner(file, worktreeId, runtimeEnvironmentId)
   )
@@ -164,19 +165,15 @@ export function getOpenedEditFileIdAfterOpen(
   worktreeId: string
 ): string {
   const activeFileId = state.activeFileIdByWorktree[worktreeId]
-  const activeFile = state.openFiles.find(
-    (file) =>
-      file.id === activeFileId &&
-      file.filePath === filePath &&
-      file.worktreeId === worktreeId &&
-      file.mode === 'edit'
-  )
+  // A revision tab at the same path is a commit's content, never the file just opened.
+  const isWorkingEdit = (file: OpenFile): boolean =>
+    !file.gitRevision &&
+    file.filePath === filePath &&
+    file.worktreeId === worktreeId &&
+    file.mode === 'edit'
+  const activeFile = state.openFiles.find((file) => file.id === activeFileId && isWorkingEdit(file))
   if (activeFile) {
     return activeFile.id
   }
-  return (
-    state.openFiles.find(
-      (file) => file.filePath === filePath && file.worktreeId === worktreeId && file.mode === 'edit'
-    )?.id ?? filePath
-  )
+  return state.openFiles.find(isWorkingEdit)?.id ?? filePath
 }

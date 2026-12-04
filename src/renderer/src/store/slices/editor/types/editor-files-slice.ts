@@ -5,12 +5,14 @@ import type {
   CombinedDiffAlternate,
   ConflictReviewEntry,
   ConflictReviewState,
-  OpenCheckRunDetailsState
+  OpenCheckRunDetailsState,
+  RefWorktreeCompareSnapshot
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
-  GitCommitCompareSummary
+  GitCommitCompareSummary,
+  GitRefWorkingTreeChangeEntry
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { WorkspaceVisibleTabType } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -20,6 +22,7 @@ import type {
   CommitCompareLike,
   EditorOpenTargetOptions,
   EditorTabSelection,
+  GitRevisionFile,
   OpenFile
 } from './open-file'
 import type { EditorBufferRecords } from '../buffers/editor-buffer-record'
@@ -192,6 +195,7 @@ export type EditorFilesSlice = {
     language: string,
     options?: EditorOpenTargetOptions
   ) => void
+  /** Returns the diff tab and the view that shows it; null when no view opened. */
   openCommitDiff: (
     worktreeId: string,
     worktreePath: string,
@@ -199,7 +203,16 @@ export type EditorFilesSlice = {
     compare: CommitCompareLike,
     language: string,
     options?: EditorOpenTargetOptions
-  ) => void
+  ) => Pick<EditorOpenResult, 'fileId' | 'viewStateId'> | null
+  /** Opens `revision` read-only as `filePath` in `worktreeId`; null when no view opened. */
+  openFileRevision: (
+    worktreeId: string,
+    filePath: string,
+    relativePath: string,
+    revision: GitRevisionFile,
+    language: string,
+    options?: EditorOpenTargetOptions
+  ) => Pick<EditorOpenResult, 'fileId' | 'viewStateId'> | null
   openAllDiffs: (
     worktreeId: string,
     worktreePath: string,
@@ -252,7 +265,8 @@ export type EditorFilesSlice = {
     worktreePath: string,
     compare: GitBranchCompareSummary,
     alternate?: CombinedDiffAlternate,
-    options?: EditorOpenTargetOptions
+    options?: EditorOpenTargetOptions,
+    entriesSnapshot?: GitBranchChangeEntry[]
   ) => void
   openCommitAllDiffs: (
     worktreeId: string,
@@ -261,6 +275,21 @@ export type EditorFilesSlice = {
     entries: GitBranchChangeEntry[],
     subject?: string,
     message?: string,
+    options?: EditorOpenTargetOptions
+  ) => void
+  openRefWorkingTreeAllDiffs: (
+    worktreeId: string,
+    worktreePath: string,
+    compare: RefWorktreeCompareSnapshot,
+    entries: GitRefWorkingTreeChangeEntry[],
+    options?: EditorOpenTargetOptions
+  ) => void
+  openRefWorkingTreeFileDiff: (
+    worktreeId: string,
+    worktreePath: string,
+    entry: Pick<GitRefWorkingTreeChangeEntry, 'path' | 'oldPath'>,
+    compare: RefWorktreeCompareSnapshot,
+    language: string,
     options?: EditorOpenTargetOptions
   ) => void
 }

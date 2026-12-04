@@ -2,7 +2,7 @@ import { useAppStore } from '@/store/index'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { basename } from '@/lib/path'
 import {
-  isOpenFileOnMoveOwner,
+  openFilesMovedFrom,
   type EditorMoveOwner
 } from '@/lib/editor/file-operations/open-editor-move-owner'
 import {
@@ -10,12 +10,12 @@ import {
   buildOwnedEditorFileId,
   resolveEditorFileIdForOwner
 } from '@/store/slices/editor/file-ids/editor-file-ids'
+import { refWorkingTreeFileDiffId } from '@/store/slices/editor/git/open-ref-working-tree-diff'
 import type {
   OpenFilePathRekey,
   RekeyOpenFilesResult
 } from '@/store/slices/editor/types/open-file-path-rekey'
 import {
-  isPathInsideOrEqual,
   isWindowsAbsolutePathLike,
   normalizeRuntimePathSeparators,
   relativePathInsideRoot
@@ -197,10 +197,7 @@ export function remapOpenEditorTabsForPathChange({
 }): RekeyOpenFilesResult {
   const state = useAppStore.getState()
   // Rename affects its own host only; same-path tabs on SSH/runtime/local twins are distinct files.
-  const filesToMove = state.openFiles.filter(
-    (file) =>
-      isPathInsideOrEqual(fromPath, file.filePath) && isOpenFileOnMoveOwner(state, file, owner)
-  )
+  const filesToMove = openFilesMovedFrom(state, fromPath, owner)
   if (filesToMove.length === 0) {
     return { ok: true }
   }
@@ -307,6 +304,27 @@ export function remapOpenEditorTabsForPathChange({
       oldFilePath: file.filePath,
       newFilePath: updatedPathOf(file),
       newRelativePath
+    })
+  }
+  // A ref ↔ working tree diff moves its disk side; the commit's side stays at the path it had.
+  for (const file of filesToMove) {
+    if (file.mode !== 'diff' || file.diffSource !== 'ref-worktree' || !file.refWorktreeCompare) {
+      continue
+    }
+    const newRelativePath = relativeOf(file)
+    rekeys.push({
+      oldFileId: file.id,
+      newFileId: refWorkingTreeFileDiffId(
+        file.worktreeId,
+        file.refWorktreeCompare.commitOid,
+        newRelativePath,
+        file.runtimeEnvironmentId,
+        file.operationProvenance?.generation.route.executionHostId ?? undefined
+      ),
+      oldFilePath: file.filePath,
+      newFilePath: updatedPathOf(file),
+      newRelativePath,
+      newBranchOldPath: file.branchOldPath ?? file.relativePath
     })
   }
   if (rekeys.length === 0) {

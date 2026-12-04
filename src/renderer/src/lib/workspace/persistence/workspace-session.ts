@@ -138,7 +138,8 @@ export function buildEditorSessionData(
   | 'activeTabTypeByWorktree'
   | 'markdownFrontmatterVisible'
 > {
-  const editFiles = openFiles.filter((f) => f.mode === 'edit')
+  // Revision copies are transient like diffs.
+  const editFiles = openFiles.filter((f) => f.mode === 'edit' && !f.gitRevision)
   const byWorktree: Record<string, PersistedOpenFile[]> = {}
   const editFileIdsByWorktree: Record<string, Set<string>> = {}
   for (const f of editFiles) {

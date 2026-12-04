@@ -181,8 +181,8 @@ export function createRecentlyClosedEditorTabs(
           // Share one position index or per-file tab/group rescans make close-all cubic.
           const positionIndex = createRecentlyClosedTabPositionIndex(records, activeWorktreeId)
           for (const f of [...capturedFiles].toReversed()) {
-            // Skip deleted empty placeholders, ephemeral previews and chat visuals so undo retains useful paths only.
-            if (untitledIdsToDelete.has(f.id) || f.mode === 'markdown-preview') {
+            // Skip deleted empty placeholders, ephemeral previews, chat visuals and revision copies so undo retains useful paths only.
+            if (untitledIdsToDelete.has(f.id) || f.mode === 'markdown-preview' || f.gitRevision) {
               continue
             }
             const snap = closedEditorFileSnapshot(f)

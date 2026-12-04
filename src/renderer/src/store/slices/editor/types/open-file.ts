@@ -4,9 +4,11 @@ import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
-  GitCommitCompareSummary
+  GitCommitCompareSummary,
+  GitRefWorkingTreeChangeEntry
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import type {
   BranchCompareSnapshot,
   CombinedDiffAlternate,
@@ -15,7 +17,8 @@ import type {
   ConflictReviewState,
   DiffSource,
   OpenCheckRunDetailsState,
-  OpenConflictMetadata
+  OpenConflictMetadata,
+  RefWorktreeCompareSnapshot
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
 
 export type BranchCompareLike = Pick<
@@ -61,6 +64,8 @@ export type OpenFile = {
   combinedAreaFilter?: string
   branchEntriesSnapshot?: GitBranchChangeEntry[]
   commitEntriesSnapshot?: GitBranchChangeEntry[]
+  refWorktreeCompare?: RefWorktreeCompareSnapshot
+  refWorktreeEntriesSnapshot?: GitRefWorkingTreeChangeEntry[]
   // Snapshot uncommitted entries at open or later commits rebuild the diff and lose loaded content/scroll.
   uncommittedEntriesSnapshot?: GitStatusEntry[]
   conflict?: OpenConflictMetadata
@@ -91,8 +96,13 @@ export type OpenFile = {
   csvPreviewOnly?: boolean
   /** Why: explicit live tail, only meaningful for a read-only local log. */
   liveTail?: boolean
+  /** A read-only copy of the file as committed at `oid`, by its repo-relative `path` there in the
+   *  repo `git` addresses. It shares no buffer with the working file and is never persisted. */
+  gitRevision?: GitRevisionFile
   mode: 'edit' | 'diff' | 'conflict-review' | 'markdown-preview' | 'check-details' | 'git-graph'
 }
+
+export type GitRevisionFile = { oid: string; path: string; git: RuntimeGitContext }
 
 export type MarkdownViewMode = 'source' | 'rich' | 'preview'
 

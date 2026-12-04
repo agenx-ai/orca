@@ -2,7 +2,9 @@ import type {
   DiffLineCounts,
   LargeDiffRenderLimit
 } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { shouldPruneLargeDiffContent } from '../../diff/large-files/large-diff-section-content'
 
 // Null diff results already imply clean state: dirty can only come from a mounted, loaded editor.
 export function shouldRequestCombinedDiffSectionLoad(
@@ -72,6 +74,46 @@ export function isUnchangedDiffSectionReload(
   return (
     current.originalContent === next.originalContent &&
     current.modifiedContent === next.modifiedContent &&
-    current.diffResult.modifiedUtf8DiskSignature === next.diffResult.modifiedUtf8DiskSignature
+    current.diffResult.modifiedUtf8DiskSignature === next.diffResult.modifiedUtf8DiskSignature &&
+    Boolean(current.diffResult.originalMissing) === Boolean(next.diffResult.originalMissing) &&
+    Boolean(current.diffResult.originalConversionFailed) ===
+      Boolean(next.diffResult.originalConversionFailed)
   )
+}
+
+/**
+ * A dirty section with `result`'s original side (the index, for an unstaged diff), keeping its
+ * draft; the same section when that side is unchanged or not shown as text.
+ */
+export function withReloadedOriginalSide(section: DiffSection, result: GitDiffResult): DiffSection {
+  if (
+    result.kind !== 'text' ||
+    result.largeDiffRenderLimit?.limited ||
+    section.diffResult?.kind !== 'text' ||
+    shouldPruneLargeDiffContent(section.largeDiffRenderLimit)
+  ) {
+    return section
+  }
+  const sameContent = result.originalContent === section.originalContent
+  const sameMissing =
+    Boolean(result.originalMissing) === Boolean(section.diffResult.originalMissing)
+  const sameConversionFailed =
+    Boolean(result.originalConversionFailed) ===
+    Boolean(section.diffResult.originalConversionFailed)
+  if (sameContent && sameMissing && sameConversionFailed) {
+    return section
+  }
+  const { originalContent, originalMissing, originalConversionFailed } = result
+  const nextDiffResult = { ...section.diffResult, originalContent }
+  if (originalMissing) {
+    nextDiffResult.originalMissing = true
+  } else {
+    delete nextDiffResult.originalMissing
+  }
+  if (originalConversionFailed) {
+    nextDiffResult.originalConversionFailed = true
+  } else {
+    delete nextDiffResult.originalConversionFailed
+  }
+  return { ...section, originalContent, diffResult: nextDiffResult }
 }

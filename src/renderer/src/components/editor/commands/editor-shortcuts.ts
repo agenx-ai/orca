@@ -1,4 +1,6 @@
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
@@ -125,4 +127,65 @@ export function installMonacoEditorFindShortcut(editor: MonacoFindShortcutEditor
   return installEditorFindShortcut(editor.getContainerDomNode(), () => {
     void editor.getAction('actions.find')?.run()
   })
+}
+
+type MonacoActionEditor = {
+  getAction: (id: string) => { run: () => void | Promise<void>; isSupported: () => boolean } | null
+}
+
+/** Monaco's quick outline; languages without a symbol provider get a notice instead of nothing. */
+/** Returns false when the file has no symbols, after saying so. */
+export function runMonacoGoToSymbol(editor: MonacoActionEditor): boolean {
+  const action = editor.getAction('editor.action.quickOutline')
+  if (!action?.isSupported()) {
+    toast.info(
+      translate('editor.goToSymbol.unavailable', 'No symbols are available for this file.')
+    )
+    return false
+  }
+  void action.run()
+  return true
+}
+
+type MonacoGoToSymbolEditor = MonacoActionEditor &
+  Pick<MonacoFindShortcutEditor, 'getContainerDomNode'>
+
+type MonacoGoToSymbolDiffEditor = {
+  getOriginalEditor: () => MonacoGoToSymbolEditor
+  getModifiedEditor: () => MonacoGoToSymbolEditor
+  onDidDispose: (listener: () => void) => unknown
+}
+
+/** VS Code's Go to Symbol in Editor; owns the chord while the editor has focus, ahead of tab chords. */
+export function installMonacoGoToSymbolShortcut(editor: MonacoGoToSymbolEditor): () => void {
+  const handleKeyDown = (event: KeyboardEvent): void => {
+    if (!editorShortcutMatches('editor.goToSymbol', event)) {
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    if (!event.repeat) {
+      runMonacoGoToSymbol(editor)
+    }
+  }
+  const target = editor.getContainerDomNode()
+  target.addEventListener('keydown', handleKeyDown, true)
+  return () => target.removeEventListener('keydown', handleKeyDown, true)
+}
+
+/** Install Orca's Go to Symbol shortcut on both sides of a Monaco diff editor. */
+export function installMonacoDiffGoToSymbolShortcut(
+  diffEditor: MonacoGoToSymbolDiffEditor
+): () => void {
+  const cleanups = [
+    installMonacoGoToSymbolShortcut(diffEditor.getOriginalEditor()),
+    installMonacoGoToSymbolShortcut(diffEditor.getModifiedEditor())
+  ]
+  const dispose = (): void => {
+    for (const cleanup of cleanups) {
+      cleanup()
+    }
+  }
+  diffEditor.onDidDispose(dispose)
+  return dispose
 }

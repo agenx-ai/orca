@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { getFolderFileConnectionOwnerFromState } from '../../workspace/ownership/connection-owner-resolution'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderNestedGitOwnerSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import {
   assertEditorFileOperationCurrent,
   getExpectedSshConnectionGeneration,
@@ -88,7 +89,7 @@ export function assertEditorFileOwnerCurrent(
   if (!provenance.childRepo) {
     return assertEditorFileOperationCurrent(state, file.worktreeId, provenance)
   }
-  const scope = parseWorkspaceKey(file.worktreeId)
+  const scope = parseWorkspaceKey(folderNestedGitOwnerSelector(file.worktreeId))
   const child =
     scope?.type === 'folder'
       ? getFolderFileConnectionOwnerFromState(state, scope.folderWorkspaceId, file.filePath)?.repo

@@ -7,6 +7,8 @@ export type PendingEditorReveal = {
   viewStateId?: string
   canApply?: () => boolean
   onApplied?: () => void
+  /** Aimed at a diff's modified side; diff viewers apply only requests that carry it. */
+  inDiff?: true
 }
 
 export type PendingEditorFocusRequest = {

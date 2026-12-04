@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { getWrittenContentDiskSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { ORCA_EDITOR_FILE_CACHE_STALE_EVENT } from '../../autosave/editor-autosave'
 import { createEditorSaveQueue } from './editor-save-queue'
 import type { EditorSaveQueue } from './editor-save-queue-contract'
 import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
@@ -141,5 +143,199 @@ describe('editor save queue: one running and one queued save per record', () => 
     expect(await queued).toBe('written')
     expect(disk.files.get(PATH)).toBe('ab')
     expect(file('a').isDirty).toBe(false)
+  })
+
+  it('refreshes a clean edit peer when an unstaged diff tab saves the same file', async () => {
+    store.setState({
+      openFiles: [
+        ...store.getState().openFiles,
+        tab('diff', { mode: 'diff', diffSource: 'unstaged' })
+      ]
+    })
+    withLoadedBaselines(store, disk)
+    const staleIds: string[] = []
+    const onStale = (event: Event): void => {
+      if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
+        staleIds.push(event.detail.fileId)
+      }
+    }
+    window.addEventListener(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, onStale)
+    try {
+      edit('diff', 'saved from diff')
+      expect(await queue.queueSave(file('diff'), 'saved from diff')).toBe('written')
+    } finally {
+      window.removeEventListener(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, onStale)
+    }
+
+    expect(file('a').lastKnownDiskSignature).toBe(getWrittenContentDiskSignature('saved from diff'))
+    expect(file('a').externalMutation).toBeUndefined()
+    expect(staleIds).toEqual(['a'])
+  })
+
+  it('refreshes a clean unstaged diff peer and ignores staged/revision tabs when an edit tab saves', async () => {
+    store.setState({
+      openFiles: [
+        ...store.getState().openFiles,
+        tab('diff-unstaged', { mode: 'diff', diffSource: 'unstaged' }),
+        tab('diff-staged', { mode: 'diff', diffSource: 'staged' }),
+        tab('rev', {
+          mode: 'edit',
+          readOnly: true,
+          gitRevision: {
+            oid: 'deadbeef',
+            path: 'a.ts',
+            git: { target: { kind: 'local' }, worktreeId: 'wt-1', worktreePath: '/repo' }
+          }
+        })
+      ]
+    })
+    withLoadedBaselines(store, disk)
+    const initialSignature = file('diff-staged').lastKnownDiskSignature
+    const staleIds: string[] = []
+    const onStale = (event: Event): void => {
+      if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
+        staleIds.push(event.detail.fileId)
+      }
+    }
+    window.addEventListener(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, onStale)
+    try {
+      edit('a', 'saved from edit')
+      expect(await queue.queueSave(file('a'), 'saved from edit')).toBe('written')
+    } finally {
+      window.removeEventListener(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, onStale)
+    }
+
+    expect(file('diff-unstaged').lastKnownDiskSignature).toBe(
+      getWrittenContentDiskSignature('saved from edit')
+    )
+    expect(file('diff-staged').lastKnownDiskSignature).toBe(initialSignature)
+    expect(staleIds).toEqual(['diff-unstaged'])
+  })
+
+  it('marks a dirty cross-mode peer as externally changed without advancing its baseline', async () => {
+    store.setState({
+      openFiles: [
+        ...store.getState().openFiles,
+        tab('diff', { mode: 'diff', diffSource: 'unstaged' })
+      ]
+    })
+    withLoadedBaselines(store, disk)
+    const initialSignature = file('a').lastKnownDiskSignature
+    edit('a', 'unsaved edit draft')
+    edit('diff', 'saved from diff')
+
+    expect(await queue.queueSave(file('diff'), 'saved from diff')).toBe('written')
+    expect(file('a').externalMutation).toBe('changed')
+    expect(file('a').isDirty).toBe(true)
+    expect(file('a').lastKnownDiskSignature).toBe(initialSignature)
+    expect(store.getState().editorDrafts['a']).toBe('unsaved edit draft')
+  })
+
+  it('marks a dirty unstaged diff peer as externally changed when the edit tab saves', async () => {
+    store.setState({
+      openFiles: [
+        ...store.getState().openFiles,
+        tab('diff', { mode: 'diff', diffSource: 'unstaged' })
+      ]
+    })
+    withLoadedBaselines(store, disk)
+    const initialSignature = file('diff').lastKnownDiskSignature
+    edit('a', 'saved from edit')
+    edit('diff', 'unsaved diff draft')
+
+    expect(await queue.queueSave(file('a'), 'saved from edit')).toBe('written')
+    expect(file('diff').externalMutation).toBe('changed')
+    expect(file('diff').isDirty).toBe(true)
+    expect(file('diff').lastKnownDiskSignature).toBe(initialSignature)
+    expect(store.getState().editorDrafts['diff']).toBe('unsaved diff draft')
+  })
+
+  it('isolates staged/branch/commit diffs and routes ref-worktree peers when saving an unstaged diff', async () => {
+    store.setState({
+      openFiles: [
+        tab('diff-unstaged', { mode: 'diff', diffSource: 'unstaged' }),
+        tab('diff-staged', { mode: 'diff', diffSource: 'staged' }),
+        tab('diff-branch', { mode: 'diff', diffSource: 'branch' }),
+        tab('diff-commit', { mode: 'diff', diffSource: 'commit' }),
+        tab('diff-ref-clean', { mode: 'diff', diffSource: 'ref-worktree' }),
+        tab('diff-ref-dirty', { mode: 'diff', diffSource: 'ref-worktree' })
+      ]
+    })
+    withLoadedBaselines(store, disk)
+    const stagedSig = file('diff-staged').lastKnownDiskSignature
+    const branchSig = file('diff-branch').lastKnownDiskSignature
+    const commitSig = file('diff-commit').lastKnownDiskSignature
+    const refDirtySig = file('diff-ref-dirty').lastKnownDiskSignature
+    edit('diff-ref-dirty', 'unsaved ref-worktree draft')
+    edit('diff-unstaged', 'saved from unstaged diff')
+
+    const staleIds: string[] = []
+    const onStale = (event: Event): void => {
+      if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
+        staleIds.push(event.detail.fileId)
+      }
+    }
+    window.addEventListener(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, onStale)
+    try {
+      expect(await queue.queueSave(file('diff-unstaged'), 'saved from unstaged diff')).toBe(
+        'written'
+      )
+    } finally {
+      window.removeEventListener(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, onStale)
+    }
+
+    const expectedSig = getWrittenContentDiskSignature('saved from unstaged diff')
+    expect(file('diff-unstaged').lastKnownDiskSignature).toBe(expectedSig)
+    expect(file('diff-staged').lastKnownDiskSignature).toBe(stagedSig)
+    expect(file('diff-branch').lastKnownDiskSignature).toBe(branchSig)
+    expect(file('diff-commit').lastKnownDiskSignature).toBe(commitSig)
+    expect(file('diff-ref-clean').lastKnownDiskSignature).toBe(expectedSig)
+    expect(file('diff-ref-dirty').externalMutation).toBe('changed')
+    expect(file('diff-ref-dirty').lastKnownDiskSignature).toBe(refDirtySig)
+    expect(store.getState().editorDrafts['diff-ref-dirty']).toBe('unsaved ref-worktree draft')
+    expect(staleIds).toEqual(['diff-ref-clean'])
+  })
+
+  it('advances a bound markdown-preview baseline without emitting cache-stale when its source edit tab saves', async () => {
+    store.setState({
+      openFiles: [
+        tab('md-edit', { filePath: '/repo/doc.md', relativePath: 'doc.md', language: 'markdown' }),
+        tab('md-preview', {
+          filePath: '/repo/doc.md',
+          relativePath: 'doc.md',
+          language: 'markdown',
+          mode: 'markdown-preview',
+          markdownPreviewSourceFileId: 'md-edit'
+        }),
+        tab('md-diff', {
+          filePath: '/repo/doc.md',
+          relativePath: 'doc.md',
+          language: 'markdown',
+          mode: 'diff',
+          diffSource: 'unstaged'
+        })
+      ]
+    })
+    disk.files.set('/repo/doc.md', '# before')
+    withLoadedBaselines(store, disk)
+
+    const staleIds: string[] = []
+    const onStale = (event: Event): void => {
+      if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
+        staleIds.push(event.detail.fileId)
+      }
+    }
+    window.addEventListener(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, onStale)
+    try {
+      edit('md-edit', '# after')
+      expect(await queue.queueSave(file('md-edit'), '# after')).toBe('written')
+    } finally {
+      window.removeEventListener(ORCA_EDITOR_FILE_CACHE_STALE_EVENT, onStale)
+    }
+
+    expect(file('md-preview').lastKnownDiskSignature).toBe(
+      getWrittenContentDiskSignature('# after')
+    )
+    expect(staleIds).toEqual(['md-diff'])
   })
 })

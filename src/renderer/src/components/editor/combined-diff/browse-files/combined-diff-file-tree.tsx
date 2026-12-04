@@ -125,7 +125,8 @@ export function CombinedDiffFileTree({
   )
   const branchTreeRoots = React.useMemo(
     () =>
-      !collapsed && (mode === 'all' || mode === 'branch' || mode === 'commit')
+      !collapsed &&
+      (mode === 'all' || mode === 'branch' || mode === 'commit' || mode === 'ref-worktree')
         ? buildCombinedDiffBranchTreeRoots(mode, structurallyFilteredEntries)
         : EMPTY_TREE_ROOTS,
     [collapsed, mode, structurallyFilteredEntries]

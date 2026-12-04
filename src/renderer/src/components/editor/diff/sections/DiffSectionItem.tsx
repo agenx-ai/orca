@@ -23,6 +23,7 @@ import type { DiffSectionItemProps } from './diff-section-item-props'
 import { useDiffSectionModelLifecycle } from './use-diff-section-model-lifecycle'
 import { hasLayoutBox } from '@/lib/list-interaction/virtualized-hidden-row-measurement'
 import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
+import { useDiffHunkStaging } from '../hunk-staging/use-diff-hunk-staging'
 
 export function DiffSectionItem({
   section,
@@ -51,7 +52,8 @@ export function DiffSectionItem({
   setSectionHeights,
   setSections,
   modifiedEditorsRef,
-  handleSectionSaveRef
+  handleSectionSaveRef,
+  hunkIndexWriter
 }: DiffSectionItemProps): React.JSX.Element {
   const diffTypography = useEditorTypography('diff')
   const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
@@ -71,7 +73,7 @@ export function DiffSectionItem({
     [allDiffComments, section.path]
   )
   const language = detectLanguage(section.path)
-  const isEditable = section.area === 'unstaged'
+  const isEditable = section.area === 'unstaged' || section.editsWorkingTree === true
   const modelPathBase = useMemo(
     () =>
       `diff-section:${encodeURIComponent(worktreeId ?? 'review')}:${encodeURIComponent(section.key)}:${section.contentGeneration ?? 0}`,
@@ -166,6 +168,41 @@ export function DiffSectionItem({
       lineNumberOptionsSubRef.current = null
     }
   }, [sideBySide])
+
+  const saveRevertedRanges = useCallback(
+    () => void handleSectionSaveRef.current(index),
+    [handleSectionSaveRef, index]
+  )
+  const originalMissing =
+    section.diffResult?.kind === 'text' ? section.diffResult.originalMissing : undefined
+  const originalConversionFailed =
+    section.diffResult?.kind === 'text' && section.diffResult.originalConversionFailed === true
+  const hunkMode =
+    section.area === 'staged'
+      ? 'staged'
+      : section.area === 'unstaged' || section.area === 'untracked'
+        ? 'unstaged'
+        : null
+  const sectionTextDiff = section.diffResult?.kind === 'text' ? section.diffResult : null
+  useDiffHunkStaging(diffEditorRef, modifiedEditor, {
+    mode: hunkMode,
+    relativePath: section.path,
+    write: hunkIndexWriter ?? null,
+    canRevert: isEditable && !originalConversionFailed,
+    isRename: Boolean(section.oldPath),
+    oldPath:
+      section.area === 'staged' && section.status === 'renamed' ? section.oldPath : undefined,
+    originalMissing,
+    originalConversionFailed,
+    indexContent: sectionTextDiff
+      ? hunkMode === 'staged'
+        ? sectionTextDiff.modifiedContent
+        : sectionTextDiff.originalContent
+      : undefined,
+    headContent:
+      sectionTextDiff && hunkMode === 'staged' ? sectionTextDiff.originalContent : undefined,
+    save: saveRevertedRanges
+  })
 
   useDiffSectionFallbackCleanup({
     disposeDiffModels,

@@ -53,12 +53,10 @@ const externalEventGenerations = new WeakMap<Event, number>()
 let externalEventGenerationCounter = 0
 
 function getExternalEventGeneration(event: Event): number {
-  const existing = externalEventGenerations.get(event)
-  if (existing !== undefined) {
-    return existing
+  let generation = externalEventGenerations.get(event)
+  if (generation === undefined) {
+    externalEventGenerations.set(event, (generation = ++externalEventGenerationCounter))
   }
-  const generation = ++externalEventGenerationCounter
-  externalEventGenerations.set(event, generation)
   return generation
 }
 
@@ -196,28 +194,37 @@ export function useEditorPanelExternalContentEvents({
           ...withRecordDiskText(prev, recordViewIds, file.id, detail.content),
           [file.id]: { content: detail.content, isBinary: false }
         }))
-      }
-      if (file.mode === 'edit' || file.mode === 'markdown-preview') {
         return
       }
       setDiffContents((prev) => {
         const existing = prev[file.id]
-        if (!existing || existing.kind !== 'text') {
-          return prev
-        }
-        return { ...prev, [file.id]: { ...existing, modifiedContent: detail.content } }
+        return existing?.kind === 'text'
+          ? { ...prev, [file.id]: { ...existing, modifiedContent: detail.content } }
+          : prev
       })
     }
     const onCacheStale = (event: Event): void => {
       if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
         const fileId: string = event.detail.fileId
         setFileContents((prev) => updateStaleEditorText(prev, fileId, event.detail.savedContent))
+        invalidateContent([fileId])
+        setDiffContents((prev) => omitRecordKey(prev, fileId))
         // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
-        if (file && isVisibleRef.current && fileId === activeContentFileIdRef.current) {
-          void loadFileContent(file.filePath, file.id, file.worktreeId, file.relativePath, {
-            force: true
-          })
+        if (!file || !isVisibleRef.current || fileId !== activeContentFileIdRef.current) {
+          return
+        }
+        if (file.mode === 'diff') {
+          if (isReloadableSingleFileDiffTab(file)) {
+            void loadDiffContent(file, { force: true })
+          }
+          return
+        }
+        void loadFileContent(file.filePath, file.id, file.worktreeId, file.relativePath, {
+          force: true
+        })
+        if (file.mode === 'edit' && editorViewModeRef.current[file.id] === 'changes') {
+          void loadDiffContent(file, { force: true })
         }
       }
     }
@@ -229,12 +236,36 @@ export function useEditorPanelExternalContentEvents({
     }
   }, [
     activeContentFileIdRef,
+    editorViewModeRef,
+    invalidateContent,
     isVisibleRef,
+    loadDiffContent,
     loadFileContent,
     openFilesRef,
     setDiffContents,
     setFileContents
   ])
+}
+
+function omitRecordKey<T>(prev: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in prev)) {
+    return prev
+  }
+  const next = { ...prev }
+  delete next[key]
+  return next
+}
+
+function pruneClosedKeys(
+  record: Record<string, number>,
+  openIds: ReadonlySet<string>,
+  requirePrevious?: ReadonlySet<string>
+): void {
+  for (const fileId of Object.keys(record)) {
+    if (!openIds.has(fileId) && (!requirePrevious || requirePrevious.has(fileId))) {
+      delete record[fileId]
+    }
+  }
 }
 
 function updateSavedPreviewTabs(
@@ -251,13 +282,12 @@ function updateSavedPreviewTabs(
   if (previewTabs.length === 0) {
     return
   }
-  setFileContents((prev) => {
-    const next = { ...prev }
-    for (const previewTab of previewTabs) {
-      next[previewTab.id] = { content: detail.content, isBinary: false }
-    }
-    return next
-  })
+  setFileContents((prev) => ({
+    ...prev,
+    ...Object.fromEntries(
+      previewTabs.map((t) => [t.id, { content: detail.content, isBinary: false }])
+    )
+  }))
 }
 
 export function usePruneClosedEditorContent(
@@ -272,34 +302,19 @@ export function usePruneClosedEditorContent(
 
   useEffect(() => {
     const openIds = new Set(openFiles.map((f) => f.id))
-    for (const fileId of Object.keys(fileLoadRetryAttemptsRef.current)) {
-      if (!openIds.has(fileId)) {
-        delete fileLoadRetryAttemptsRef.current[fileId]
-      }
-    }
+    pruneClosedKeys(fileLoadRetryAttemptsRef.current, openIds)
     // Conflict-review IDs can lack tabs; prune generations only when their tab closes.
-    for (const fileId of Object.keys(fileReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current.has(fileId) && !openIds.has(fileId)) {
-        delete fileReadGenerationRef.current[fileId]
-      }
-    }
-    for (const fileId of Object.keys(diffReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current.has(fileId) && !openIds.has(fileId)) {
-        delete diffReadGenerationRef.current[fileId]
-      }
-    }
+    pruneClosedKeys(fileReadGenerationRef.current, openIds, previousOpenFileIdsRef.current)
+    pruneClosedKeys(diffReadGenerationRef.current, openIds, previousOpenFileIdsRef.current)
     previousOpenFileIdsRef.current = openIds
-    setFileContents((prev) =>
+    const keepOpen = <T>(prev: Record<string, T>) =>
       Object.fromEntries(Object.entries(prev).filter(([key]) => openIds.has(key)))
-    )
-    setDiffContents((prev) =>
-      Object.fromEntries(Object.entries(prev).filter(([key]) => openIds.has(key)))
-    )
+    setFileContents(keepOpen)
+    setDiffContents(keepOpen)
   }, [
     diffReadGenerationRef,
     fileLoadRetryAttemptsRef,
     fileReadGenerationRef,
-    previousOpenFileIdsRef,
     openFiles,
     setDiffContents,
     setFileContents

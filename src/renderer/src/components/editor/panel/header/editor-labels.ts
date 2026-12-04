@@ -2,6 +2,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { basename } from '@/lib/path'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { formatSourceControlRefLabel } from '@/components/right-sidebar/source-control/panel/branch-context-stats'
 
 type EditorLabelVariant = 'fileName' | 'relativePath' | 'fullPath'
 
@@ -16,11 +17,8 @@ function getBaseLabel(file: OpenFile, variant: EditorLabelVariant): string {
   }
 }
 
-function getDiffTabLabel(
-  name: string,
-  source: OpenFile['diffSource'],
-  t: Translate = translate
-): string {
+function getDiffTabLabel(name: string, file: OpenFile, t: Translate = translate): string {
+  const source = file.diffSource
   if (source === 'staged') {
     return t('auto.components.editor.editorLabels.stagedDiff', '{{name}} (staged diff)', {
       name
@@ -32,9 +30,20 @@ function getDiffTabLabel(
     })
   }
   if (source === 'commit') {
+    const sha = file.commitCompare?.compareRef || file.commitCompare?.commitOid.slice(0, 7)
+    if (sha) {
+      return t('editor.gitRevision.label', '{{name}} ({{sha}})', { name, sha })
+    }
     return t('auto.components.editor.editorLabels.commitDiff', '{{name}} (commit diff)', {
       name
     })
+  }
+  if (source === 'ref-worktree') {
+    return t(
+      'auto.components.editor.editorLabels.refWorkingTreeDiff',
+      '{{name}} (working tree diff)',
+      { name }
+    )
   }
   return t('auto.components.editor.editorLabels.diff', '{{name}} (diff)', { name })
 }
@@ -61,6 +70,13 @@ export function getEditorDisplayLabel(
     })
   }
 
+  if (file.gitRevision) {
+    return t('editor.gitRevision.label', '{{name}} ({{sha}})', {
+      name: getBaseLabel(file, variant),
+      sha: file.gitRevision.oid.slice(0, 7)
+    })
+  }
+
   if (file.mode !== 'diff') {
     return getBaseLabel(file, variant)
   }
@@ -77,7 +93,7 @@ export function getEditorDisplayLabel(
   if (source === 'combined-branch') {
     return file.branchCompare?.baseRef
       ? t('auto.components.editor.editorLabels.branchChanges', 'Branch Changes ({{baseRef}})', {
-          baseRef: file.branchCompare.baseRef
+          baseRef: formatSourceControlRefLabel(file.branchCompare.baseRef)
         })
       : t('auto.components.editor.editorLabels.branchChangesBase', 'Branch Changes (base)')
   }
@@ -95,6 +111,11 @@ export function getEditorDisplayLabel(
         })
       : t('auto.components.editor.editorLabels.commitDiffFallback', 'Commit diff')
   }
+  if (source === 'combined-ref-worktree') {
+    return t('auto.components.editor.editorLabels.refWorkingTree', '{{label}} ↔ Working Tree', {
+      label: file.refWorktreeCompare?.label ?? ''
+    })
+  }
 
-  return getDiffTabLabel(getBaseLabel(file, variant), source, t)
+  return getDiffTabLabel(getBaseLabel(file, variant), file, t)
 }

@@ -96,10 +96,17 @@ export type EditorRequestCmdSaveDetail = {
 }
 
 export function isExternalReloadableEditorTab(file: OpenFile): boolean {
+  // A revision tab shows a commit, which disk changes at its path do not touch.
+  if (file.gitRevision) {
+    return false
+  }
   return (
     file.mode === 'edit' ||
     file.mode === 'markdown-preview' ||
-    (file.mode === 'diff' && (file.diffSource === 'unstaged' || file.diffSource === 'staged'))
+    (file.mode === 'diff' &&
+      (file.diffSource === 'unstaged' ||
+        file.diffSource === 'staged' ||
+        file.diffSource === 'ref-worktree'))
   )
 }
 
@@ -109,7 +116,10 @@ export function canAutoSaveOpenFile(file: OpenFile): boolean {
     return false
   }
   // Only edit and unstaged single-file diffs have one write target; multi-file surfaces need separate save coordination.
-  return file.mode === 'edit' || (file.mode === 'diff' && file.diffSource === 'unstaged')
+  return (
+    file.mode === 'edit' ||
+    (file.mode === 'diff' && (file.diffSource === 'unstaged' || file.diffSource === 'ref-worktree'))
+  )
 }
 
 // Share one suspension rule across queue and timers: marked conflicts pause until resolved; unmarked conflicts are still rejected by guarded writes.
@@ -169,7 +179,9 @@ export function getOpenFilesForExternalFileChange(
     }
     if (file.mode === 'diff') {
       return (
-        (file.diffSource === 'unstaged' || file.diffSource === 'staged') &&
+        (file.diffSource === 'unstaged' ||
+          file.diffSource === 'staged' ||
+          file.diffSource === 'ref-worktree') &&
         file.relativePath === target.relativePath
       )
     }

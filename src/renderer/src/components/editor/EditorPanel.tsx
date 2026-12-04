@@ -12,6 +12,7 @@ import type { EditorToggleValue } from './view-mode/EditorViewToggle'
 import { EditorPanelShell } from './panel/EditorPanelShell'
 import { DiffNavigationProvider } from './diff/review/diff-navigation-context'
 import { EditorCommandOwnerContext } from './commands/editor-command-owner-context'
+import { EditorPanelVisibleContext } from './panel/editor-panel-visible-context'
 import { canUseChangesModeForFile } from './view-mode/editor-panel-file-mode'
 import { getEditorPanelRenderModel } from './panel/editor-panel-render-model'
 import { useEditorCmdSaveRequest } from './save/commands/useEditorCmdSaveRequest'
@@ -36,6 +37,7 @@ import { applyCustomEditorToggle } from './view-mode/custom-editor-toggle'
 import { editorPanelFileActions } from './panel/editor-panel-file-actions'
 import { runAfterEditorFramesFlush } from './save/flush/editor-pending-flush'
 import { useEditorPanelReloadFromDisk } from './external-changes/reload-from-disk/useEditorPanelReloadFromDisk'
+import { useDiffWorktreeFileExists } from './panel/use-diff-worktree-file-exists'
 
 function EditorPanelInner({
   activeFileId: activeFileIdProp,
@@ -61,6 +63,7 @@ function EditorPanelInner({
       ? canShowWorkspaceFileBrowserAction(s, activeWorktreeId, activeFile.filePath)
       : false
   )
+  const worktreeFileExists = useDiffWorktreeFileExists(activeFile)
   const markFileDirty = useAppStore((s) => s.markFileDirty)
   const pendingEditorReveal = useAppStore((s) => s.pendingEditorReveal)
   // Git refreshes for other worktrees must not wake every mounted editor pane.
@@ -243,6 +246,7 @@ function EditorPanelInner({
     markdownRichModeSizeOverridden,
     isChangesMode,
     canOpenWorkspaceFileBrowser,
+    worktreeFileExists,
     ...customEditors
   })
 
@@ -321,14 +325,15 @@ function EditorPanelInner({
 
   return (
     <EditorCommandOwnerContext value={isCmdSaveOwner}>
-      {/* Split panes need independent bridges between diff editors and header controls. */}
-      <DiffNavigationProvider>
-        <EditorPanelShell
-          panelRef={setPanelRef}
-          activeFile={viewedFile}
-          activeViewStateId={activeViewStateId}
-          isVisible={isVisible}
-          model={model}
+      <EditorPanelVisibleContext value={isVisible}>
+        {/* Split panes need independent bridges between diff editors and header controls. */}
+        <DiffNavigationProvider>
+          <EditorPanelShell
+            panelRef={setPanelRef}
+            activeFile={viewedFile}
+            activeViewStateId={activeViewStateId}
+            isVisible={isVisible}
+            model={model}
           copiedPathVisible={copiedPathToast?.fileId === activeFile.id}
           showMarkdownTableOfContents={isMarkdownTableOfContentsVisible}
           canShowMarkdownFrontmatterToggle={canShowMarkdownFrontmatterToggle}
@@ -380,7 +385,8 @@ function EditorPanelInner({
           onRenameConfirm={handleRenameConfirm}
           markdownAnnotationsEnabled={markdownAnnotationsEnabled && markdownReviewNotesEnabled}
         />
-      </DiffNavigationProvider>
+        </DiffNavigationProvider>
+      </EditorPanelVisibleContext>
     </EditorCommandOwnerContext>
   )
 }

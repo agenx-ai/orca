@@ -8,12 +8,13 @@ export function isReloadableSingleFileDiffTab(file: OpenFile): boolean {
     file.diffSource !== 'combined-all' &&
     file.diffSource !== 'combined-uncommitted' &&
     file.diffSource !== 'combined-branch' &&
-    file.diffSource !== 'combined-commit'
+    file.diffSource !== 'combined-commit' &&
+    file.diffSource !== 'combined-ref-worktree'
   )
 }
 
-function hasReloadableStatusEntry(
-  file: OpenFile,
+export function hasReloadableStatusEntry(
+  file: Pick<OpenFile, 'diffSource' | 'relativePath'>,
   gitStatusEntries: readonly GitStatusEntry[] | undefined
 ): boolean {
   if (gitStatusEntries === undefined) {

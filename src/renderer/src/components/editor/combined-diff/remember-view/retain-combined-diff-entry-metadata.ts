@@ -1,6 +1,7 @@
 import {
   collectCountedCombinedDiffPasses,
   getCombinedDiffCountingPassKey,
+  getCombinedDiffEntryLoadArea,
   shouldLoadCombinedDiffOnDemand
 } from '../load-sections/combined-diff-on-demand-load'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
@@ -33,6 +34,7 @@ export function retainCombinedDiffEntryMetadata({
   ): boolean =>
     shouldLoadCombinedDiffOnDemand({
       ...entry,
+      area: getCombinedDiffEntryLoadArea(entry),
       hasCountedSiblings: passes.has(getCombinedDiffCountingPassKey(entry))
     })
   let retainedSections = sections

@@ -27,6 +27,8 @@ import { useMonacoContentSyncBridge } from '../model-lifetime/buffer-text/use-mo
 import { useMonacoMarkdownAnnotations } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import { useMonacoEditorDecorations } from './use-monaco-editor-decorations'
 import { useMonacoGitBlame } from '../blame/use-monaco-git-blame'
+import { useFileBlameAnnotated } from '../blame/git-file-blame-toggle'
+import { MonacoQuickDiff } from '../quick-diff/MonacoQuickDiff'
 import { useMonacoEditorMount } from './use-monaco-editor-mount'
 import { snapshotMonacoViewState } from './monaco-view-state-persistence'
 import { MonacoMarkdownAnnotationOverlay } from '../markdown-source-tools/monaco/MonacoMarkdownAnnotationOverlay'
@@ -38,6 +40,8 @@ import {
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-model-rekey-carry'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
+import { useEditorLanguageOverride } from './editor-language-override'
+import { useActiveTextEditorRegistration } from './use-active-text-editor-registration'
 
 type MonacoEditorProps = {
   fileId: string
@@ -93,7 +97,21 @@ export default function MonacoEditor({
   const editorContainerRef = useRef<HTMLDivElement | null>(null)
   const [mountedEditor, setMountedEditor] = useState<editor.IStandaloneCodeEditor | null>(null)
   const [autoHeightContentHeight, setAutoHeightContentHeight] = useState<number | null>(null)
-  const language = usePluginSyntaxLanguage(filePath, coreLanguage)
+  const modelOwnerKey = useAppStore((state) => {
+    const file = state.openFiles?.find((entry) => entry.id === fileId)
+    return file
+      ? getEditorModelOwnerKey(file, state)
+      : JSON.stringify([null, `unresolved:${fileId}`])
+  })
+  const modelUri = useMemo(
+    () => toEditorModelUri(filePath, modelOwnerKey),
+    [filePath, modelOwnerKey]
+  )
+  // A language picked in the status bar outranks detection for this file.
+  const language = useEditorLanguageOverride(
+    modelUri,
+    usePluginSyntaxLanguage(filePath, coreLanguage)
+  )
   const languageRef = useRef(language)
   useEffect(
     () => applyModelLanguage([mountedEditor?.getModel()], language),
@@ -117,17 +135,8 @@ export default function MonacoEditor({
   // Mirrors Monaco's automatic spacing closely enough to size before mount.
   const autoHeightLineHeight = typography.lineHeight || Math.ceil(typography.fontSize * 1.45)
   const editorWordWrap = settings?.editorWordWrap
-  const modelOwnerKey = useAppStore((state) => {
-    const file = state.openFiles?.find((entry) => entry.id === fileId)
-    return file
-      ? getEditorModelOwnerKey(file, state)
-      : JSON.stringify([null, `unresolved:${fileId}`])
-  })
-  const modelUri = useMemo(
-    () => toEditorModelUri(filePath, modelOwnerKey),
-    [filePath, modelOwnerKey]
-  )
   useEditorModelRekeyCarry(fileId, modelUri)
+  useActiveTextEditorRegistration(mountedEditor, fileId, !passiveMirror, readOnly)
   useNewModelLineEnding(mountedEditor, modelUri, fileId, language)
   const estimatedAutoHeight = useMemo(() => {
     if (!autoHeight) {
@@ -206,11 +215,14 @@ export default function MonacoEditor({
     })
   }, [typographyOptions, editorWordWrap, readOnly])
 
+  const fileBlame = useFileBlameAnnotated(fileId)
   useMonacoGitBlame({
     mountedEditor,
     fileId,
+    viewStateId,
     passiveMirror,
-    inlineEnabled: settings?.editorInlineBlame === true
+    inlineEnabled: settings?.editorInlineBlame === true,
+    fileBlame
   })
 
   const decorations = useMonacoEditorDecorations({
@@ -349,6 +361,14 @@ export default function MonacoEditor({
       />
 
       {toastNode}
+      <MonacoQuickDiff
+        mountedEditor={mountedEditor}
+        fileId={fileId}
+        filePath={filePath}
+        enabled={!passiveMirror}
+        readOnly={readOnly}
+        onSave={onSave}
+      />
       <MonacoGutterContextMenu
         open={gutterMenuOpen}
         onOpenChange={setGutterMenuOpen}

@@ -10,6 +10,8 @@ export type DiffEditorRegistrationContextValue = {
 export type DiffNavigationContextValue = {
   goToPreviousDiff: () => void
   goToNextDiff: () => void
+  /** Middle line of the modified side's viewport, for opening the file where the diff is. */
+  getModifiedVisibleLine: () => number | undefined
   changeCount: number
 }
 
@@ -24,6 +26,7 @@ const DiffEditorRegistrationContext = createContext<DiffEditorRegistrationContex
 const DiffNavigationContext = createContext<DiffNavigationContextValue>({
   goToPreviousDiff: noop,
   goToNextDiff: noop,
+  getModifiedVisibleLine: () => undefined,
   changeCount: 0
 })
 
@@ -78,6 +81,11 @@ export function DiffNavigationProvider({
     editorRef.current?.goToDiff('next')
   }, [])
 
+  const getModifiedVisibleLine = useCallback((): number | undefined => {
+    const range = editorRef.current?.getModifiedEditor().getVisibleRanges()[0]
+    return range ? Math.floor((range.startLineNumber + range.endLineNumber) / 2) : undefined
+  }, [])
+
   useEffect(() => {
     return () => {
       updateSubRef.current?.dispose()
@@ -95,9 +103,10 @@ export function DiffNavigationProvider({
     () => ({
       goToPreviousDiff,
       goToNextDiff,
+      getModifiedVisibleLine,
       changeCount
     }),
-    [goToPreviousDiff, goToNextDiff, changeCount]
+    [goToPreviousDiff, goToNextDiff, getModifiedVisibleLine, changeCount]
   )
 
   return (

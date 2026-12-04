@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react'
 import type React from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { isRefWorkingTreeDiffEditable } from '@/lib/source-control/ref-working-tree/ref-working-tree-editability'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import {
@@ -13,7 +14,10 @@ import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-
 import { fetchCombinedDiffSection } from './fetch-combined-diff-section'
 import { getDiffSectionLoadErrorMessage } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
-import { isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
+import {
+  isUnchangedDiffSectionReload,
+  withReloadedOriginalSide
+} from './combined-diff-section-load-state'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
@@ -50,7 +54,8 @@ export function useCombinedDiffSectionLoader({
     entrySignature,
     isAllMode,
     isBranchMode,
-    isCommitMode
+    isCommitMode,
+    refWorktreeCompare
   } = entrySet
   const {
     deferredLoadRequestsRef,
@@ -111,6 +116,7 @@ export function useCombinedDiffSectionLoader({
           isBranchMode,
           isCommitMode,
           encoding: expectedEncoding,
+          refWorktreeCompare,
           operation
         })
         result = loaded.result
@@ -145,14 +151,21 @@ export function useCombinedDiffSectionLoader({
       if (invalidatedMidFlight && !supersededLoadIndicesRef.current.has(index)) {
         // Refetch once at settlement after mid-flight invalidation rather than racing a duplicate load.
         supersededLoadIndicesRef.current.add(index)
-        requestSectionReloadRef.current(index)
+        // A dirty section may owe a new index side (see below).
+        requestSectionReloadRef.current(index, { keepDraft: true })
         return
       }
       // Sustained writes can invalidate every fetch; commit after one discard and refetch again to avoid starving visible updates.
       supersededLoadIndicesRef.current.delete(index)
-      // User edits outrank incoming disk content.
-      if (sectionsRef.current[index]?.dirty) {
+      // User edits outrank incoming disk content; the original side (the index) still updates.
+      const dirtySection = sectionsRef.current[index]
+      if (dirtySection?.dirty) {
         loadedIndicesRef.current.add(index)
+        if (!error && withReloadedOriginalSide(dirtySection, result) !== dirtySection) {
+          setSections((prev) =>
+            prev.map((s, i) => (i === index && s.dirty ? withReloadedOriginalSide(s, result) : s))
+          )
+        }
         return
       }
       if (invalidatedMidFlight) {
@@ -223,6 +236,11 @@ export function useCombinedDiffSectionLoader({
                 loading: false,
                 error,
                 largeDiffRenderLimit,
+                // The ref side is read-only; the disk side saves only where the host found a text file.
+                editsWorkingTree:
+                  refWorktreeCompare && !error && isRefWorkingTreeDiffEditable(result)
+                    ? true
+                    : undefined,
                 // Changed content needs a fresh generation because model paths otherwise retain the old snapshot.
                 contentGeneration: wasShowingContent
                   ? (s.contentGeneration ?? 0) + 1
@@ -246,7 +264,8 @@ export function useCombinedDiffSectionLoader({
       isAllMode,
       isBranchMode,
       isCommitMode,
-      isVisible
+      isVisible,
+      refWorktreeCompare?.commitOid
     ]
   )
   loadSectionRef.current = loadSectionNow

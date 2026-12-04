@@ -232,13 +232,14 @@ export function createCloseFileAction(
           let nextRecentlyClosed = s.recentlyClosedEditorTabsByWorktree
           let nextRecentlyClosedKinds = s.recentlyClosedTabKindsByWorktree
           const wtRecent = placementId ?? closedFile?.worktreeId
-          // Exclude deleted empty placeholders, ephemeral previews and chat visuals from undo; they have no useful reopen target.
+          // Exclude deleted empty placeholders, ephemeral previews, chat visuals and revision copies from undo; they have no useful reopen target.
           if (
             closedFile &&
             wtRecent &&
             opts?.captureRecentlyClosed !== false &&
             !shouldDeleteFromDisk &&
-            closedFile.mode !== 'markdown-preview'
+            closedFile.mode !== 'markdown-preview' &&
+            !closedFile.gitRevision
           ) {
             const snap = closedEditorFileSnapshot(closedFile)
             const stack = s.recentlyClosedEditorTabsByWorktree[wtRecent] ?? []

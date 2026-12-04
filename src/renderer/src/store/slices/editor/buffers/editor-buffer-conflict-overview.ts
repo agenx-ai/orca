@@ -79,7 +79,11 @@ function resolveConflictOverviewView(
     recordViews.find((file) => file.worktreeId === worktreeId) ??
     // Why: this workspace's own tab (even a detached one with its own edits) outranks a borrowed view.
     state.openFiles.find(
-      (file) => file.filePath === filePath && file.worktreeId === worktreeId && file.mode === 'edit'
+      (file) =>
+        !file.gitRevision &&
+        file.filePath === filePath &&
+        file.worktreeId === worktreeId &&
+        file.mode === 'edit'
     ) ??
     recordViews[0] ??
     null

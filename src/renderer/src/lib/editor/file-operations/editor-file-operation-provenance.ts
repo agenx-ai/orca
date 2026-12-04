@@ -2,6 +2,7 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderNestedGitOwnerSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import { findFolderWorkspaceOwner } from '../../workspace/ownership/folder-workspace-runtime-owner'
 import { resolveOwner } from '../../workspace/ownership/resolve-owner'
 import { captureDirectSshMutationExpectation } from '../../../runtime/hosts/ssh/ssh-mutation-expectation'
@@ -58,13 +59,19 @@ type EditorOwnerState = Pick<
 export const OWNER_CHANGED_MESSAGE =
   "Couldn't verify which host owns this file. Reopen the file after the connection settles."
 
+/** A synthetic repo selector has no catalog row; its owning workspace carries the host route. */
+function editorOwnerWorkspaceId(worktreeId: string): string {
+  return folderNestedGitOwnerSelector(worktreeId)
+}
+
 export function captureEditorFileOperationProvenance(
   state: EditorOwnerState,
-  worktreeId: string,
+  fileWorktreeId: string,
   ownerHint: string | null | undefined,
   ownerHintProvided: boolean,
   executionHostId?: ExecutionHostId
 ): EditorFileOperationProvenance {
+  const worktreeId = editorOwnerWorkspaceId(fileWorktreeId)
   const owner = resolveEditorOwnerRoute(
     state,
     worktreeId,
@@ -220,9 +227,10 @@ export function focusFreeRouteStateOf(
 
 export function assertEditorFileOperationCurrent(
   state: EditorOwnerState,
-  worktreeId: string,
+  fileWorktreeId: string,
   provenance: EditorFileOperationProvenance
 ): WorktreeOperationRoute {
+  const worktreeId = editorOwnerWorkspaceId(fileWorktreeId)
   const route = assertWorktreeOperationGenerationSnapshotCurrent(
     () => state,
     worktreeId,
