@@ -44,7 +44,7 @@ describe('parseFolderGitScanSettings', () => {
       ignoredRelativeRepositories: ['packages/legacy'],
       ignoredAbsoluteRepositories: ['/srv/repos/other'],
       detectSubmodules: true,
-      detectSubmodulesLimit: 10,
+      detectSubmodulesLimit: 20,
       detectWorktrees: false,
       detectWorktreesLimit: 50,
       autorefresh: true,

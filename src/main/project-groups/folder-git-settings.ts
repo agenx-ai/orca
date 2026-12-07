@@ -48,7 +48,7 @@ export const DEFAULT_FOLDER_GIT_SCAN_SETTINGS: FolderGitScanSettings = {
   ignoredRelativeRepositories: [],
   ignoredAbsoluteRepositories: [],
   detectSubmodules: true,
-  detectSubmodulesLimit: 10,
+  detectSubmodulesLimit: 20,
   detectWorktrees: false,
   detectWorktreesLimit: 50,
   autorefresh: true,
@@ -167,7 +167,10 @@ export function parseFolderGitScanSettings(parsed: unknown): FolderGitScanSettin
     ignoredRelativeRepositories: ignored.relative,
     ignoredAbsoluteRepositories: ignored.absolute,
     detectSubmodules: parsed['git.detectSubmodules'] !== false,
-    detectSubmodulesLimit: readCount(parsed['git.detectSubmodulesLimit'], 10),
+    detectSubmodulesLimit: readCount(
+      parsed['git.detectSubmodulesLimit'],
+      DEFAULT_FOLDER_GIT_SCAN_SETTINGS.detectSubmodulesLimit
+    ),
     detectWorktrees: parsed['git.detectWorktrees'] === true,
     detectWorktreesLimit: readCount(parsed['git.detectWorktreesLimit'], 50),
     autorefresh: parsed['git.autorefresh'] !== false,
