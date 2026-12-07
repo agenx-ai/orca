@@ -19,7 +19,8 @@ import {
 } from '../../../../../../../shared/execution-host/execution-host'
 import {
   FOLDER_ROOT_REPO_PATH,
-  type FolderNestedRepo
+  type FolderNestedRepo,
+  type FolderNestedRepoScanResult
 } from '../../../../../../../shared/folder-workspaces/folder-nested-git'
 import { folderNestedRepoScope } from '../../folder/folder-nested-repo-scope'
 import { folderReposRootKey } from '../../folder/folder-repos-cache'
@@ -35,18 +36,6 @@ import type { ScmFolderRefreshSettings } from './use-scm-status-refresh'
 
 const EMPTY_NESTED: readonly FolderNestedRepo[] = []
 
-function sameSettings(
-  current: ScmFolderRefreshSettings | null,
-  next: ScmFolderRefreshSettings
-): boolean {
-  return (
-    current !== null &&
-    current.autorefresh === next.autorefresh &&
-    current.autofetch === next.autofetch &&
-    current.autofetchPeriod === next.autofetchPeriod
-  )
-}
-
 export type ScmFolderScanState = ReturnType<typeof useFolderReposScan>
 
 export type ScmRepositoriesModel = {
@@ -61,8 +50,7 @@ export type ScmRepositoriesModel = {
   /** The workspace's own host is unreachable. Per-repo reachability: useScmRepoReachable. */
   disconnected: boolean
   /**
-   * Folder git.autorefresh/autofetch settings from the last scan that verified them; a rescan keeps
-   * them until it verifies different ones. Input to useScmStatusRefresh.
+   * Last verified root settings, used as a fallback for scan rows without scoped settings.
    */
   refreshSettings: ScmFolderRefreshSettings | null
 }
@@ -132,6 +120,24 @@ export function useScmRepositories(): ScmRepositoriesModel {
   })
   const scannedRepos =
     nestedSupport === 'ready' ? (scan.result?.repos ?? EMPTY_NESTED) : EMPTY_NESTED
+  const verified = nestedSupport === 'ready' && scan.settingsVerified ? scan.result : null
+  const [kept, setKept] = useState<{
+    rootKey: string | null
+    result: FolderNestedRepoScanResult
+  } | null>(null)
+  if (verified && (kept?.rootKey !== rootKey || kept.result !== verified)) {
+    setKept({ rootKey, result: verified })
+  }
+  const verifiedScan =
+    nestedSupport === 'ready' &&
+    kept?.rootKey === rootKey &&
+    kept.result.folderPath === scan.result?.folderPath
+      ? kept.result
+      : null
+  const refreshByRepoPath = useMemo(
+    () => new Map(verifiedScan?.repos.map((repo) => [repo.relativePath, repo.refreshSettings])),
+    [verifiedScan]
+  )
   // Nested scopes carry the live branch, so Changes, Publish and branch compare never use the scan's.
   const statusBranches = useAppStore((state) => state.gitStatusBranchByWorktree)
   // Rows show other hosts' labels relative to where this workspace's own repos run.
@@ -148,11 +154,16 @@ export function useScmRepositories(): ScmRepositoriesModel {
       )
     }
     const nested = folder
-      ? scannedRepos.flatMap((repo) => {
+      ? scannedRepos.flatMap((scannedRepo) => {
           // A cached scan may have come from a newer build of this host.
-          if (repo.relativePath === FOLDER_ROOT_REPO_PATH && rootRepoSupported !== true) {
+          if (scannedRepo.relativePath === FOLDER_ROOT_REPO_PATH && rootRepoSupported !== true) {
             return []
           }
+          const refreshSettings = refreshByRepoPath.get(scannedRepo.relativePath)
+          const repo =
+            scannedRepo.refreshSettings === refreshSettings
+              ? scannedRepo
+              : { ...scannedRepo, refreshSettings }
           const scope = folderNestedRepoScope({
             folderRepo: folder.folderRepo,
             folderWorktree: folder.folderWorktree,
@@ -194,6 +205,7 @@ export function useScmRepositories(): ScmRepositoriesModel {
     folder,
     ownerTargetKeys,
     owners,
+    refreshByRepoPath,
     rootRepoSupported,
     runtimeEnvironments,
     scannedRepos,
@@ -211,23 +223,6 @@ export function useScmRepositories(): ScmRepositoriesModel {
     folder ? folderTarget : (repos[0]?.target ?? null),
     folder ? (folder.folderRepo.connectionId ?? null) : (repos[0]?.connectionId ?? null)
   )
-  const verified = nestedSupport === 'ready' && scan.settingsVerified ? scan.result : null
-  const [kept, setKept] = useState<{
-    rootKey: string | null
-    settings: ScmFolderRefreshSettings | null
-  }>({ rootKey: null, settings: null })
-  if (verified) {
-    const next = {
-      autorefresh: verified.autorefresh,
-      autofetch: verified.autofetch,
-      autofetchPeriod: verified.autofetchPeriod
-    }
-    if (kept.rootKey !== rootKey || !sameSettings(kept.settings, next)) {
-      setKept({ rootKey, settings: next })
-    }
-  }
-  const refreshSettings =
-    nestedSupport === 'ready' && kept.rootKey === rootKey ? kept.settings : null
   return {
     repos,
     scopeKey,
@@ -236,6 +231,6 @@ export function useScmRepositories(): ScmRepositoriesModel {
     rootRepoSupported,
     scan: nestedSupport === 'ready' ? scan : null,
     disconnected: !reachable,
-    refreshSettings
+    refreshSettings: verifiedScan
   }
 }

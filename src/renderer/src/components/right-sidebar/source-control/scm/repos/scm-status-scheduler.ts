@@ -128,8 +128,8 @@ export class ScmStatusScheduler {
   filesChanged(relativePaths: ReadonlySet<string>): void {
     for (const repo of this.repos.values()) {
       if (
-        this.autorefresh &&
         repo.nested &&
+        (repo.nested.refreshSettings?.autorefresh ?? this.autorefresh) &&
         relativePaths.has(repo.nested.relativePath) &&
         this.selected.has(repo.key) &&
         this.delegate(repo) === null
@@ -241,7 +241,9 @@ export class ScmStatusScheduler {
 
   /** Whether the repo's own status polls; scanned repos follow git.autorefresh. */
   private polls(repo: ScmRepo): boolean {
-    return repo.origin === 'owner' || this.autorefresh
+    return (
+      repo.nested?.refreshSettings?.autorefresh ?? (repo.origin === 'owner' || this.autorefresh)
+    )
   }
 
   private pollsSelected(key: string): boolean {
@@ -249,7 +251,7 @@ export class ScmStatusScheduler {
     return (
       repo?.origin === 'nested' &&
       this.selected.has(key) &&
-      this.autorefresh &&
+      this.polls(repo) &&
       !this.deps.isHuge(repo)
     )
   }

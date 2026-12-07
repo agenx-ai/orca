@@ -3,7 +3,10 @@ import type { ScmRepo } from './scm-repo-types'
 import { ScmStatusScheduler } from './scm-status-scheduler'
 import type { ScmReadRequest, ScmSchedulerInput } from './scm-status-types'
 
-function repo(name: string): ScmRepo {
+function repo(
+  name: string,
+  refreshSettings?: NonNullable<ScmRepo['nested']>['refreshSettings']
+): ScmRepo {
   return {
     key: `env:pve::nested:root:${name}`,
     origin: 'nested',
@@ -20,7 +23,7 @@ function repo(name: string): ScmRepo {
     parentKey: null,
     discoveryIndex: 0,
     supportsHostedReview: false,
-    nested: { relativePath: name, displayName: name, depth: 1, branch: 'main' },
+    nested: { relativePath: name, displayName: name, depth: 1, branch: 'main', refreshSettings },
     initialBranch: 'main'
   }
 }
@@ -148,6 +151,35 @@ describe('ScmStatusScheduler', () => {
     scheduler.update(input('scope-failed', [f], { autorefresh: false }))
     await vi.advanceTimersByTimeAsync(5 * 60_000)
     expect(names()).toEqual(['failed-f'])
+    scheduler.dispose()
+  })
+
+  it('refreshes selected repos according to their verified settings and leaves manual reads enabled', async () => {
+    const { scheduler, reads, names } = setup()
+    const inherit = repo('legacy-settings')
+    const off = repo('scoped-off', { autorefresh: false, autofetch: false, autofetchPeriod: 180 })
+    const on = repo('scoped-on', { autorefresh: true, autofetch: false, autofetchPeriod: 180 })
+    const repos = [inherit, off, on]
+    const selectedKeys = repos.map(({ key }) => key)
+    scheduler.update(input('scope-per-repo', repos, { selectedKeys }))
+    reads.forEach((read) => read.resolve())
+    await settle()
+
+    scheduler.filesChanged(new Set(repos.map(({ name }) => name)))
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(names().slice(3)).toEqual(['legacy-settings', 'scoped-on'])
+    reads[3].resolve()
+    reads[4].resolve()
+    await settle()
+
+    scheduler.update(input('scope-per-repo', repos, { selectedKeys, autorefresh: false }))
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(names().slice(5)).toEqual(['scoped-on'])
+    const refreshed = scheduler.refresh(off.key)
+    expect(reads[6]).toMatchObject({ name: 'scoped-off', tier: 'interactive' })
+    reads[5].resolve()
+    reads[6].resolve()
+    await refreshed
     scheduler.dispose()
   })
 

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type {
+  FsChangeEvent,
+  FsChangedPayload
+} from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
   classifyFolderRepoLayoutChanges,
   createInFlightRepoRemovals,
@@ -89,6 +92,52 @@ describe('payloadAffectedRepoPaths', () => {
 })
 
 describe('classifyFolderRepoLayoutChanges', () => {
+  it.each<FsChangeEvent>([
+    { kind: 'create', absolutePath: 'C:\\Work\\Root\\packages\\.vscode\\settings.json' },
+    { kind: 'update', absolutePath: 'c:\\work\\root\\packages\\.VSCODE\\SETTINGS.JSON' },
+    { kind: 'delete', absolutePath: 'C:\\Work\\Root\\packages\\api\\.vscode\\settings.json' },
+    {
+      kind: 'rename',
+      oldAbsolutePath: 'C:\\Work\\Root\\packages\\.vscode\\settings.json',
+      absolutePath: 'C:\\Work\\Root\\packages\\.vscode\\old.json'
+    },
+    {
+      kind: 'rename',
+      oldAbsolutePath: 'C:\\Work\\Root\\packages\\scratch',
+      absolutePath: 'C:\\Work\\Root\\packages\\.vscode',
+      isDirectory: true
+    },
+    {
+      kind: 'rename',
+      oldAbsolutePath: 'C:\\Work\\Root\\packages\\.vscode',
+      absolutePath: 'C:\\Work\\other\\.vscode'
+    },
+    { kind: 'delete', absolutePath: 'C:\\Work\\Root\\packages\\.vscode' }
+  ])('flags scoped settings changes without a forced rescan: $kind $absolutePath', (event) => {
+    const root = 'C:\\Work\\Root'
+    expect(
+      classifyFolderRepoLayoutChanges({ worktreePath: root, events: [event] }, root, [
+        'packages/api'
+      ])
+    ).toEqual({ rescan: false, followUp: false, directories: [], scopedSettingsChanged: true })
+  })
+
+  it('ignores unrelated settings paths and settings changes outside the folder', () => {
+    const root = '/work/root'
+    expect(
+      classifyFolderRepoLayoutChanges(
+        updates(
+          root,
+          '/work/root/packages/settings.json',
+          '/work/root/packages/.VSCODE/settings.json',
+          '/work/root/packages/.vscode/launch.json',
+          '/work/other/.vscode/settings.json'
+        ),
+        root,
+        ['packages/api']
+      ).scopedSettingsChanged
+    ).toBe(false)
+  })
   it('ignores deleting or moving out directories that do not contain a known repo', () => {
     const root = '/work/root'
     const result = classifyFolderRepoLayoutChanges(
@@ -108,7 +157,12 @@ describe('classifyFolderRepoLayoutChanges', () => {
       root,
       ['existing', 'packages/api']
     )
-    expect(result).toEqual({ rescan: false, followUp: false, directories: [] })
+    expect(result).toEqual({
+      rescan: false,
+      followUp: false,
+      directories: [],
+      scopedSettingsChanged: false
+    })
   })
 
   it('rescans when deleting a known repo, an ancestor of one, or a Windows case-variant repo', () => {

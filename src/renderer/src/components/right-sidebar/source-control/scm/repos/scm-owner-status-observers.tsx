@@ -18,12 +18,14 @@ export function scmOwnerRefresher(key: string): (() => Promise<void>) | null {
 
 function ScmOwnerStatusObserver({
   owner,
-  enabled
+  enabled,
+  autorefresh
 }: {
   owner: SourceControlScope
   enabled: boolean
+  autorefresh: boolean
 }): null {
-  const refresh = useWorktreeGitStatusObservation(owner, { enabled })
+  const refresh = useWorktreeGitStatusObservation(owner, { enabled, autorefresh })
   const key = attachedWorktreeOwnerKey(owner)
   useEffect(() => {
     ownerRefreshers.set(key, refresh)
@@ -47,6 +49,7 @@ function ScmOwnerStatusObserver({
   useSourceControlWatchConsumer(
     key,
     enabled &&
+      autorefresh &&
       connected &&
       !huge &&
       !isFolderRepo(owner.repo) &&
@@ -78,7 +81,12 @@ export function ScmOwnerStatusObservers({
     <>
       {repos.map((repo) =>
         repo.origin === 'owner' && repo.scope && selectedKeys.includes(repo.key) ? (
-          <ScmOwnerStatusObserver key={repo.key} owner={repo.scope} enabled={panelVisible} />
+          <ScmOwnerStatusObserver
+            key={repo.key}
+            owner={repo.scope}
+            enabled={panelVisible}
+            autorefresh={repo.nested?.refreshSettings?.autorefresh ?? true}
+          />
         ) : null
       )}
     </>

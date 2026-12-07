@@ -48,9 +48,10 @@ export function classifyFolderRepoLayoutChanges(
   payload: FsChangedPayload,
   folderPath: string,
   knownRepoPaths: readonly string[]
-): { rescan: boolean; followUp: boolean; directories: string[] } {
+): { rescan: boolean; followUp: boolean; directories: string[]; scopedSettingsChanged: boolean } {
   let rescan = false
   let followUp = false
+  let scopedSettingsChanged = false
   const directories: string[] = []
   const caseInsensitive = isCaseInsensitiveRuntimeRoot(folderPath)
   for (const event of payload.events) {
@@ -85,8 +86,23 @@ export function classifyFolderRepoLayoutChanges(
       rescan = true
       continue
     }
+    if (
+      event.isDirectory !== true &&
+      paths.some((path) => repoPathKey(path, caseInsensitive).endsWith('/.vscode/settings.json'))
+    ) {
+      scopedSettingsChanged = true
+    }
     if (event.kind !== 'create' && event.kind !== 'rename' && event.kind !== 'delete') {
       continue
+    }
+    const settingsDirectories =
+      event.isDirectory === false
+        ? []
+        : paths
+            .map((path) => repoPathKey(path, caseInsensitive))
+            .filter((path) => path === '.vscode' || path.endsWith('/.vscode'))
+    if (settingsDirectories.some((path) => path !== '.vscode')) {
+      scopedSettingsChanged = true
     }
     if (
       marker !== undefined ||
@@ -95,6 +111,7 @@ export function classifyFolderRepoLayoutChanges(
     ) {
       rescan = true
     } else if (
+      settingsDirectories.length === 0 &&
       event.isDirectory === true &&
       event.kind !== 'delete' &&
       Boolean(relativePathInsideRoot(folderPath, event.absolutePath))
@@ -102,7 +119,7 @@ export function classifyFolderRepoLayoutChanges(
       directories.push(event.absolutePath)
     }
   }
-  return { rescan, followUp, directories }
+  return { rescan, followUp, directories, scopedSettingsChanged }
 }
 
 export const MAX_IN_FLIGHT_REMOVAL_PATHS = 256

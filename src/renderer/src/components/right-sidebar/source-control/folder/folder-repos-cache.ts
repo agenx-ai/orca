@@ -26,7 +26,7 @@ export type FolderReposCacheEntry = {
 
 const cache = new Map<string, FolderReposCacheEntry>()
 /** What folderRepos.settings says about the root; older hosts omit the real path. */
-type SettingsIdentity = { fingerprint: string; folderPath?: string }
+export type SettingsIdentity = { fingerprint: string; folderPath?: string }
 
 const inFlight = new Map<
   string,
@@ -73,6 +73,23 @@ export function peekFolderRepos(rootKey: string): FolderReposCacheEntry | undefi
   return cache.get(rootKey)
 }
 
+export function folderReposResultWithBranch(
+  result: FolderNestedRepoScanResult,
+  relativePath: string,
+  branch: string | null
+): FolderNestedRepoScanResult {
+  return {
+    ...result,
+    repos: result.repos.map((repo) =>
+      repo.relativePath === relativePath ? { ...repo, branch } : repo
+    )
+  }
+}
+
+export function folderReposResultSettings(result: FolderNestedRepoScanResult): SettingsIdentity {
+  return { fingerprint: result.settingsFingerprint, folderPath: result.folderPath }
+}
+
 /** A checkout changes one repo's branch without changing the folder layout, so patch the cached row. */
 export function updateFolderRepoBranch(
   rootKey: string,
@@ -83,10 +100,7 @@ export function updateFolderRepoBranch(
   if (!entry) {
     return
   }
-  const repos = entry.result.repos.map((repo) =>
-    repo.relativePath === relativePath ? { ...repo, branch } : repo
-  )
-  remember(rootKey, { ...entry.result, repos })
+  remember(rootKey, folderReposResultWithBranch(entry.result, relativePath, branch))
 }
 
 export function isPartialFolderReposScan(result: FolderNestedRepoScanResult): boolean {
@@ -134,7 +148,7 @@ export async function loadFolderRepos(args: {
    * Fires once the host answered for the root: false means the cached list belonged to another
    * real folder and was dropped, so it must not stay on screen or serve as a fallback.
    */
-  onRootChecked?: (sameRoot: boolean) => void
+  onRootChecked?: (sameRoot: boolean, settings: SettingsIdentity) => void
 }): Promise<{ result: FolderNestedRepoScanResult; scanId: string | null }> {
   const timeoutMs = args.options?.timeoutMs ?? DEFAULT_FOLDER_REPOS_SCAN_TIMEOUT_MS
   const expiresAt = performance.now() + timeoutMs
@@ -165,7 +179,7 @@ export async function loadFolderRepos(args: {
     if (moved) {
       cache.delete(args.rootKey)
     }
-    args.onRootChecked?.(!moved)
+    args.onRootChecked?.(!moved, settings)
   }
   try {
     signal.throwIfAborted()

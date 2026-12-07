@@ -8,8 +8,10 @@ export function useGitStatusWindowPresence(
   schedulerRef: { readonly current: GitStatusRefreshScheduler | null },
   canFetch: boolean,
   pollScope: string | null,
-  { key, status, probe }: WorktreeGitSshStatus
+  { key, status, probe }: WorktreeGitSshStatus,
+  autorefresh = true
 ): void {
+  const initiallyRead = useRef<GitStatusRefreshScheduler | null>(null)
   const previousSsh = useRef({ key, status, canProbe: false })
   useEffect(() => {
     const previous = previousSsh.current
@@ -32,11 +34,13 @@ export function useGitStatusWindowPresence(
         return
       }
       if (pollScope) {
+        initiallyRead.current = scheduler
         scheduler.resumeSafety()
         return
       }
       scheduler.suspendSafety()
-      if (catchUp) {
+      if (catchUp || (!autorefresh && initiallyRead.current !== scheduler)) {
+        initiallyRead.current = scheduler
         scheduler.refreshNow()
       }
     }
@@ -44,7 +48,7 @@ export function useGitStatusWindowPresence(
     if (typeof document === 'undefined' || typeof document.addEventListener !== 'function') {
       return
     }
-    const handleVisibilityChange = (): void => reconcile(isWindowVisible())
+    const handleVisibilityChange = (): void => reconcile(autorefresh && isWindowVisible())
     // Unfocused cadence is slower; refocus pulls deferred/overdue refreshes back to the focused cadence.
     const handleWindowFocus = (): void => {
       if (canFetch && isWindowVisible()) {
@@ -54,7 +58,7 @@ export function useGitStatusWindowPresence(
     document.addEventListener('visibilitychange', handleVisibilityChange)
     window.addEventListener('focus', handleWindowFocus)
     const stopResume = window.api?.ui?.onSystemResumed?.(() => {
-      if (canFetch && isWindowVisible()) {
+      if (autorefresh && canFetch && isWindowVisible()) {
         schedulerRef.current?.refreshNow()
       }
     })
@@ -63,5 +67,5 @@ export function useGitStatusWindowPresence(
       window.removeEventListener('focus', handleWindowFocus)
       stopResume?.()
     }
-  }, [schedulerRef, canFetch, pollScope, key, status, probe])
+  }, [schedulerRef, canFetch, pollScope, key, status, probe, autorefresh])
 }

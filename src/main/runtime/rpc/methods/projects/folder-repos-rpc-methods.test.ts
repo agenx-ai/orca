@@ -71,11 +71,13 @@ describe('folderRepos.scan', () => {
   it.each(['stop', 'timeout'] as const)('ends a hung host settings read on %s', async (outcome) => {
     const context = await folderScanFixture()
     const entered = Promise.withResolvers<AbortSignal | undefined>()
-    const settings = Promise.withResolvers<typeof scanSettings.DEFAULT_FOLDER_GIT_SCAN_SETTINGS>()
-    vi.spyOn(scanSettings, 'readFolderGitScanSettings').mockImplementation((_folder, signal) => {
-      entered.resolve(signal)
-      return settings.promise
-    })
+    const settings = Promise.withResolvers<scanSettings.FolderGitSettingsDeclaration>()
+    vi.spyOn(scanSettings, 'readFolderGitSettingsDeclaration').mockImplementation(
+      (_folder, _segments, signal) => {
+        entered.resolve(signal)
+        return settings.promise
+      }
+    )
     vi.useFakeTimers()
     const params = { folderWorktree: 'folder:f1', scanId: `settings-${outcome}` }
     const scan = requestMethod('folderRepos.scan').handler(
@@ -103,7 +105,7 @@ describe('folderRepos.scan', () => {
         reposFound: 0
       })
     } finally {
-      settings.resolve(scanSettings.DEFAULT_FOLDER_GIT_SCAN_SETTINGS)
+      settings.resolve({ values: {}, invalid: false })
     }
   })
 

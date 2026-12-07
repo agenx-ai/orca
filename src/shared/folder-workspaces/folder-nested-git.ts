@@ -31,6 +31,8 @@ export type FolderNestedRepo = {
   depth: number
   /** Current local branch from HEAD, or null when detached/unreadable. */
   branch: string | null
+  /** Effective settings for this repository; omitted by older hosts. */
+  refreshSettings?: { autorefresh: boolean; autofetch: boolean | 'all'; autofetchPeriod: number }
   /** True when this repository is a submodule of the parent repository below. */
   isSubmodule?: boolean
   /** True when this repository is a linked worktree of the parent repository below. */
@@ -59,9 +61,9 @@ export type FolderNestedRepoScanResult = {
   durationMs: number
   maxDepth: number
   maxRepos: number
-  /** Fingerprint of the .vscode/settings.json scan configuration used for this result. */
+  /** Fingerprint of the settings scopes consulted by this scan. */
   settingsFingerprint: string
-  /** True when .vscode/settings.json exists but could not be read or parsed. */
+  /** True when a consulted settings file could not be read or parsed. */
   settingsError: boolean
   /** git.autorefresh: refresh the selected repository status automatically. */
   autorefresh: boolean

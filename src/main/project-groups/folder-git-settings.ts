@@ -1,11 +1,13 @@
-import { readFile, realpath } from 'node:fs/promises'
-import { isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { readFile, realpath, stat } from 'node:fs/promises'
+import { join, resolve, sep } from 'node:path'
 import { parse, type ParseError } from 'jsonc-parser'
 import { isAbsoluteRuntimePath } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import { FOLDER_ROOT_REPO_PATH } from '../../shared/folder-workspaces/folder-nested-git'
+import { rawRelativePathInsideRoot } from '../filesystem/raw-path-containment'
 import { nestedRepoPathKey } from './nested-repo-scan-rules'
 
-const SETTINGS_FILE = join('.vscode', 'settings.json')
+export const FOLDER_GIT_SETTINGS_FILE = join('.vscode', 'settings.json')
+export const IGNORED_REPOSITORIES_KEY = 'git.ignoredRepositories'
 const DEFAULT_MAX_DEPTH = 3
 const DEFAULT_AUTOFETCH_PERIOD = 180
 const MIN_AUTOFETCH_PERIOD = 60
@@ -72,17 +74,17 @@ function readStringArray(value: unknown): string[] {
  * Resolves a folder-relative setting like path.join does, rejecting absolute paths and escapes.
  * Matching follows VS Code's case-insensitive comparison on Windows.
  */
-function normalizeRelativePath(value: string): string[] | null {
+function normalizeRelativePath(value: string, scope: readonly string[]): string[] | null {
   if (isAbsoluteRuntimePath(value)) {
     return null
   }
-  const segments: string[] = []
+  const segments = [...scope]
   for (const segment of value.replace(/\\/g, '/').split('/')) {
     if (segment === '' || segment === '.') {
       continue
     }
     if (segment === '..') {
-      if (segments.length === 0) {
+      if (segments.length === scope.length) {
         return null
       }
       segments.pop()
@@ -100,14 +102,17 @@ function relativePathKey(segments: readonly string[]): string {
   return nestedRepoPathKey(segments.join('/') || FOLDER_ROOT_REPO_PATH)
 }
 
-function readScanRepositories(value: unknown): string[] {
+function readScanRepositories(value: unknown, scope: readonly string[]): string[] {
   return readStringArray(value).flatMap((entry) => {
-    const segments = normalizeRelativePath(entry)
-    return segments?.length ? [relativePathKey(segments)] : []
+    const segments = normalizeRelativePath(entry, scope)
+    return segments?.length && segments.join('/') !== scope.join('/') ? [segments.join('/')] : []
   })
 }
 
-function readIgnoredRepositories(value: unknown): {
+function readIgnoredRepositories(
+  value: unknown,
+  scope: readonly string[]
+): {
   relative: string[]
   absolute: string[]
 } {
@@ -118,7 +123,7 @@ function readIgnoredRepositories(value: unknown): {
       absolute.push(entry)
       continue
     }
-    const segments = normalizeRelativePath(entry)
+    const segments = normalizeRelativePath(entry, scope)
     if (segments) {
       relative.push(relativePathKey(segments))
     }
@@ -153,17 +158,20 @@ function readIgnoreSubmodules(value: unknown): 'all' | 'dirty' | 'untracked' | n
   return value === 'all' || value === 'dirty' || value === 'untracked' ? value : null
 }
 
-export function parseFolderGitScanSettings(parsed: unknown): FolderGitScanSettings {
+export function parseFolderGitScanSettings(
+  parsed: unknown,
+  scope: readonly string[] = []
+): FolderGitScanSettings {
   if (!isRecord(parsed)) {
     return { ...DEFAULT_FOLDER_GIT_SCAN_SETTINGS, invalid: true }
   }
   const detection = parsed['git.autoRepositoryDetection']
-  const ignored = readIgnoredRepositories(parsed['git.ignoredRepositories'])
+  const ignored = readIgnoredRepositories(parsed[IGNORED_REPOSITORIES_KEY], scope)
   return {
     scanEnabled: detection !== false,
     maxDepth: readMaxDepth(parsed['git.repositoryScanMaxDepth']),
     ignoredFolders: readStringArray(parsed['git.repositoryScanIgnoredFolders']),
-    scanRepositories: readScanRepositories(parsed['git.scanRepositories']),
+    scanRepositories: readScanRepositories(parsed['git.scanRepositories'], scope),
     ignoredRelativeRepositories: ignored.relative,
     ignoredAbsoluteRepositories: ignored.absolute,
     detectSubmodules: parsed['git.detectSubmodules'] !== false,
@@ -182,56 +190,110 @@ export function parseFolderGitScanSettings(parsed: unknown): FolderGitScanSettin
 }
 
 /** Stable across settings edits that leave the effective scan configuration unchanged. */
-export function folderGitSettingsFingerprint(settings: FolderGitScanSettings): string {
+export function folderGitSettingsFingerprint(settings: Partial<FolderGitScanSettings>): string {
   return JSON.stringify({
-    invalid: settings.invalid,
-    scanEnabled: settings.scanEnabled,
-    maxDepth: settings.maxDepth,
-    ignoredFolders: [...settings.ignoredFolders].sort(),
-    scanRepositories: [...settings.scanRepositories].sort(),
-    ignoredRelativeRepositories: [...settings.ignoredRelativeRepositories].sort(),
-    ignoredAbsoluteRepositories: [...settings.ignoredAbsoluteRepositories].sort(),
-    detectSubmodules: settings.detectSubmodules,
-    detectSubmodulesLimit: settings.detectSubmodulesLimit,
-    detectWorktrees: settings.detectWorktrees,
-    detectWorktreesLimit: settings.detectWorktreesLimit,
-    autorefresh: settings.autorefresh,
-    autofetch: settings.autofetch,
-    autofetchPeriod: settings.autofetchPeriod,
-    ignoreSubmodules: settings.ignoreSubmodules
+    ...settings,
+    ignoredFolders: settings.ignoredFolders && [...settings.ignoredFolders].sort(),
+    scanRepositories: settings.scanRepositories && [...settings.scanRepositories].sort(),
+    ignoredRelativeRepositories:
+      settings.ignoredRelativeRepositories && [...settings.ignoredRelativeRepositories].sort(),
+    ignoredAbsoluteRepositories:
+      settings.ignoredAbsoluteRepositories && [...settings.ignoredAbsoluteRepositories].sort()
   })
 }
 
-export async function readFolderGitScanSettings(
+const SCOPED_KEYS = {
+  'git.autoRepositoryDetection': ['scanEnabled'],
+  'git.repositoryScanMaxDepth': ['maxDepth'],
+  'git.repositoryScanIgnoredFolders': ['ignoredFolders'],
+  'git.scanRepositories': ['scanRepositories'],
+  [IGNORED_REPOSITORIES_KEY]: ['ignoredRelativeRepositories', 'ignoredAbsoluteRepositories'],
+  'git.detectSubmodules': ['detectSubmodules'],
+  'git.detectSubmodulesLimit': ['detectSubmodulesLimit'],
+  'git.detectWorktrees': ['detectWorktrees'],
+  'git.detectWorktreesLimit': ['detectWorktreesLimit'],
+  'git.autorefresh': ['autorefresh'],
+  'git.autofetch': ['autofetch'],
+  'git.autofetchPeriod': ['autofetchPeriod'],
+  'git.ignoreSubmodules': ['ignoreSubmodules']
+} as const satisfies Record<string, readonly (keyof FolderGitScanSettings)[]>
+
+export type FolderGitSettingsDeclaration = {
+  values: Partial<Omit<FolderGitScanSettings, 'invalid'>>
+  invalid: boolean
+  stamp?: string
+}
+
+const MISSING_SETTINGS: FolderGitSettingsDeclaration = { values: {}, invalid: false }
+
+export async function readFolderGitSettingsDeclaration(
   folderPath: string,
-  signal?: AbortSignal
-): Promise<FolderGitScanSettings> {
+  segments: readonly string[],
+  signal?: AbortSignal,
+  previous?: FolderGitSettingsDeclaration
+): Promise<FolderGitSettingsDeclaration> {
+  signal?.throwIfAborted()
   let content: string
+  let stamp: string
   try {
-    content = await readFile(join(folderPath, SETTINGS_FILE), { encoding: 'utf8', signal })
+    const path = join(folderPath, ...segments, FOLDER_GIT_SETTINGS_FILE)
+    const { dev, ino, size, mtimeNs, ctimeNs } = await stat(path, { bigint: true })
+    const canonical = await realpath(path)
+    if (rawRelativePathInsideRoot(folderPath, canonical) === null) {
+      return { values: {}, invalid: true }
+    }
+    stamp = `${canonical}\0${dev}:${ino}:${size}:${mtimeNs}:${ctimeNs}`
+    if (previous?.stamp === stamp) {
+      return previous
+    }
+    content = await readFile(canonical, { encoding: 'utf8', signal })
   } catch (error) {
     signal?.throwIfAborted()
     const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
-    return { ...DEFAULT_FOLDER_GIT_SCAN_SETTINGS, invalid: code !== 'ENOENT' }
+    return code === 'ENOENT' ? MISSING_SETTINGS : { values: {}, invalid: true }
   }
   if (content.charCodeAt(0) === 0xfeff) {
     content = content.slice(1)
   }
   const errors: ParseError[] = []
   const parsed = parse(content, errors, { allowTrailingComma: true, disallowComments: false })
-  if (errors.length > 0) {
-    return { ...DEFAULT_FOLDER_GIT_SCAN_SETTINGS, invalid: true }
+  if (errors.length > 0 || !isRecord(parsed)) {
+    return { values: {}, invalid: true, stamp }
   }
-  return parseFolderGitScanSettings(parsed)
+  const settings = parseFolderGitScanSettings(parsed, segments)
+  const values: FolderGitSettingsDeclaration['values'] = {}
+  for (const [key, fields] of Object.entries(SCOPED_KEYS)) {
+    if (Object.hasOwn(parsed, key)) {
+      for (const field of fields) {
+        Object.assign(values, { [field]: settings[field] })
+      }
+    }
+  }
+  return { values, invalid: false, stamp }
 }
 
-/** git.scanRepositories paths, canonicalized and constrained to the folder root. */
+export async function readFolderGitScanSettings(
+  folderPath: string,
+  signal?: AbortSignal
+): Promise<FolderGitScanSettings> {
+  const { values, invalid } = await readFolderGitSettingsDeclaration(
+    await realpath(folderPath),
+    [],
+    signal
+  )
+  return { ...DEFAULT_FOLDER_GIT_SCAN_SETTINGS, ...values, invalid }
+}
+
+/** git.scanRepositories paths, canonicalized and constrained to the declaring subtree. */
 export async function resolveFolderGitScanRoots(
   folderPath: string,
+  scope: readonly string[],
   scanRepositories: readonly string[],
   signal?: AbortSignal
 ): Promise<{ path: string; segments: string[] }[]> {
+  const scopePath = join(folderPath, ...scope)
   const roots: { path: string; segments: string[] }[] = []
+  const seen = new Set<string>()
   for (const relativePath of scanRepositories) {
     if (signal?.aborted) {
       break
@@ -239,43 +301,42 @@ export async function resolveFolderGitScanRoots(
     const canonical = await realpath(resolve(folderPath, ...relativePath.split('/'))).catch(
       () => null
     )
-    if (!canonical) {
-      continue
+    if (canonical && rawRelativePathInsideRoot(scopePath, canonical) && !seen.has(canonical)) {
+      const segments = folderGitPathSegments(folderPath, canonical)
+      if (segments?.length) {
+        seen.add(canonical)
+        roots.push({ path: canonical, segments })
+      }
     }
-    const inside = relative(folderPath, canonical)
-    // A junction can resolve to another drive, where relative() returns an absolute path.
-    if (!inside || isAbsolute(inside) || inside.startsWith(`..${sep}`) || inside === '..') {
-      continue
-    }
-    roots.push({ path: canonical, segments: inside.split(sep).filter(Boolean) })
   }
   return roots
 }
 
-/**
- * Absolute git.ignoredRepositories entries compare by realpath, as VS Code does. Entries inside
- * the folder also become relative keys so they are filtered before consuming the repo cap.
- */
+export function folderGitPathSegments(folderPath: string, path: string): string[] | null {
+  const inside = rawRelativePathInsideRoot(folderPath, path)
+  return inside === null ? null : inside.split(sep === '\\' ? /[\\/]/ : '/').filter(Boolean)
+}
+
+/** Absolute git.ignoredRepositories entries compare by realpath, as VS Code does. */
 export async function resolveFolderGitIgnoredRepositories(
   folderPath: string,
+  scope: readonly string[],
   ignoredRepositories: readonly string[],
   signal?: AbortSignal
-): Promise<{ absolute: Set<string>; relative: string[] }> {
-  const absolute = new Set<string>()
+): Promise<string[]> {
+  const scopePath = join(folderPath, ...scope)
   const relativePaths: string[] = []
   for (const repositoryPath of ignoredRepositories) {
     if (signal?.aborted) {
       break
     }
     const canonical = await realpath(repositoryPath).catch(() => null)
-    if (!canonical) {
-      continue
-    }
-    absolute.add(canonical)
-    const inside = relative(folderPath, canonical)
-    if (!isAbsolute(inside) && inside !== '..' && !inside.startsWith(`..${sep}`)) {
-      relativePaths.push(relativePathKey(inside.split(sep).filter(Boolean)))
+    if (canonical && rawRelativePathInsideRoot(scopePath, canonical) !== null) {
+      const segments = folderGitPathSegments(folderPath, canonical)
+      if (segments) {
+        relativePaths.push(relativePathKey(segments))
+      }
     }
   }
-  return { absolute, relative: relativePaths }
+  return relativePaths
 }

@@ -4,11 +4,14 @@ import type { FolderNestedRepoScanResult } from '../../../../../../shared/folder
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useSourceControlWatchConsumer } from '@/components/editor/external-changes/watching/source-control-watch-consumers'
 import {
+  folderReposResultSettings,
+  folderReposResultWithBranch,
   folderReposScanResultToShow,
   isPartialFolderReposScan,
   loadFolderRepos,
   peekFolderRepos,
-  updateFolderRepoBranch
+  updateFolderRepoBranch,
+  type SettingsIdentity
 } from './folder-repos-cache'
 import { useFolderReposScanProgress } from './use-folder-repos-scan-progress'
 import { useFolderReposSettingsRecheck } from './use-folder-repos-settings-recheck'
@@ -65,7 +68,8 @@ export function useFolderReposScan(args: {
   const runningToken = useRef<number | null>(null)
   const manualRescanPending = useRef(false)
   // Last settings seen or used, so a failed scan can still notice later edits or a moved root.
-  const settingsBaseline = useRef<{ fingerprint: string; folderPath?: string } | null>(null)
+  const settingsBaseline = useRef<SettingsIdentity | 'partial' | null>(null)
+  const scopedSettingsChangeVersion = useRef(0)
   const runRef = useRef<((force: boolean) => Promise<void>) | null>(null)
   // Set while the host was unreachable or a scan failed before it was ready; cleared by the one rescan on return.
   const reconnectRescanPending = useRef(false)
@@ -107,6 +111,7 @@ export function useFolderReposScan(args: {
     knownRepoPaths,
     runningToken,
     runRef,
+    scopedSettingsChangeVersion,
     staleRoots: staleFolderReposRoots
   })
 
@@ -130,6 +135,7 @@ export function useFolderReposScan(args: {
         cached ? cached.result.repos.map((repo) => repo.relativePath) : knownRepoPaths.current
       )
       let settledResult: FolderNestedRepoScanResult | null = null
+      let preflightSettings: SettingsIdentity | null = null
       if (cached) {
         applyResult(rootKey, cached.result)
       }
@@ -154,10 +160,11 @@ export function useFolderReposScan(args: {
               beginScan(scanId)
             }
           },
-          onRootChecked: (sameRoot) => {
+          onRootChecked: (sameRoot, settings) => {
             if (token !== requestToken.current) {
               return
             }
+            preflightSettings = settings
             if (!sameRoot && cached) {
               // Another real folder's list: drop it now, never as a fallback for a failed scan.
               cached = undefined
@@ -176,13 +183,12 @@ export function useFolderReposScan(args: {
           settledResult = shown
           applyResult(rootKey, shown)
           setStopped(next.stopped)
-          settingsBaseline.current = {
-            fingerprint: next.settingsFingerprint,
-            folderPath: next.folderPath
-          }
-          setSettingsVerified(shown.settingsFingerprint === next.settingsFingerprint)
-          setRootVerified(true)
           const partial = isPartialFolderReposScan(next)
+          settingsBaseline.current = partial
+            ? (preflightSettings ?? settingsBaseline.current ?? 'partial')
+            : folderReposResultSettings(next)
+          setSettingsVerified(!partial)
+          setRootVerified(true)
           if (force && !partial) {
             staleFolderReposRoots.delete(rootKey)
           }
@@ -198,6 +204,9 @@ export function useFolderReposScan(args: {
           manualRescanPending.current = false
           const message = scanError instanceof Error ? scanError.message : 'Repository scan failed'
           const cancelled = preflight.aborted || message === 'request_aborted'
+          if (cancelled) {
+            settingsBaseline.current = preflightSettings ?? settingsBaseline.current ?? 'partial'
+          }
           setStopped(cancelled)
           setError(cancelled ? null : message)
         }
@@ -236,9 +245,7 @@ export function useFolderReposScan(args: {
     setSettingsVerified(false)
     setRootVerified(false)
     const cached = rootKey ? peekFolderRepos(rootKey) : undefined
-    settingsBaseline.current = cached
-      ? { fingerprint: cached.result.settingsFingerprint, folderPath: cached.result.folderPath }
-      : null
+    settingsBaseline.current = cached ? folderReposResultSettings(cached.result) : null
     if (cached) {
       applyResult(rootKey!, cached.result)
     } else {
@@ -267,14 +274,7 @@ export function useFolderReposScan(args: {
         return
       }
       updateFolderRepoBranch(rootKey, relativePath, branch)
-      setResult((prev) =>
-        prev
-          ? {
-              ...prev,
-              repos: prev.repos.map((r) => (r.relativePath === relativePath ? { ...r, branch } : r))
-            }
-          : prev
-      )
+      setResult((prev) => (prev ? folderReposResultWithBranch(prev, relativePath, branch) : null))
     },
     [resultRootKey, rootKey]
   )
@@ -285,7 +285,9 @@ export function useFolderReposScan(args: {
     folderWorktree,
     target,
     runningToken,
+    requestToken,
     settingsBaseline,
+    scopedSettingsChangeVersion,
     run
   })
 

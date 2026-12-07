@@ -1,12 +1,13 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { applyEdits, modify, parse, type ParseError } from 'jsonc-parser'
 import { isAbsoluteRuntimePath } from '../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import { FOLDER_ROOT_REPO_PATH } from '../../shared/folder-workspaces/folder-nested-git'
+import { rawRelativePathInsideRoot } from '../filesystem/raw-path-containment'
+import { FOLDER_GIT_SETTINGS_FILE, IGNORED_REPOSITORIES_KEY } from './folder-git-settings'
+import { FolderGitSettingsScopes } from './folder-git-settings-scopes'
 import { nestedRepoPathKey } from './nested-repo-scan-rules'
 
-const SETTINGS_FILE = join('.vscode', 'settings.json')
-const IGNORED_REPOSITORIES_KEY = 'git.ignoredRepositories'
 const FORMATTING = { insertSpaces: true, tabSize: 2, eol: '\n' as const }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -48,10 +49,7 @@ function readIgnoredEntries(value: unknown): string[] | null {
   return entries
 }
 
-/**
- * Adds a folder-relative repository to `.vscode/settings.json`'s git.ignoredRepositories list.
- * Appending at the next array index keeps existing entries, comments, and trailing commas intact.
- */
+/** Appends to the list in effect for this repository without rewriting the surrounding JSONC. */
 export async function addFolderIgnoredRepository(
   folderPath: string,
   relativePath: string
@@ -60,15 +58,35 @@ export async function addFolderIgnoredRepository(
   if (!normalized) {
     throw new Error('invalid_relative_path')
   }
-  const settingsPath = join(folderPath, SETTINGS_FILE)
+  const root = await realpath(folderPath)
+  const segments = normalized === FOLDER_ROOT_REPO_PATH ? [] : normalized.split('/')
+  const { ignoredRepositoriesOrigin } = await new FolderGitSettingsScopes(root).get(segments)
+  const scopedPath = segments.slice(ignoredRepositoriesOrigin).join('/') || FOLDER_ROOT_REPO_PATH
+  let settingsPath = join(
+    root,
+    ...segments.slice(0, ignoredRepositoriesOrigin),
+    FOLDER_GIT_SETTINGS_FILE
+  )
   let content: string
   let missing = false
   try {
+    const canonical = await realpath(settingsPath)
+    if (rawRelativePathInsideRoot(root, canonical) === null) {
+      throw new Error('folder_settings_invalid')
+    }
+    settingsPath = canonical
     content = await readFile(settingsPath, 'utf8')
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
     if (code !== 'ENOENT') {
       throw error
+    }
+    const parent = await realpath(dirname(settingsPath)).catch(() => null)
+    if (
+      (parent && rawRelativePathInsideRoot(root, parent) === null) ||
+      (await lstat(settingsPath).catch(() => null))?.isSymbolicLink()
+    ) {
+      throw new Error('folder_settings_invalid')
     }
     missing = true
     content = '{}\n'
@@ -87,17 +105,17 @@ export async function addFolderIgnoredRepository(
   if (!entries) {
     throw new Error('folder_settings_invalid')
   }
-  const key = nestedRepoPathKey(normalized)
+  const key = nestedRepoPathKey(scopedPath)
   if (entries.some((entry) => nestedRepoPathKey(entry.replace(/\\/g, '/')) === key)) {
     return normalized
   }
   const edits = missing
-    ? modify(content, [IGNORED_REPOSITORIES_KEY], [normalized], { formattingOptions: FORMATTING })
+    ? modify(content, [IGNORED_REPOSITORIES_KEY], [scopedPath], { formattingOptions: FORMATTING })
     : parsed[IGNORED_REPOSITORIES_KEY] === undefined
-      ? modify(content, [IGNORED_REPOSITORIES_KEY], [normalized], {
+      ? modify(content, [IGNORED_REPOSITORIES_KEY], [scopedPath], {
           formattingOptions: FORMATTING
         })
-      : modify(content, [IGNORED_REPOSITORIES_KEY, entries.length], normalized, {
+      : modify(content, [IGNORED_REPOSITORIES_KEY, entries.length], scopedPath, {
           formattingOptions: FORMATTING
         })
   const nextContent = applyEdits(content, edits)

@@ -121,6 +121,21 @@ describe('parseFolderGitScanSettings', () => {
     })
   })
 
+  it('normalizes child scope paths without allowing either list to leave that subtree', () => {
+    expect(
+      parseFolderGitScanSettings(
+        {
+          'git.scanRepositories': ['tmp/../app', '../other/deep/repo'],
+          'git.ignoredRepositories': ['.', 'tmp/../legacy', '../other/repo']
+        },
+        ['packages']
+      )
+    ).toMatchObject({
+      scanRepositories: ['packages/app'],
+      ignoredRelativeRepositories: ['packages', 'packages/legacy']
+    })
+  })
+
   it('rejects absolute, escaping, and .git scan repositories', () => {
     expect(
       parseFolderGitScanSettings({

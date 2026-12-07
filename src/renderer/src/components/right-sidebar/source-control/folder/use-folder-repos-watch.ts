@@ -48,6 +48,7 @@ export function useFolderReposWatch(args: {
   knownRepoPaths: { current: readonly string[] }
   runningToken: { current: number | null }
   runRef: { current: ((force: boolean) => Promise<void>) | null }
+  scopedSettingsChangeVersion: { current: number }
   staleRoots: Set<string>
 }): {
   beginScan: (knownAtStart: readonly string[]) => void
@@ -65,6 +66,7 @@ export function useFolderReposWatch(args: {
     knownRepoPaths,
     runningToken,
     runRef,
+    scopedSettingsChangeVersion,
     staleRoots
   } = args
   // A root change seen mid-scan reruns once the current one settles.
@@ -222,6 +224,9 @@ export function useFolderReposWatch(args: {
         )
       }
       const layout = classifyFolderRepoLayoutChanges(payload, folderPath, knownRepoPaths.current)
+      if (layout.scopedSettingsChanged) {
+        scopedSettingsChangeVersion.current += 1
+      }
       if (layout.rescan) {
         rescanRequired = true
         staleRoots.add(rootKey)
@@ -283,6 +288,7 @@ export function useFolderReposWatch(args: {
     runRef,
     runningToken,
     runtimeEnvironmentId,
+    scopedSettingsChangeVersion,
     staleRoots,
     target
   ])

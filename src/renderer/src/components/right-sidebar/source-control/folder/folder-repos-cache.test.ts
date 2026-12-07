@@ -184,7 +184,10 @@ describe('folder repos cache identity', () => {
       loadFolderRepos({ rootKey, target, folderWorktree: 'folder:f2', onRootChecked })
     ).rejects.toThrow('offline')
 
-    expect(onRootChecked).toHaveBeenCalledWith(false)
+    expect(onRootChecked).toHaveBeenCalledWith(false, {
+      fingerprint: 'fp',
+      folderPath: '/data/two'
+    })
     expect(peekFolderRepos(rootKey)).toBeUndefined()
   })
 

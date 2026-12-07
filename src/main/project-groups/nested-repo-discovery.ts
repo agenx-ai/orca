@@ -4,12 +4,10 @@ import type {
   NestedRepoCandidate,
   NestedRepoScanResult
 } from '../../shared/project/groups/project-group-types'
-import { FOLDER_ROOT_REPO_PATH } from '../../shared/folder-workspaces/folder-nested-git'
 import { inspectGitRepoAccessAsync } from '../git/repositories/discovery/repo-detection'
 import {
   isHardSkippedNestedRepoPath,
   nestedRepoDirectoryIgnore,
-  nestedRepoPathKey,
   normalizeNestedRepoScanOptions,
   readNestedRepoGitignoreRules,
   type NestedRepoDirectoryEntry,
@@ -17,6 +15,8 @@ import {
   type TraversalFolder
 } from './nested-repo-scan-rules'
 import { hasGitMarker, mayNeedGitDiscovery } from './nested-repo-git-markers'
+import { resolveFolderGitScanRoots } from './folder-git-settings'
+import type { FolderGitSettingsScopes } from './folder-git-settings-scopes'
 
 /** Only what traversal reads later: child folders and the .gitignore marker. */
 function traversalEntries(entries: NestedRepoDirectoryEntry[]): NestedRepoDirectoryEntry[] {
@@ -48,11 +48,7 @@ export async function scanNestedRepos(args: {
   signal?: AbortSignal
   onProgress?: (scan: NestedRepoScanResult) => void
   onCandidate?: (repo: NestedRepoCandidate) => Promise<void>
-  /** Extra roots from git.scanRepositories, relative to `path` (segments joined with `/` by the caller). */
-  extraRoots?: readonly { path: string; segments: readonly string[] }[]
-  ignoredFolders?: readonly string[]
-  /** Repo paths relative to `path`, from git.ignoredRepositories. */
-  ignoredRepositories?: readonly string[]
+  folderSettings?: FolderGitSettingsScopes
   /** Folder scans use VS Code depth semantics; other callers keep the historical boundary. */
   vsCodeDepth?: boolean
   includeRootRepo?: boolean
@@ -60,8 +56,7 @@ export async function scanNestedRepos(args: {
   const startedAt = Date.now()
   const options = normalizeNestedRepoScanOptions(args.options)
   const repos: NestedRepoCandidate[] = []
-  const extraIgnoredFolders = args.ignoredFolders?.length ? new Set(args.ignoredFolders) : undefined
-  const ignoredRepositories = new Set((args.ignoredRepositories ?? []).map(nestedRepoPathKey))
+  const { folderSettings } = args
   const discoveredRepoPaths = new Set<string>()
   let truncated = false,
     timedOut = false,
@@ -99,6 +94,25 @@ export async function scanNestedRepos(args: {
   const emitProgress = (): void => {
     args.onProgress?.(buildResult('non_git_folder'))
   }
+  const reachedLimit = (): boolean => {
+    if (repos.length >= options.maxRepos) {
+      truncated = true
+      return true
+    }
+    if (options.timeoutMs !== null && Date.now() - startedAt > options.timeoutMs) {
+      timedOut = true
+      return true
+    }
+    return noteAbort()
+  }
+  const canDescend = (
+    depth: number,
+    scope?: Awaited<ReturnType<FolderGitSettingsScopes['get']>>
+  ): boolean => {
+    const origin = scope?.depthOrigin ?? 0
+    const maxDepth = scope && origin > 0 ? scope.settings.maxDepth : options.maxDepth
+    return maxDepth === -1 || depth < origin + maxDepth
+  }
 
   // Folder scans behave like VS Code subfolder detection: a folder inside a parent work tree still
   // scans its children. The import flow keeps treating an inside-work-tree selection as one repo.
@@ -122,53 +136,68 @@ export async function scanNestedRepos(args: {
 
   if (
     args.includeRootRepo === true &&
-    !ignoredRepositories.has(FOLDER_ROOT_REPO_PATH) &&
+    (!folderSettings || (await folderSettings.includesRepo([]))) &&
     (await filesystem.hasGitMarker(args.path, true)) &&
     !noteAbort()
   ) {
     await addRepo(args.path, filesystem.basename(args.path), 0)
   }
 
+  const scannedExplicitScopes = new Set<string>()
+  const explicitMarkers = new Map<string, boolean>()
+  const scanExplicitRepos = async (segments: readonly string[]): Promise<void> => {
+    const key = segments.join('/')
+    if (!folderSettings || scannedExplicitScopes.has(key)) {
+      return
+    }
+    scannedExplicitScopes.add(key)
+    const scope = await folderSettings.get(segments)
+    if (!scope.settings.scanEnabled || scope.declaredScanRepositories.length === 0) {
+      return
+    }
+    const roots = await resolveFolderGitScanRoots(
+      args.path,
+      segments,
+      scope.declaredScanRepositories,
+      args.signal
+    )
+    roots.sort((left, right) => left.segments.join('/').localeCompare(right.segments.join('/')))
+    for (const root of roots) {
+      if (reachedLimit()) {
+        break
+      }
+      if (isHardSkippedNestedRepoPath(root.segments) || discoveredRepoPaths.has(root.path)) {
+        continue
+      }
+      const hasMarker = explicitMarkers.get(root.path) ?? (await filesystem.hasGitMarker(root.path))
+      explicitMarkers.set(root.path, hasMarker)
+      if (!hasMarker) {
+        continue
+      }
+      const target = await folderSettings.get(root.segments)
+      if (target.scanRepositoriesOrigin <= segments.length) {
+        if (await folderSettings.includesRepo(root.segments)) {
+          await addRepo(root.path, filesystem.basename(root.path), root.segments.length)
+        }
+        continue
+      }
+      // Explicit candidates already resolve their ancestor scopes, even beyond the walk's depth.
+      for (let depth = segments.length + 1; depth <= target.scanRepositoriesOrigin; depth++) {
+        await scanExplicitRepos(root.segments.slice(0, depth))
+      }
+    }
+  }
+  if (folderSettings) {
+    await scanExplicitRepos([])
+  }
+
   const foldersToTraverse: (TraversalFolder | undefined)[] = [
     { path: args.path, depth: 0, segments: [], ignoreRules: [] }
   ]
-  const extraRoots = [...(args.extraRoots ?? [])].sort((left, right) =>
-    left.segments.join('/').localeCompare(right.segments.join('/'))
-  )
-  for (const root of extraRoots) {
-    if (repos.length >= options.maxRepos) {
-      truncated = true
-      break
-    }
-    if (options.timeoutMs !== null && Date.now() - startedAt > options.timeoutMs) {
-      timedOut = true
-      break
-    }
-    if (noteAbort()) {
-      break
-    }
-    if (isHardSkippedNestedRepoPath(root.segments)) {
-      continue
-    }
-    if (ignoredRepositories.has(nestedRepoPathKey(root.segments.join('/')))) {
-      continue
-    }
-    if (await filesystem.hasGitMarker(root.path)) {
-      await addRepo(root.path, filesystem.basename(root.path), Math.max(1, root.segments.length))
-    }
-  }
   let nextFolderIndex = 0
 
   while (nextFolderIndex < foldersToTraverse.length) {
-    if (repos.length >= options.maxRepos) {
-      truncated = true
-      break
-    }
-    if (options.timeoutMs !== null && Date.now() - startedAt > options.timeoutMs) {
-      timedOut = true
-      break
-    }
-    if (noteAbort()) {
+    if (reachedLimit()) {
       break
     }
     const currentFolder = foldersToTraverse[nextFolderIndex++]!
@@ -178,10 +207,14 @@ export async function scanNestedRepos(args: {
       foldersToTraverse.splice(0, nextFolderIndex)
       nextFolderIndex = 0
     }
+    const currentScope = folderSettings
+      ? await folderSettings.get(currentFolder.segments)
+      : undefined
     if (
-      args.vsCodeDepth
-        ? options.maxDepth !== -1 && currentFolder.depth >= options.maxDepth
-        : currentFolder.depth > options.maxDepth
+      currentScope?.settings.scanEnabled === false ||
+      (args.vsCodeDepth
+        ? !canDescend(currentFolder.depth, currentScope)
+        : currentFolder.depth > options.maxDepth)
     ) {
       continue
     }
@@ -205,24 +238,12 @@ export async function scanNestedRepos(args: {
       }))
     ]
     const childDepth = currentFolder.depth + 1
-    // Folder scans list a child only when they will read its contents anyway.
-    const listChildren =
-      args.vsCodeDepth === true && (options.maxDepth === -1 || childDepth < options.maxDepth)
-
     const dirs = entries
       .filter((entry) => entry.isDirectory && !entry.isSymlink)
       .sort((left, right) => left.name.localeCompare(right.name))
     for (const entry of dirs) {
       const name = entry.name
-      if (repos.length >= options.maxRepos) {
-        truncated = true
-        break
-      }
-      if (options.timeoutMs !== null && Date.now() - startedAt > options.timeoutMs) {
-        timedOut = true
-        break
-      }
-      if (noteAbort()) {
+      if (reachedLimit()) {
         break
       }
       const childSegments = [...currentFolder.segments, name]
@@ -230,7 +251,7 @@ export async function scanNestedRepos(args: {
         name,
         childSegments,
         currentIgnoreRules,
-        extraIgnoredFolders
+        currentScope?.ignoredFolders
       )
       // VS Code's folder scan does not read .gitignore: a hidden folder can still be a repository,
       // but its contents stay unscanned.
@@ -238,10 +259,15 @@ export async function scanNestedRepos(args: {
         continue
       }
       const childPath = filesystem.joinPath(currentFolder.path, name)
+      const childScope =
+        folderSettings && ignore === null ? await folderSettings.get(childSegments) : undefined
+      if (childScope?.settings.scanEnabled === false) {
+        continue
+      }
       // A listed child takes its markers from that listing; others get the filesystem marker
       // probe, which avoids per-directory Git spawns over SSH.
       const childEntries =
-        listChildren && ignore === null
+        args.vsCodeDepth && ignore === null && canDescend(childDepth, childScope)
           ? await Promise.resolve(filesystem.readDirectory(childPath)).catch(() => undefined)
           : undefined
       const childHasGitMarker = childEntries
@@ -252,9 +278,12 @@ export async function scanNestedRepos(args: {
       }
       if (
         childHasGitMarker &&
-        !ignoredRepositories.has(nestedRepoPathKey(childSegments.join('/')))
+        (!folderSettings || (await folderSettings.includesRepo(childSegments)))
       ) {
         await addRepo(childPath, filesystem.basename(childPath), childDepth)
+      }
+      if (childScope?.declaredScanRepositories.length) {
+        await scanExplicitRepos(childSegments)
       }
       // Imports hide a repository's contents; folder scans look inside work trees, as VS Code does,
       // but not inside bare repositories.

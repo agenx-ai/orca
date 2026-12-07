@@ -50,10 +50,9 @@ function collect(folder: string, limit = 10) {
   return collectSubmoduleRepos({
     folderPath: folder,
     repos: [{ relativePath: 'app', displayName: 'app', depth: 1, branch: 'main' }],
-    limit,
+    limitFor: async () => limit,
     maxRepos: 10,
-    ignored: new Set(),
-    ignoredAbsolute: new Set()
+    includesRepo: async () => true
   })
 }
 

@@ -28,7 +28,7 @@ const connected: SshConnectionState = {
 }
 const disconnected: SshConnectionState = { ...connected, status: 'disconnected' }
 
-function setup(environmentId: string | null) {
+function setup(environmentId: string | null, autorefresh = true) {
   const readStatus = vi.fn<Parameters<typeof createGitStatusRefreshScheduler>[0]>(async () => {})
   const scheduler = createGitStatusRefreshScheduler(readStatus, {
     safetyIntervalMs: 60_000,
@@ -48,7 +48,7 @@ function setup(environmentId: string | null) {
       'ssh:ssh-only',
       target
     )
-    useGitStatusWindowPresence(schedulerRef, ssh.ready || ssh.probe, null, ssh)
+    useGitStatusWindowPresence(schedulerRef, ssh.ready || ssh.probe, null, ssh, autorefresh)
   })
   return {
     readStatus,
@@ -111,6 +111,20 @@ it('refreshes a stamp-only SSH worktree on reconnection even without status poll
   expect(readStatus).not.toHaveBeenCalled()
   act(() => useAppStore.setState({ sshConnectionStates: new Map([['ssh-only', connected]]) }))
   expect(readStatus).toHaveBeenCalledWith({ reason: 'activity', signal: expect.any(AbortSignal) })
+  dispose()
+})
+
+it('keeps initial and delegated reads when scoped autorefresh is off', async () => {
+  vi.useFakeTimers()
+  useAppStore.setState({ sshConnectionStates: new Map([['ssh-only', connected]]) })
+  const { readStatus, scheduler, dispose } = setup(null, false)
+  expect(readStatus).toHaveBeenCalledTimes(1)
+  act(() => document.dispatchEvent(new Event('visibilitychange')))
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(readStatus).toHaveBeenCalledTimes(1)
+
+  await scheduler.refreshAndWait()
+  expect(readStatus).toHaveBeenCalledTimes(2)
   dispose()
 })
 

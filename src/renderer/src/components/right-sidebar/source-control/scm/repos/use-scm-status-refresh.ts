@@ -17,8 +17,10 @@ import {
   subscribeFolderRepoRefs
 } from '../../folder/folder-repo-refs-invalidation'
 import { payloadAffectedRepoPaths } from '../../folder/folder-repos-watch-filter'
-import { useFolderRepoAutofetch } from '../../folder/use-folder-repo-autofetch'
-import type { FolderNestedRepoScopeEntry } from '../../folder/folder-nested-repo-scope'
+import {
+  useFolderRepoAutofetch,
+  type FolderRepoAutofetchEntry
+} from '../../folder/use-folder-repo-autofetch'
 import { scmOwnerRefresher } from './scm-owner-status-observers'
 import { selectScmPanelVisible } from './scm-panel-visibility'
 import {
@@ -82,21 +84,35 @@ function createSchedulerDeps(): ScmStatusSchedulerDeps {
 }
 
 /** Scanned checkouts, including project-group members found by the scan, with a fetch route. */
-function autofetchEntriesOf(repos: readonly ScmRepo[]): FolderNestedRepoScopeEntry[] {
-  return repos.flatMap((repo): FolderNestedRepoScopeEntry[] => {
+function autofetchEntriesOf(
+  repos: readonly ScmRepo[],
+  settings: ScmFolderRefreshSettings | null
+): FolderRepoAutofetchEntry[] {
+  return repos.flatMap((repo): FolderRepoAutofetchEntry[] => {
     if (!repo.nested || !repo.scope) {
       return []
     }
-    if (repo.scope.gitCopy || !repo.target) {
-      return [{ repo: repo.nested, scope: repo.scope }]
+    const effective = repo.nested.refreshSettings ?? settings
+    if (!effective || effective.autofetch === false) {
+      return []
     }
-    const gitCopy = {
-      worktreeId: repo.worktreeId,
-      hostId: repo.executionHostId,
-      connectionId: repo.connectionId ?? undefined,
-      transport: repo.target
-    }
-    return [{ repo: repo.nested, scope: { ...repo.scope, gitCopy } }]
+    const gitCopy =
+      repo.scope.gitCopy ??
+      (repo.target && {
+        worktreeId: repo.worktreeId,
+        hostId: repo.executionHostId,
+        connectionId: repo.connectionId ?? undefined,
+        transport: repo.target
+      })
+    return gitCopy
+      ? [
+          {
+            scope: { ...repo.scope, gitCopy },
+            autofetch: effective.autofetch,
+            autofetchPeriod: effective.autofetchPeriod
+          }
+        ]
+      : []
   })
 }
 
@@ -233,7 +249,10 @@ export function useScmStatusRefresh(args: {
     return () => window.removeEventListener(ORCA_WORKTREE_FILE_CHANGE_EVENT, handleFsChanged)
   }, [folderConnectionId, folderEnvironmentId, folderPath])
 
-  const autofetchEntries = useMemo(() => autofetchEntriesOf(repos), [repos])
+  const autofetchEntries = useMemo(
+    () => (panelVisible ? autofetchEntriesOf(repos, settings) : []),
+    [panelVisible, repos, settings]
+  )
   const onOwnerRefsMoved = useCallback((worktreeId: string) => {
     for (const repo of reposRef.current) {
       if (repo.origin === 'owner' && repo.worktreeId === worktreeId) {
@@ -242,12 +261,7 @@ export function useScmStatusRefresh(args: {
     }
     schedulerRef.current?.ownerRefsMoved(worktreeId)
   }, [])
-  useFolderRepoAutofetch(
-    autofetchEntries,
-    panelVisible && settings ? settings.autofetch : false,
-    settings?.autofetchPeriod ?? 180,
-    onOwnerRefsMoved
-  )
+  useFolderRepoAutofetch(autofetchEntries, onOwnerRefsMoved)
 
   const refreshRepo = useCallback(
     (key: string): Promise<void> => schedulerRef.current?.refresh(key) ?? Promise.resolve(),

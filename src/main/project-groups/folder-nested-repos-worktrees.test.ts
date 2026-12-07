@@ -64,10 +64,9 @@ it.each([
     collectWorktreeRepos({
       folderPath,
       repos: [parent],
-      limit: 5,
+      limitFor: async () => 5,
       maxRepos: 5,
-      ignored: new Set(),
-      ignoredAbsolute: new Set()
+      includesRepo: async () => true
     })
   ).resolves.toEqual({
     repos: [

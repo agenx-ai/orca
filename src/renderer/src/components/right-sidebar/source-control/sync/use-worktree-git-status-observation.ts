@@ -56,9 +56,10 @@ export const SLOW_GIT_POLL_BACKOFF = {
  */
 export function useWorktreeGitStatusObservation(
   owner: SourceControlScope | null,
-  options: { enabled?: boolean } = {}
+  options: { enabled?: boolean; autorefresh?: boolean } = {}
 ): () => Promise<void> {
   const enabled = options.enabled ?? true
+  const autorefresh = options.autorefresh ?? true
   const activeWorktreeId = useAppStore((s) => owner?.worktreeId ?? s.activeWorktreeId)
   const selectedWorktree = useWorktreeById(owner ? null : activeWorktreeId)
   const activeWorktree = owner?.worktree ?? selectedWorktree
@@ -124,7 +125,7 @@ export function useWorktreeGitStatusObservation(
     (ssh.ready || ssh.probe)
   // Pause only evidence-free polling: gating signal refreshes too would prevent a fresh result from clearing huge status.
   const activeStatusPollScope =
-    canFetchActiveWorktreeGitStatus && !huge && !ssh.probe
+    canFetchActiveWorktreeGitStatus && autorefresh && !huge && !ssh.probe
       ? `${activeExecutionHostId}\0${activeWorktreeId}\0${worktreePath}`
       : null
   // Main binds one upstream ref (the selected worktree's); sections must not add per-tick resolutions.
@@ -257,7 +258,8 @@ export function useWorktreeGitStatusObservation(
     statusSchedulerRef,
     canFetchActiveWorktreeGitStatus,
     activeStatusPollScope,
-    ssh
+    ssh,
+    autorefresh
   )
 
   useRefreshOnHostContact(transport, statusSchedulerRef, canApplyScheduledStatusRef)
@@ -266,7 +268,7 @@ export function useWorktreeGitStatusObservation(
     ownerTarget,
     activeExecutionHostId,
     activeWorktreeId,
-    canFetchActiveWorktreeGitStatus,
+    canFetchActiveWorktreeGitStatus && autorefresh,
     statusSchedulerRef
   )
 
@@ -278,6 +280,7 @@ export function useWorktreeGitStatusObservation(
   useEffect(() => {
     const previous = previousConsumerVisibilityRef.current
     if (
+      autorefresh &&
       interactiveConsumerVisible &&
       previous.worktreeId === activeWorktreeId &&
       !previous.visible &&
@@ -292,7 +295,7 @@ export function useWorktreeGitStatusObservation(
       visible: interactiveConsumerVisible,
       canFetch: canFetchActiveWorktreeGitStatus
     }
-  }, [activeWorktreeId, canFetchActiveWorktreeGitStatus, interactiveConsumerVisible])
+  }, [activeWorktreeId, autorefresh, canFetchActiveWorktreeGitStatus, interactiveConsumerVisible])
 
   // Coalesce file/terminal/metadata evidence so one Git operation cannot fan out status subprocesses.
   const fetchStatusOnChangeSignal = useCallback(() => {
@@ -303,7 +306,7 @@ export function useWorktreeGitStatusObservation(
     activeConnectionId,
     activeRepoSupportsGit,
     activeWorktreeId,
-    enabled: canFetchActiveWorktreeGitStatus,
+    enabled: canFetchActiveWorktreeGitStatus && autorefresh,
     runtimeEnvironmentId: fileWatchRuntimeEnvironmentId,
     fetchStatus: fetchStatusOnChangeSignal,
     gitStatusHugeByWorktree: activeWorktreeId ? { [activeWorktreeId]: huge } : {},
@@ -319,7 +322,7 @@ export function useWorktreeGitStatusObservation(
     activeRepoId,
     activeWorktreeId,
     activeWorktreePath: worktreePath,
-    enabled: canFetchActiveWorktreeGitStatus,
+    enabled: canFetchActiveWorktreeGitStatus && autorefresh,
     fetchStatus: fetchStatusOnChangeSignal
   })
 

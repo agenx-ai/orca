@@ -76,6 +76,7 @@ function watch(overrides?: { knownRepoPaths?: readonly string[]; runningToken?: 
     },
     runningToken,
     runRef: { current: scan },
+    scopedSettingsChangeVersion: { current: 0 },
     staleRoots: new Set<string>()
   }
   const localTarget = () => ({ kind: 'local' as const })
@@ -85,6 +86,7 @@ function watch(overrides?: { knownRepoPaths?: readonly string[]; runningToken?: 
   return {
     scan,
     runningToken,
+    scopedSettingsChangeVersion: args.scopedSettingsChangeVersion,
     control: result.current,
     rebuild: () => rerender(localTarget())
   }
@@ -116,6 +118,22 @@ it('keeps the repo list during ordinary file changes and leaf directory arrivals
   )
   await act(() => vi.runAllTimersAsync())
   expect(scan).not.toHaveBeenCalled()
+})
+
+it('leaves scoped saves to the settings check but forces a rescan for a mixed layout batch', async () => {
+  const { scan, scopedSettingsChangeVersion } = watch({ knownRepoPaths: ['packages/api'] })
+  emit({ kind: 'update', path: 'packages/.vscode/settings.json' })
+  emit({ kind: 'rename', oldPath: 'packages/api/.vscode', path: 'packages/api/config-backup' })
+  await act(() => vi.runAllTimersAsync())
+  expect(scopedSettingsChangeVersion.current).toBe(2)
+  expect(scan).not.toHaveBeenCalled()
+
+  emit(
+    { kind: 'update', path: 'packages/.vscode/settings.json' },
+    { kind: 'delete', path: 'packages/api' }
+  )
+  await act(() => vi.runAllTimersAsync())
+  expect(scan.mock.calls).toEqual([[true]])
 })
 
 it('rediscovers a repository moved in with only an outer directory event', async () => {

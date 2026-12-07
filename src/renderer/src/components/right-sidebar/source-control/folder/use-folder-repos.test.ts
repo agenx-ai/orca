@@ -2,6 +2,8 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { FolderNestedRepoScanResult } from '../../../../../../shared/folder-workspaces/folder-nested-git'
+import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
+import { getFolderReposSettings } from '@/runtime/source-control/folder-repos/folder-repos-client'
 import type * as FolderReposCache from './folder-repos-cache'
 import { loadFolderRepos, peekFolderRepos } from './folder-repos-cache'
 import { useFolderReposScan } from './use-folder-repos'
@@ -27,16 +29,8 @@ const scanControlMock = {
 vi.mock('./use-folder-repos-scan-progress', () => ({
   useFolderReposScanProgress: () => scanControlMock
 }))
-vi.mock('./use-folder-repos-settings-recheck', () => ({
-  useFolderReposSettingsRecheck: () => {}
-}))
-const watchControlMock = {
-  beginScan: () => {},
-  clearKnownAtStart: () => {},
-  settleScan: () => {}
-}
-vi.mock('./use-folder-repos-watch', () => ({
-  useFolderReposWatch: () => watchControlMock
+vi.mock('@/runtime/source-control/folder-repos/folder-repos-client', () => ({
+  getFolderReposSettings: vi.fn()
 }))
 vi.mock('./use-folder-repo-actions', () => ({
   useFolderReposDisconnected: () => false,
@@ -67,6 +61,120 @@ function scanResult(
 afterEach(() => {
   cleanup()
   vi.resetAllMocks()
+  vi.useRealTimers()
+})
+
+function useSameFolder() {
+  return useFolderReposScan({
+    enabled: true,
+    includeRootRepo: true,
+    rootKey: 'local\0/folder\0root',
+    folderWorktree: 'folder:root',
+    folderPath: '/folder',
+    target: { kind: 'local' }
+  })
+}
+
+function editScopedSettings(): void {
+  window.dispatchEvent(
+    new CustomEvent(ORCA_WORKTREE_FILE_CHANGE_EVENT, {
+      detail: {
+        payload: {
+          worktreePath: '/folder',
+          events: [{ kind: 'update', absolutePath: '/folder/packages/.vscode/settings.json' }]
+        }
+      }
+    })
+  )
+}
+
+it.each(['stopped', 'timedOut'] as const)(
+  'keeps a cold %s scan from restarting until settings change',
+  async (outcome) => {
+    vi.useFakeTimers()
+    vi.mocked(getFolderReposSettings).mockResolvedValue({
+      fingerprint: 'unscanned:before',
+      error: false
+    })
+    const completed = scanResult({ settingsFingerprint: 'complete:after' })
+    vi.mocked(loadFolderRepos)
+      .mockImplementationOnce(async (args) => {
+        if (outcome === 'stopped') {
+          args.onRootChecked?.(true, { fingerprint: 'unscanned:before' })
+        }
+        return {
+          result: scanResult({ [outcome]: true, settingsFingerprint: 'partial:before' }),
+          scanId: null
+        }
+      })
+      .mockResolvedValue({ result: completed, scanId: null })
+    const { result } = renderHook(useSameFolder)
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(result.current.result?.[outcome]).toBe(true)
+    expect(result.current.settingsVerified).toBe(false)
+    expect(loadFolderRepos).toHaveBeenCalledTimes(1)
+
+    vi.mocked(getFolderReposSettings).mockResolvedValue({
+      fingerprint: 'unscanned:after',
+      error: false
+    })
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    expect(result.current.result).toBe(completed)
+    expect(result.current.settingsVerified).toBe(true)
+  }
+)
+
+it('still retries after an ordinary cold-scan error', async () => {
+  vi.useFakeTimers()
+  vi.mocked(getFolderReposSettings).mockResolvedValue({
+    fingerprint: 'unscanned:before',
+    error: false
+  })
+  vi.mocked(loadFolderRepos)
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ result: scanResult(), scanId: null })
+  const { result } = renderHook(useSameFolder)
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  expect(result.current.error).toBe('offline')
+  await act(() => vi.advanceTimersByTimeAsync(5_000))
+  expect(result.current.settingsVerified).toBe(true)
+})
+
+it('does not force a layout scan for an edit that leaves the settings fingerprint unchanged', async () => {
+  vi.useFakeTimers()
+  vi.mocked(getFolderReposSettings).mockResolvedValue({ fingerprint: 'fp-1', error: false })
+  vi.mocked(loadFolderRepos).mockResolvedValue({ result: scanResult(), scanId: null })
+  renderHook(useSameFolder)
+  await act(() => vi.advanceTimersByTimeAsync(0))
+  editScopedSettings()
+  await act(() => vi.advanceTimersByTimeAsync(5_000))
+  expect(loadFolderRepos).toHaveBeenCalledTimes(1)
+
+  vi.mocked(getFolderReposSettings).mockResolvedValue({ fingerprint: 'fp-2', error: false })
+  editScopedSettings()
+  await act(() => vi.advanceTimersByTimeAsync(5_000))
+  expect(loadFolderRepos).toHaveBeenCalledTimes(2)
+  expect(vi.mocked(loadFolderRepos).mock.lastCall?.[0].force).toBe(false)
+})
+
+it('rescans a scoped watcher edit that a root-only fingerprint cannot observe', async () => {
+  vi.useFakeTimers()
+  vi.mocked(getFolderReposSettings).mockResolvedValue({
+    fingerprint: 'unscanned:root',
+    error: false
+  })
+  vi.mocked(loadFolderRepos)
+    .mockResolvedValueOnce({
+      result: scanResult({ stopped: true, settingsFingerprint: 'partial:root' }),
+      scanId: null
+    })
+    .mockResolvedValueOnce({ result: scanResult(), scanId: null })
+  const { result } = renderHook(useSameFolder)
+  await act(() => vi.advanceTimersByTimeAsync(5_000))
+  expect(result.current.stopped).toBe(true)
+  editScopedSettings()
+  await act(() => vi.advanceTimersByTimeAsync(5_000))
+  expect(result.current.settingsVerified).toBe(true)
 })
 
 it('consumes manual rescan without bumping rescanVersion on stopped partial scans, and bumps on complete scans', async () => {

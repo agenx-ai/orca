@@ -40,20 +40,23 @@ async function canonicalLocation(path: string): Promise<string | null> {
   }
 }
 
+type FolderRepoDetection = {
+  folderPath: string
+  repos: FolderNestedRepo[]
+  limitFor: (parentRelativePath: string) => Promise<number | null>
+  maxRepos: number
+  includesRepo: (relativePath: string) => Promise<boolean>
+  signal?: AbortSignal
+}
+
 /**
  * Initialized submodules become child rows of their parent repository; uninitialized ones are
  * listed on the parent. Both share detectSubmodulesLimit per parent; maxRepos still caps the
  * folder. Either cap reports truncation. Declared paths that resolve outside the parent are skipped.
  */
-export async function collectSubmoduleRepos(args: {
-  folderPath: string
-  repos: FolderNestedRepo[]
-  limit: number
-  maxRepos: number
-  ignored: ReadonlySet<string>
-  ignoredAbsolute: ReadonlySet<string>
-  signal?: AbortSignal
-}): Promise<{ repos: FolderNestedRepo[]; truncated: boolean }> {
+export async function collectSubmoduleRepos(
+  args: FolderRepoDetection
+): Promise<{ repos: FolderNestedRepo[]; truncated: boolean }> {
   const repos = [...args.repos]
   const indexByKey = new Map(
     repos.map((repo, index) => [nestedRepoPathKey(repo.relativePath), index] as const)
@@ -74,7 +77,8 @@ export async function collectSubmoduleRepos(args: {
     }
     // Uninitialized submodules have no child checkout but still offer init/update/sync.
     repos[parentIndex] = { ...parent, hasSubmodules: true }
-    if (args.limit <= 0) {
+    const limit = await args.limitFor(parent.relativePath)
+    if (limit === null || limit <= 0) {
       continue
     }
     const parentCanonical = await realpath(parentPath).catch(() => null)
@@ -99,14 +103,18 @@ export async function collectSubmoduleRepos(args: {
       if (!canonical || !(await isNestedGitCheckout(canonical))) {
         const location = canonical ?? (await canonicalLocation(resolved))
         const declared = declaredSubmodulePath(parent.relativePath, submodulePath)
+        const scopedPath = declaredSubmodulePath(
+          parent.relativePath,
+          relative(parentPath, resolved)
+        )
         if (
           !location ||
           !isInside(parentCanonical, location) ||
-          args.ignored.has(nestedRepoPathKey(declared))
+          !(await args.includesRepo(scopedPath))
         ) {
           continue
         }
-        if (detected >= args.limit) {
+        if (detected >= limit) {
           truncated = true
           break
         }
@@ -120,13 +128,10 @@ export async function collectSubmoduleRepos(args: {
       }
       const relativePath = posix.join(parent.relativePath, inside.split(sep).join('/'))
       const key = nestedRepoPathKey(relativePath)
-      if (args.ignored.has(key)) {
+      if (!(await args.includesRepo(relativePath))) {
         continue
       }
-      if (args.ignoredAbsolute.size > 0 && args.ignoredAbsolute.has(canonical)) {
-        continue
-      }
-      if (detected >= args.limit) {
+      if (detected >= limit) {
         truncated = true
         break
       }
@@ -164,31 +169,6 @@ export async function collectSubmoduleRepos(args: {
     }
   }
   return { repos, truncated }
-}
-
-/** Submodule actions depend on .gitmodules, not on whether submodule rows were detected. */
-export async function markHasSubmodules(
-  folderPath: string,
-  repos: FolderNestedRepo[],
-  signal?: AbortSignal
-): Promise<FolderNestedRepo[]> {
-  const marked = [...repos]
-  for (let index = 0; index < marked.length; index++) {
-    if (signal?.aborted) {
-      break
-    }
-    const repo = marked[index]!
-    if (repo.hasSubmodules) {
-      continue
-    }
-    const marker = await lstat(
-      join(folderPath, ...repo.relativePath.split('/'), '.gitmodules')
-    ).catch(() => null)
-    if (marker?.isFile()) {
-      marked[index] = { ...repo, hasSubmodules: true }
-    }
-  }
-  return marked
 }
 
 /**
@@ -243,15 +223,9 @@ export async function dropUnlistedSubmoduleCheckouts(args: {
  * Linked worktrees become child rows of their main repository.
  * Only worktrees inside the folder are addressable by nested selectors.
  */
-export async function collectWorktreeRepos(args: {
-  folderPath: string
-  repos: FolderNestedRepo[]
-  limit: number
-  maxRepos: number
-  ignored: ReadonlySet<string>
-  ignoredAbsolute: ReadonlySet<string>
-  signal?: AbortSignal
-}): Promise<{ repos: FolderNestedRepo[]; truncated: boolean }> {
+export async function collectWorktreeRepos(
+  args: FolderRepoDetection
+): Promise<{ repos: FolderNestedRepo[]; truncated: boolean }> {
   const repos = [...args.repos]
   const indexByKey = new Map(
     repos.map((repo, index) => [nestedRepoPathKey(repo.relativePath), index] as const)
@@ -263,6 +237,10 @@ export async function collectWorktreeRepos(args: {
     }
     const parent = repos[index]!
     if (parent.isWorktree) {
+      continue
+    }
+    const limit = await args.limitFor(parent.relativePath)
+    if (limit === null) {
       continue
     }
     const parentPath = join(args.folderPath, ...parent.relativePath.split('/'))
@@ -283,15 +261,15 @@ export async function collectWorktreeRepos(args: {
       if (!inside || !(await isNestedGitCheckout(canonical))) {
         continue
       }
-      const relativePath = inside.split(sep).filter(Boolean).join('/')
+      const relativePath = inside
+        .split(sep === '\\' ? /[\\/]/ : '/')
+        .filter(Boolean)
+        .join('/')
       const key = nestedRepoPathKey(relativePath)
-      if (args.ignored.has(key)) {
+      if (!(await args.includesRepo(relativePath))) {
         continue
       }
-      if (args.ignoredAbsolute.size > 0 && args.ignoredAbsolute.has(canonical)) {
-        continue
-      }
-      const beyondLimit = detected >= args.limit
+      const beyondLimit = detected >= limit
       detected++
       if (beyondLimit) {
         truncated = true
