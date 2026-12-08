@@ -29,5 +29,18 @@ export const KEYBINDING_DEFINITION_CORE_5: readonly KeybindingDefinition[] = [
     scope: 'editor',
     searchKeywords: ['shortcut', 'editor', 'symbol', 'outline', 'go to', 'navigate'],
     defaultBindings: platformBindings(['Mod+Shift+O'])
+  },
+  {
+    id: 'fileExplorer.rename',
+    title: 'Rename file or folder',
+    group: 'File Explorer',
+    scope: 'fileExplorer',
+    searchKeywords: ['shortcut', 'file explorer', 'rename', 'file', 'folder'],
+    defaultBindings: {
+      darwin: ['Enter'],
+      linux: ['Enter'],
+      win32: ['F2']
+    },
+    allowBareKeybindings: true
   }
 ]

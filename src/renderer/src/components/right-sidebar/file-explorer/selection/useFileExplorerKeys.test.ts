@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
+import { registerFileExplorerStickyRename } from './file-explorer-key-commands'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
 
 const initialStoreState = useAppStore.getState()
@@ -102,7 +103,7 @@ function dispatchKey(target: EventTarget, init: KeyboardEventInit): KeyboardEven
   return event
 }
 
-describe('useFileExplorerKeys dotfiles shortcut', () => {
+describe('useFileExplorerKeys', () => {
   beforeEach(() => {
     useAppStore.setState(initialStoreState, true)
     useAppStore.setState({
@@ -253,6 +254,72 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
     expect(closedSidebarEvent.defaultPrevented).toBe(false)
     expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
     unmount()
+  })
+
+  it('leaves native Enter on tree controls and gives a bound delete priority over Windows activation', () => {
+    setUserAgent('Windows')
+    const { shell, viewport, rowButton } = buildWorkspaceDom()
+    const node = { name: 'a', path: '/repo/a', relativePath: 'a', isDirectory: false, depth: 0 }
+    const row = document.createElement('div')
+    row.dataset.index = '0'
+    rowButton.setAttribute('data-file-explorer-row', '')
+    viewport.append(row)
+    row.append(rowButton)
+    const retry = viewport.appendChild(document.createElement('button'))
+    const activateNode = vi.fn()
+    const startRename = vi.fn()
+    const requestDeleteAll = vi.fn()
+    useAppStore.setState({ keybindings: { 'fileExplorer.delete': ['Enter'] } })
+    renderExplorerKeys(shell, {
+      treeRef: { current: viewport },
+      rowProjection: createFileExplorerRowProjection([node]),
+      selectedNode: node,
+      activateNode,
+      startRename,
+      requestDeleteAll
+    })
+    retry.focus()
+    expect(dispatchKey(retry, { key: 'Enter' }).defaultPrevented).toBe(false)
+    expect(dispatchKey(retry, { key: 'F2' }).defaultPrevented).toBe(false)
+    expect(requestDeleteAll).not.toHaveBeenCalled()
+
+    const sticky = viewport.appendChild(document.createElement('button'))
+    const renameSticky = vi.fn()
+    const unregister = registerFileExplorerStickyRename(sticky, renameSticky)
+    try {
+      sticky.focus()
+      expect(dispatchKey(sticky, { key: 'Enter' }).defaultPrevented).toBe(false)
+      expect(dispatchKey(sticky, { key: 'F2' }).defaultPrevented).toBe(true)
+      expect(renameSticky).toHaveBeenCalledTimes(1)
+      expect(startRename).not.toHaveBeenCalled()
+
+      act(() =>
+        useAppStore.setState({
+          keybindings: {
+            'fileExplorer.rename': ['DoubleTap+Ctrl'],
+            'fileExplorer.delete': ['Enter']
+          }
+        })
+      )
+      const control = { key: 'Control', code: 'ControlLeft', ctrlKey: true }
+      expect(dispatchKey(sticky, control).defaultPrevented).toBe(false)
+      sticky.dispatchEvent(
+        new KeyboardEvent('keyup', { ...control, bubbles: true, ctrlKey: false })
+      )
+      expect(dispatchKey(sticky, control).defaultPrevented).toBe(true)
+      expect(renameSticky).toHaveBeenCalledTimes(2)
+    } finally {
+      unregister()
+    }
+
+    rowButton.focus()
+    dispatchKey(rowButton, { key: 'Enter' })
+    expect(requestDeleteAll).toHaveBeenCalledExactlyOnceWith([node])
+    expect(activateNode).not.toHaveBeenCalled()
+
+    act(() => useAppStore.setState({ keybindings: {} }))
+    dispatchKey(rowButton, { key: 'Enter' })
+    expect(activateNode).toHaveBeenCalledExactlyOnceWith(node)
   })
 
   it('moves focus to the explorer viewport if hiding dotfiles unmounts a focused explorer row', () => {

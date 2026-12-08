@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { useFileExplorerRowDrag } from '../mutations/useFileExplorerRowDrag'
+import { registerFileExplorerStickyRename } from '../selection/file-explorer-key-commands'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { getFileExplorerRowLabel } from '../tree/file-explorer-compact-rows'
@@ -83,6 +84,25 @@ function FileExplorerStickyRow({
       onNativeDragExpandDir: drop.onNativeDragExpandDir,
       onMoveDrop: drop.onMoveDrop
     })
+  const buttonRef = React.useRef<HTMLButtonElement | null>(null)
+  const setRowNode = React.useCallback(
+    (button: HTMLButtonElement | null) => {
+      buttonRef.current = button
+      setRowDragNode(button)
+    },
+    [setRowDragNode]
+  )
+  const startRename = (target: TreeNode): void => {
+    onScrollToRow()
+    menu.onStartRename(target)
+  }
+  React.useLayoutEffect(() => {
+    const button = buttonRef.current
+    if (button && !node.outsideProject) {
+      return registerFileExplorerStickyRename(button, () => startRename(node))
+    }
+    return undefined
+  })
   const isDropTarget = drop.dropTargetDir === node.path || drop.nativeDropTargetDir === node.path
   const rowPaths = node.compactSegments?.map((segment) => segment.path) ?? [node.path]
   const selectionSize = rowPaths.some((path) => menu.selectedPaths.has(path))
@@ -100,7 +120,7 @@ function FileExplorerStickyRow({
     >
       <ContextMenuTrigger asChild>
         <button
-          ref={setRowDragNode}
+          ref={setRowNode}
           type="button"
           data-file-explorer-row=""
           // The OS-drop owner reads the target folder here at drop time.
@@ -146,10 +166,7 @@ function FileExplorerStickyRow({
         onPaste={() => menu.onPaste(node)}
         canPaste={menu.canPaste}
         onStartNew={menu.onStartNew}
-        onStartRename={(target) => {
-          onScrollToRow()
-          menu.onStartRename(target)
-        }}
+        onStartRename={startRename}
         onDuplicate={menu.onDuplicate}
         onAddFolderAsProject={() => menu.onAddFolderAsProject(node)}
         canAddAsProject={menu.canAddFolderAsProject(node)}

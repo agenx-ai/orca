@@ -1,4 +1,13 @@
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import {
+  keybindingMatchesAction,
+  keybindingMatchesInput
+} from '../../../../../../shared/keybindings/matching'
+import {
+  ModifierDoubleTapDetector,
+  toModifierDoubleTapEvent
+} from '../../../../../../shared/keybindings/modifier-double-tap-detector'
+import { isDoubleTapBinding } from '../../../../../../shared/keybindings/normalization'
 import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
 import type { FileExplorerClipboardCommands } from '../mutations/use-file-explorer-clipboard-commands'
 import { getFileExplorerRowLabel } from '../tree/file-explorer-compact-rows'
@@ -46,6 +55,86 @@ export function fileExplorerKeyTarget(
     return selectedNode
   }
   return (focusedIndex !== null ? rowProjection.getRowAtIndex(focusedIndex) : null) ?? selectedNode
+}
+
+const stickyRenames = new WeakMap<Element, () => void>()
+
+export function registerFileExplorerStickyRename(
+  button: HTMLButtonElement,
+  rename: () => void
+): () => void {
+  stickyRenames.set(button, rename)
+  return () => {
+    stickyRenames.delete(button)
+  }
+}
+
+export function getFileExplorerRowKeyFocus(tree: HTMLDivElement | null): {
+  inTree: boolean
+  isFileRowOrViewport: boolean
+  renameSticky: (() => void) | undefined
+} {
+  const focused = document.activeElement
+  const inTree = !!focused && tree?.contains(focused) === true
+  return {
+    inTree,
+    isFileRowOrViewport:
+      inTree && (focused === tree || focused.matches('[data-index] [data-file-explorer-row]')),
+    renameSticky: inTree ? stickyRenames.get(focused) : undefined
+  }
+}
+
+export function isFileExplorerBareEnter(event: KeyboardEvent, platform: NodeJS.Platform): boolean {
+  return keybindingMatchesInput('Enter', event, platform)
+}
+
+export function createFileExplorerRenameShortcut(keybindings: KeybindingOverrides) {
+  const detector = keybindings['fileExplorer.rename']?.some(isDoubleTapBinding)
+    ? new ModifierDoubleTapDetector()
+    : null
+  const reset = (): void => detector?.reset()
+  const process = (event: KeyboardEvent, type: 'keyDown' | 'keyUp') =>
+    detector?.process(
+      toModifierDoubleTapEvent({
+        type,
+        code: event.code,
+        key: event.key,
+        shift: event.shiftKey,
+        control: event.ctrlKey,
+        alt: event.altKey,
+        meta: event.metaKey,
+        isAutoRepeat: event.repeat
+      }),
+      event.timeStamp
+    )
+  const onKeyUp = (event: KeyboardEvent): void => {
+    process(event, 'keyUp')
+  }
+  if (detector) {
+    addAppKeyListener('keyup', onKeyUp)
+    window.addEventListener('blur', reset, true)
+  }
+  return {
+    matches(event: KeyboardEvent, platform: NodeJS.Platform): boolean {
+      if (event.defaultPrevented || event.isComposing) {
+        reset()
+        return false
+      }
+      const detected = process(event, 'keyDown')
+      return keybindingMatchesAction(
+        'fileExplorer.rename',
+        detected ? { doubleTapModifier: detected.modifier } : event,
+        platform,
+        keybindings
+      )
+    },
+    dispose(): void {
+      if (detector) {
+        removeAppKeyListener('keyup', onKeyUp)
+        window.removeEventListener('blur', reset, true)
+      }
+    }
+  }
 }
 
 export type FileExplorerKeyClipboard = Pick<FileExplorerClipboardCommands, 'cut' | 'copy' | 'paste'>
