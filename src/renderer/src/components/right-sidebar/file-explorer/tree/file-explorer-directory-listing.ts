@@ -153,6 +153,21 @@ export function canFollowFolderLink(
   )
 }
 
+type SymlinkTarget = { isDirectory: boolean; escapesWorktree?: boolean }
+
+export async function probeFileExplorerSymlinkTarget(
+  path: string,
+  statPath: (path: string) => Promise<SymlinkTarget>
+): Promise<SymlinkTarget | null> {
+  // Only explicit opens probe symlinks; the target may be protected by macOS TCC.
+  try {
+    return await statPath(path)
+  } catch {
+    // Let the editor report unresolved targets instead of dead-ending the open.
+    return null
+  }
+}
+
 /** Explorer-opened tabs for outside-project rows store absolute paths so they keep user-named access. */
 export function fileExplorerNodeTabRelativePath(node: TreeNode): string {
   return node.outsideProject ? node.path : node.relativePath

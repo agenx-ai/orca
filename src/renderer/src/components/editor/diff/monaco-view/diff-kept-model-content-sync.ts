@@ -1,6 +1,47 @@
 import type { editor } from 'monaco-editor'
-import type { RefObject } from 'react'
+import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { syncContentOnMount } from '../../model-lifetime/buffer-text/monaco-content-sync'
+import { usePluginSyntaxLanguage } from '../../monaco/use-plugin-syntax-language'
+import type { DiffViewerProps } from './diff-viewer-props'
+
+export function useDiffFileResources({
+  filePath,
+  relativePath,
+  language: coreLanguage,
+  originalFile,
+  originalContent,
+  modifiedContent,
+  onSave
+}: DiffViewerProps) {
+  const language = usePluginSyntaxLanguage(filePath, coreLanguage)
+  const leftLanguage = usePluginSyntaxLanguage(
+    originalFile?.filePath,
+    originalFile?.language ?? language
+  )
+  const originalFilePath = originalFile?.filePath ?? filePath
+  const originalRelativePath = originalFile?.relativePath ?? relativePath
+  const originalPropsRef = useRef({ relativePath: originalRelativePath, language: leftLanguage })
+  const propsRef = useRef({ relativePath, language, onSave, originalContent, modifiedContent })
+  useLayoutEffect(() => {
+    originalPropsRef.current = { relativePath: originalRelativePath, language: leftLanguage }
+    propsRef.current = { relativePath, language, onSave, originalContent, modifiedContent }
+  }, [
+    originalRelativePath,
+    leftLanguage,
+    relativePath,
+    language,
+    onSave,
+    originalContent,
+    modifiedContent
+  ])
+  return {
+    language,
+    originalLanguage: originalFile ? leftLanguage : undefined,
+    originalFilePath,
+    originalPropsRef,
+    propsRef
+  }
+}
 
 // Read-only tabs refuse drafts, so their Changes typing lives only in the kept model, never in the props.
 const lastShownModifiedContent = new WeakMap<editor.ITextModel, string>()

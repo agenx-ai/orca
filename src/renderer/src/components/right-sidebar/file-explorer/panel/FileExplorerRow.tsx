@@ -57,6 +57,7 @@ export type FileExplorerRowProps = {
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void
   onDoubleClick: () => void
   onViewFile: () => void
+  onCompareSelected?: () => void
   onContextMenuSelect: (target?: TreeNode) => void
   onSelectSegment?: (segment: TreeNode) => void
   onCopyPaths: (pathKind: 'absolute' | 'relative', target?: TreeNode) => void
@@ -111,6 +112,7 @@ export function FileExplorerRow({
   onClick,
   onDoubleClick,
   onViewFile,
+  onCompareSelected,
   onContextMenuSelect,
   onSelectSegment,
   onCopyPaths,
@@ -321,6 +323,7 @@ export function FileExplorerRow({
         // A segment's own depth is its listed one; its children show one level under the row.
         targetDepth={menuSegment ? node.depth + 1 : targetDepth}
         selectionSize={selectionSize}
+        onCompareSelected={onCompareSelected}
         onViewFile={onViewFile}
         onCopyPaths={(pathKind) => onCopyPaths(pathKind, menuNode)}
         onCut={() => onCut(menuNode)}

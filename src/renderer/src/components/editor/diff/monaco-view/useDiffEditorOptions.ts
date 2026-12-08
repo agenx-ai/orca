@@ -16,12 +16,14 @@ export function useDiffEditorOptions({
   language,
   editable,
   sideBySide,
+  allowInlineFallback,
   diffWordWrap,
   disableRevert
 }: {
   language: string
   editable?: boolean
   sideBySide: boolean
+  allowInlineFallback?: boolean
   diffWordWrap: Parameters<typeof buildDiffEditorWordWrapOptions>[0]
   disableRevert?: boolean
 }): editor.IDiffEditorConstructionOptions {
@@ -35,6 +37,7 @@ export function useDiffEditorOptions({
       readOnly: !editable,
       originalEditable: false,
       renderSideBySide: sideBySide,
+      useInlineViewWhenSpaceIsLimited: allowInlineFallback,
       renderGutterMenu: !disableRevert,
       renderMarginRevertIcon: !disableRevert,
       minimap: { enabled: false },
@@ -56,6 +59,7 @@ export function useDiffEditorOptions({
       language,
       editable,
       sideBySide,
+      allowInlineFallback,
       disableRevert,
       diffTypography,
       diffWordWrap,

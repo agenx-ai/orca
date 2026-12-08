@@ -7,13 +7,17 @@ import { toast } from 'sonner'
 import type { EditorOpenTargetOptions } from '@/store/slices/editor/types/open-file'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { FILE_EXPLORER_DRAGGABLE_SELECTOR } from './file-explorer-drag-scroll-marker'
+import { compareFileExplorerNodes } from './file-explorer-file-comparison'
 import { translate } from '@/i18n/i18n'
 import {
   getFileExplorerOwnerUnresolvedMessage,
   requireMatchingFileExplorerOperationRoute
 } from '../navigation/file-explorer-operation-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+import {
+  fileExplorerNodeTabRelativePath,
+  probeFileExplorerSymlinkTarget
+} from '../tree/file-explorer-directory-listing'
 
 type UseFileExplorerHandlersParams = {
   activeWorktreeId: string | null
@@ -53,6 +57,7 @@ type UseFileExplorerHandlersParams = {
 type UseFileExplorerHandlersReturn = {
   handleClick: (node: TreeNode) => void
   handleDoubleClick: (node: TreeNode) => void
+  handleCompareSelected: (files: readonly [TreeNode, TreeNode]) => void
   handleWheelCapture: (e: React.WheelEvent<HTMLDivElement>) => void
 }
 
@@ -139,43 +144,33 @@ export async function activateFileExplorerNode(args: {
     toggleDir(activeWorktreeId, node.path)
     return
   }
-  let escapesWorktree = false
-  if (node.isSymlink) {
-    // Resolve symlinks only on explicit activation because targets may be protected by macOS TCC.
-    let target: { isDirectory: boolean; escapesWorktree?: boolean } | null = null
-    try {
-      target = await statPath(node.path)
-    } catch {
-      // Let the editor report unresolved target errors instead of dead-ending the click.
-    }
-    escapesWorktree = target?.escapesWorktree === true
-    if (target?.isDirectory) {
-      // A user's expand may start a stopped WSL distro.
-      const loadedAsDirectory = await loadDir(node.path, node.depth, {
-        force: true,
-        failOnError: true,
-        wakeWslDistro: true
-      })
-      if (loadedAsDirectory) {
-        markPathAsDirectory(node.path)
-        if (canToggleDirectories) {
-          toggleDir(activeWorktreeId, node.path)
-        }
-      } else {
-        toast.error(
-          translate(
-            'auto.components.right.sidebar.useFileExplorerHandlers.32cd9fd991',
-            'Cannot open symlink target'
-          )
-        )
+  const target = node.isSymlink ? await probeFileExplorerSymlinkTarget(node.path, statPath) : null
+  if (target?.isDirectory) {
+    // A user's expand may start a stopped WSL distro.
+    const loadedAsDirectory = await loadDir(node.path, node.depth, {
+      force: true,
+      failOnError: true,
+      wakeWslDistro: true
+    })
+    if (loadedAsDirectory) {
+      markPathAsDirectory(node.path)
+      if (canToggleDirectories) {
+        toggleDir(activeWorktreeId, node.path)
       }
-      return
+    } else {
+      toast.error(
+        translate(
+          'auto.components.right.sidebar.useFileExplorerHandlers.32cd9fd991',
+          'Cannot open symlink target'
+        )
+      )
     }
+    return
   }
   openFileExplorerTreeNode({
     node,
     worktreeId: activeWorktreeId,
-    escapesWorktree,
+    escapesWorktree: target?.escapesWorktree === true,
     openFile
   })
 }
@@ -231,6 +226,20 @@ export function useFileExplorerHandlers({
     [activeWorktreeId, makePreviewFilePermanent]
   )
 
+  const handleCompareSelected = useCallback(
+    (files: readonly [TreeNode, TreeNode]) => {
+      if (activeWorktreeId) {
+        void compareFileExplorerNodes({
+          files,
+          worktreeId: activeWorktreeId,
+          statPath,
+          markPathAsDirectory
+        })
+      }
+    },
+    [activeWorktreeId, statPath, markPathAsDirectory]
+  )
+
   const handleWheelCapture = useCallback(
     (e: React.WheelEvent<HTMLDivElement>) => {
       const container = scrollRef.current
@@ -250,5 +259,5 @@ export function useFileExplorerHandlers({
     [scrollRef]
   )
 
-  return { handleClick, handleDoubleClick, handleWheelCapture }
+  return { handleClick, handleDoubleClick, handleCompareSelected, handleWheelCapture }
 }

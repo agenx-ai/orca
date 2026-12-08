@@ -25,7 +25,10 @@ function editorTabViewOf(file: OpenFile): EditorTabView | null {
     case 'edit':
       return { mode: 'edit', ...(file.conflict ? { conflict: file.conflict } : {}) }
     case 'diff':
-      return { mode: 'diff', ...pickStoredFields(file, DIFF_VIEW_FIELDS) }
+      // A comparison's live resource owners are not stored as a Git diff.
+      return file.fileComparison
+        ? null
+        : { mode: 'diff', ...pickStoredFields(file, DIFF_VIEW_FIELDS) }
     case 'markdown-preview':
       return {
         mode: 'markdown-preview',

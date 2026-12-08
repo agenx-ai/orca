@@ -57,6 +57,7 @@ export type OpenFile = {
   /** Hash fragment to reveal when a preview tab opens from a link (`./guide.md#setup`); kept on tab state so repeat opens can retarget it. */
   markdownPreviewAnchor?: string
   diffSource?: DiffSource
+  fileComparison?: FileComparison
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot
   branchOldPath?: string
@@ -101,6 +102,17 @@ export type OpenFile = {
   gitRevision?: GitRevisionFile
   mode: 'edit' | 'diff' | 'conflict-review' | 'markdown-preview' | 'check-details' | 'git-graph'
 }
+
+/** Each side names a working file, independently of the comparison tab and its peer. */
+export type FileComparisonSide = Pick<
+  OpenFile,
+  'filePath' | 'relativePath' | 'worktreeId' | 'language'
+> & {
+  runtimeEnvironmentId: string | null
+  operationProvenance: EditorFileOperationProvenance
+}
+
+export type FileComparison = { left: FileComparisonSide; right: FileComparisonSide }
 
 export type GitRevisionFile = { oid: string; path: string; git: RuntimeGitContext }
 

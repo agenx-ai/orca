@@ -12,6 +12,9 @@ export function refreshExistingOpenFile(args: {
   operationProvenance: OpenFile['operationProvenance']
 }): OpenFile | null {
   const { existing, file, options, runtimeEnvironmentId, operationProvenance } = args
+  if (file.fileComparison) {
+    return { ...existing, ...file, isPreview: undefined }
+  }
   const updatedPreview = args.isPreview ? existing.isPreview : false
   const nextExternalSshTargetId = file.externalSshTargetId ?? existing.externalSshTargetId
   const refreshExternalSshProvenance = file.externalSshTargetId !== undefined

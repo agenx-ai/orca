@@ -29,42 +29,42 @@ import { syncDiffEditorOriginalWordWrap } from './diff-editor-word-wrap-options'
 import { restoreDiffViewStateWhileLayoutSettles } from './diff-view-state-restore'
 import { useDiffEditorRegistration } from '../review/diff-navigation-context'
 import { preserveDiffViewStateAcrossModelSwaps } from './diff-model-swap-view-state'
-import { usePluginSyntaxLanguage } from '../../monaco/use-plugin-syntax-language'
 import { applyModelLanguage } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { cn } from '@/lib/class-names'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
-import { syncKeptDiffModelsOnMount } from './diff-kept-model-content-sync'
+import { syncKeptDiffModelsOnMount, useDiffFileResources } from './diff-kept-model-content-sync'
 import { useDiffEditorOptions } from './useDiffEditorOptions'
 import { useDiffHunkStaging } from '../hunk-staging/use-diff-hunk-staging'
 
-export default function DiffViewer({
-  modelKey,
-  modelOwnerKey,
-  viewStateId,
-  originalModelKey,
-  modifiedModelKey,
-  originalContent,
-  modifiedContent,
-  language: coreLanguage,
-  filePath,
-  relativePath,
-  sideBySide,
-  editable,
-  worktreeId,
-  noteSource = NO_RESOURCE_EVIDENCE,
-  onAddLineComment,
-  commentableLineNumbers,
-  addLineCommentLabel,
-  addLineCommentPlaceholder,
-  onContentChange,
-  onSave,
-  largeDiffRenderLimit,
-  largeDiffSaveContentAvailable,
-  originalConversionFailed,
-  disableRevert,
-  hunkStaging
-}: DiffViewerProps): React.JSX.Element {
+export default function DiffViewer(props: DiffViewerProps): React.JSX.Element {
+  const {
+    modelKey,
+    modelOwnerKey,
+    viewStateId,
+    originalModelKey,
+    modifiedModelKey,
+    originalContent,
+    modifiedContent,
+    filePath,
+    relativePath,
+    sideBySide,
+    allowInlineFallback,
+    editable,
+    worktreeId,
+    noteSource = NO_RESOURCE_EVIDENCE,
+    onAddLineComment,
+    commentableLineNumbers,
+    addLineCommentLabel,
+    addLineCommentPlaceholder,
+    onContentChange,
+    onSave,
+    largeDiffRenderLimit,
+    largeDiffSaveContentAvailable,
+    originalConversionFailed,
+    disableRevert,
+    hunkStaging
+  } = props
   const t = useTranslate()
   const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
   const monacoTheme = useMonacoTheme()
@@ -75,7 +75,8 @@ export default function DiffViewer({
   )
   const addDiffComment = useAppStore((s) => s.addDiffComment)
   const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const language = usePluginSyntaxLanguage(filePath, coreLanguage)
+  const { language, originalLanguage, originalFilePath, originalPropsRef, propsRef } =
+    useDiffFileResources(props)
   const updateDiffComment = useAppStore((s) => s.updateDiffComment)
   const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
   const setScrollToDiffCommentId = useAppStore((s) => s.setScrollToDiffCommentId)
@@ -96,8 +97,9 @@ export default function DiffViewer({
   const [modifiedEditor, setModifiedEditor] = useState<editor.ICodeEditor | null>(null)
   useEffect(() => {
     const models = diffEditorRef.current?.getModel()
-    applyModelLanguage([models?.original, models?.modified], language)
-  }, [modifiedEditor, language])
+    applyModelLanguage([models?.original], originalLanguage ?? language)
+    applyModelLanguage([models?.modified], language)
+  }, [modifiedEditor, language, originalLanguage])
 
   const renderLimit = useMemo(
     () => largeDiffRenderLimit ?? getLargeDiffRenderLimit({ originalContent, modifiedContent }),
@@ -113,11 +115,6 @@ export default function DiffViewer({
     return diffComments.some((c) => c.id === scrollToDiffCommentId) ? scrollToDiffCommentId : null
   }, [scrollToDiffCommentId, diffComments, worktreeId])
 
-  // A draft keeps its captured owner across a same-tab rename but saves under the file's current path.
-  const propsRef = useRef({ relativePath, language, onSave, originalContent, modifiedContent })
-  useLayoutEffect(() => {
-    propsRef.current = { relativePath, language, onSave, originalContent, modifiedContent }
-  }, [relativePath, language, onSave, originalContent, modifiedContent])
   const handleCreateComment = useCallback(
     async ({
       lineNumber,
@@ -156,7 +153,7 @@ export default function DiffViewer({
       }
       return Boolean(result)
     },
-    [commentOwner, addDiffComment, onAddLineComment, worktreeId]
+    [commentOwner, addDiffComment, onAddLineComment, propsRef, worktreeId]
   )
 
   // Only local diffs can edit notes; gate the decorator on a valid comment target.
@@ -304,7 +301,7 @@ export default function DiffViewer({
       // Before the content listener attaches, so reconciling never reads as a user edit.
       syncKeptDiffModelsOnMount(diffEditor, propsRef)
 
-      setupCopy(originalEditor, monaco, filePath, propsRef)
+      setupCopy(originalEditor, monaco, originalFilePath, originalPropsRef)
       setupCopy(modifiedEditor, monaco, filePath, propsRef)
       setModifiedEditor(modifiedEditor)
 
@@ -341,7 +338,18 @@ export default function DiffViewer({
         diffEditor.focus()
       }
     },
-    [editable, setupCopy, modelKey, filePath, sideBySide, registerDiffEditor, unregisterDiffEditor]
+    [
+      editable,
+      setupCopy,
+      modelKey,
+      originalFilePath,
+      originalPropsRef,
+      propsRef,
+      filePath,
+      sideBySide,
+      registerDiffEditor,
+      unregisterDiffEditor
+    ]
   )
 
   // Snapshot on layout cleanup before unmount, avoiding scroll-time writes.
@@ -382,6 +390,7 @@ export default function DiffViewer({
     language,
     editable,
     sideBySide,
+    allowInlineFallback,
     diffWordWrap,
     disableRevert: revertDisabled
   })
@@ -412,6 +421,7 @@ export default function DiffViewer({
               wholeFileDiffTintClass(originalContent, modifiedContent)
             )}
             language={language}
+            originalLanguage={originalLanguage}
             original={originalContent}
             modified={modifiedContent}
             theme={monacoTheme}

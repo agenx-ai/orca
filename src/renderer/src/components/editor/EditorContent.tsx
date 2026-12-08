@@ -8,6 +8,7 @@ import type { GitStatusEntry } from '../../../../shared/git/status/git-status-ty
 import { CheckRunDetailsPanel } from './check-details/panel/CheckRunDetailsPanel'
 import { CombinedDiffViewer, MarkdownPreview } from './editor-lazy-views'
 import { EditorConflictReviewSurface } from './conflict-review/EditorConflictReviewSurface'
+import { EditorFileComparisonSurface } from './panel/EditorFileComparisonSurface'
 import { EditorDiffFileSurface } from './panel/EditorDiffFileSurface'
 import { EditorEditFileSurface } from './panel/EditorEditFileSurface'
 import { EditorFileLoadErrorView } from './loading/EditorFileLoadErrorView'
@@ -141,6 +142,19 @@ export function EditorContent({
       activeFile.diffSource === 'combined-branch' ||
       activeFile.diffSource === 'combined-commit' ||
       activeFile.diffSource === 'combined-ref-worktree')
+
+  if (activeFile.fileComparison) {
+    return (
+      <EditorFileComparisonSurface
+        key={diffViewStateKey}
+        comparison={activeFile.fileComparison}
+        fileId={activeFile.id}
+        viewStateId={viewStateScopeId}
+        modelKey={diffViewStateKey}
+        isVisible={isVisible}
+      />
+    )
+  }
 
   if (activeFile.mode === 'git-graph') {
     return (

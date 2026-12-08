@@ -378,7 +378,11 @@ export default function EditorFileTab({
               title={`${getEditorDisplayLabel(file, undefined, t)}${placedElsewhere && repo ? ` · ${repo.displayName}` : ''}`}
               programName={customEditor?.title ?? t('tabHoverCard.editor', 'Editor')}
               icon={tabIcon('size-4')}
-              description={file.relativePath}
+              description={
+                file.fileComparison
+                  ? getEditorDisplayLabel(file, 'relativePath', t)
+                  : file.relativePath
+              }
             >
               {tabRoot}
             </TabHoverCard>

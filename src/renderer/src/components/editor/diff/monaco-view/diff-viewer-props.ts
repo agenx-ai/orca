@@ -12,10 +12,13 @@ export type DiffViewerProps = {
   modifiedModelKey?: string
   originalContent: string
   modifiedContent: string
+  /** Only working-file comparisons have a distinct original resource. */
+  originalFile?: { filePath: string; relativePath: string; language: string }
   language: string
   filePath: string
   relativePath: string
   sideBySide: boolean
+  allowInlineFallback?: boolean
   editable?: boolean
   // Hosted review dialogs may have no workspace for local comments.
   worktreeId?: string

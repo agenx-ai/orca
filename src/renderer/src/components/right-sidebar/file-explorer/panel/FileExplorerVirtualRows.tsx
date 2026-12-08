@@ -52,6 +52,7 @@ type FileExplorerVirtualRowsProps = {
   onClick: (node: TreeNode, event: React.MouseEvent<HTMLButtonElement>) => void
   onDoubleClick: (node: TreeNode) => void
   onViewFile: (node: TreeNode) => void
+  compareSelected?: () => void
   onContextMenuSelect: (node: TreeNode) => void
   onSelectPath: (path: string) => void
   onCopyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
@@ -147,6 +148,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
     onClick,
     onDoubleClick,
     onViewFile,
+    compareSelected,
     onContextMenuSelect,
     onSelectPath,
     onCopyPaths,
@@ -327,6 +329,7 @@ export function FileExplorerVirtualRows(props: FileExplorerVirtualRowsProps): Re
               onClick={(event) => onClick(n, event)}
               onDoubleClick={() => onDoubleClick(n)}
               onViewFile={() => onViewFile(n)}
+              onCompareSelected={selectedPaths.has(n.path) ? compareSelected : undefined}
               onContextMenuSelect={(target) => onContextMenuSelect(target ?? n)}
               onSelectSegment={(segment) => onSelectPath(segment.path)}
               onCopyPaths={(pathKind, target) => onCopyPaths(target ?? n, pathKind)}

@@ -1,6 +1,6 @@
 import type { AppState } from '../../../types'
 import type { EditorSlice } from '../types/editor-slice'
-import type { EditorOpenTargetOptions, OpenFile } from '../types/open-file'
+import type { EditorOpenTargetOptions, FileComparison, OpenFile } from '../types/open-file'
 import type { DiffSource } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { areLocalWindowsWslPathAliases } from '../../../../../../shared/file-access/wsl-path-aliases'
@@ -8,6 +8,7 @@ import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/conne
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { diffEditorFileId } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
+import { editorBufferIdentityOf } from '../buffers/editor-buffer-identity'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 
 export function runtimeOwnerKey(runtimeEnvironmentId: string | null | undefined): string | null {
@@ -79,6 +80,12 @@ export function buildDiffEditorFileId(
   return diffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId)
 }
 
+export function fileComparisonId(state: AppState, { left, right }: FileComparison): string {
+  const sideKey = (side: FileComparison['left']): string =>
+    JSON.stringify([side.worktreeId, editorBufferIdentityOf({ ...side, mode: 'edit' }, state)?.key])
+  return `file-comparison:${JSON.stringify([sideKey(left), sideKey(right)].sort())}`
+}
+
 export function withDiffContentReloadRequest(file: OpenFile): OpenFile {
   return {
     ...file,
@@ -137,6 +144,7 @@ export function resolveEditorFileIdForOwner(
     (file) =>
       file.filePath === filePath &&
       !file.gitRevision &&
+      !file.fileComparison &&
       matchesEditorMode(file, modes) &&
       isSameEditorOwner(file, worktreeId, runtimeEnvironmentId)
   )

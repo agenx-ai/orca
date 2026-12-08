@@ -778,6 +778,11 @@
     }
   },
   "editor": {
+    "fileComparison": {
+      "left": "Left: {{path}}",
+      "right": "Right: {{path}}",
+      "title": "{{left}} ↔ {{right}}"
+    },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
       "openAnyway": "Open anyway"
@@ -26878,6 +26883,7 @@
     }
   },
   "fileExplorer": {
+    "compareSelected": "Compare Selected",
     "root": {
       "label": "Explorer root",
       "full": "Repository root",

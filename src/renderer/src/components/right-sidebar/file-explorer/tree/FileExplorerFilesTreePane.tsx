@@ -78,6 +78,7 @@ export function FileExplorerFilesTreePane({
   })
   const {
     selectedPaths,
+    comparisonPair,
     selectedPath,
     setSingleSelectedPath,
     preserveSelectionForContextMenu,
@@ -100,7 +101,7 @@ export function FileExplorerFilesTreePane({
   const { inlineInput, inlineInputIndex, startNew, dismissInlineInput, handleInlineSubmit } =
     inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
-  const { handleClick, handleDoubleClick, handleWheelCapture } = handlers
+  const { handleClick, handleDoubleClick, handleCompareSelected, handleWheelCapture } = handlers
   const {
     handleMoveDrop,
     handleDragExpandDir,
@@ -242,6 +243,7 @@ export function FileExplorerFilesTreePane({
           onClick={handleRowClick}
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}
+          compareSelected={comparisonPair ? () => handleCompareSelected(comparisonPair) : undefined}
           onContextMenuSelect={preserveSelectionForContextMenu}
           onSelectPath={setSingleSelectedPath}
           onCopyPaths={copyPathsForNode}

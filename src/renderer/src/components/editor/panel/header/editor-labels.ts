@@ -6,7 +6,10 @@ import { formatSourceControlRefLabel } from '@/components/right-sidebar/source-c
 
 type EditorLabelVariant = 'fileName' | 'relativePath' | 'fullPath'
 
-function getBaseLabel(file: OpenFile, variant: EditorLabelVariant): string {
+function getBaseLabel(
+  file: Pick<OpenFile, 'filePath' | 'relativePath'>,
+  variant: EditorLabelVariant
+): string {
   switch (variant) {
     case 'fullPath':
       return file.filePath
@@ -53,6 +56,18 @@ export function getEditorDisplayLabel(
   variant: EditorLabelVariant = 'fileName',
   t: Translate = translate
 ): string {
+  if (file.fileComparison) {
+    const { left, right } = file.fileComparison
+    const labelVariant =
+      variant === 'fileName' && basename(left.relativePath) === basename(right.relativePath)
+        ? 'relativePath'
+        : variant
+    return t('editor.fileComparison.title', '{{left}} ↔ {{right}}', {
+      left: getBaseLabel(left, labelVariant),
+      right: getBaseLabel(right, labelVariant)
+    })
+  }
+
   if (file.mode === 'conflict-review') {
     return t('auto.components.editor.editorLabels.conflictReview', 'Conflict Review')
   }

@@ -24,7 +24,7 @@ export type EditorHeaderOpenFileState = {
 
 /** Whether the panel shows its own path header; virtual tabs name the document themselves. */
 export function shouldShowEditorPanelHeader(file: OpenFile, isCombinedDiff: boolean): boolean {
-  return !isCombinedDiff && !isVirtualEditorFile(file)
+  return !file.fileComparison && !isCombinedDiff && !isVirtualEditorFile(file)
 }
 
 export function getEditorHeaderCopyState(

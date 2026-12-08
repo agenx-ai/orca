@@ -387,6 +387,54 @@ test('saving from diff or edit tab refreshes the other clean peer tab for the sa
   })
 })
 
+test('Explorer compares two repositories of a paired folder without taking a Git diff draft', async (// oxlint-disable-next-line no-empty-pattern -- this test owns its topology launch.
+{}, testInfo) => {
+  // Why: launch a headless server and pair a separate client before reading through the runtime.
+  test.setTimeout(420_000)
+  const paths = createFolderFixture('orca-explorer-compare-runtime-')
+  const host = await startServeHost()
+  try {
+    const client = await launchPairedElectronClient(host.offer, testInfo, 'explorer-compare')
+    try {
+      const page = client.page
+      await page.setViewportSize({ width: 1150, height: 760 })
+      await openFolder(page, paths.folder, client.environmentId)
+      await selectRepo(page, 'nested-repo', 'nested-repo')
+      await entry(page, 'unstaged', 'nested-unstaged.txt').click({ timeout: 60_000 })
+      await appendLine(
+        page,
+        page.locator('.modified-in-monaco-diff-editor'),
+        'nested unstaged edited',
+        ' not a working-file draft'
+      )
+
+      await page.getByRole('button', { name: /^Explorer/ }).click()
+      const row = (name: string) =>
+        page.locator('[data-orca-explorer-shell] [data-file-explorer-row]').filter({
+          has: page.getByText(name, { exact: true })
+        })
+      await row('nested-repo').click()
+      await row('root-unstaged.txt').click()
+      await row('nested-unstaged.txt').click({ modifiers: ['ControlOrMeta'] })
+      await row('root-unstaged.txt').click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Compare Selected' }).click()
+      await expect(page.getByText('nested-unstaged.txt ↔ root-unstaged.txt')).toBeVisible()
+      const diff = page.locator('.monaco-diff-editor:visible')
+      const original = diff.locator('.original-in-monaco-diff-editor .view-lines')
+      await expect(original).toContainText('nested unstaged edited')
+      await expect(original).not.toContainText('not a working-file draft')
+      await expect(diff.locator('.modified-in-monaco-diff-editor .view-lines')).toContainText(
+        'root unstaged edited'
+      )
+    } finally {
+      await client.dispose()
+    }
+  } finally {
+    await host.dispose()
+    rmSync(paths.fixture, { recursive: true, force: true })
+  }
+})
+
 test('Source Control tabs of a paired runtime folder save edits through the runtime', async (// oxlint-disable-next-line no-empty-pattern -- this test owns its topology launch.
 {}, testInfo) => {
   // Why: a headless server, a paired client and real writes through the runtime.

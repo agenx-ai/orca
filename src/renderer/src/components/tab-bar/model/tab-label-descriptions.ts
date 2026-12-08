@@ -145,6 +145,8 @@ export function computeEditorTabDescriptions(
   files: readonly { id: string; file: OpenFile }[]
 ): Map<string, string> {
   const entries: TabLabelEntry[] = []
+  const comparisons: { id: string; name: string; pair: NonNullable<OpenFile['fileComparison']> }[] =
+    []
   for (const { id, file } of files) {
     // Combined diffs, conflict review and Git Graph name no single file.
     if (
@@ -155,12 +157,39 @@ export function computeEditorTabDescriptions(
     ) {
       continue
     }
+    const name = getEditorDisplayLabel(file)
+    if (file.fileComparison) {
+      comparisons.push({ id, name, pair: file.fileComparison })
+      continue
+    }
     entries.push({
       id,
-      name: getEditorDisplayLabel(file),
+      name,
       description: parentFolder(file.relativePath),
       longDescription: parentFolder(file.filePath)
     })
   }
-  return computeTabLabelDescriptions(entries)
+  const descriptions = computeTabLabelDescriptions(entries)
+  const describeSide = (side: 'left' | 'right') =>
+    computeTabLabelDescriptions(
+      comparisons.map(({ id, name, pair }) => ({
+        id,
+        name,
+        description: parentFolder(pair[side].relativePath),
+        longDescription: parentFolder(pair[side].filePath)
+      }))
+    )
+  const leftDescriptions = describeSide('left')
+  const rightDescriptions = describeSide('right')
+  for (const { id, pair } of comparisons) {
+    const left = leftDescriptions.get(id)
+    const right = rightDescriptions.get(id)
+    if (left !== undefined || right !== undefined) {
+      descriptions.set(
+        id,
+        `${left ?? (parentFolder(pair.left.relativePath) || './')} ↔ ${right ?? (parentFolder(pair.right.relativePath) || './')}`
+      )
+    }
+  }
+  return descriptions
 }

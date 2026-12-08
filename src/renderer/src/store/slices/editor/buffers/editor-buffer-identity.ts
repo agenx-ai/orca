@@ -60,7 +60,16 @@ export function editorBufferOwnerPathKey(filePath: string, owner: EditorPathOwne
 
 /** Null for nonedit/unresolved owners; SSH uses target identity plus guarded-save retarget checks. Unpinned runtime keys follow live proven pairing revisions; changed keys must rekey/join existing records, never discard them as fresh. */
 export function editorBufferIdentityOf(
-  file: OpenFile,
+  file: Pick<
+    OpenFile,
+    | 'mode'
+    | 'gitRevision'
+    | 'filePath'
+    | 'worktreeId'
+    | 'operationProvenance'
+    | 'runtimeEnvironmentId'
+    | 'externalSshTargetId'
+  >,
   state: WorktreeOperationRouteState
 ): EditorBufferIdentity | null {
   // A revision copy is not the file on disk, so it joins no buffer.

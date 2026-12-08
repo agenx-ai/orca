@@ -24535,6 +24535,11 @@
     }
   },
   "editor": {
+    "fileComparison": {
+      "left": "左侧：{{path}}",
+      "right": "右侧：{{path}}",
+      "title": "{{left}} ↔ {{right}}"
+    },
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",
       "openAnyway": "仍然打开"
@@ -25827,6 +25832,7 @@
     "delete": "删除"
   },
   "fileExplorer": {
+    "compareSelected": "比较已选文件",
     "root": {
       "label": "文件浏览器根目录",
       "full": "仓库根目录",

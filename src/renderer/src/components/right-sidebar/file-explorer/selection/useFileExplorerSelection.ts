@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { TreeNode } from '../tree/file-explorer-types'
 import {
@@ -19,6 +19,7 @@ import {
 type UseFileExplorerSelectionResult = {
   selectedPath: string | null
   selectedPaths: Set<string>
+  comparisonPair: readonly [TreeNode, TreeNode] | null
   setSingleSelectedPath: React.Dispatch<React.SetStateAction<string | null>>
   setSelectedPaths: (paths: Set<string>) => void
   resetSelection: () => void
@@ -133,7 +134,17 @@ export function useFileExplorerSelection(
     )
   }, [])
 
+  const { selectedPaths } = selectionState
+  const comparisonPair = useMemo((): UseFileExplorerSelectionResult['comparisonPair'] => {
+    if (selectedPaths.size !== 2) {
+      return null
+    }
+    const [left, right] = rowProjection.getRowsByPaths(selectedPaths)
+    return left && right && !left.isDirectory && !right.isDirectory ? [left, right] : null
+  }, [rowProjection, selectedPaths])
+
   return {
+    comparisonPair,
     selectedPath: selectionState.activePath,
     selectedPaths: selectionState.selectedPaths,
     setSingleSelectedPath,

@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Eye,
   File,
+  FileDiff,
   FilePlus,
   Files,
   FolderPlus,
@@ -69,6 +70,7 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'targetDepth'
   | 'selectionSize'
   | 'onViewFile'
+  | 'onCompareSelected'
   | 'onStartNew'
   | 'onStartRename'
   | 'onDuplicate'
@@ -97,6 +99,7 @@ export function FileExplorerRowContextMenu({
   targetDepth,
   selectionSize,
   onViewFile,
+  onCompareSelected,
   onCopyPaths,
   onCut,
   onCopy,
@@ -236,6 +239,12 @@ export function FileExplorerRowContextMenu({
         <ContextMenuItem onSelect={onViewFile}>
           <File />
           {t('auto.components.right.sidebar.FileExplorerRow.1d8e182c32', 'View File')}
+        </ContextMenuItem>
+      )}
+      {!node.isDirectory && onCompareSelected && (
+        <ContextMenuItem onSelect={onCompareSelected}>
+          <FileDiff />
+          {t('fileExplorer.compareSelected', 'Compare Selected')}
         </ContextMenuItem>
       )}
       {!node.isDirectory && activeWorktreeId && canOpenInOrcaBrowser && (

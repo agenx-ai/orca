@@ -12,6 +12,7 @@ import {
 } from '../types/open-file'
 import {
   canReuseLocalWslAlias,
+  fileComparisonId,
   getReusableOpenFileModes,
   isSameEditorOwner,
   matchesEditorMode,
@@ -84,17 +85,21 @@ export function applyOpenFileToState(
           ? null
           : (s.settings?.activeRuntimeEnvironmentId?.trim() ?? undefined)))
   const reusableOpenFileModes = getReusableOpenFileModes(file.mode)
-  const existing = s.openFiles.find(
-    (f) =>
-      !f.gitRevision &&
-      matchesEditorMode(f, reusableOpenFileModes) &&
-      isSameEditorOwner(f, worktreeId, runtimeEnvironmentId) &&
-      (f.filePath === file.filePath || canReuseLocalWslAlias(s, f, file, runtimeEnvironmentId))
+  const comparisonId = file.fileComparison && fileComparisonId(s, file.fileComparison)
+  const existing = s.openFiles.find((f) =>
+    comparisonId
+      ? f.id === comparisonId
+      : !f.gitRevision &&
+        !f.fileComparison &&
+        matchesEditorMode(f, reusableOpenFileModes) &&
+        isSameEditorOwner(f, worktreeId, runtimeEnvironmentId) &&
+        (f.filePath === file.filePath || canReuseLocalWslAlias(s, f, file, runtimeEnvironmentId))
   )
   // Already-open owner tabs outrank stale reopenId shapes; bare/namespaced drift otherwise points selection at no OpenFile.
-  const id = existing
-    ? existing.id
-    : options?.reopenId && !s.openFiles.some((candidate) => candidate.id === options.reopenId)
+  const id =
+    existing?.id ??
+    comparisonId ??
+    (options?.reopenId && !s.openFiles.some((candidate) => candidate.id === options.reopenId)
       ? options.reopenId
       : resolveEditorFileIdForOwner(
           s,
@@ -102,7 +107,7 @@ export function applyOpenFileToState(
           worktreeId,
           runtimeEnvironmentId,
           reusableOpenFileModes
-        )
+        ))
   const linkPlacement =
     linkIntent && resolveEditorLinkOpenPlacement(s, worktreeId, linkIntent, id, file.mode)
   if (linkPlacement?.kind === 'refused') {
