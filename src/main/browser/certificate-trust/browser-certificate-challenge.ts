@@ -1,5 +1,5 @@
 import type { BrowserCertificateFailure } from '../../../shared/browser/workspaces/browser-workspace-types'
-import { SUPPORTED_CERTIFICATE_ERROR_CODE } from './browser-certificate-identity'
+import { isProceedableCertificateError } from '../../../shared/browser/certificate-trust/browser-certificate-errors'
 
 export const CERTIFICATE_CHALLENGE_TTL_MS = 5 * 60_000
 export const MAX_PENDING_CERTIFICATE_CHALLENGES = 32
@@ -71,7 +71,7 @@ export function toBrowserCertificateFailure(
     error: challenge.error,
     origin: challenge.origin,
     displayHost: challenge.displayHost,
-    canProceed: challenge.errorCode === SUPPORTED_CERTIFICATE_ERROR_CODE,
+    canProceed: isProceedableCertificateError(challenge.error, challenge.errorCode),
     observedAt: challenge.observedAt
   }
 }
