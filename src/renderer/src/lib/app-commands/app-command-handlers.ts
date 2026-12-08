@@ -1,3 +1,4 @@
+import { requestSaveAllEditorFiles } from '@/components/editor/save/commands/editor-file-save-attempt'
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
@@ -130,6 +131,7 @@ export function createAppCommandHandlers(
       : false
 
   return new Map<KeybindingActionId, () => boolean>([
+    ['editor.saveAll', () => claim('editor.saveAll', requestSaveAllEditorFiles)],
     [
       'worktree.history.back',
       () => {

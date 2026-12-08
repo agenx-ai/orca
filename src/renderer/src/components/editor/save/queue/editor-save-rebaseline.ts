@@ -6,7 +6,10 @@ import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-con
 import { sameEditorSaveResource } from './editor-save-writer-view'
 import type { AppStoreApi } from './editor-save-queue-contract'
 import { writeEditorBuffer } from '@/store/slices/editor/buffers/editor-buffer-record'
-import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
+import {
+  editorBufferIdOfView,
+  editorBufferSiblingViewIds
+} from '@/store/slices/editor/buffers/editor-buffer-views'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getWrittenContentDiskSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
@@ -25,6 +28,42 @@ import {
   waitForEditorBaselineRestamp
 } from './editor-save-disk-precondition'
 import { noteEditorConflictReport } from '../../external-changes/editor-conflict-report-count'
+
+type BaselineReturn = { viewIds: ReadonlySet<string>; texts: Map<string, string> }
+const activeBaselineReturns = new Set<BaselineReturn>()
+
+export function captureEditorBaselineReturn(viewIds: readonly string[]): {
+  textFor: (viewId: string) => string | undefined
+  release: () => void
+} {
+  const capture = { viewIds: new Set(viewIds), texts: new Map<string, string>() }
+  activeBaselineReturns.add(capture)
+  return {
+    textFor: (viewId) => capture.texts.get(viewId),
+    release: () => {
+      activeBaselineReturns.delete(capture)
+    }
+  }
+}
+
+/** Undo to the old disk text clears the draft, but that text may diverge once a write lands. */
+export function clearEditorDraftForBaselineReturn(
+  state: AppState,
+  fileId: string,
+  content: string
+): void {
+  if (activeBaselineReturns.size > 0) {
+    const siblings = editorBufferSiblingViewIds(state, fileId)
+    for (const capture of activeBaselineReturns) {
+      if (siblings.some((id) => capture.viewIds.has(id))) {
+        for (const id of siblings) {
+          capture.texts.set(id, content)
+        }
+      }
+    }
+  }
+  state.clearEditorDraft(fileId)
+}
 
 export function setModelExternalMutation(
   state: AppState,
@@ -97,7 +136,8 @@ export function settleEditorRecordAfterWrite(
   viewIds: readonly string[],
   source: OpenFile,
   content: string,
-  discarded: boolean
+  discarded: boolean,
+  textForBaselineReturn?: (viewId: string) => string | undefined
 ): string[] {
   const resourceKey = editorSaveResourceKey(source, store.getState())
   const signature = getWrittenContentDiskSignature(content)
@@ -149,7 +189,10 @@ export function settleEditorRecordAfterWrite(
       seen.add(recordId)
       const siblings = editorModelSiblingTabs(state, file)
       const original = siblings.some((peer) => viewIds.includes(peer.id))
-      const draft = state.editorDrafts[file.id]
+      const currentDraft = state.editorDrafts[file.id]
+      const baselineReturn =
+        original && currentDraft === undefined ? textForBaselineReturn?.(file.id) : undefined
+      const draft = currentDraft ?? baselineReturn
       const isDirty = discarded
         ? file.isDirty
         : (draft === undefined ? !original && file.isDirty : draft !== content) ||
@@ -161,8 +204,12 @@ export function settleEditorRecordAfterWrite(
       const editorDrafts = { ...next.editorDrafts }
       for (const peer of siblings) {
         moved.push(peer)
-        if (!isDirty && !discarded) {
-          delete editorDrafts[peer.id]
+        if (!discarded) {
+          if (!isDirty) {
+            delete editorDrafts[peer.id]
+          } else if (baselineReturn !== undefined && draft !== undefined) {
+            editorDrafts[peer.id] = draft
+          }
         }
       }
       next = {

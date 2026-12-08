@@ -122,12 +122,19 @@ export function keepTabEditsOverExternalChange(file: OpenFile): void {
       return
     }
     // Move the shared model baseline once for all sibling views.
+    const recordTabs = editorModelSiblingTabs(current, liveFile)
     const moved = setEditorDiskBaseline(current, file.id, getDiskBaselineSignature(result.content))
+    // Comparison panes cache accepted disk text separately while continuing to show the draft.
+    for (const tab of recordTabs) {
+      if (tab.comparisonView) {
+        notifyEditorFileCacheStale(tab.id, result.content)
+      }
+    }
     // Dirty siblings share the kept text; revealing them must not reload disk.
     const modelDirty = isEditorModelDirty(current, liveFile)
     for (const tab of moved) {
       current.setExternalMutation(tab.id, null)
-      if (!modelDirty && current.editorDrafts[tab.id] === undefined) {
+      if (!tab.comparisonView && !modelDirty && current.editorDrafts[tab.id] === undefined) {
         notifyEditorFileCacheStale(tab.id)
       }
     }

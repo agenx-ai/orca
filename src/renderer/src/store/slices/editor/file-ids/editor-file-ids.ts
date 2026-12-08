@@ -145,6 +145,7 @@ export function resolveEditorFileIdForOwner(
       file.filePath === filePath &&
       !file.gitRevision &&
       !file.fileComparison &&
+      !file.comparisonView &&
       matchesEditorMode(file, modes) &&
       isSameEditorOwner(file, worktreeId, runtimeEnvironmentId)
   )
@@ -176,6 +177,7 @@ export function getOpenedEditFileIdAfterOpen(
   // A revision tab at the same path is a commit's content, never the file just opened.
   const isWorkingEdit = (file: OpenFile): boolean =>
     !file.gitRevision &&
+    !file.comparisonView &&
     file.filePath === filePath &&
     file.worktreeId === worktreeId &&
     file.mode === 'edit'

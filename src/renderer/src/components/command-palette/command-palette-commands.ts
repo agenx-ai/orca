@@ -31,7 +31,8 @@ import {
 const APP_COMMAND_ACTION_IDS = new Set<string>([
   ...PLUGIN_COMMAND_ALIAS_ACTION_IDS,
   'sidebar.childWorkspaces.toggle',
-  'view.plugins'
+  'view.plugins',
+  'editor.saveAll'
 ])
 
 // Digit ranges run one of many targets, held chords need a key release, and the palette is itself.

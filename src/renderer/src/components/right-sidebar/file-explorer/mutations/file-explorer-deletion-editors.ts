@@ -14,6 +14,8 @@ export type FileExplorerDeletionEditor = Pick<
   | 'runtimeEnvironmentId'
   | 'externalSshTargetId'
   | 'operationProvenance'
+  | 'fileComparison'
+  | 'comparisonView'
 >
 
 export function getFileExplorerDeletionEditors(
@@ -23,7 +25,11 @@ export function getFileExplorerDeletionEditors(
   route: FileExplorerOperationRoute
 ): FileExplorerDeletionEditor[] {
   return openFiles.filter((file) => {
-    if (!isPathEqualOrDescendant(file.filePath, deletedPath)) {
+    if (
+      file.fileComparison ||
+      (file.comparisonView && (!file.operationProvenance || file.comparisonView.sourceLost)) ||
+      !isPathEqualOrDescendant(file.filePath, deletedPath)
+    ) {
       return false
     }
     try {

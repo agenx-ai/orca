@@ -23,6 +23,8 @@ export function editorAutoSaveDueRecords(
     decided.add(key)
     const draft = state.editorDrafts[file.id]
     if (
+      // First save must go through naming, never write a draft to the placeholder in the background.
+      !file.isUntitled &&
       file.isDirty &&
       draft !== undefined &&
       // Why: suspension holds until the user picks a side via the banner (or saves manually).

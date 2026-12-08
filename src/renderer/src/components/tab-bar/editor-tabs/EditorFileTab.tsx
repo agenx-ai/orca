@@ -353,7 +353,7 @@ export default function EditorFileTab({
         )}
       </span>
       <EditorFileTabStatusSlot
-        isDirty={file.isDirty}
+        file={file}
         isPinned={isPinned}
         showsSelectionChrome={isActive}
         onClose={onClose}

@@ -1,6 +1,7 @@
 import type { OpenFile } from '../types/open-file'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import { resolveEditorModelOwner } from '@/components/editor/model-lifetime/identity/editor-model-owner'
+import { editorSshBufferGeneration } from '@/lib/editor/file-operations/editor-file-child-owner'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -58,7 +59,7 @@ export function editorBufferOwnerPathKey(filePath: string, owner: EditorPathOwne
   return editorBufferPathKey(filePath, isLocalWindowsEditorOwner(owner))
 }
 
-/** Null for nonedit/unresolved owners; SSH uses target identity plus guarded-save retarget checks. Unpinned runtime keys follow live proven pairing revisions; changed keys must rekey/join existing records, never discard them as fresh. */
+/** SSH keys include the captured generation; unpinned runtime keys follow proven pairing revisions. */
 export function editorBufferIdentityOf(
   file: Pick<
     OpenFile,
@@ -89,12 +90,14 @@ export function editorBufferIdentityOf(
         file.operationProvenance?.generation.runtimePairingRevision
       ) ?? null)
     : null
+  const sshGeneration = editorSshBufferGeneration(file.operationProvenance)
   return {
     key: JSON.stringify([
       environmentId,
       host.id,
       revisionRoot,
-      editorBufferOwnerPathKey(file.filePath, owner)
+      editorBufferOwnerPathKey(file.filePath, owner),
+      ...(sshGeneration === null ? [] : [sshGeneration])
     ]),
     environmentId
   }
@@ -104,6 +107,9 @@ export function editorSaveResourceKey(
   file: OpenFile,
   state: WorktreeOperationRouteState
 ): string | null {
+  if (file.comparisonSourceLost) {
+    return null
+  }
   const identity = editorBufferIdentityOf({ ...file, mode: 'edit' }, state)
   return identity
     ? JSON.stringify([file.mode, file.mirroredFromRuntimeSession === true, identity.key])

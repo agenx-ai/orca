@@ -99,6 +99,7 @@ export type KeybindingActionId =
   | 'editor.find'
   | 'editor.replace'
   | 'editor.save'
+  | 'editor.saveAll'
   | 'editor.markdownPreview'
   | 'editor.toggleWordWrap'
   | 'editor.toggleChangesView'

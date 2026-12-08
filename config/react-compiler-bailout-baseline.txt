@@ -104,7 +104,6 @@
 1 src/renderer/src/components/editor/markdown/navigation/VirtualMarkdownTableOfContents.tsx
 1 src/renderer/src/components/editor/monaco/use-plugin-syntax-language.ts
 1 src/renderer/src/components/editor/notebook/cells/IpynbCellEditor.tsx
-1 src/renderer/src/components/editor/panel/EditorPanelShell.tsx
 1 src/renderer/src/components/editor/panel/header/editor-header-file-rename.ts
 1 src/renderer/src/components/editor/plugin-editors/PluginCustomEditorFrame.tsx
 2 src/renderer/src/components/editor/review-note-delivery/ReviewNotesSendMenuContent.tsx

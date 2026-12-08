@@ -3,18 +3,15 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { attemptEditorFileSave, confirmEditorUtf8Conversion } from './editor-file-save-attempt'
 import { getEditorSaveTargetFile } from '../queue/editor-save-target'
-
-type UseEditorPanelSaveParams = {
-  activeFile: OpenFile | null
-  openFiles: OpenFile[]
-  requestRenameForFile: (fileId: string) => void
-}
+import { requestEditorUntitledSave } from '../../panel/untitled-rename/untitled-file-rename-request'
 
 export function useEditorPanelSave({
   activeFile,
-  openFiles,
-  requestRenameForFile
-}: UseEditorPanelSaveParams) {
+  openFiles
+}: {
+  activeFile: OpenFile | null
+  openFiles: OpenFile[]
+}) {
   // Why the bare context: panels rendered outside the provider (tests, isolated surfaces) just refuse.
   const confirm = useContext(ConfirmationDialogContext)
   const handleSaveForFile = useCallback(
@@ -27,7 +24,7 @@ export function useEditorPanelSave({
         return false
       }
       if (saveTargetFile.isUntitled) {
-        requestRenameForFile(saveTargetFile.id)
+        void requestEditorUntitledSave(saveTargetFile.id)
         return false
       }
       return attemptEditorFileSave(
@@ -35,7 +32,7 @@ export function useEditorPanelSave({
         confirm ? () => confirmEditorUtf8Conversion(confirm, saveTargetFile.filePath) : undefined
       )
     },
-    [confirm, openFiles, requestRenameForFile]
+    [confirm, openFiles]
   )
   const handleSave = useCallback(
     (content: string): Promise<boolean> => handleSaveForFile(activeFile, content),

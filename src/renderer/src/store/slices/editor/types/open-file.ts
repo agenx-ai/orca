@@ -58,6 +58,10 @@ export type OpenFile = {
   markdownPreviewAnchor?: string
   diffSource?: DiffSource
   fileComparison?: FileComparison
+  /** A working buffer view owned by a comparison, with no tab placement of its own. */
+  comparisonView?: { comparisonId: string; side: keyof FileComparison; sourceLost?: true }
+  /** Shared by every view of a comparison's lost source; never joins a replacement. */
+  comparisonSourceLost?: string
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot
   branchOldPath?: string
@@ -82,7 +86,7 @@ export type OpenFile = {
   /** Blocks saves while a restored tab's filesystem authority is being replaced. */
   pendingOwnerMigration?: boolean
   // Transient Orca move echo proof; survives atomic rekey, operationId supersedes prior verifications after re-move.
-  pendingSelfMoveEcho?: { operationId: string; targetPath: string }
+  pendingSelfMoveEcho?: { operationId: string; targetPath: string; verified?: true }
   /** Why: diff bodies are cached in EditorPanel; bump this on re-select so the panel refetches instead of reusing a stale snapshot. */
   diffContentReloadNonce?: number
   /** Why: bumping refetches clean tabs — the user's manual recovery when a remote watcher misses an external write. */

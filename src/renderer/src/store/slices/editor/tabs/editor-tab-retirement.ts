@@ -1,4 +1,5 @@
 import { closedEditorTabOrder } from '../closing/recently-closed-editor-tabs'
+import { closedEditorFileSnapshot } from '../closing/closed-editor-file-snapshot'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../../types'
 import type { EditorSet, EditorGet } from '../types/editor-set-get'
@@ -52,12 +53,12 @@ export function editorTabsRetirement(
         ) {
           continue
         }
-        const { id, isDirty: _dirty, mirroredFromRuntimeSession: _mirrored, ...snapshot } = file
+        const snapshot = closedEditorFileSnapshot(file)
         if (history === state.recentlyClosedEditorTabsByWorktree) {
           history = { ...history }
         }
         history[tab.worktreeId] = [
-          { ...snapshot, reopenId: id, ...(position ? { position } : {}) },
+          { ...snapshot, reopenId: file.id, ...(position ? { position } : {}) },
           ...(history[tab.worktreeId] ?? [])
         ].slice(0, MAX_RECENT_CLOSED_EDITOR_TABS)
         counts.set(tab.worktreeId, (counts.get(tab.worktreeId) ?? 0) + 1)

@@ -2,6 +2,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import '@/lib/editor/file-operations/editor-file-operation-owner'
 import { resolveEditorOwnerRoute } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { editorSshBufferGeneration } from '@/lib/editor/file-operations/editor-file-child-owner'
 import {
   isDetachedEditorBufferId,
   type EditorBufferViewIndex
@@ -67,8 +68,11 @@ export function getEditorModelOwnerKey(
     return JSON.stringify(['revision', file.gitRevision.oid, ownerKey])
   }
   const recordId = state.editorBufferIdOf?.[file.id]
+  const sshGeneration = editorSshBufferGeneration(file.operationProvenance)
+  const bufferOwnerKey =
+    sshGeneration === null ? ownerKey : JSON.stringify([ownerKey, sshGeneration])
   // Detached records need separate models from their file’s other record; retain host ownership to isolate identical record IDs across hosts.
   return recordId !== undefined && isDetachedEditorBufferId(recordId)
-    ? JSON.stringify(['detached', recordId, ownerKey])
-    : ownerKey
+    ? JSON.stringify(['detached', recordId, bufferOwnerKey])
+    : bufferOwnerKey
 }

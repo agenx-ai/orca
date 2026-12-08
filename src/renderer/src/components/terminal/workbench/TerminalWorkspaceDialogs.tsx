@@ -1,4 +1,7 @@
+import { useShallow } from 'zustand/react/shallow'
 import { basename } from '../../../lib/path'
+import { useAppStore } from '@/store/index'
+import { editorClosingDirtyViews } from '@/store/slices/editor/tabs/editor-tab-close-target'
 import {
   Dialog,
   DialogContent,
@@ -22,12 +25,20 @@ export function TerminalWorkspaceDialogs({
     handleSaveDialogCancel,
     handleSaveDialogDiscard,
     handleSaveDialogSave,
+    queuedEditorCloseTabId,
     saveDialogFile,
     saveDialogFileId,
     setWindowCloseDialogOpen,
     windowCloseDialogKind,
     windowCloseDialogOpen
   } = controller
+  const comparisonId = saveDialogFile?.fileComparison ? saveDialogFile.id : undefined
+  const closingTabId = comparisonId ? queuedEditorCloseTabId(comparisonId) : undefined
+  const closingSides = useAppStore(
+    useShallow((state) =>
+      comparisonId ? editorClosingDirtyViews(state, comparisonId, closingTabId) : []
+    )
+  )
   const cancelWindowClose = (): void => {
     setWindowCloseDialogOpen(false)
     window.api.ui.cancelWindowClose()
@@ -47,15 +58,41 @@ export function TerminalWorkspaceDialogs({
             <DialogTitle className="text-sm">
               {t('auto.components.Terminal.21295c6b8c', 'Unsaved Changes')}
             </DialogTitle>
-            <DialogDescription className="text-xs">
-              {saveDialogFile
-                ? t(
-                    'auto.components.Terminal.61ed600d29',
-                    '"{{value0}}" has unsaved changes. Do you want to save before closing?',
-                    { value0: basename(saveDialogFile.relativePath) }
-                  )
-                : t('auto.components.Terminal.46e08bc5c8', 'This file has unsaved changes.')}
-            </DialogDescription>
+            {comparisonId ? (
+              <DialogDescription asChild size="compact">
+                <div className="space-y-2">
+                  <p>
+                    {t(
+                      'editor.fileComparison.closeUnsaved',
+                      'Do you want to save the unsaved changes before closing the comparison?'
+                    )}
+                  </p>
+                  <ul className="space-y-1 font-mono break-all">
+                    {closingSides.map((side) => (
+                      <li key={side.id}>
+                        {side.comparisonView?.side === 'left'
+                          ? t('editor.fileComparison.left', 'Left: {{path}}', {
+                              path: side.filePath
+                            })
+                          : t('editor.fileComparison.right', 'Right: {{path}}', {
+                              path: side.filePath
+                            })}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </DialogDescription>
+            ) : (
+              <DialogDescription className="text-xs">
+                {saveDialogFile
+                  ? t(
+                      'auto.components.Terminal.61ed600d29',
+                      '"{{value0}}" has unsaved changes. Do you want to save before closing?',
+                      { value0: basename(saveDialogFile.relativePath) }
+                    )
+                  : t('auto.components.Terminal.46e08bc5c8', 'This file has unsaved changes.')}
+              </DialogDescription>
+            )}
           </DialogHeader>
           <DialogFooter className="gap-2">
             <Button type="button" variant="outline" size="sm" onClick={handleSaveDialogCancel}>

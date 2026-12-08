@@ -37,10 +37,14 @@ export const EDITOR_COMMAND_ACTIONS: Partial<
     )
     return true
   },
-  // Registered editors are plain file editors, which wrap by `editorWordWrap`.
-  'editor.toggleWordWrap': () => {
-    const { settings, updateSettings } = useAppStore.getState()
-    void updateSettings({ editorWordWrap: settings?.editorWordWrap === false })
+  'editor.toggleWordWrap': ({ fileId }) => {
+    const { openFiles, settings, updateSettings } = useAppStore.getState()
+    const comparison = openFiles.find((file) => file.id === fileId)?.fileComparison
+    void updateSettings(
+      comparison
+        ? { diffWordWrap: settings?.diffWordWrap !== true }
+        : { editorWordWrap: settings?.editorWordWrap === false }
+    )
     return true
   }
 }

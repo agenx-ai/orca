@@ -58,6 +58,8 @@ export type EditorSaveQuiesceDetail = EditorSaveQuiesceTarget & {
 export type EditorSaveFileTarget = {
   fileId: string
   fallbackContent?: string
+  /** The pane asking to save, not the ordinary model shared by the file's other views. */
+  comparisonModelUri?: string
   /** Only the conflict banner's Overwrite sets this. */
   overwrite?: true
   /** Only the user's confirmation to replace a non-UTF-8 file's unreadable characters sets this. */
@@ -112,7 +114,7 @@ export function isExternalReloadableEditorTab(file: OpenFile): boolean {
 
 export function canAutoSaveOpenFile(file: OpenFile): boolean {
   // Never autosave provider-owned transcripts or CSV preview placeholders; either can overwrite content the editor does not own.
-  if (file.readOnly === true || file.csvPreviewOnly === true) {
+  if (file.readOnly === true || file.csvPreviewOnly === true || file.comparisonSourceLost) {
     return false
   }
   // Only edit and unstaged single-file diffs have one write target; multi-file surfaces need separate save coordination.
@@ -126,11 +128,16 @@ export function canAutoSaveOpenFile(file: OpenFile): boolean {
 export function isAutosaveSuspendedForFile(
   file: Pick<
     OpenFile,
-    'externalMutation' | 'pendingOwnerMigration' | 'filePath' | 'runtimeEnvironmentId'
+    | 'externalMutation'
+    | 'pendingOwnerMigration'
+    | 'filePath'
+    | 'runtimeEnvironmentId'
+    | 'comparisonView'
   >
 ): boolean {
   return (
     file.externalMutation === 'changed' ||
+    file.comparisonView?.sourceLost === true ||
     file.pendingOwnerMigration === true ||
     isAutosavePausedForNonUtf8File(file)
   )

@@ -24536,9 +24536,16 @@
   },
   "editor": {
     "fileComparison": {
+      "sourceLost": "文件已移动或删除。重新打开比较前，请复制尚未保存的修改。",
+      "saveAll": "全部保存",
       "left": "左侧：{{path}}",
       "right": "右侧：{{path}}",
-      "title": "{{left}} ↔ {{right}}"
+      "title": "{{left}} ↔ {{right}}",
+      "closeUnsaved": "关闭比较前，要保存以下未保存的更改吗？"
+    },
+    "saveAll": {
+      "conflicts": "全部保存：已保存 {{saved}}/{{total}} 项。存在独立草稿的文件已跳过，请分别保存。",
+      "incomplete": "全部保存：已保存 {{saved}}/{{total}} 项。"
     },
     "richMarkdown": {
       "tooLarge": "文件大小超过富文本编辑的 {{limit}} 上限，已改用源码模式显示",

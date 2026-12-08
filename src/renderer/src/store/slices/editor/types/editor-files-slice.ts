@@ -169,7 +169,7 @@ export type EditorFilesSlice = {
   setLastKnownDiskSignature: (fileId: string, signature: string | undefined) => void
   /** Host grant for a file outside every workspace; grants lapse, so reads and saves renew them. */
   setTerminalArtifactGrant: (fileId: string, grantId: string) => void
-  clearSelfMoveEcho: (fileId: string) => void
+  settleSelfMoveEcho: (fileId: string, consume: boolean) => void
   /** Atomically migrate path/ID-keyed editor state without close/reopen; stale/colliding moves leave state unchanged. */
   rekeyOpenFilesForPathChange: (args: {
     rekeys: readonly OpenFilePathRekey[]

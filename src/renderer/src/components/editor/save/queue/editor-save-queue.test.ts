@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import {
+  beginEditorPathMove,
+  settleEditorPathMove
+} from '../../file-ownership/editor-path-move-inflight'
 import { getWrittenContentDiskSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import { ORCA_EDITOR_FILE_CACHE_STALE_EVENT } from '../../autosave/editor-autosave'
 import { createEditorSaveQueue } from './editor-save-queue'
@@ -143,6 +148,53 @@ describe('editor save queue: one running and one queued save per record', () => 
     expect(await queued).toBe('written')
     expect(disk.files.get(PATH)).toBe('ab')
     expect(file('a').isDirty).toBe(false)
+  })
+
+  it('keeps a comparison draft off a replacement at the old path and saves at the confirmed new path', async () => {
+    const movedPath = '/repo/moved.ts'
+    const rightPath = '/repo/right.ts'
+    disk.files.set(PATH, 'left baseline')
+    disk.files.set(rightPath, 'right baseline')
+    const state = store.getState()
+    const operationProvenance = captureEditorFileOperationProvenance(state, 'wt-1', null, true)
+    const left = { ...tab('unused'), runtimeEnvironmentId: null, operationProvenance }
+    const right = { ...left, filePath: rightPath, relativePath: 'right.ts' }
+    const comparisonId = state.openFile({ ...right, mode: 'diff', fileComparison: { left, right } })
+    const view = store
+      .getState()
+      .openFiles.find(
+        (f) => f.comparisonView?.comparisonId === comparisonId && f.comparisonView.side === 'left'
+      )!
+    state.setLastKnownDiskSignature(view.id, getWrittenContentDiskSignature('left baseline'))
+    edit(view.id, 'left draft')
+    expect(store.getState().editorDrafts.a).toBe('left draft')
+
+    beginEditorPathMove({
+      operationId: 'test-compare-move',
+      worktreeId: 'wt-1',
+      runtimeEnvironmentId: null,
+      sourcePaths: [PATH]
+    })
+    try {
+      disk.files.set(movedPath, 'left baseline')
+      // Even a replacement with identical bytes is the wrong write target during a move.
+      expect(await queue.queueSave(file(view.id), 'left draft')).toBe('blocked-stale')
+      expect(disk.files.get(PATH)).toBe('left baseline')
+      const rekeys = [view.id, 'a'].map((oldFileId) => ({
+        oldFileId,
+        newFileId: oldFileId === view.id ? view.id : movedPath,
+        oldFilePath: PATH,
+        newFilePath: movedPath,
+        newRelativePath: 'moved.ts'
+      }))
+      expect(state.rekeyOpenFilesForPathChange({ rekeys })).toEqual({ ok: true })
+    } finally {
+      settleEditorPathMove('test-compare-move')
+    }
+    expect(await queue.queueSave(file(view.id), 'left draft')).toBe('written')
+    expect(disk.files.get(PATH)).toBe('left baseline')
+    expect(disk.files.get(movedPath)).toBe('left draft')
+    expect(disk.files.get(rightPath)).toBe('right baseline')
   })
 
   it('refreshes a clean edit peer when an unstaged diff tab saves the same file', async () => {

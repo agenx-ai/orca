@@ -1,19 +1,15 @@
 import { Suspense, type JSX, type Ref } from 'react'
-import { useAppStore } from '@/store/index'
-import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
+import type { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { EditorContent } from '../EditorContent'
 import { EditorPanelHeader } from './header/EditorPanelHeader'
-import { UntitledFileRenameDialog } from './untitled-rename/UntitledFileRenameDialog'
 import type { getEditorPanelRenderModel } from './editor-panel-render-model'
 import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
 import type { EditorToggleValue } from '../view-mode/EditorViewToggle'
 import { shouldShowEditorPanelHeader } from './header/editor-header'
 import { isMonacoSourceView } from '../revision-history/monaco-source-view'
-import { getUntitledFileRoot } from './untitled-rename/untitled-file-rename-path'
 import { useTranslate } from '@/i18n/use-translate'
 import type { ArtifactWriteRequest } from '../../../../../shared/artifacts/artifacts'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { EditorReloadUi } from '../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
 
 type EditorPanelRenderModel = ReturnType<typeof getEditorPanelRenderModel>
@@ -34,9 +30,6 @@ type EditorPanelShellProps = {
   diffContents: Record<string, DiffContent>
   editorDrafts: Record<string, string>
   pendingEditorReveal: ReturnType<typeof useAppStore.getState>['pendingEditorReveal']
-  renameDialogFile: OpenFile | null
-  renameError: string | null
-  disableRenameBrowse: boolean
   onCopyPath: () => void
   onOpenDiffTargetFile: (preferredMarkdownViewMode?: 'rich' | 'source', revealLine?: number) => void
   onOpenPreview: () => void
@@ -55,8 +48,6 @@ type EditorPanelShellProps = {
   onReloadContent: (file: OpenFile) => void
   onReloadFromDisk: (ui?: EditorReloadUi) => void
   onCloseMarkdownTableOfContents: () => void
-  onCloseRenameDialog: () => void
-  onRenameConfirm: (newRelPath: string) => Promise<void>
   markdownAnnotationsEnabled: boolean
 }
 
@@ -76,9 +67,6 @@ export function EditorPanelShell({
   diffContents,
   editorDrafts,
   pendingEditorReveal,
-  renameDialogFile,
-  renameError,
-  disableRenameBrowse,
   onCopyPath,
   onOpenDiffTargetFile,
   onOpenPreview,
@@ -97,8 +85,6 @@ export function EditorPanelShell({
   onReloadContent,
   onReloadFromDisk,
   onCloseMarkdownTableOfContents,
-  onCloseRenameDialog,
-  onRenameConfirm,
   markdownAnnotationsEnabled
 }: EditorPanelShellProps): JSX.Element {
   return (
@@ -181,25 +167,6 @@ export function EditorPanelShell({
           markdownAnnotationsEnabled={markdownAnnotationsEnabled}
         />
       </Suspense>
-      <UntitledFileRenameDialog
-        open={renameDialogFile !== null}
-        currentName={renameDialogFile?.relativePath ?? ''}
-        worktreePath={
-          renameDialogFile
-            ? getUntitledFileRoot(
-                renameDialogFile,
-                findFirstIndexedWorktree(
-                  selectWorktreesByRepo(useAppStore.getState()),
-                  renameDialogFile.worktreeId
-                )?.path
-              )
-            : ''
-        }
-        disableBrowse={disableRenameBrowse}
-        externalError={renameError}
-        onClose={onCloseRenameDialog}
-        onConfirm={onRenameConfirm}
-      />
     </div>
   )
 }

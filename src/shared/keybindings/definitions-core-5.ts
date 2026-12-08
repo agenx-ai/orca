@@ -2,6 +2,14 @@ import type { KeybindingDefinition } from './types'
 import { platformBindings } from './definitions-support'
 
 export const KEYBINDING_DEFINITION_CORE_5: readonly KeybindingDefinition[] = [
+  {
+    id: 'editor.saveAll',
+    title: 'Save All',
+    group: 'Editors',
+    scope: 'global',
+    searchKeywords: ['editor', 'save all'],
+    defaultBindings: platformBindings([])
+  },
   // Why: VS Code's Show All Commands chord; Monaco keeps F1 for its own editor command list.
   // Yield the new default if the user already bound Mod+Shift+P to another action.
   {

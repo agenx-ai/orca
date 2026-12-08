@@ -12,6 +12,10 @@ import {
 } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { isCodeViewTab, type EditorSaveTrigger } from './editor-save-disk-precondition'
 import { canAutoSaveOpenFile } from '../../autosave/editor-autosave'
+import {
+  hasActiveEditorPathMoves,
+  isActiveMoveSourcePath
+} from '../../file-ownership/editor-path-move-inflight'
 import { captureEditorDiscardGeneration } from '../flush/editor-discard-epoch'
 
 export function sameEditorSaveResource(state: AppState, source: OpenFile, view: OpenFile): boolean {
@@ -46,7 +50,7 @@ export function firstEditorSaveWriter(
     trigger === 'autosave' ? canAutoSaveOpenFile(view) : isEditorWritableView(view)
   for (const viewId of viewIds) {
     const view = views.find((openFile) => openFile.id === viewId)
-    if (view && mayWrite(view) && hasCurrentProvenance(state, view)) {
+    if (view && !view.comparisonSourceLost && mayWrite(view) && hasCurrentProvenance(state, view)) {
       return view
     }
   }
@@ -131,4 +135,47 @@ export function captureEditorSaveRequest(
     recordId,
     discardGeneration: captureEditorDiscardGeneration(recordId)
   }
+}
+
+export function canContinueEditorComparisonSave(
+  state: AppState,
+  writer: OpenFile,
+  request: EditorSaveRequest,
+  source: OpenFile
+): boolean {
+  if (
+    writer.comparisonSourceLost ||
+    request.discardGeneration.sourceLost ||
+    state.openFiles.some(
+      (file) =>
+        file.comparisonView &&
+        request.viewIds.includes(file.id) &&
+        !sameEditorSaveResource(state, source, file)
+    )
+  ) {
+    return false
+  }
+  if (source.comparisonView) {
+    const requested = state.openFiles.find((file) => file.id === request.fileId)
+    if (
+      !requested?.comparisonView ||
+      editorBufferIdOfView(state, writer.id) !== request.recordId ||
+      requested.comparisonView.sourceLost ||
+      writer.externalMutation === 'deleted' ||
+      writer.externalMutation === 'renamed' ||
+      (requested.pendingSelfMoveEcho && !requested.pendingSelfMoveEcho.verified)
+    ) {
+      return false
+    }
+  }
+  if (!hasActiveEditorPathMoves()) {
+    return true
+  }
+  const views = new Set(editorBufferSiblingViewIds(state, writer.id))
+  return !state.openFiles.some(
+    (view) =>
+      views.has(view.id) &&
+      view.comparisonView &&
+      isActiveMoveSourcePath(view.worktreeId, view.runtimeEnvironmentId, view.filePath)
+  )
 }

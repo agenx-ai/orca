@@ -73,7 +73,9 @@ export function useTerminalWindowLifecycle(
           const dirtyFiles = useAppStore.getState().openFiles.filter((file) => file.isDirty)
           if (dirtyFiles.length > 0) {
             queueEditorCloseRequests(
-              dirtyFiles.map((file) => file.id),
+              Array.from(
+                new Set(dirtyFiles.map((file) => file.comparisonView?.comparisonId ?? file.id))
+              ),
               pendingClose
             )
             return

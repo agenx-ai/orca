@@ -85,6 +85,26 @@ export function rekeyOpenFilesPatch(
     }
   })
 
+  for (const moved of nextOpenFiles) {
+    if (!moved.comparisonView || !rekeyByOldId.has(moved.id)) {
+      continue
+    }
+    const { comparisonId, side } = moved.comparisonView
+    const parentIndex = nextOpenFiles.findIndex((file) => file.id === comparisonId)
+    const parent = nextOpenFiles[parentIndex]
+    if (parent?.fileComparison) {
+      const { filePath, relativePath, language } = moved
+      nextOpenFiles[parentIndex] = {
+        ...parent,
+        ...(side === 'right' ? { filePath, relativePath, language } : {}),
+        fileComparison: {
+          ...parent.fileComparison,
+          [side]: { ...parent.fileComparison[side], filePath, relativePath, language }
+        }
+      }
+    }
+  }
+
   const activeFileIdByWorktree: Record<string, string | null> = {}
   for (const [wtId, activeId] of Object.entries(s.activeFileIdByWorktree)) {
     activeFileIdByWorktree[wtId] = activeId ? (migrations.get(activeId) ?? activeId) : activeId
@@ -93,7 +113,11 @@ export function rekeyOpenFilesPatch(
   // Partition by each file’s workspace; same paths can be open in multiple workspaces with independent tab/group state.
   const migrationsByWorktree: Record<string, Map<string, string>> = {}
   for (const rekey of rekeys) {
-    const wtId = openById.get(rekey.oldFileId)!.worktreeId
+    const source = openById.get(rekey.oldFileId)!
+    if (source.comparisonView) {
+      continue
+    }
+    const wtId = source.worktreeId
     ;(migrationsByWorktree[wtId] ??= new Map()).set(rekey.oldFileId, rekey.newFileId)
   }
 

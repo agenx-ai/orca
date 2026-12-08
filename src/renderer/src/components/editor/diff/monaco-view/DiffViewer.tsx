@@ -15,15 +15,11 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { applyDiffEditorLineNumberOptions } from './diff-editor-line-number-options'
 import { isDiffComment } from '@/lib/source-control/review/comments/diff-comment-compat'
-import {
-  installEditorSaveShortcut,
-  installMonacoEditorFindShortcut
-} from '../../commands/editor-shortcuts'
 import { LargeDiffFallback } from '../large-files/LargeDiffFallback'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import { useDiffViewerLargeDiffLifecycle } from '../large-files/useDiffViewerLargeDiffLifecycle'
 import { useDiffViewerFirstChangeAutoScroll } from './useDiffViewerFirstChangeAutoScroll'
-import { getDiffViewerLargeDiffSaveAction } from '../large-files/diff-viewer-large-diff-save-action'
+import { getDiffViewerLargeDiffSaveActions } from '../large-files/diff-viewer-large-diff-save-action'
 import type { DiffViewerProps } from './diff-viewer-props'
 import { syncDiffEditorOriginalWordWrap } from './diff-editor-word-wrap-options'
 import { restoreDiffViewStateWhileLayoutSettles } from './diff-view-state-restore'
@@ -33,7 +29,7 @@ import { applyModelLanguage } from '@/lib/monaco-languages/plugin-syntax-editor-
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { cn } from '@/lib/class-names'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
-import { syncKeptDiffModelsOnMount, useDiffFileResources } from './diff-kept-model-content-sync'
+import { useDiffFileResources } from './diff-kept-model-content-sync'
 import { useDiffEditorOptions } from './useDiffEditorOptions'
 import { useDiffHunkStaging } from '../hunk-staging/use-diff-hunk-staging'
 
@@ -57,13 +53,12 @@ export default function DiffViewer(props: DiffViewerProps): React.JSX.Element {
     commentableLineNumbers,
     addLineCommentLabel,
     addLineCommentPlaceholder,
-    onContentChange,
     onSave,
     largeDiffRenderLimit,
-    largeDiffSaveContentAvailable,
     originalConversionFailed,
     disableRevert,
-    hunkStaging
+    hunkStaging,
+    fileComparisonEditing
   } = props
   const t = useTranslate()
   const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
@@ -75,8 +70,6 @@ export default function DiffViewer(props: DiffViewerProps): React.JSX.Element {
   )
   const addDiffComment = useAppStore((s) => s.addDiffComment)
   const deleteDiffComment = useAppStore((s) => s.deleteDiffComment)
-  const { language, originalLanguage, originalFilePath, originalPropsRef, propsRef } =
-    useDiffFileResources(props)
   const updateDiffComment = useAppStore((s) => s.updateDiffComment)
   const scrollToDiffCommentId = useAppStore((s) => s.scrollToDiffCommentId)
   const setScrollToDiffCommentId = useAppStore((s) => s.setScrollToDiffCommentId)
@@ -94,16 +87,34 @@ export default function DiffViewer(props: DiffViewerProps): React.JSX.Element {
   useLayoutEffect(() => {
     diffWordWrapRef.current = diffWordWrap
   }, [diffWordWrap])
-  const [modifiedEditor, setModifiedEditor] = useState<editor.ICodeEditor | null>(null)
+  const [mountedDiff, setMountedDiff] = useState<editor.IStandaloneDiffEditor | null>(null)
+  const modifiedEditor = mountedDiff?.getModifiedEditor() ?? null
+  const {
+    language,
+    originalLanguage,
+    originalFilePath,
+    originalPropsRef,
+    propsRef,
+    syncModelsOnMount
+  } = useDiffFileResources(props, mountedDiff)
   useEffect(() => {
-    const models = diffEditorRef.current?.getModel()
+    const models = mountedDiff?.getModel()
     applyModelLanguage([models?.original], originalLanguage ?? language)
     applyModelLanguage([models?.modified], language)
-  }, [modifiedEditor, language, originalLanguage])
+  }, [mountedDiff, language, originalLanguage])
 
+  // Growing an open comparison must not dispose the panes and their undo history mid-edit.
+  const [comparisonRenderLimit] = useState(() =>
+    fileComparisonEditing
+      ? getLargeDiffRenderLimit({ originalContent, modifiedContent })
+      : undefined
+  )
   const renderLimit = useMemo(
-    () => largeDiffRenderLimit ?? getLargeDiffRenderLimit({ originalContent, modifiedContent }),
-    [largeDiffRenderLimit, originalContent, modifiedContent]
+    () =>
+      comparisonRenderLimit ??
+      largeDiffRenderLimit ??
+      getLargeDiffRenderLimit({ originalContent, modifiedContent }),
+    [comparisonRenderLimit, largeDiffRenderLimit, originalContent, modifiedContent]
   )
   const hasLineCommentAction = Boolean(worktreeId || onAddLineComment)
 
@@ -216,14 +227,12 @@ export default function DiffViewer(props: DiffViewerProps): React.JSX.Element {
     if (fallenBackEditor) {
       unregisterDiffEditor(fallenBackEditor)
     }
-    setModifiedEditor(null)
+    setMountedDiff(null)
   }, [unregisterDiffEditor])
 
   const onSaveRef = useRef(onSave)
-  const onContentChangeRef = useRef(onContentChange)
   useLayoutEffect(() => {
     onSaveRef.current = onSave
-    onContentChangeRef.current = onContentChange
   })
 
   const revertDisabled = Boolean(originalConversionFailed) || Boolean(disableRevert)
@@ -295,15 +304,15 @@ export default function DiffViewer(props: DiffViewerProps): React.JSX.Element {
         viewStateRestoreRef.current = null
         unregisterDiffEditor(diffEditor)
         diffEditorRef.current = null
-        setModifiedEditor(null)
+        setMountedDiff(null)
       })
       diffEditor.onDidDispose(preserveDiffViewStateAcrossModelSwaps(diffEditor).dispose)
       // Before the content listener attaches, so reconciling never reads as a user edit.
-      syncKeptDiffModelsOnMount(diffEditor, propsRef)
+      syncModelsOnMount(diffEditor)
 
       setupCopy(originalEditor, monaco, originalFilePath, originalPropsRef)
       setupCopy(modifiedEditor, monaco, filePath, propsRef)
-      setModifiedEditor(modifiedEditor)
+      setMountedDiff(diffEditor)
 
       // Restore cursor and selection across both panes alongside scroll.
       const savedViewState = diffViewStateCache.get(modelKey)
@@ -312,34 +321,20 @@ export default function DiffViewer(props: DiffViewerProps): React.JSX.Element {
         : null
       // Auto-scroll runs separately after decorator view zones mount.
 
-      if (editable) {
-        const cleanupSaveShortcut = installEditorSaveShortcut(
-          modifiedEditor.getContainerDomNode(),
-          () => {
-            onSaveRef.current?.(modifiedEditor.getValue())
-          }
-        )
-        const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(originalEditor)
-        const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modifiedEditor)
-
-        const modelContentSub = modifiedEditor.onDidChangeModelContent(() => {
-          onContentChangeRef.current?.(modifiedEditor.getValue())
-        })
-        modifiedEditor.onDidDispose(() => {
-          // Shortcut bridges and model subscriptions belong to this diff instance.
-          cleanupSaveShortcut()
-          cleanupOriginalFindShortcut()
-          cleanupModifiedFindShortcut()
-          modelContentSub.dispose()
-        })
-
-        modifiedEditor.focus()
-      } else {
-        diffEditor.focus()
+      if (
+        !propsRef.current.fileComparisonEditing ||
+        propsRef.current.fileComparisonEditing.active
+      ) {
+        if (editable) {
+          modifiedEditor.focus()
+        } else {
+          diffEditor.focus()
+        }
       }
     },
     [
       editable,
+      syncModelsOnMount,
       setupCopy,
       modelKey,
       originalFilePath,
@@ -388,7 +383,8 @@ export default function DiffViewer(props: DiffViewerProps): React.JSX.Element {
 
   const editorOptions = useDiffEditorOptions({
     language,
-    editable,
+    editable: editable && !fileComparisonEditing?.modified.readOnly,
+    originalEditable: fileComparisonEditing && !fileComparisonEditing.original.readOnly,
     sideBySide,
     allowInlineFallback,
     diffWordWrap,
@@ -402,15 +398,7 @@ export default function DiffViewer(props: DiffViewerProps): React.JSX.Element {
           <LargeDiffFallback
             filePath={relativePath}
             renderLimit={renderLimit}
-            action={getDiffViewerLargeDiffSaveAction(
-              {
-                editable,
-                modifiedContent,
-                onSave,
-                saveContentAvailable: largeDiffSaveContentAvailable
-              },
-              t
-            )}
+            actions={getDiffViewerLargeDiffSaveActions(props, t)}
           />
         ) : (
           <DiffEditor
@@ -422,8 +410,9 @@ export default function DiffViewer(props: DiffViewerProps): React.JSX.Element {
             )}
             language={language}
             originalLanguage={originalLanguage}
-            original={originalContent}
-            modified={modifiedContent}
+            // The wrapper resets original undo history on every prop change.
+            original={props.fileComparisonEditing ? '' : originalContent}
+            modified={props.fileComparisonEditing ? '' : modifiedContent}
             theme={monacoTheme}
             onMount={handleMount}
             // Tab-owned models preserve modified undo across Changes-mode HEAD rotations.

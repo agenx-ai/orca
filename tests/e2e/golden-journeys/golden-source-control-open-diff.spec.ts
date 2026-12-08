@@ -47,6 +47,14 @@ test('@golden opens an unstaged file diff from Source Control', async ({
     `${realpathSync(path.join(fixture.worktreePath, GOLDEN_CHANGED_PATH)).replaceAll('\\', '/')} (diff)`
   )
 
+  const original = orcaPage
+    .locator('.original-in-monaco-diff-editor .view-line')
+    .filter({ hasText: GOLDEN_REMOVED_LINE })
+  await original.click({ force: true })
+  await orcaPage.keyboard.press('End')
+  await orcaPage.keyboard.insertText('cannot edit Git original')
+  await expect(original).not.toContainText('cannot edit Git original')
+
   const probe = orcaPage.getByRole('button', { name: /Source Control/ })
   await probe.focus()
   await expect(probe).toBeFocused()

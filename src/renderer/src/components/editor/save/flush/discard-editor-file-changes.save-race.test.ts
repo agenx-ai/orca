@@ -7,6 +7,7 @@ import {
   discardEditorFileChangesAndClose
 } from './discard-editor-file-changes'
 import { registerPendingEditorFlush } from './editor-pending-flush'
+import { editorClosingDirtyViews } from '@/store/slices/editor/tabs/editor-tab-close-target'
 
 import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
 import type * as MutationClient from '@/runtime/files/mutations/runtime-file-mutation-client'
@@ -187,6 +188,39 @@ describe("Don't Save against running and queued saves", () => {
     await requestEditorFileSave({ fileId: PATH })
 
     expect(disk.files.get(PATH)).toBe('fresh')
+  })
+
+  it('discards only the comparison sides that lose their last view', async () => {
+    const file = store.getState().openFiles[0]
+    const left = {
+      ...file,
+      filePath: '/repo/left/a.ts',
+      relativePath: 'left/a.ts',
+      runtimeEnvironmentId: null,
+      operationProvenance: file.operationProvenance!
+    }
+    const right = { ...left, filePath: '/repo/right/a.ts', relativePath: 'right/a.ts' }
+    const state = store.getState()
+    const comparisonId = state.openFile({ ...right, mode: 'diff', fileComparison: { left, right } })
+    const sides = store
+      .getState()
+      .openFiles.filter((view) => view.comparisonView?.comparisonId === comparisonId)
+    const pathsBeingClosed = () =>
+      editorClosingDirtyViews(store.getState(), comparisonId).map((view) => view.filePath)
+
+    state.setEditorDraft(sides[0].id, 'left draft')
+    state.markFileDirty(sides[0].id, true)
+    expect(pathsBeingClosed()).toEqual(['/repo/left/a.ts'])
+    state.setEditorDraft(sides[1].id, 'right draft')
+    state.markFileDirty(sides[1].id, true)
+    expect(pathsBeingClosed()).toEqual(['/repo/left/a.ts', '/repo/right/a.ts'])
+
+    const regularRight = state.openFile(right)
+    expect(pathsBeingClosed()).toEqual(['/repo/left/a.ts'])
+    await discardEditorFileChangesAndClose(comparisonId)
+    expect(store.getState().editorDrafts[regularRight]).toBe('right draft')
+    expect(store.getState().openFiles.some((view) => view.id === comparisonId)).toBe(false)
+    expect(written()).toEqual([])
   })
 
   it('a view republishing the dropped text during the drain gets no autosave', async () => {

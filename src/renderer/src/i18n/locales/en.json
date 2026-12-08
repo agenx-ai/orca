@@ -779,9 +779,16 @@
   },
   "editor": {
     "fileComparison": {
+      "sourceLost": "This file was moved or removed. Copy unsaved edits before reopening the comparison.",
+      "saveAll": "Save All",
       "left": "Left: {{path}}",
       "right": "Right: {{path}}",
-      "title": "{{left}} ↔ {{right}}"
+      "title": "{{left}} ↔ {{right}}",
+      "closeUnsaved": "Do you want to save the unsaved changes before closing the comparison?"
+    },
+    "saveAll": {
+      "conflicts": "Save All: {{saved}} of {{total}} editors saved. Files with separate drafts were skipped; save them individually.",
+      "incomplete": "Save All: {{saved}} of {{total}} editors saved."
     },
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",

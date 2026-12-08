@@ -194,9 +194,9 @@ function resolveLiveMoveVerification(
   ) {
     return
   }
-  // Why: proactive post-commit verification leaves provenance for a later destination watcher event; a watcher-driven check consumes it.
-  if (consumeProvenance) {
-    state.clearSelfMoveEcho(fileId)
+  // A proactive match unlocks saving but keeps the echo for the destination watcher.
+  if (consumeProvenance || (file.comparisonView && matchesDisk === true)) {
+    state.settleSelfMoveEcho(fileId, consumeProvenance)
   }
   if (matchesDisk === false) {
     markFileChangedOnDisk(state, file, { connectionId, origin: 'live' })

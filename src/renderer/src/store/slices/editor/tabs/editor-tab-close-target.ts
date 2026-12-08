@@ -2,7 +2,7 @@ import type { OpenFile } from '../types/open-file'
 import type { AppState } from '../../../types'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { editorBufferIdOfView, editorBufferSiblingViewIds } from '../buffers/editor-buffer-views'
-import { needsSavePromptOnClose } from '../buffers/editor-buffer-close-rule'
+import { closingDirtyEditorViews, editorTabBufferViews } from '../buffers/editor-comparison-views'
 import {
   editorContentIsReferenced,
   editorPlacementIndex,
@@ -18,29 +18,47 @@ export function editorCloseTarget(state: AppState, id: string) {
   return { file, tab }
 }
 
+export function editorClosingDirtyViews(
+  state: AppState,
+  fileId: string,
+  tabId?: string
+): OpenFile[] {
+  if (tabId) {
+    const tab = editorCloseTarget(state, tabId).tab
+    if (tab?.entityId !== fileId || editorContentIsReferenced(state, fileId, tabId)) {
+      return []
+    }
+  }
+  return closingDirtyEditorViews(state, fileId)
+}
+
 export function editorTabNeedsSavePrompt(state: AppState, tab: Tab): boolean {
-  return (
-    !editorContentIsReferenced(state, tab.entityId, tab.id) &&
-    needsSavePromptOnClose(state, tab.entityId)
-  )
+  return editorClosingDirtyViews(state, tab.entityId, tab.id).length > 0
 }
 
 /** Reserve one final placement when the batch removes a dirty buffer's last editable views. */
 export function editorTabsNeedingSavePrompt(state: AppState, tabs: readonly Tab[]): Set<string> {
   const selected = new Set(tabs.map((tab) => tab.id))
-  const lastByBuffer = new Map(tabs.map((tab) => [editorBufferIdOfView(state, tab.entityId), tab]))
+  const lastByBuffer = new Map<string, { tab: Tab; viewId: string }>()
+  for (const tab of tabs) {
+    for (const view of editorTabBufferViews(state.openFiles, tab.entityId)) {
+      lastByBuffer.set(editorBufferIdOfView(state, view.id), { tab, viewId: view.id })
+    }
+  }
   const references = editorPlacementIndex(state.unifiedTabsByWorktree).tabIdsByEntityId
   const prompts = new Set<string>()
   const files = openFileIndex(state.openFiles)
-  for (const tab of lastByBuffer.values()) {
-    const siblings = editorBufferSiblingViewIds(state, tab.entityId)
+  for (const { tab, viewId } of lastByBuffer.values()) {
+    const siblings = editorBufferSiblingViewIds(state, viewId)
     if (
       siblings.some((id) => files.get(id)?.isDirty) &&
-      siblings.every(
-        (fileId) =>
-          !hasPendingEntityTab(null, fileId) &&
-          [...(references.get(fileId) ?? [])].every((id) => selected.has(id))
-      )
+      siblings.every((fileId) => {
+        const entityId = files.get(fileId)?.comparisonView?.comparisonId ?? fileId
+        return (
+          !hasPendingEntityTab(null, entityId) &&
+          [...(references.get(entityId) ?? [])].every((id) => selected.has(id))
+        )
+      })
     ) {
       prompts.add(tab.id)
     }

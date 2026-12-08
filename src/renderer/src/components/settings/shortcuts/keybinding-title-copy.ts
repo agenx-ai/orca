@@ -107,6 +107,7 @@ const STATIC_TITLE_COPY = {
     translate('keybindings.title.69b2b72c98', 'Annotate page element'),
   'editor.find': () => translate('keybindings.title.editorFind', 'Find in editor'),
   'editor.replace': () => translate('keybindings.title.editorReplace', 'Replace in editor'),
+  'editor.saveAll': () => translate('editor.fileComparison.saveAll', 'Save All'),
   'editor.save': () => translate('keybindings.title.6a99c55b2d', 'Save file'),
   'editor.markdownPreview': () =>
     translate('keybindings.title.e25a3e5f9a', 'Show Markdown preview'),

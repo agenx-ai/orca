@@ -1,3 +1,4 @@
+import type * as Monaco from 'monaco-editor'
 import type { editor } from 'monaco-editor'
 
 type DiffViewerModelPathInput = {
@@ -64,6 +65,53 @@ export function rememberDiffViewerModelPaths(
     lastDiffViewerModelPathsByOwner.set(ownerKey, byModelKey)
   }
   byModelKey.set(modelKey, paths)
+}
+
+export function getFileComparisonPaneModelKey(
+  modelKey: string,
+  side: 'left' | 'right',
+  fileId: string | undefined,
+  recordId: string | undefined
+): string {
+  return `${modelKey}:${side}:${fileId}:${recordId}`
+}
+
+export function getFileComparisonModel(
+  monaco: Pick<typeof Monaco, 'Uri' | 'editor'>,
+  comparisonId: string,
+  side: 'left' | 'right',
+  fileId: string,
+  recordId: string
+): editor.ITextModel | undefined {
+  const paths = lastDiffViewerModelPathsByOwner.get(comparisonId)
+  if (!paths) {
+    return undefined
+  }
+  const prefixes = getDiffViewerMonacoModelPathPrefixes(comparisonId)
+  const prefix =
+    side === 'left' ? prefixes.originalModelPathPrefix : prefixes.modifiedModelPathPrefix
+  const retained: editor.ITextModel[] = []
+  const attached: editor.ITextModel[] = []
+  for (const [modelKey, pair] of paths) {
+    const encodedPaneKey = encodeDiffViewerModelKey(
+      getFileComparisonPaneModelKey(modelKey, side, fileId, recordId)
+    )
+    const path = side === 'left' ? pair.originalModelPath : pair.modifiedModelPath
+    const expected = `${prefix}:${encodedPaneKey}`
+    if (path !== expected && !path.startsWith(`${expected}:`)) {
+      continue
+    }
+    const model = monaco.editor.getModel(monaco.Uri.parse(path))
+    if (model) {
+      retained.push(model)
+      if (model.isAttachedToEditor()) {
+        attached.push(model)
+      }
+    }
+  }
+  // Prefer the visible model, but a tab switch need not discard a unique retained model's undo.
+  const candidates = attached.length > 0 ? attached : retained
+  return candidates.length === 1 ? candidates[0] : undefined
 }
 
 export function hasDiffViewerModelPaths(ownerKey: string): boolean {

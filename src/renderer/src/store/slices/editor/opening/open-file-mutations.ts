@@ -65,7 +65,7 @@ export function createOpenFileMutations(
   | 'setExternalMutation'
   | 'setLastKnownDiskSignature'
   | 'setTerminalArtifactGrant'
-  | 'clearSelfMoveEcho'
+  | 'settleSelfMoveEcho'
   | 'clearUntitled'
 > {
   return {
@@ -215,16 +215,15 @@ export function createOpenFileMutations(
         )
       })),
 
-    clearSelfMoveEcho: (fileId) =>
+    settleSelfMoveEcho: (fileId, consume) =>
       set((s) => {
-        const file = s.openFiles.find((f) => f.id === fileId)
-        if (!file?.pendingSelfMoveEcho) {
+        const echo = s.openFiles.find((f) => f.id === fileId)?.pendingSelfMoveEcho
+        if (!echo || (!consume && echo.verified)) {
           return s
         }
+        const pendingSelfMoveEcho = consume ? undefined : { ...echo, verified: true as const }
         return {
-          openFiles: s.openFiles.map((f) =>
-            f.id === fileId ? { ...f, pendingSelfMoveEcho: undefined } : f
-          )
+          openFiles: s.openFiles.map((f) => (f.id === fileId ? { ...f, pendingSelfMoveEcho } : f))
         }
       }),
     clearUntitled: (fileId) =>

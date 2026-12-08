@@ -141,6 +141,7 @@ export function openFilesMovedFrom(
   return state.openFiles.filter(
     (file) =>
       !file.gitRevision &&
+      !file.comparisonSourceLost &&
       isPathInsideOrEqual(fromPath, file.filePath) &&
       isOpenFileOnMoveOwner(state, file, owner)
   )

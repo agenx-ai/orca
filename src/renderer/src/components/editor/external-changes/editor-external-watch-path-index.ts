@@ -139,6 +139,7 @@ class IndexedOpenFileLookup {
       // A revision tab shows a commit, which disk changes at its path do not touch.
       if (
         file.gitRevision ||
+        file.comparisonSourceLost ||
         file.worktreeId !== scope.worktreeId ||
         openFileRuntimeOwner(file) !== scope.runtimeEnvironmentId
       ) {

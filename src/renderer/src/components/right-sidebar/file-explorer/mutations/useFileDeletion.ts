@@ -93,18 +93,18 @@ export function useFileDeletion({
             }
 
             const operationRoute = operationGuard.assertCurrent()
-            const filesToClose = getFileExplorerDeletionEditors(
+            const affectedEditors = getFileExplorerDeletionEditors(
               useAppStore.getState(),
               openFiles,
               node.path,
               operationRoute
             )
-            // Save dirty buffers before snapshot/trash; quiescing alone would discard edits, and failed saves must abort deletion.
-            const dirtyFiles = filesToClose.filter((file) => file.isDirty)
+            // Save before snapshot/trash; the save queue deduplicates writes from views of the same buffer.
+            const dirtyFiles = affectedEditors.filter((file) => file.isDirty)
             await Promise.all(dirtyFiles.map((file) => requestEditorFileSave({ fileId: file.id })))
             // Quiesce trailing autosaves so they cannot recreate trashed files.
             await Promise.all(
-              filesToClose.map((file) => requestEditorSaveQuiesce({ fileId: file.id }))
+              affectedEditors.map((file) => requestEditorSaveQuiesce({ fileId: file.id }))
             )
 
             // Confirmation/autosave may outlive reconnects; require the row’s original owner generation.
@@ -194,8 +194,10 @@ export function useFileDeletion({
               })
             }
 
-            for (const file of filesToClose) {
-              closeFile(file.id)
+            for (const file of affectedEditors) {
+              if (!file.comparisonView) {
+                closeFile(file.id)
+              }
             }
 
             if (activeWorktreeId) {

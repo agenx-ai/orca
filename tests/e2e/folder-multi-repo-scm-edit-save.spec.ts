@@ -387,9 +387,9 @@ test('saving from diff or edit tab refreshes the other clean peer tab for the sa
   })
 })
 
-test('Explorer compares two repositories of a paired folder without taking a Git diff draft', async (// oxlint-disable-next-line no-empty-pattern -- this test owns its topology launch.
+test('Explorer edits both files of a paired folder comparison without sharing Git diff drafts', async (// oxlint-disable-next-line no-empty-pattern -- this test owns its topology launch.
 {}, testInfo) => {
-  // Why: launch a headless server and pair a separate client before reading through the runtime.
+  // Why: launch a headless server and pair a separate client before reading and saving through the runtime.
   test.setTimeout(420_000)
   const paths = createFolderFixture('orca-explorer-compare-runtime-')
   const host = await startServeHost()
@@ -420,12 +420,21 @@ test('Explorer compares two repositories of a paired folder without taking a Git
       await page.getByRole('menuitem', { name: 'Compare Selected' }).click()
       await expect(page.getByText('nested-unstaged.txt ↔ root-unstaged.txt')).toBeVisible()
       const diff = page.locator('.monaco-diff-editor:visible')
-      const original = diff.locator('.original-in-monaco-diff-editor .view-lines')
-      await expect(original).toContainText('nested unstaged edited')
-      await expect(original).not.toContainText('not a working-file draft')
-      await expect(diff.locator('.modified-in-monaco-diff-editor .view-lines')).toContainText(
-        'root unstaged edited'
-      )
+      const original = diff.locator('.original-in-monaco-diff-editor')
+      const modified = diff.locator('.modified-in-monaco-diff-editor')
+      await expect(original.locator('.view-lines')).toContainText('nested unstaged edited')
+      await expect(original.locator('.view-lines')).not.toContainText('not a working-file draft')
+      await expect(modified.locator('.view-lines')).toContainText('root unstaged edited')
+
+      const leftPath = path.join(paths.nested, 'nested-unstaged.txt')
+      const rightPath = path.join(paths.folder, 'root-unstaged.txt')
+      await appendLine(page, original, 'nested unstaged edited', ' from compare left')
+      await appendLine(page, modified, 'root unstaged edited', ' from compare right')
+      await saveAndExpectOnDisk(page, rightPath, 'from compare right')
+      expect(readFileSync(leftPath, 'utf8')).toBe('nested unstaged edited\n')
+      await original.getByRole('textbox').focus()
+      await saveAndExpectOnDisk(page, leftPath, 'from compare left')
+      expect(readFileSync(leftPath, 'utf8')).not.toContain('not a working-file draft')
     } finally {
       await client.dispose()
     }

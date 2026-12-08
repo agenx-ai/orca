@@ -22,6 +22,22 @@ import {
 import type { WorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
 import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
+export function editorSshBufferGeneration(
+  provenance: EditorFileOperationProvenance | undefined
+): string | null {
+  if (!provenance) {
+    return null
+  }
+  const { authority, route, directSshGeneration, nestedSshGeneration } = provenance.generation
+  return parseExecutionHostId(authority?.at ?? route.executionHostId)?.kind === 'ssh'
+    ? JSON.stringify([
+        directSshGeneration,
+        nestedSshGeneration,
+        provenance.expectedSshConnectionGeneration
+      ])
+    : null
+}
+
 /** A tab retains its owner; a new operation uses that paired host's current session. */
 export function captureEditorFileOperationForOwner(
   state: AppState,

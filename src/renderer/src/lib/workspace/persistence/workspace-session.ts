@@ -138,8 +138,10 @@ export function buildEditorSessionData(
   | 'activeTabTypeByWorktree'
   | 'markdownFrontmatterVisible'
 > {
-  // Revision copies are transient like diffs.
-  const editFiles = openFiles.filter((f) => f.mode === 'edit' && !f.gitRevision)
+  // A view detached from its comparison source cannot restore as a writable tab at the old path.
+  const editFiles = openFiles.filter(
+    (f) => f.mode === 'edit' && !f.gitRevision && !f.comparisonView && !f.comparisonSourceLost
+  )
   const byWorktree: Record<string, PersistedOpenFile[]> = {}
   const editFileIdsByWorktree: Record<string, Set<string>> = {}
   for (const f of editFiles) {

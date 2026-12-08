@@ -15,6 +15,7 @@ import { buildEditorUnicodeHighlightOptions } from '../../monaco/editor-unicode-
 export function useDiffEditorOptions({
   language,
   editable,
+  originalEditable,
   sideBySide,
   allowInlineFallback,
   diffWordWrap,
@@ -22,6 +23,7 @@ export function useDiffEditorOptions({
 }: {
   language: string
   editable?: boolean
+  originalEditable?: boolean
   sideBySide: boolean
   allowInlineFallback?: boolean
   diffWordWrap: Parameters<typeof buildDiffEditorWordWrapOptions>[0]
@@ -35,7 +37,7 @@ export function useDiffEditorOptions({
     () => ({
       dropIntoEditor: { enabled: false },
       readOnly: !editable,
-      originalEditable: false,
+      originalEditable: Boolean(originalEditable),
       renderSideBySide: sideBySide,
       useInlineViewWhenSpaceIsLimited: allowInlineFallback,
       renderGutterMenu: !disableRevert,
@@ -58,6 +60,7 @@ export function useDiffEditorOptions({
     [
       language,
       editable,
+      originalEditable,
       sideBySide,
       allowInlineFallback,
       disableRevert,

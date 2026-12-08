@@ -1,5 +1,8 @@
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { findLostComparisonRecords } from '@/store/slices/editor/buffers/editor-comparison-views'
+import { loseEditorSaveSource } from '../../save/flush/editor-discard-epoch'
 import { basename } from '@/lib/path'
 import { canAutoSaveOpenFile } from '@/components/editor/autosave/editor-autosave'
 import { indexEditorExternalWatchBatchPaths } from '@/components/editor/external-changes/editor-external-watch-path-index'
@@ -126,6 +129,7 @@ export function buildEditorExternalWatchEventHandler(
       deletedOpenEditorIds.length > 0 &&
       hasRenameCorrelatedCreate(payload, target.worktreeId, deletedOpenEditorIds, openFilesAtStart)
     if (deletedOpenEditorIds.length > 0) {
+      loseComparisonSources(deletedOpenEditorIds)
       if (hasPairedCreate) {
         const setExternalMutation = useAppStore.getState().setExternalMutation
         for (const fileId of deletedOpenEditorIds) {
@@ -164,6 +168,7 @@ export function buildEditorExternalWatchEventHandler(
       const state = useAppStore.getState()
       for (const file of state.openFiles) {
         if (
+          !file.comparisonSourceLost &&
           file.worktreeId === target.worktreeId &&
           getOpenFileRuntimeOwner(file) === target.runtimeEnvironmentId &&
           (file.mode === 'edit' || file.mode === 'markdown-preview') &&
@@ -183,8 +188,9 @@ export function buildEditorExternalWatchEventHandler(
       return
     }
 
+    const currentOpenFiles = useAppStore.getState().openFiles
     for (const change of batchPaths.changes) {
-      const matching = batchPaths.matchingOpenFiles(change)
+      const matching = batchPaths.matchingOpenFiles(change, currentOpenFiles)
       // Allocate notifications only after matching an open file; most watched paths have none.
       if (matching.length === 0 && !batchPaths.hasCombinedDiffConsumer) {
         continue
@@ -254,6 +260,32 @@ export function buildEditorExternalWatchEventHandler(
   }
 
   return { handleFsChanged, dispose }
+}
+
+function loseComparisonSources(deletedViewIds: readonly string[]): void {
+  const state = useAppStore.getState()
+  const lost = findLostComparisonRecords(state, deletedViewIds)
+  if (lost.size === 0) {
+    return
+  }
+  // A queued save must not follow a reused tab ID, even after all the lost views close.
+  for (const recordId of lost.keys()) {
+    loseEditorSaveSource(recordId)
+  }
+  useAppStore.setState({
+    openFiles: state.openFiles.map((file) => {
+      const comparisonSourceLost = lost.get(editorBufferIdOfView(state, file.id))
+      return comparisonSourceLost
+        ? {
+            ...file,
+            comparisonSourceLost,
+            ...(file.comparisonView && {
+              comparisonView: { ...file.comparisonView, sourceLost: true }
+            })
+          }
+        : file
+    })
+  })
 }
 
 function hasRenameCorrelatedCreate(

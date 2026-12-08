@@ -4,18 +4,27 @@ import {
   editorBufferSiblingViewIds,
   isLastEditorBufferView
 } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { editorTabBufferViews } from '@/store/slices/editor/buffers/editor-comparison-views'
+import { editorClosingDirtyViews } from '@/store/slices/editor/tabs/editor-tab-close-target'
 import { discardEditorGenerations } from './editor-discard-epoch'
 import { requestEditorSaveQuiesce } from '../../autosave/editor-autosave'
 import { flushPendingEditorBuffer } from './editor-pending-flush'
 
 /** Discard only the last view’s unsaved record; return an autosave hold release for use after tab cleanup. */
-export async function discardEditorBuffer(fileId: string): Promise<() => void> {
+export async function discardEditorBuffer(
+  fileId: string,
+  closing?: ReadonlySet<string>
+): Promise<() => void> {
   let release = (): void => {}
-  if (!isLastEditorBufferView(useAppStore.getState(), fileId)) {
+  const before = useAppStore.getState()
+  if (
+    closing
+      ? !editorBufferSiblingViewIds(before, fileId).every((id) => closing.has(id))
+      : !isLastEditorBufferView(before, fileId)
+  ) {
     return release
   }
   // Fence pending edits before flushing so intentional discards stay silent.
-  const before = useAppStore.getState()
   discardEditorGenerations(
     editorBufferIdOfView(before, fileId),
     editorBufferSiblingViewIds(before, fileId)
@@ -42,7 +51,18 @@ export async function discardEditorFileChangesAndClose(
   fileId: string,
   tabId?: string
 ): Promise<void> {
-  const release = await discardEditorBuffer(fileId)
+  const state = useAppStore.getState()
+  const file = state.openFiles.find((candidate) => candidate.id === fileId)
+  const releases = file?.fileComparison
+    ? await Promise.all(
+        editorClosingDirtyViews(state, fileId, tabId).map((view) =>
+          discardEditorBuffer(
+            view.id,
+            new Set(editorTabBufferViews(state.openFiles, fileId).map(({ id }) => id))
+          )
+        )
+      )
+    : [await discardEditorBuffer(fileId)]
   try {
     if (tabId) {
       useAppStore.getState().closeUnifiedTab(tabId)
@@ -50,6 +70,6 @@ export async function discardEditorFileChangesAndClose(
       useAppStore.getState().closeFile(fileId)
     }
   } finally {
-    release()
+    releases.forEach((release) => release())
   }
 }

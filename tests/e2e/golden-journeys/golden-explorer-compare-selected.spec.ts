@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  truncateSync,
+  writeFileSync
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { expect } from '@stablyai/playwright-test'
@@ -9,22 +17,29 @@ test('@golden compares selected working files in a non-Git folder', async ({
   orcaPage,
   registerPostElectronShutdownCleanup
 }) => {
+  // Why: use one Electron session to exercise selection, shared drafts, saves, and close recovery.
+  test.setTimeout(180_000)
   const root = mkdtempSync(path.join(os.tmpdir(), 'orca-compare-selected-'))
   registerPostElectronShutdownCleanup(async () => rmSync(root, { recursive: true, force: true }))
   mkdirSync(path.join(root, 'a'))
   mkdirSync(path.join(root, 'b'))
   const leftPath = path.join(root, 'a', 'same.txt')
-  writeFileSync(leftPath, 'left on disk\n')
-  writeFileSync(path.join(root, 'b', 'same.txt'), 'right on disk\n')
+  writeFileSync(leftPath, 'left on disk')
+  const rightPath = path.join(root, 'b', 'same.txt')
+  writeFileSync(rightPath, 'right on disk\n')
   writeFileSync(path.join(root, 'third.txt'), 'third on disk\n')
   writeFileSync(path.join(root, 'bytes.bin'), Buffer.from([0, 1, 2, 3]))
 
   await orcaPage.setViewportSize({ width: 1150, height: 760 })
   await waitForSessionReady(orcaPage)
-  const workspace = await orcaPage.evaluate(
+  const { workspace, draftWorkspace } = await orcaPage.evaluate(
     async ({ folderPath, draftFolderPath }) => {
       const state = window.__store!.getState()
-      await state.updateSettings({ floatingTerminalEnabled: false })
+      await state.updateSettings({
+        floatingTerminalEnabled: false,
+        editorAutoSave: false,
+        editorInsertFinalNewline: true
+      })
       const name = 'Compare files'
       const group = await window.api.projectGroups.create({
         name,
@@ -47,7 +62,10 @@ test('@golden compares selected working files in a non-Git folder', async ({
       state.setRightSidebarTab('explorer')
       state.setRightSidebarOpen(true)
       state.setSidebarOpen(false)
-      return `folder:${folder.folderWorkspace.id}`
+      return {
+        workspace: `folder:${folder.folderWorkspace.id}`,
+        draftWorkspace: `folder:${draftFolder.folderWorkspace.id}`
+      }
     },
     { folderPath: root, draftFolderPath: path.join(root, 'a') }
   )
@@ -93,22 +111,75 @@ test('@golden compares selected working files in a non-Git folder', async ({
   await expect(original).toContainText('left on disk plus draft')
   await expect(modified).toContainText('right on disk')
 
+  const typeAtEnd = async (lines: typeof original, match: string, text: string) => {
+    await lines.locator('.view-line').filter({ hasText: match }).click({ force: true })
+    await orcaPage.keyboard.press('End')
+    await orcaPage.keyboard.insertText(text)
+  }
   for (const [lines, text] of [
     [original, 'draft'],
     [modified, 'right']
   ] as const) {
-    await lines.locator('.view-line').filter({ hasText: text }).click({ force: true })
-    await orcaPage.keyboard.press('End')
-    await orcaPage.keyboard.type(' should not edit')
-    await expect(lines).not.toContainText('should not edit')
+    await typeAtEnd(lines, text, '!')
+    await expect(lines).toContainText('!')
+    await orcaPage.keyboard.press('ControlOrMeta+Z')
+    await expect(lines).not.toContainText('!')
   }
-  await orcaPage.keyboard.press('ControlOrMeta+S')
-  expect(readFileSync(leftPath, 'utf8')).toBe('left on disk\n')
+  await typeAtEnd(original, 'draft', ' left edit')
+  const originalInput = diff.locator('.original-in-monaco-diff-editor').getByRole('textbox')
+  await expect(originalInput).toBeFocused()
+  writeFileSync(rightPath, 'right refreshed on disk\n')
+  await expect(modified).toContainText('right refreshed on disk')
+  await expect(originalInput).toBeFocused()
+  await expect(original).toContainText('left on disk plus draft left edit')
+  await typeAtEnd(modified, 'right', ' right edit')
+  await expect(modified).toContainText('right refreshed on disk right edit')
 
+  const activate = (id: string) =>
+    orcaPage.evaluate((worktreeId) => window.__store!.getState().setActiveWorktree(worktreeId), id)
+  await activate(draftWorkspace)
+  await expect(editor).toContainText('plus draft left edit')
+  expect(readFileSync(leftPath, 'utf8')).toBe('left on disk')
+  await activate(workspace)
+  await expect(original).toContainText('left edit')
+  await originalInput.focus()
+  await expect(originalInput).toBeFocused()
+  await orcaPage.keyboard.press('End')
+  await orcaPage.keyboard.insertText('#')
+  await expect(original).toContainText('left edit#')
+  await orcaPage.keyboard.press('ControlOrMeta+S')
+  await expect
+    .poll(() => readFileSync(leftPath, 'utf8'))
+    .toBe('left on disk plus draft left edit#\n')
+  expect(readFileSync(rightPath, 'utf8')).toBe('right refreshed on disk\n')
+  await originalInput.focus()
+  await expect(originalInput).toBeFocused()
+  await orcaPage.keyboard.press('ControlOrMeta+Z')
+  await expect(original).toContainText('left edit#')
+  await orcaPage.keyboard.press('ControlOrMeta+Z')
+  await expect(original).not.toContainText('left edit#')
+  await orcaPage.keyboard.press('End')
+  await orcaPage.keyboard.insertText('!')
+  await expect(original).toContainText('left edit!')
+  const saveAll = async () => {
+    await orcaPage.keyboard.press('ControlOrMeta+Shift+P')
+    await orcaPage.getByPlaceholder('Type the name of a command to run.').fill('Save All')
+    await orcaPage.getByRole('option', { name: /Save All/i }).click()
+  }
+  await saveAll()
+  await expect
+    .poll(() => readFileSync(leftPath, 'utf8'))
+    .toBe('left on disk plus draft left edit!\n')
+  await expect
+    .poll(() => readFileSync(rightPath, 'utf8'))
+    .toBe('right refreshed on disk right edit\n')
+
+  await right.click()
+  await left.click({ modifiers: ['ControlOrMeta'] })
   await left.click({ button: 'right' })
   await compare.click()
   await expect(sameNameTab).toHaveCount(1)
-  await expect(original).toContainText('left on disk plus draft')
+  await expect(original).toContainText('left on disk plus draft left edit')
 
   await third.click({ modifiers: ['ControlOrMeta'] })
   await third.click({ button: 'right' })
@@ -133,7 +204,7 @@ test('@golden compares selected working files in a non-Git folder', async ({
   await compare.click()
   await expect(tab('same.txt ↔ third.txt')).toHaveCount(1)
   await expect(sameNameTab).toHaveCount(1)
-  await expect(original).toContainText('right on disk')
+  await expect(original).toContainText('right refreshed on disk right edit')
   await expect(modified).toContainText('third on disk')
 
   await right.click({ modifiers: ['ControlOrMeta'] })
@@ -144,7 +215,7 @@ test('@golden compares selected working files in a non-Git folder', async ({
   await expect(duplicatePairTabs).toHaveCount(2)
   await expect(duplicatePairTabs.filter({ hasText: 'a ↔ ./' })).toBeVisible()
   await expect(duplicatePairTabs.filter({ hasText: 'b ↔ ./' })).toBeVisible()
-  await expect(original).toContainText('left on disk plus draft')
+  await expect(original).toContainText('left on disk plus draft left edit')
 
   await row('bytes.bin').click()
   await third.click({ modifiers: ['ControlOrMeta'] })
@@ -153,8 +224,8 @@ test('@golden compares selected working files in a non-Git folder', async ({
   await expect(orcaPage.getByText('Left: bytes.bin')).toBeVisible()
   await expect(orcaPage.getByText('Text diff is unavailable for this file.')).toBeVisible()
   await expect(diff).toHaveCount(0)
+  await expect(orcaPage.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
   writeFileSync(path.join(root, 'bytes.bin'), 'recovered text\n')
-  await orcaPage.getByRole('button', { name: 'Retry', exact: true }).click()
   await expect(original).toContainText('recovered text')
   await expect(modified).toContainText('third on disk')
 
@@ -166,16 +237,81 @@ test('@golden compares selected working files in a non-Git folder', async ({
   await expect(orcaPage.getByText('Right: third.txt')).toBeVisible()
   await expect(orcaPage.getByText(/File too large:/)).toBeVisible()
   await expect(diff).toHaveCount(0)
+  await expect(orcaPage.getByRole('button', { name: 'Retry', exact: true })).toBeVisible()
   writeFileSync(thirdPath, 'right recovered\n')
-  await orcaPage.getByRole('button', { name: 'Retry', exact: true }).click()
   await expect(original).toContainText('recovered text')
   await expect(modified).toContainText('right recovered')
+
+  const binaryPairTab = tab('bytes.bin ↔ third.txt')
+  const ordinaryBytesTab = orcaPage.getByRole('button', { name: /^bytes\.bin Close tab$/ })
+  await ordinaryBytesTab.getByRole('button', { name: 'Close tab' }).click()
+  await binaryPairTab.click()
+  await typeAtEnd(original, 'recovered text', ' keep left')
+  await typeAtEnd(modified, 'right recovered', ' keep right')
+  await expect(original).toContainText('keep left')
+  await expect(modified).toContainText('keep right')
+  await binaryPairTab.hover()
+  await binaryPairTab.getByRole('button', { name: 'Close tab' }).click()
+  const closeDialog = orcaPage.getByRole('dialog')
+  await expect(closeDialog).toContainText('bytes.bin')
+  await expect(closeDialog).not.toContainText('third.txt')
+  await closeDialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(closeDialog).toBeHidden()
+  await binaryPairTab.click()
+  await expect(original).toContainText('keep left')
+  await expect(modified).toContainText('keep right')
+  await binaryPairTab.hover()
+  await binaryPairTab.getByRole('button', { name: 'Close tab' }).click()
+  await closeDialog.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(binaryPairTab).toHaveCount(0)
+  expect(readFileSync(path.join(root, 'bytes.bin'), 'utf8')).toBe('recovered text keep left\n')
+  // A surviving comparison continues to own the right-hand draft.
+  expect(readFileSync(thirdPath, 'utf8')).toBe('right recovered\n')
+  await duplicatePairTabs.filter({ hasText: 'b ↔ ./' }).click()
+  await expect(modified).toContainText('keep right')
 
   await sameNameTab.click()
   await sameNameTab.getByRole('button', { name: 'Close tab' }).click()
   await expect(sameNameTab).toHaveCount(0)
   await orcaPage.keyboard.press('ControlOrMeta+Shift+T')
   await expect(sameNameTab).toHaveCount(1)
-  await expect(original).toContainText('left on disk plus draft')
-  await expect(modified).toContainText('right on disk')
+  await expect(original).toContainText('left on disk plus draft left edit')
+  await expect(modified).toContainText('right refreshed on disk right edit')
+
+  const untitledPath = path.join(root, 'Untitled.md')
+  writeFileSync(untitledPath, '')
+  await orcaPage.evaluate(
+    ({ filePath, worktreeId }) => {
+      const state = window.__store!.getState()
+      const id = state.openFile({
+        filePath,
+        worktreeId,
+        relativePath: 'Untitled.md',
+        language: 'markdown',
+        mode: 'edit',
+        isUntitled: true
+      })
+      state.setMarkdownViewMode(id, 'source')
+    },
+    { filePath: untitledPath, worktreeId: workspace }
+  )
+  await orcaPage.locator('.monaco-editor:visible').getByRole('textbox').focus()
+  await orcaPage.keyboard.insertText('named through Save All')
+  await expect(orcaPage.locator('.monaco-editor:visible .view-lines')).toContainText(
+    'named through Save All'
+  )
+  await sameNameTab.click()
+  const saveAs = orcaPage.getByRole('dialog', { name: 'Save as' })
+  await saveAll()
+  await saveAs.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(saveAs).toBeHidden()
+  expect(readFileSync(untitledPath, 'utf8')).toBe('')
+  await saveAll()
+  await saveAs.getByPlaceholder('file name').fill('named')
+  await saveAs.getByRole('button', { name: 'Save', exact: true }).click()
+  const namedPath = path.join(root, 'named.md')
+  await expect
+    .poll(() => (existsSync(namedPath) ? readFileSync(namedPath, 'utf8') : ''))
+    .toContain('named through Save All')
+  expect(existsSync(untitledPath)).toBe(false)
 })

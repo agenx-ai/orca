@@ -1,12 +1,10 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
-import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { openEditorHtmlPreview } from './panel/open-editor-html-preview'
 import { getEditorHeaderCopyState } from './panel/header/editor-header'
-import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { exportActiveMarkdownToPdf } from './markdown/export/export-active-markdown'
 import type { EditorToggleValue } from './view-mode/EditorViewToggle'
 import { EditorPanelShell } from './panel/EditorPanelShell'
@@ -18,7 +16,6 @@ import { getEditorPanelRenderModel } from './panel/editor-panel-render-model'
 import { useEditorCmdSaveRequest } from './save/commands/useEditorCmdSaveRequest'
 import { useEditorPanelContentState } from './loading/useEditorPanelContentState'
 import { useMarkdownPreviewShortcut } from './view-mode/useMarkdownPreviewShortcut'
-import { useUntitledFileRename } from './panel/untitled-rename/useUntitledFileRename'
 import { extractFrontMatter } from './markdown/source-scanning/markdown-frontmatter'
 import { useEditorContentChangeHandler } from './model-lifetime/buffer-text/use-editor-content-change-handler'
 import {
@@ -86,7 +83,6 @@ function EditorPanelInner({
   const setMarkdownFrontmatterVisible = useAppStore((s) => s.setMarkdownFrontmatterVisible)
   const markdownTableOfContentsVisible = useAppStore((s) => s.markdownTableOfContentsVisible)
   const setMarkdownTableOfContentsVisible = useAppStore((s) => s.setMarkdownTableOfContentsVisible)
-  const clearUntitled = useAppStore((s) => s.clearUntitled)
   const editorDraftSelector = useMemo(
     () => createEditorPanelDraftSelector(activeFile),
     [activeFile]
@@ -146,23 +142,6 @@ function EditorPanelInner({
     !!activeFile &&
     !fileContents[activeFile.id]?.isBinary &&
     !fileContents[activeFile.id]?.loadError
-  const {
-    renameDialogFile,
-    renameError,
-    requestRenameForFile,
-    closeRenameDialog,
-    handleRenameConfirm
-  } = useUntitledFileRename({ openFiles, clearUntitled })
-  // Unresolved owners must not fall back to this machine’s folder picker.
-  const renameDialogFileOffClient = useAppStore(
-    (s) =>
-      !!renameDialogFile &&
-      getRuntimeTargetForFileOwner(
-        s,
-        renameDialogFile.worktreeId,
-        renameDialogFile.runtimeEnvironmentId
-      )?.kind !== 'local'
-  )
 
   useMarkdownPreviewShortcut({ activeFile, activeViewStateId, panelRef, openMarkdownPreview })
 
@@ -186,8 +165,7 @@ function EditorPanelInner({
 
   const { handleSave, handleSaveForFile } = useEditorPanelSave({
     activeFile,
-    openFiles,
-    requestRenameForFile
+    openFiles
   })
   useEditorCmdSaveRequest({
     activeFile,
@@ -282,10 +260,6 @@ function EditorPanelInner({
       setMarkdownViewMode(fileId, markdownMode)
     }
   }
-  const disableRenameBrowse = Boolean(
-    renameDialogFileOffClient ||
-    (renameDialogFile ? getConnectionId(renameDialogFile.worktreeId) : null)
-  )
   const markdownDocumentStateFileId =
     activeFile.mode === 'markdown-preview'
       ? (activeFile.markdownPreviewSourceFileId ?? activeFile.filePath)
@@ -344,9 +318,6 @@ function EditorPanelInner({
             diffContents={diffContents}
             editorDrafts={editorDrafts}
             pendingEditorReveal={pendingEditorReveal}
-            renameDialogFile={renameDialogFile}
-            renameError={renameError}
-            disableRenameBrowse={disableRenameBrowse}
             onCopyPath={() => void handleCopyPath()}
             onOpenDiffTargetFile={handleOpenDiffTargetFile}
             onOpenPreview={handleOpenPreview}
@@ -381,8 +352,6 @@ function EditorPanelInner({
             onCloseMarkdownTableOfContents={() =>
               setMarkdownTableOfContentsVisible(markdownDocumentStateFileId, false)
             }
-            onCloseRenameDialog={closeRenameDialog}
-            onRenameConfirm={handleRenameConfirm}
             markdownAnnotationsEnabled={markdownAnnotationsEnabled && markdownReviewNotesEnabled}
           />
         </DiffNavigationProvider>

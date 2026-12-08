@@ -4,6 +4,7 @@ import {
   editorBufferIdOfView,
   type EditorBufferViewIndex
 } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { editorBufferIdentityOf } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import { canAutoSaveOpenFile } from './editor-autosave'
 
 export type AutosaveSubscriberInputs = {
@@ -52,11 +53,19 @@ export function restartSaveTargets(
   return [...targets.values()]
 }
 
+export function dirtySavePathKey(state: AppState, file: OpenFile): string {
+  return editorBufferIdentityOf({ ...file, mode: 'edit' }, state)?.key ?? file.filePath
+}
+
 /** Paths held by more than one dirty record, e.g. an edit tab plus an unstaged diff. */
-export function getDuplicateDirtySavePaths(files: OpenFile[]): string[] {
+export function getDuplicateDirtySavePaths(state: AppState, files: OpenFile[]): string[] {
   const counts = new Map<string, number>()
   for (const file of files) {
-    counts.set(file.filePath, (counts.get(file.filePath) ?? 0) + 1)
+    if (file.comparisonSourceLost) {
+      continue
+    }
+    const key = dirtySavePathKey(state, file)
+    counts.set(key, (counts.get(key) ?? 0) + 1)
   }
   return Array.from(counts.entries())
     .filter(([, count]) => count > 1)

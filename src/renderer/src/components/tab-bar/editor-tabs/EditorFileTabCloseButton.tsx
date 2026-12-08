@@ -1,4 +1,6 @@
 import { X } from 'lucide-react'
+import { useAppStore } from '@/store/index'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function EditorFileTabCloseButton({
@@ -37,16 +39,24 @@ export function EditorFileTabCloseButton({
 
 /** The dirty dot and close button share one slot so autosave cannot change tab width. */
 export function EditorFileTabStatusSlot({
-  isDirty,
+  file,
   isPinned,
   showsSelectionChrome,
   onClose
 }: {
-  isDirty: boolean
+  file: OpenFile
   isPinned: boolean
   showsSelectionChrome: boolean
   onClose: () => void
 }): React.JSX.Element {
+  const isDirty = useAppStore(
+    (state) =>
+      file.isDirty ||
+      (file.fileComparison !== undefined &&
+        state.openFiles.some(
+          (view) => view.comparisonView?.comparisonId === file.id && view.isDirty
+        ))
+  )
   return (
     <div className="relative flex items-center justify-center w-4 h-4 shrink-0">
       {isDirty && (
