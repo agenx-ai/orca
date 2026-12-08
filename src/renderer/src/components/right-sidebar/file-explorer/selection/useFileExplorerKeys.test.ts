@@ -347,4 +347,97 @@ describe('useFileExplorerKeys', () => {
     expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
     unmount()
   })
+
+  it('gates Windows OS paste on tree focus while keeping existing cut/copy and editable focus untouched', () => {
+    setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')
+    const { shell, viewport, rowButton, filterInput, terminalTextarea, editorTextarea } =
+      buildWorkspaceDom()
+    const toolbarButton = document.createElement('button')
+    shell.prepend(toolbarButton)
+    const node = {
+      name: 'a.ts',
+      path: '/repo/a.ts',
+      relativePath: 'a.ts',
+      isDirectory: false,
+      depth: 0
+    }
+    const row = document.createElement('div')
+    row.dataset.index = '0'
+    rowButton.setAttribute('data-file-explorer-row', '')
+    viewport.append(row)
+    row.append(rowButton)
+
+    const clipboard = { cut: vi.fn(), copy: vi.fn(), paste: vi.fn() }
+    const { rerender, unmount } = renderExplorerKeys(shell, {
+      treeRef: { current: viewport },
+      rowProjection: createFileExplorerRowProjection([node]),
+      selectedNode: node,
+      clipboard
+    })
+
+    // Filter input, editor, and terminal must not trigger explorer paste.
+    for (const outside of [filterInput, editorTextarea, terminalTextarea]) {
+      outside.focus()
+      const event = dispatchKey(outside, { key: 'v', code: 'KeyV', ctrlKey: true })
+      expect(event.defaultPrevented).toBe(false)
+    }
+    expect(clipboard.paste).not.toHaveBeenCalled()
+
+    // Toolbar focus keeps existing Cut/Copy shortcuts and disables OS paste on Ctrl+V.
+    toolbarButton.focus()
+    expect(
+      dispatchKey(toolbarButton, { key: 'c', code: 'KeyC', ctrlKey: true }).defaultPrevented
+    ).toBe(true)
+    expect(clipboard.copy).toHaveBeenCalledExactlyOnceWith(node)
+    expect(
+      dispatchKey(toolbarButton, { key: 'x', code: 'KeyX', ctrlKey: true }).defaultPrevented
+    ).toBe(true)
+    expect(clipboard.cut).toHaveBeenCalledExactlyOnceWith(node)
+    expect(
+      dispatchKey(toolbarButton, { key: 'v', code: 'KeyV', ctrlKey: true }).defaultPrevented
+    ).toBe(true)
+    expect(clipboard.paste).toHaveBeenLastCalledWith(node, { allowOsPaste: false })
+
+    // Inline input inside the tree must keep native paste untouched.
+    clipboard.paste.mockClear()
+    rowButton.focus()
+    rerender({
+      treeRef: { current: viewport },
+      rowProjection: createFileExplorerRowProjection([node]),
+      selectedNode: node,
+      clipboard,
+      inlineInput: { type: 'file', parentPath: '/repo', depth: 0 }
+    })
+    expect(dispatchKey(rowButton, { key: 'v', code: 'KeyV', ctrlKey: true }).defaultPrevented).toBe(
+      false
+    )
+    expect(clipboard.paste).not.toHaveBeenCalled()
+
+    // Focused tree row and tree viewport allow Windows OS paste; held repeat is swallowed.
+    rerender({
+      treeRef: { current: viewport },
+      rowProjection: createFileExplorerRowProjection([node]),
+      selectedNode: node,
+      clipboard,
+      inlineInput: null
+    })
+    rowButton.focus()
+    expect(dispatchKey(rowButton, { key: 'v', code: 'KeyV', ctrlKey: true }).defaultPrevented).toBe(
+      true
+    )
+    expect(
+      dispatchKey(rowButton, { key: 'v', code: 'KeyV', ctrlKey: true, repeat: true })
+        .defaultPrevented
+    ).toBe(true)
+    expect(clipboard.paste).toHaveBeenCalledTimes(1)
+    expect(clipboard.paste).toHaveBeenLastCalledWith(node, { allowOsPaste: true })
+
+    viewport.focus()
+    expect(dispatchKey(viewport, { key: 'v', code: 'KeyV', ctrlKey: true }).defaultPrevented).toBe(
+      true
+    )
+    expect(clipboard.paste).toHaveBeenCalledTimes(2)
+    expect(clipboard.paste).toHaveBeenLastCalledWith(node, { allowOsPaste: true })
+    unmount()
+  })
 })

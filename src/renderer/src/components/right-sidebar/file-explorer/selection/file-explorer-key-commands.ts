@@ -142,22 +142,31 @@ export type FileExplorerKeyClipboard = Pick<FileExplorerClipboardCommands, 'cut'
 let typeNavigationBuffer: FileExplorerTypeNavigationBuffer | null = null
 
 function tryHandleFileExplorerClipboardShortcut(args: {
+  inTree: boolean
   event: KeyboardEvent
   platform: NodeJS.Platform
   keybindings: KeybindingOverrides
   clipboard: FileExplorerKeyClipboard | undefined
   target: TreeNode | null
 }): boolean {
-  const { event, platform, keybindings, clipboard, target } = args
-  const action = clipboard
-    ? (['cut', 'copy', 'paste'] as const).find((name) =>
-        keybindingMatchesAction(`fileExplorer.${name}`, event, platform, keybindings)
-      )
-    : undefined
-  if (!clipboard || !action) {
+  const { inTree, event, platform, keybindings, clipboard, target } = args
+  if (event.defaultPrevented || event.isComposing || !clipboard) {
+    return false
+  }
+  const action = (['cut', 'copy', 'paste'] as const).find((name) =>
+    keybindingMatchesAction(`fileExplorer.${name}`, event, platform, keybindings)
+  )
+  if (!action) {
     return false
   }
   event.preventDefault()
+  if (action === 'paste') {
+    if (event.repeat) {
+      return true
+    }
+    clipboard.paste(target, { allowOsPaste: inTree })
+    return true
+  }
   clipboard[action](target)
   return true
 }

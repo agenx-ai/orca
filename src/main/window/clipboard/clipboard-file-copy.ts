@@ -3,8 +3,13 @@ import { pathToFileURL } from 'node:url'
 import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec'
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import {
+  WINDOWS_CLIPBOARD_HELPER_TIMEOUT_MS,
+  WINDOWS_CLIPBOARD_SEQUENCE_ADD_TYPE_PS,
+  parseWindowsClipboardSequenceNumber
+} from './clipboard-windows-file-drop'
 
-export type ClipboardFileResult = { ok: boolean; reason?: string }
+export type ClipboardFileResult = { ok: boolean; reason?: string; sequenceNumber?: number }
 
 // Inject OS clipboard/process boundaries for platform tests.
 export type ClipboardFileDeps = {
@@ -55,17 +60,25 @@ export async function writeFileToClipboard(
 
   if (deps.platform === 'win32') {
     // Set-Clipboard publishes CF_HDROP, unlike Electron's custom formats; pass the literal path via environment to avoid script parsing.
-    const copied = await runClipboardHelper(deps.runProcess, {
-      program: windowsPowerShellPath(),
-      args: [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        `Set-Clipboard -LiteralPath $env:${WINDOWS_CLIPBOARD_FILE_ENV}`
-      ],
-      env: { ...process.env, [WINDOWS_CLIPBOARD_FILE_ENV]: clipboardPath }
-    })
-    return copied ? { ok: true } : { ok: false, reason: 'clipboard-command-failed' }
+    const command =
+      `Set-Clipboard -LiteralPath $env:${WINDOWS_CLIPBOARD_FILE_ENV} -ErrorAction Stop; ` +
+      `try { ${WINDOWS_CLIPBOARD_SEQUENCE_ADD_TYPE_PS}; [OrcaClip.Native]::GetClipboardSequenceNumber() } catch {}`
+    try {
+      const result = await deps.runProcess({
+        program: windowsPowerShellPath(),
+        args: ['-NoProfile', '-NonInteractive', '-Command', command],
+        env: { ...process.env, [WINDOWS_CLIPBOARD_FILE_ENV]: clipboardPath },
+        timeoutMs: WINDOWS_CLIPBOARD_HELPER_TIMEOUT_MS,
+        stdio: ['ignore', 'pipe', 'ignore']
+      })
+      if (result.code !== 0 || result.timedOut) {
+        return { ok: false, reason: 'clipboard-command-failed' }
+      }
+      const sequenceNumber = parseWindowsClipboardSequenceNumber(result.stdout)
+      return sequenceNumber !== null ? { ok: true, sequenceNumber } : { ok: true }
+    } catch {
+      return { ok: false, reason: 'clipboard-command-failed' }
+    }
   }
 
   // KDE expects text/uri-list; GNOME-family file managers need copied-files with an explicit copy verb.

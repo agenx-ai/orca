@@ -297,7 +297,12 @@ export function useFileExplorerTreePaneState({
     toggleDir: rowToggleDir,
     scrollToIndex: rowScrolling.scrollToIndex,
     pathOwner,
-    paste: { displayRootPath, moveDrop: dragDrop.handleMoveDrop }
+    paste: {
+      displayRootPath,
+      moveDrop: dragDrop.handleMoveDrop,
+      operationOwner: rootCache?.operationOwner,
+      setSelectedPath: setSingleSelectedPath
+    }
   })
 
   return {

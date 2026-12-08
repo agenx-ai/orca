@@ -44,10 +44,10 @@ type UseFileExplorerNodeCommandsParams = {
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
   pathOwner: LocalPathOpenOwner
-  /** Paste's default target and the move that Cut + Paste reuses from drag and drop. */
+  /** Paste's default target, import pipeline state, and the move that Cut + Paste reuses from drag and drop. */
   paste: Pick<
     Parameters<typeof useFileExplorerClipboardCommands>[0],
-    'displayRootPath' | 'moveDrop'
+    'displayRootPath' | 'moveDrop' | 'operationOwner' | 'setSelectedPath'
   >
 }
 

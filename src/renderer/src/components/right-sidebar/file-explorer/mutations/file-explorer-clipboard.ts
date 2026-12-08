@@ -3,13 +3,15 @@ import { dirname } from '@/lib/path'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
 import type { TreeNode } from '../tree/file-explorer-types'
 
-/** Explorer Cut/Copy marks, kept in the renderer like VS Code's explorer clipboard; Paste reads only this. */
+/** Explorer Cut/Copy marks, kept in the renderer like VS Code's explorer clipboard. */
 export type FileExplorerClipboard = {
   worktreeId: string
   /** Serialized host owner at mark time; the same id on another host must not paste. */
   ownerKey: string
   nodes: TreeNode[]
   cut: boolean
+  /** Win32 GetClipboardSequenceNumber recorded at mark time so a newer Windows Copy overrides stale marks. */
+  osClipboardSequence?: Promise<number | null>
 }
 
 let clipboard: FileExplorerClipboard | null = null
@@ -47,6 +49,10 @@ export function getTopLevelFileExplorerNodes(
 
 export type FileExplorerPasteTarget = { source: TreeNode; destDir: string }
 
+export function resolveFileExplorerPasteDir(node: TreeNode | null, rootDir: string): string {
+  return node ? (node.isDirectory ? node.path : dirname(node.path)) : rootDir
+}
+
 /**
  * VS Code paste targets: into `node` when a folder, beside it when a file, into `rootDir` when null; a source
  * pasted onto itself lands beside itself. Null when a destination lies inside its source.
@@ -56,7 +62,7 @@ export function resolveFileExplorerPasteTargets(
   node: TreeNode | null,
   rootDir: string
 ): FileExplorerPasteTarget[] | null {
-  const nodeDir = node ? (node.isDirectory ? node.path : dirname(node.path)) : rootDir
+  const nodeDir = resolveFileExplorerPasteDir(node, rootDir)
   const targets: FileExplorerPasteTarget[] = []
   for (const source of sources) {
     const destDir = node?.path === source.path ? dirname(source.path) : nodeDir

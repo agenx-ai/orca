@@ -17,6 +17,10 @@ import type {
   ReadClipboardPasteContentOptions
 } from '../../../shared/clipboard/clipboard-paste-content'
 import type {
+  ReadWindowsFileExplorerClipboardOptions,
+  WindowsFileExplorerClipboardSnapshot
+} from '../../../shared/clipboard/windows-file-explorer-clipboard'
+import type {
   AgentPaneActivityReply,
   AgentPaneActivityRequest
 } from '../../../shared/agent-status/presentation/agent-list-status'
@@ -109,6 +113,10 @@ export const uiClipboardAndWindowControlsApi = {
   readClipboardPasteContent: (
     options?: ReadClipboardPasteContentOptions
   ): Promise<ClipboardPasteContent> => ipcRenderer.invoke('clipboard:readPasteContent', options),
+  readWindowsFileExplorerClipboard: (
+    options?: ReadWindowsFileExplorerClipboardOptions
+  ): Promise<WindowsFileExplorerClipboardSnapshot> =>
+    ipcRenderer.invoke('clipboard:readWindowsFileExplorerClipboard', options),
   readSelectionClipboardText: (options?: ReadClipboardTextOptions): Promise<string> =>
     ipcRenderer.invoke('clipboard:readSelectionText', options),
   saveClipboardImageAsTempFile: (args?: {
@@ -162,7 +170,8 @@ export const uiClipboardAndWindowControlsApi = {
           connectionId?: string | null
         }
       | string
-  ): Promise<{ ok: boolean; reason?: string }> => ipcRenderer.invoke('clipboard:writeFile', args),
+  ): Promise<{ ok: boolean; reason?: string; sequenceNumber?: number }> =>
+    ipcRenderer.invoke('clipboard:writeFile', args),
   getZoomLevel: (): number => webFrame.getZoomLevel(),
   setZoomLevel: (level: number): void => webFrame.setZoomLevel(level),
   syncTrafficLights: (zoomFactor: number): void =>
