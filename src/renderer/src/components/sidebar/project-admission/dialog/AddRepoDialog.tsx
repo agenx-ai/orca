@@ -30,6 +30,8 @@ import { useAddRepoWslHostOffer } from '../host-selection/use-add-repo-wsl-host-
 export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps) {
   const isOpen = useAppStore((s) => (hosted ? hosted.open : s.activeModal === 'add-repo'))
   const modalPaths = useAddRepoDialogModalPaths(Boolean(hosted), hosted?.entryRequest)
+  const directoryEntry =
+    modalPaths.entryRequest?.kind === 'directory' ? modalPaths.entryRequest : undefined
   const addRepoPath = useAppStore((s) => s.addRepoPath)
   const addNonGitFolder = useAppStore((s) => s.addNonGitFolder)
   const openModal = useAppStore((s) => s.openModal)
@@ -53,8 +55,9 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     preferredHostId: modalPaths.preferredHostId,
     openKey: modalPaths.entryRequest?.id ?? null
   })
-  const selectedRuntimeEnvironmentId =
-    hostSelection.selectedParsedHost?.kind === 'runtime'
+  const selectedRuntimeEnvironmentId = directoryEntry
+    ? directoryEntry.runtimeEnvironmentId
+    : hostSelection.selectedParsedHost?.kind === 'runtime'
       ? hostSelection.selectedParsedHost.environmentId
       : null
   const {
@@ -167,7 +170,6 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     onGitRepoReady: completeGitRepoAdd
   })
 
-  const isRuntimeEnvironmentActive = Boolean(selectedRuntimeEnvironmentId)
   const wslHostOffer = useAddRepoWslHostOffer(isOpen, hostSelection, modalPaths.droppedHostPath)
   const { handleBrowse, resetLocalFolderFlow, handleAddLocalPath } = useAddRepoLocalFolderFlow({
     isOpen,
@@ -198,6 +200,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     addRepoPath,
     addNonGitFolder,
     activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
+    directoryEntry,
     closeModal: closeForFolderHandoff,
     fetchWorktrees,
     getNestedRepoRuntimeKind,
@@ -239,7 +242,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
 
   useAddRepoHostChangeReset({
     isOpen,
-    selectedHostId: hostSelection.selectedHostId,
+    selectedHostId: directoryEntry?.hostId ?? hostSelection.selectedHostId,
     onResetClosed: resetState,
     onResetHostScopedState: resetHostScopedState
   })
@@ -302,7 +305,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     >
       <AddRepoDialogStepContent
         step={step}
-        isRuntimeEnvironmentActive={isRuntimeEnvironmentActive}
+        isRuntimeEnvironmentActive={Boolean(selectedRuntimeEnvironmentId)}
         activeRuntimeEnvironmentId={selectedRuntimeEnvironmentId}
         repoCount={repos.length}
         isAdding={isAdding}
@@ -310,6 +313,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         nestedScanInProgress={nestedScanInProgress}
         nestedScanId={nestedScanId}
         serverPath={serverPath}
+        directoryEntry={directoryEntry}
         serverPathPrefilled={prefilledServerPath !== null && prefilledServerPath === serverPath}
         directEntry={directEntry}
         isAddingServerPath={isAddingServerPath}
@@ -341,7 +345,6 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         createGitAvailability={createGitAvailability}
         createRuntimeParentStatus={createRuntimeParentStatus}
         createParentDefaultPending={createParentDefaultPending}
-        manualCreateParentEntry={isRuntimeEnvironmentActive}
         onBrowse={() =>
           routeAddRepoBrowse(hostSelection.selectedParsedHost, {
             browseLocal: () => void handleBrowse(),

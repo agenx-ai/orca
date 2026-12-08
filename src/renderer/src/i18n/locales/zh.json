@@ -6629,11 +6629,6 @@
         }
       },
       "sidebar": {
-        "AddProjectFromFolderDialog": {
-          "7d1f51678c": "添加项目",
-          "7726a16374": "取消",
-          "046751dbfb": "将此文件夹添加为单独的 Orca 项目"
-        },
         "AddRepoCreateStep": {
           "0ae45b8238": "my-project",
           "a8149a3a5a": "名称",
@@ -6683,6 +6678,7 @@
           "35831a7312": "添加..."
         },
         "AddRepoServerStartStep": {
+          "addProjectFromFolder": "从目录添加项目",
           "ae990c86a0": "返回添加选项",
           "e1710bf831": "作为文件夹打开",
           "8da4d1a5be": "添加 Git 项目",

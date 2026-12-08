@@ -6834,11 +6834,6 @@
             }
           }
         },
-        "AddProjectFromFolderDialog": {
-          "7d1f51678c": "Agregar proyecto",
-          "7726a16374": "Cancelar",
-          "046751dbfb": "Agrega esta carpeta como un proyecto de Orca separado."
-        },
         "AddRepoCreateStep": {
           "0ae45b8238": "my-project",
           "a8149a3a5a": "Nombre",

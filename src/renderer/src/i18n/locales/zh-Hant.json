@@ -7324,11 +7324,6 @@
             }
           }
         },
-        "AddProjectFromFolderDialog": {
-          "7d1f51678c": "新增專案",
-          "7726a16374": "取消",
-          "046751dbfb": "將此資料夾新增為單獨的 Orca 專案。"
-        },
         "AddRepoCreateStep": {
           "0ae45b8238": "my-project",
           "a8149a3a5a": "名稱",
@@ -7393,6 +7388,7 @@
           "35831a7312": "新增..."
         },
         "AddRepoServerStartStep": {
+          "addProjectFromFolder": "從目錄新增專案",
           "ae990c86a0": "返回新增選項",
           "e1710bf831": "作為資料夾開啟",
           "8da4d1a5be": "新增 Git 專案",

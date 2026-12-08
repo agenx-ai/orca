@@ -7452,11 +7452,6 @@
             }
           }
         },
-        "AddProjectFromFolderDialog": {
-          "7d1f51678c": "Proje Ekle",
-          "7726a16374": "İptal",
-          "046751dbfb": "Bu klasörü ayrı bir Orca projesi olarak ekleyin."
-        },
         "AddRepoCreateStep": {
           "0ae45b8238": "my-project",
           "a8149a3a5a": "Ad",

@@ -1,32 +1,40 @@
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+  allocateAddRepoEntryRequestId,
+  type AddRepoDirectoryEntry
+} from '@/components/sidebar/project-admission/dialog/add-repo-dialog-types'
+import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { TreeNode } from '../tree/file-explorer-types'
 
-export type AddProjectFromFolderModalData = {
-  folderPath: string
-  runtimeEnvironmentId: string | null
+function directoryProjectOwner(node: TreeNode, activeRepo: Repo | null) {
+  const owner = node.operationOwner
+  // Project admission is served on the app or paired server itself, not on an SSH target.
+  return node.isDirectory &&
+    activeRepo &&
+    (owner?.kind === 'local' ||
+      (owner?.kind === 'runtime' &&
+        parseExecutionHostId(owner.executionHostId)?.kind === 'runtime'))
+    ? owner
+    : null
 }
 
-// Only paired servers can add projects on SSH hosts; direct ssh: folders cannot.
 export function canShowAddAsProjectAction(node: TreeNode, activeRepo: Repo | null): boolean {
-  if (!node.isDirectory || !activeRepo || !isFolderRepo(activeRepo)) {
-    return false
-  }
-  return parseExecutionHostId(getRepoExecutionHostId(activeRepo))?.kind !== 'ssh'
+  return directoryProjectOwner(node, activeRepo) !== null
 }
 
-export function buildAddProjectFromFolderModalData(
+export function buildAddProjectFromFolderEntry(
   node: TreeNode,
-  activeRepo: Repo
-): AddProjectFromFolderModalData {
-  // Keep subfolders on their repo's owner host rather than the mutable global selection.
-  const host = parseExecutionHostId(getRepoExecutionHostId(activeRepo))
+  activeRepo: Repo | null
+): AddRepoDirectoryEntry | null {
+  const owner = directoryProjectOwner(node, activeRepo)
+  if (!owner) {
+    return null
+  }
   return {
-    folderPath: node.path,
-    runtimeEnvironmentId: host?.kind === 'runtime' ? host.environmentId : null
+    id: allocateAddRepoEntryRequestId(),
+    kind: 'directory',
+    path: node.path,
+    hostId: owner.kind === 'runtime' ? owner.executionHostId : 'local',
+    runtimeEnvironmentId: owner.kind === 'runtime' ? owner.environmentId : null
   }
 }

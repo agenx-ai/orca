@@ -13,7 +13,6 @@ const QUICK_OPEN_BLOCKED_MODALS: ReadonlySet<UISliceContextual['activeModal']> =
   'delete-worktree',
   'preserved-branch-review',
   'forget-ssh-workspace',
-  'confirm-add-project-from-folder',
   'confirm-non-git-folder',
   'confirm-remove-folder',
   'confirm-sleep-twin',

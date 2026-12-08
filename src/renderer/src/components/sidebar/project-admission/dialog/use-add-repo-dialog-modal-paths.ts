@@ -40,6 +40,19 @@ function readModalEntryRequest(value: unknown): AddRepoDialogEntryRequest | null
   ) {
     return { id: record.id, kind: 'picked-local-paths', hostId: record.hostId, paths: record.paths }
   }
+  if (
+    record.kind === 'directory' &&
+    typeof record.path === 'string' &&
+    (record.runtimeEnvironmentId === null || typeof record.runtimeEnvironmentId === 'string')
+  ) {
+    return {
+      id: record.id,
+      kind: 'directory',
+      path: record.path,
+      hostId: record.hostId,
+      runtimeEnvironmentId: record.runtimeEnvironmentId
+    }
+  }
   if (record.kind === 'picked-wsl-host-path' && typeof record.path === 'string') {
     return { id: record.id, kind: 'picked-wsl-host-path', hostId: record.hostId, path: record.path }
   }

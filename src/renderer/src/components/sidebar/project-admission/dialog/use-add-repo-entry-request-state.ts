@@ -10,10 +10,22 @@ function stepForEntryRequest(entryRequest: AddRepoDialogEntryRequest | null): Ad
   if (entryRequest?.kind === 'create') {
     return 'create'
   }
-  if (entryRequest?.kind === 'browse-runtime') {
+  if (entryRequest?.kind === 'browse-runtime' || entryRequest?.kind === 'directory') {
     return 'server-path'
   }
   return 'add'
+}
+
+export function shouldSubmitDirectoryEntryOnEnter(event: KeyboardEvent): boolean {
+  return (
+    event.key === 'Enter' &&
+    !event.defaultPrevented &&
+    !event.isComposing &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey
+  )
 }
 
 export function useAddRepoEntryStepState(

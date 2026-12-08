@@ -4,10 +4,7 @@ import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { createNewTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-create'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  buildAddProjectFromFolderModalData,
-  canShowAddAsProjectAction
-} from '../navigation/file-explorer-add-project-action'
+import { buildAddProjectFromFolderEntry } from '../navigation/file-explorer-add-project-action'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { FileExplorerSelectionMode } from '../selection/file-explorer-selection'
 import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
@@ -186,13 +183,10 @@ export function useFileExplorerNodeCommands({
 
   const handleAddFolderAsProject = useCallback(
     (node: TreeNode) => {
-      if (!activeRepo || !canShowAddAsProjectAction(node, activeRepo)) {
-        return
+      const entryRequest = buildAddProjectFromFolderEntry(node, activeRepo)
+      if (entryRequest) {
+        openModal('add-repo', { entryRequest })
       }
-      openModal(
-        'confirm-add-project-from-folder',
-        buildAddProjectFromFolderModalData(node, activeRepo)
-      )
     },
     [activeRepo, openModal]
   )

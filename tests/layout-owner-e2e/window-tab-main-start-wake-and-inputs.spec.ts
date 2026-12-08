@@ -4,6 +4,7 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -636,7 +637,12 @@ test("main runs ui:createTerminal's startup command, and a project opened from a
   test.setTimeout(240_000)
   const dir = testInfo.outputPath()
   mkdirSync(dir, { recursive: true })
-  const subfolder = path.join(testRepoPath, 'pkg-586-sub')
+  const repoPath = path.join(dir, 'repo')
+  cpSync(testRepoPath, repoPath, {
+    recursive: true,
+    filter: (source) => source !== path.join(testRepoPath, '.git', 'worktrees')
+  })
+  const subfolder = path.join(repoPath, 'pkg-586-sub')
   mkdirSync(subfolder, { recursive: true })
   const commandOut = path.join(dir, 'command-cwd.txt')
   const session = createRestartSession(testInfo)
@@ -649,20 +655,33 @@ test("main runs ui:createTerminal's startup command, and a project opened from a
     await installSpawnSpy(app)
 
     await test.step('a project added from a subfolder starts its first terminal in that subfolder', async () => {
-      await page.evaluate(
-        (folderPath) =>
-          window.__store!.getState().openModal('confirm-add-project-from-folder', { folderPath }),
-        subfolder
-      )
-      const dialog = page.getByRole('dialog')
-      await expect(dialog).toBeVisible()
-      await dialog.getByRole('button', { name: /^Add/ }).last().click()
+      await page.setViewportSize({ width: 1280, height: 800 })
+      const parentWorkspaceId = await page.evaluate(async (folderPath) => {
+        const state = window.__store!.getState()
+        const parent = await state.addNonGitFolder(folderPath, { runtimeEnvironmentId: null })
+        state.setRightSidebarTab('explorer')
+        state.setRightSidebarOpen(true)
+        return parent ? window.__store!.getState().activeWorktreeId : null
+      }, dir)
+      expect(parentWorkspaceId).not.toBeNull()
+      const row = (name: string) =>
+        page.locator('[data-orca-explorer-shell] [data-file-explorer-row]').filter({
+          has: page.getByText(name, { exact: true })
+        })
+      await row(path.basename(repoPath)).click()
+      await row(path.basename(subfolder)).click({ button: 'right' })
+      await page.getByRole('menuitem', { name: 'Add as Project...' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Add Project from Folder' })
+      await expect(dialog.getByLabel('Host path')).toHaveValue(subfolder)
+      await dialog.getByRole('button', { name: 'Add Git Project' }).click()
       let worktreeId: string | null = null
       await expect
         .poll(
           async () => {
             worktreeId = await page.evaluate(() => window.__store!.getState().activeWorktreeId)
-            return worktreeId ? (await tabIdsOf(page, worktreeId)).length : 0
+            return worktreeId && worktreeId !== parentWorkspaceId
+              ? (await tabIdsOf(page, worktreeId)).length
+              : 0
           },
           { timeout: 30_000, message: 'Adding the project opened no first terminal' }
         )

@@ -14450,11 +14450,6 @@
           "empty": "Nenhuma worktree elegível correspondente.",
           "setParentForName": "Definir o espaço de trabalho pai de <name>{{name}}</name>"
         },
-        "AddProjectFromFolderDialog": {
-          "7d1f51678c": "Adicionar Projeto",
-          "7726a16374": "Cancelar",
-          "046751dbfb": "Adicione esta pasta como um projeto separado do Orca."
-        },
         "WorkspaceKanbanDrawerHeader": {
           "f369f5c5a3": "Fechar",
           "e1a34450fc": "Organize os espaços de trabalho por status e abra os cartões de espaço de trabalho.",

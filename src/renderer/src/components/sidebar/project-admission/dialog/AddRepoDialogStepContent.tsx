@@ -1,3 +1,6 @@
+import { useAppStore } from '@/store/index'
+import { useTranslate } from '@/i18n/use-translate'
+import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { CloneStep } from './AddRepoCloneStep'
 import { RemoteStep } from './AddRepoRemoteStep'
@@ -6,7 +9,11 @@ import { CreateStep } from './AddRepoCreateStep'
 import { AddRepoLocalStartStep } from './AddRepoStartSteps'
 import { AddRepoServerPathStartStep } from './AddRepoServerStartStep'
 import { AddRepoNestedImportStep } from '../nested-import/AddRepoNestedImportStep'
-import type { AddRepoDialogStep, AddRepoProjectGroupChoice } from './add-repo-dialog-types'
+import type {
+  AddRepoDialogStep,
+  AddRepoDirectoryEntry,
+  AddRepoProjectGroupChoice
+} from './add-repo-dialog-types'
 import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
 import type {
   SshConnectionState,
@@ -25,6 +32,7 @@ type AddRepoDialogStepContentProps = {
   nestedScanInProgress: boolean
   nestedScanId: string | null
   serverPath: string
+  directoryEntry?: AddRepoDirectoryEntry
   /** The path came from Windows' picker or an Explorer drop, so the host's browser is skipped. */
   serverPathPrefilled?: boolean
   directEntry?: boolean
@@ -95,6 +103,7 @@ export function AddRepoDialogStepContent({
   nestedScanInProgress,
   nestedScanId,
   serverPath,
+  directoryEntry,
   serverPathPrefilled = false,
   directEntry = false,
   isAddingServerPath,
@@ -184,13 +193,15 @@ export function AddRepoDialogStepContent({
   if (step === 'server-path') {
     return (
       <AddRepoServerPathStartStep
-        notice={windowsDriveNotice}
+        key={directoryEntry?.id}
+        directoryEntry={directoryEntry}
+        notice={directoryEntry ? undefined : windowsDriveNotice}
         serverPath={serverPath}
         runtimeEnvironmentId={activeRuntimeEnvironmentId}
         isAddingServerPath={isAddingServerPath}
         addProjectBusyLabel={addProjectBusyLabel}
-        hostSelector={hostSelector}
-        initialBrowsing={!(serverPathPrefilled && serverPath.trim())}
+        hostSelector={directoryEntry ? <DirectoryEntryHost entry={directoryEntry} /> : hostSelector}
+        initialBrowsing={!directoryEntry && !(serverPathPrefilled && serverPath.trim())}
         directEntry={directEntry}
         onServerPathChange={onServerPathChange}
         onAddServerPath={onAddServerPath}
@@ -281,4 +292,22 @@ export function AddRepoDialogStepContent({
   }
 
   return null
+}
+
+function DirectoryEntryHost({ entry }: { entry: AddRepoDirectoryEntry }) {
+  const t = useTranslate()
+  const environmentId = entry.runtimeEnvironmentId
+  const serverName = useAppStore(
+    (s) => s.runtimeEnvironments.find(({ id }) => id === environmentId)?.name
+  )
+  return (
+    <div className="space-y-1">
+      <p className="text-2xs font-medium text-muted-foreground">
+        {t('auto.components.sidebar.AddRepoHostSelector.host', 'Host')}
+      </p>
+      <p className="break-words text-sm">
+        {serverName || environmentId || getTranslatedExecutionHostLabel(entry.hostId, t)}
+      </p>
+    </div>
+  )
 }
