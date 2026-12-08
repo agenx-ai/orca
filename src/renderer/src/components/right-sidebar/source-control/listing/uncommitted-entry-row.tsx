@@ -4,7 +4,8 @@ import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { basename, dirname, joinPath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { WORKSPACE_FILE_PATH_MIME } from '@/lib/files/drop/workspace-file-drag'
-import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
+import { writeWorkspaceFileDragSourceForGitWorktree } from '@/lib/files/drop/workspace-file-drag-source'
+import { useSourceControlScope } from '../panel/worktree-scope'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -83,6 +84,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   submoduleExpansion?: { isExpanded: boolean; onToggle: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
+  const scope = useSourceControlScope()
   useUiLanguageRevision()
   const fileName = basename(entry.path)
   const parentDir = dirname(entry.path)
@@ -151,7 +153,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
           }
           const absolutePath = joinPath(worktreePath, entry.path)
           e.dataTransfer.setData(WORKSPACE_FILE_PATH_MIME, absolutePath)
-          writeWorkspaceFileDragSourceForWorkspace(e.dataTransfer, currentWorktreeId)
+          writeWorkspaceFileDragSourceForGitWorktree(e.dataTransfer, currentWorktreeId, scope)
           e.dataTransfer.effectAllowed = 'copy'
         }}
         onClick={(e) => {
