@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { ProjectGroupImportResult } from '../../../../../../shared/project/groups/project-group-types'
+import type { RepoSlice } from '@/store/repos/repo-state'
 import type { WorktreeFetchOptions } from '@/store/slices/worktrees/listing/worktree-fetch-options'
 import { useAddRepoNestedImportFlow } from './useAddRepoNestedImportFlow'
 import { useAddRepoNestedReviewState } from './useAddRepoNestedReviewState'
@@ -26,15 +26,7 @@ export function useAddRepoNestedReviewController({
   ) => Promise<unknown>
   closeModal: () => void
   fetchWorktrees: (repoId: string, options?: WorktreeFetchOptions) => Promise<unknown>
-  importNestedRepos: (args: {
-    parentPath: string
-    groupName: string
-    projectPaths: string[]
-    connectionId?: string
-    scanId?: string
-    runtimeEnvironmentId: string | null
-    mode: 'group' | 'separate'
-  }) => Promise<ProjectGroupImportResult | null>
+  importNestedRepos: RepoSlice['importNestedRepos']
   onGitRepoReady: (
     repoId: string,
     source: AddRepoExistingWorkspaceSource,
@@ -68,6 +60,7 @@ export function useAddRepoNestedReviewController({
     nestedRuntimeKind: review.nestedRuntimeKind,
     nestedConnectionId: review.nestedConnectionId,
     nestedGroupName: review.nestedGroupName,
+    nestedProjectGroup: review.nestedProjectGroup,
     nestedImportScanId: review.nestedImportScanId,
     nestedRuntimeEnvironmentId: review.nestedRuntimeEnvironmentId,
     getNestedRepoRuntimeKind: review.getNestedRepoRuntimeKind,

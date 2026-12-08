@@ -170,6 +170,7 @@ export type FolderWorkspacePathStatusRouteOptions = { runtimeEnvironmentId: stri
 
 export type AddRepoPathOptions = {
   runtimeEnvironmentId?: string | null
+  projectGroupId?: string
   /** Overrides the host's basename naming for the new project. */
   displayName?: string
   /** The Add Project dialog shows a WSL host's Windows drive refusal inline; toasts above a modal cannot take clicks. */
@@ -247,6 +248,7 @@ export type RepoSlice = {
     scanId?: string
     runtimeEnvironmentId: string | null
     mode: 'group' | 'separate'
+    projectGroupId?: string
   }) => Promise<ProjectGroupImportResult | null>
   /** `hostId` is the host of the project that seeds the group. */
   createProjectGroup: (name: string, hostId: ExecutionHostId) => Promise<ProjectGroup | null>

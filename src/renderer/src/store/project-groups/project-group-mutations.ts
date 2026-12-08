@@ -3,6 +3,8 @@ import type { StateCreator } from 'zustand'
 import type { AppState } from '../types'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
+import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { selectProjectGroupRemovalTargets } from './project-group-removal-targets'
 import {
   isProjectGroupJoinableFromCatalog,
@@ -35,6 +37,30 @@ function notifyProjectGroupOnOtherHost(): void {
       )
     }
   )
+}
+
+export async function persistProjectGroupMembership(
+  target: RuntimeClientTarget,
+  project: RepoHostTarget,
+  groupId: string | null,
+  order?: number
+): Promise<Repo | null> {
+  return target.kind === 'local'
+    ? window.api.projectGroups.moveProject({
+        projectId: project.id,
+        groupId,
+        order,
+        hostId: getRepoExecutionHostId(project)
+      })
+    : (
+        await callRuntimeRpc<{ repo: Repo | null }>(
+          target,
+          'projectGroup.moveProject',
+          // Why connectionId: the server's own twins differ only by their SSH target there.
+          { repo: project.id, groupId, order, connectionId: project.connectionId ?? null },
+          { timeoutMs: 15_000 }
+        )
+      ).repo
 }
 
 export function createProjectGroupMutationActions(
@@ -236,23 +262,7 @@ export function createProjectGroupMutationActions(
           notifyProjectGroupOnOtherHost()
           return false
         }
-        const moved =
-          target.kind === 'local'
-            ? await window.api.projectGroups.moveProject({
-                projectId: repo.id,
-                groupId,
-                order,
-                hostId: repoHostId
-              })
-            : (
-                await callRuntimeRpc<{ repo: Repo | null }>(
-                  target,
-                  'projectGroup.moveProject',
-                  // Why connectionId: the server's own twins differ only by their SSH target there.
-                  { repo: repo.id, groupId, order, connectionId: repo.connectionId ?? null },
-                  { timeoutMs: 15_000 }
-                )
-              ).repo
+        const moved = await persistProjectGroupMembership(target, repo, groupId, order)
         if (!moved) {
           return false
         }

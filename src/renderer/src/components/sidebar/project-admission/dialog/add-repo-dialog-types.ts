@@ -3,6 +3,8 @@ import type { WslHostWindowsDriveRefusal } from '../../../../../../shared/remote
 
 export type AddRepoDialogStep = 'add' | 'clone' | 'remote' | 'server-path' | 'create' | 'nested'
 
+export type AddRepoProjectGroupChoice = { id: string; label: string }
+
 export type AddProjectMenuAction = 'browse' | 'clone' | 'create'
 
 export type AddRepoDialogEntryRequest =

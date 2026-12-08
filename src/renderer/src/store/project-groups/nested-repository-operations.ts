@@ -7,9 +7,22 @@ import type {
   ProjectGroupImportResult
 } from '../../../../shared/project/groups/project-group-types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
-import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
+import {
+  getRuntimeTargetHostId,
+  runtimeTargetForOwnerEnvironment
+} from '../../runtime/rpc/targets/runtime-client-target'
 import { translate } from '@/i18n/i18n'
 import type { RepoSlice } from '../repos/repo-state'
+import { isSameRepoRow } from '../repos/repo-host-identity'
+import type { Repo } from '../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
+import { fetchRepoRowsForTarget } from '../repos/repo-catalog-merge'
+import {
+  mergeFetchedReposForHost,
+  mergeProjectCompatibilityForHostRepoChange
+} from '../repos/repo-catalog-identity'
+import { persistProjectGroupMembership } from './project-group-mutations'
 
 export function normalizeNestedRepoScanResult(scan: NestedRepoScanResult): NestedRepoScanResult {
   return {
@@ -79,13 +92,14 @@ export function createNestedRepositoryActions(
       }
     },
 
-    importNestedRepos: async (args) => {
+    importNestedRepos: async ({ projectGroupId, ...args }) => {
       try {
         const target = runtimeTargetForOwnerEnvironment(args.runtimeEnvironmentId)
+        const mode = projectGroupId ? 'separate' : args.mode
         const knownGroupIds = new Set(get().projectGroups.map((group) => group.id))
         const result =
           target.kind === 'local'
-            ? await window.api.projectGroups.importNested(args)
+            ? await window.api.projectGroups.importNested({ ...args, mode })
             : await callRuntimeRpc<ProjectGroupImportResult>(
                 target,
                 'projectGroup.importNested',
@@ -94,12 +108,58 @@ export function createNestedRepositoryActions(
                   groupName: args.groupName,
                   projectPaths: args.projectPaths,
                   scanId: args.scanId,
-                  mode: args.mode
+                  mode
                 },
                 { timeoutMs: 60_000 }
               )
         if (result.group && !knownGroupIds.has(result.group.id)) {
           result.group = await initializeNewRootProjectGroupOrder(target, result.group, get())
+        }
+        const connectionId = args.connectionId ?? null
+        const executionHostId =
+          target.kind === 'local'
+            ? getRepoExecutionHostId({ connectionId })
+            : getRuntimeTargetHostId(target)
+        const movedRepos: Repo[] = []
+        if (projectGroupId) {
+          const projectIds = new Set(result.projects.flatMap((entry) => entry.projectId ?? []))
+          // Read existing ranks without relying on whether a concurrent refresh commits to the store.
+          const knownRepos = result.alreadyKnownCount
+            ? await fetchRepoRowsForTarget(target).catch((err: unknown) => {
+                console.warn('Failed to read the existing project group order:', err)
+                return get().repos
+              })
+            : []
+          let failedToGroup = false
+          for (const id of projectIds) {
+            const project = { id, executionHostId, connectionId }
+            const known = knownRepos.find((candidate) => isSameRepoRow(candidate, project))
+            const order =
+              known?.projectGroupId === projectGroupId ? known.projectGroupOrder : undefined
+            try {
+              const moved = await persistProjectGroupMembership(
+                target,
+                project,
+                projectGroupId,
+                order
+              )
+              if (moved) {
+                movedRepos.push(adoptFromEndpoint(target, { kind: 'repo', row: moved }))
+              }
+              failedToGroup ||= moved?.projectGroupId !== projectGroupId
+            } catch (err) {
+              console.error('Failed to move imported project to group:', err)
+              failedToGroup = true
+            }
+          }
+          if (failedToGroup) {
+            toast.error(
+              translate(
+                'auto.store.slices.repos.nestedImportGroupingFailed',
+                'Some repositories could not be added to the selected group'
+              )
+            )
+          }
         }
         const catalogOptions = { runtimeEnvironmentId: args.runtimeEnvironmentId }
         await get().fetchProjectGroups(catalogOptions)
@@ -107,7 +167,22 @@ export function createNestedRepositoryActions(
         await (args.runtimeEnvironmentId
           ? get().fetchRuntimeEnvironmentRepos(args.runtimeEnvironmentId)
           : get().fetchRepos(catalogOptions))
-        set({ folderWorkspacePathStatuses: {} })
+        set((s) => {
+          if (movedRepos.length === 0) {
+            return { folderWorkspacePathStatuses: {} }
+          }
+          // The move responses make completion independent of a superseded repo catalog refresh.
+          const repos = mergeFetchedReposForHost(s.repos, movedRepos, executionHostId, [])
+          return {
+            repos,
+            ...mergeProjectCompatibilityForHostRepoChange({
+              previous: s,
+              nextRepos: repos,
+              hostId: executionHostId
+            }),
+            folderWorkspacePathStatuses: {}
+          }
+        })
         return result
       } catch (err) {
         console.error('Failed to import nested repos:', err)

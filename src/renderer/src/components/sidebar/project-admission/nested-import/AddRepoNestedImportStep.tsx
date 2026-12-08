@@ -14,6 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 type AddRepoNestedImportStepProps = {
   scan: NestedRepoScanResult
   groupName: string
+  existingGroupLabel?: string
   selectedPaths: Set<string>
   isAdding: boolean
   scanInProgress: boolean
@@ -27,6 +28,7 @@ type AddRepoNestedImportStepProps = {
 export function AddRepoNestedImportStep({
   scan,
   groupName,
+  existingGroupLabel,
   selectedPaths,
   isAdding,
   scanInProgress,
@@ -107,39 +109,51 @@ export function AddRepoNestedImportStep({
         {scanInProgress || scan.truncated || scan.timedOut || scan.stopped ? (
           <NestedRepoScanLimitNotice scan={scan} />
         ) : null}
-        <div className="min-w-0 shrink-0 space-y-1">
-          <p className="text-sm font-medium text-foreground">
+        {existingGroupLabel ? (
+          <p className="shrink-0 break-words text-sm text-muted-foreground">
             {t(
-              'auto.components.sidebar.AddRepoNestedImportStep.fb33359f69',
-              'Group these repositories?'
+              'auto.components.sidebar.AddRepoNestedImportStep.existingGroup',
+              'Project group: {{name}}',
+              { name: existingGroupLabel }
             )}
           </p>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.sidebar.AddRepoNestedImportStep.d75170194e',
-              'Choose this if these projects belong together — a monorepo, or just a set of related repos. Orca will group them and let you work from the parent folder.'
-            )}
-          </p>
-        </div>
-        <div className="min-w-0 shrink-0 space-y-1">
-          <div className="flex shrink-0 items-center gap-1">
-            <Label htmlFor={groupNameInputId} className="text-[11px] text-muted-foreground">
-              {t('auto.components.sidebar.AddRepoNestedImportStep.39d51212cc', 'Group name')}
-            </Label>
-          </div>
-          <Input
-            id={groupNameInputId}
-            aria-label={t(
-              'auto.components.sidebar.AddRepoNestedImportStep.39d51212cc',
-              'Group name'
-            )}
-            value={groupName}
-            onChange={(event) => onGroupNameChange(event.target.value)}
-            disabled={isAdding || scanInProgress}
-            className="h-9 min-w-0"
-            placeholder={folderName}
-          />
-        </div>
+        ) : (
+          <>
+            <div className="min-w-0 shrink-0 space-y-1">
+              <p className="text-sm font-medium text-foreground">
+                {t(
+                  'auto.components.sidebar.AddRepoNestedImportStep.fb33359f69',
+                  'Group these repositories?'
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                {t(
+                  'auto.components.sidebar.AddRepoNestedImportStep.d75170194e',
+                  'Choose this if these projects belong together — a monorepo, or just a set of related repos. Orca will group them and let you work from the parent folder.'
+                )}
+              </p>
+            </div>
+            <div className="min-w-0 shrink-0 space-y-1">
+              <div className="flex shrink-0 items-center gap-1">
+                <Label htmlFor={groupNameInputId} className="text-[11px] text-muted-foreground">
+                  {t('auto.components.sidebar.AddRepoNestedImportStep.39d51212cc', 'Group name')}
+                </Label>
+              </div>
+              <Input
+                id={groupNameInputId}
+                aria-label={t(
+                  'auto.components.sidebar.AddRepoNestedImportStep.39d51212cc',
+                  'Group name'
+                )}
+                value={groupName}
+                onChange={(event) => onGroupNameChange(event.target.value)}
+                disabled={isAdding || scanInProgress}
+                className="h-9 min-w-0"
+                placeholder={folderName}
+              />
+            </div>
+          </>
+        )}
         {noRepositoriesSelected ? (
           <p className="shrink-0 text-xs text-muted-foreground">
             {t(
@@ -159,23 +173,30 @@ export function AddRepoNestedImportStep({
               {t('auto.components.sidebar.AddRepoNestedImportStep.e52454b7f6', 'Open as Folder')}
             </Button>
           ) : null}
-          <Button
-            onClick={() => handleImport('separate')}
-            disabled={isAdding || scanInProgress || noRepositoriesSelected}
-            variant="outline"
-          >
-            {showSeparateSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            {t('auto.components.sidebar.AddRepoNestedImportStep.aa0247680d', 'Import separately')}
-          </Button>
+          {!existingGroupLabel ? (
+            <Button
+              onClick={() => handleImport('separate')}
+              disabled={isAdding || scanInProgress || noRepositoriesSelected}
+              variant="outline"
+            >
+              {showSeparateSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
+              {t('auto.components.sidebar.AddRepoNestedImportStep.aa0247680d', 'Import separately')}
+            </Button>
+          ) : null}
           <Button
             onClick={() => handleImport('group')}
             disabled={isAdding || scanInProgress || noRepositoriesSelected}
           >
             {showGroupSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
-            {t(
-              'auto.components.sidebar.AddRepoNestedImportStep.a0bc4d1f8e',
-              'Yes, import as group'
-            )}
+            {existingGroupLabel
+              ? t(
+                  'auto.components.sidebar.AddRepoNestedImportStep.importIntoGroup',
+                  'Import into group'
+                )
+              : t(
+                  'auto.components.sidebar.AddRepoNestedImportStep.a0bc4d1f8e',
+                  'Yes, import as group'
+                )}
           </Button>
         </div>
       </div>

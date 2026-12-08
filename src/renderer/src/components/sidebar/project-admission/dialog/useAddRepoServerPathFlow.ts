@@ -10,7 +10,7 @@ import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/te
 import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorktreeFetchOptions } from '@/store/slices/worktrees/listing/worktree-fetch-options'
-import { createNestedRepoScanId } from './add-repo-dialog-types'
+import { createNestedRepoScanId, type AddRepoProjectGroupChoice } from './add-repo-dialog-types'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import {
   toRuntimeExecutionHostId,
@@ -24,17 +24,7 @@ import { getWindowsPathAccess } from '@/lib/files/os-open/windows-path-access'
 import type { AddRepoPathOptions } from '@/store/repos/repo-state'
 import { addRepoBusyLabels } from './add-repo-busy-labels'
 import { runWithFinally } from '@/lib/run-with-finally'
-
-type ShowNestedRepoReview = (args: {
-  scan: NestedRepoScanResult
-  selectedPath: string
-  connectionId: string | null
-  attemptId: string
-  runtimeKind: NestedRepoTelemetryRuntimeKind
-  inProgress: boolean
-  scanId: string | null
-  runtimeEnvironmentId?: string | null
-}) => void
+import type { ShowNestedRepoReviewArgs } from '../nested-import/useAddRepoNestedReviewState'
 
 export function useAddRepoServerPathFlow({
   addRepoPath,
@@ -72,7 +62,7 @@ export function useAddRepoServerPathFlow({
   ) => Promise<NestedRepoScanResult | null>
   setActiveNestedScanId: (scanId: string | null, runtimeEnvironmentId?: string | null) => void
   setNestedScanInProgress: (inProgress: boolean) => void
-  showNestedRepoReview: ShowNestedRepoReview
+  showNestedRepoReview: (args: ShowNestedRepoReviewArgs) => void
   onGitRepoReady: (
     repoId: string,
     source: AddRepoExistingWorkspaceSource,
@@ -86,7 +76,10 @@ export function useAddRepoServerPathFlow({
   isAddingServerPath: boolean
   setServerPath: Dispatch<SetStateAction<string>>
   resetServerPathFlow: () => void
-  handleAddServerPath: (kind: 'git' | 'folder') => Promise<void>
+  handleAddServerPath: (
+    kind: 'git' | 'folder',
+    projectGroup: AddRepoProjectGroupChoice | null
+  ) => Promise<void>
 } {
   const [serverPath, setServerPath] = useState('')
   const [isAddingServerPath, setIsAddingServerPath] = useState(false)
@@ -99,7 +92,10 @@ export function useAddRepoServerPathFlow({
   }, [])
 
   const handleAddServerPath = useCallback(
-    async (kind: 'git' | 'folder'): Promise<void> => {
+    async (
+      kind: 'git' | 'folder',
+      projectGroup: AddRepoProjectGroupChoice | null
+    ): Promise<void> => {
       const path = serverPath.trim()
       if (!path) {
         return
@@ -153,7 +149,8 @@ export function useAddRepoServerPathFlow({
                         runtimeKind,
                         inProgress: true,
                         scanId,
-                        runtimeEnvironmentId: activeRuntimeEnvironmentId
+                        runtimeEnvironmentId: activeRuntimeEnvironmentId,
+                        projectGroup
                       })
                     }
                   }
@@ -182,7 +179,8 @@ export function useAddRepoServerPathFlow({
                 runtimeKind,
                 inProgress: false,
                 scanId,
-                runtimeEnvironmentId: activeRuntimeEnvironmentId
+                runtimeEnvironmentId: activeRuntimeEnvironmentId,
+                projectGroup
               })
               return
             }
@@ -192,6 +190,7 @@ export function useAddRepoServerPathFlow({
           )
           const options = {
             runtimeEnvironmentId: activeRuntimeEnvironmentId,
+            ...(projectGroup ? { projectGroupId: projectGroup.id } : {}),
             onWindowsDriveRefusal
           }
           const repo =

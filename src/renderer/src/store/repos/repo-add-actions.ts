@@ -29,6 +29,7 @@ import {
 import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
 import { readWslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
 import { showWslHostWindowsDriveRefusal } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
+import { isSameRepoRow } from './repo-host-identity'
 
 export function createRepoAddActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -43,6 +44,7 @@ export function createRepoAddActions(
             ? runtimeTargetForOwnerEnvironment(options.runtimeEnvironmentId ?? null)
             : defaultCreationHost(get().settings)
         const displayName = options?.displayName?.trim() || undefined
+        const projectGroupId = options?.projectGroupId
         let repo: Repo
         try {
           if (target.kind === 'local') {
@@ -102,6 +104,7 @@ export function createRepoAddActions(
           const { openModal } = get()
           openModal('confirm-non-git-folder', {
             folderPath: path,
+            ...(projectGroupId ? { projectGroupId } : {}),
             ...(displayName ? { displayName } : {}),
             ...(target.kind === 'environment' ? { runtimeEnvironmentId: target.environmentId } : {})
           })
@@ -132,6 +135,19 @@ export function createRepoAddActions(
             folderWorkspacePathStatuses: {}
           }
         })
+        if (projectGroupId && repo.projectGroupId !== projectGroupId) {
+          const moved = await get().moveProjectToGroup(repo, projectGroupId)
+          if (moved) {
+            repo = get().repos.find((candidate) => isSameRepoRow(candidate, repo)) ?? repo
+          } else {
+            toast.error(
+              translate(
+                'auto.store.slices.repos.moveToGroupOtherHost',
+                'Could not move project to group'
+              )
+            )
+          }
+        }
         if (alreadyAdded) {
           toast.info(translate('auto.store.slices.repos.a8e4b3af5b', 'Project already added'), {
             description: repo.displayName

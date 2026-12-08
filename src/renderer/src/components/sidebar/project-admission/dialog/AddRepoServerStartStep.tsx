@@ -1,11 +1,50 @@
-import { useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { FolderOpen, Globe, Lightbulb, Loader2, Server } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import { projectGroupBelongsToCatalog } from '@/store/project-groups/project-group-owner-routing'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import type { AddRepoProjectGroupChoice } from './add-repo-dialog-types'
+
+const NO_PROJECT_GROUP = '__no-project-group__'
+
+function projectGroupChoices(groups: readonly ProjectGroup[]): AddRepoProjectGroupChoice[] {
+  const byId = new Map(groups.map((group) => [group.id, group]))
+  const nameCounts = new Map<string, number>()
+  const labelCounts = new Map<string, number>()
+  for (const { name } of groups) {
+    nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1)
+  }
+  const labels = groups.map((group) => {
+    const sameName = (nameCounts.get(group.name) ?? 0) > 1
+    const parent = group.parentGroupId ? byId.get(group.parentGroupId) : undefined
+    const context = group.parentPath ?? parent?.parentPath ?? parent?.name
+    const label = sameName && context ? `${group.name} (${context})` : group.name
+    labelCounts.set(label, (labelCounts.get(label) ?? 0) + 1)
+    return { id: group.id, label, sameName, context }
+  })
+  return labels.map(({ id, label, sameName, context }) => ({
+    id,
+    label:
+      sameName && (!context || (labelCounts.get(label) ?? 0) > 1)
+        ? `${label} · ${id.slice(-8)}`
+        : label
+  }))
+}
 
 type AddRepoServerPathStartStepProps = {
   serverPath: string
@@ -17,7 +56,7 @@ type AddRepoServerPathStartStepProps = {
   initialBrowsing?: boolean
   directEntry?: boolean
   onServerPathChange: (path: string) => void
-  onAddServerPath: (kind: 'git' | 'folder') => void
+  onAddServerPath: (kind: 'git' | 'folder', projectGroup: AddRepoProjectGroupChoice | null) => void
   onOpenCloneStep: () => void
   onOpenCreateStep: () => void
 }
@@ -37,9 +76,34 @@ export function AddRepoServerPathStartStep({
   onOpenCreateStep
 }: AddRepoServerPathStartStepProps): React.JSX.Element {
   const t = useTranslate()
+  const projectGroups = useAppStore((s) => s.projectGroups)
+  const fetchProjectGroups = useAppStore((s) => s.fetchProjectGroups)
+  const [loadedGroupCatalog, setLoadedGroupCatalog] = useState<string | null>(null)
+  const isLoadingGroupCatalog = Boolean(
+    runtimeEnvironmentId && loadedGroupCatalog !== runtimeEnvironmentId
+  )
+  const [groupSelection, setGroupSelection] = useState<{
+    id: string
+    runtimeEnvironmentId: typeof runtimeEnvironmentId
+  } | null>(null)
   const [browsing, setBrowsing] = useState(initialBrowsing)
   // Windows picks/Explorer drops arrive prefilled; expose their path immediately.
   const [pathEntryOpen, setPathEntryOpen] = useState(initialBrowsing || serverPath.trim() !== '')
+
+  useEffect(() => {
+    if (!pathEntryOpen || browsing || !runtimeEnvironmentId || !isLoadingGroupCatalog) {
+      return
+    }
+    let canceled = false
+    void fetchProjectGroups({ runtimeEnvironmentId }).then(() => {
+      if (!canceled) {
+        setLoadedGroupCatalog(runtimeEnvironmentId)
+      }
+    })
+    return () => {
+      canceled = true
+    }
+  }, [browsing, fetchProjectGroups, isLoadingGroupCatalog, pathEntryOpen, runtimeEnvironmentId])
 
   if (browsing && runtimeEnvironmentId) {
     return (
@@ -156,6 +220,17 @@ export function AddRepoServerPathStartStep({
     )
   }
 
+  const groupCatalog = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId ?? null)
+  const joinableGroups = runtimeEnvironmentId
+    ? projectGroupChoices(
+        projectGroups.filter((group) => projectGroupBelongsToCatalog(group, groupCatalog))
+      )
+    : []
+  const selectedGroup =
+    groupSelection && groupSelection.runtimeEnvironmentId === runtimeEnvironmentId
+      ? (joinableGroups.find((group) => group.id === groupSelection.id) ?? null)
+      : null
+
   return (
     <>
       <DialogHeader>
@@ -220,16 +295,53 @@ export function AddRepoServerPathStartStep({
             </Tooltip>
           </div>
         </div>
+        <div className="space-y-1">
+          <Label htmlFor="server-project-group" variant="dialog-muted">
+            {t('auto.components.sidebar.AddRepoServerStartStep.projectGroup', 'Project Group')}
+          </Label>
+          <Select
+            value={selectedGroup?.id ?? NO_PROJECT_GROUP}
+            onValueChange={(id) =>
+              setGroupSelection(id === NO_PROJECT_GROUP ? null : { id, runtimeEnvironmentId })
+            }
+            disabled={isAddingServerPath || joinableGroups.length === 0}
+          >
+            <SelectTrigger
+              id="server-project-group"
+              className="w-full"
+              aria-busy={isLoadingGroupCatalog}
+            >
+              <SelectValue>
+                {isLoadingGroupCatalog && joinableGroups.length === 0
+                  ? t(
+                      'auto.components.sidebar.AddRepoServerStartStep.loadingProjectGroups',
+                      'Loading groups…'
+                    )
+                  : undefined}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value={NO_PROJECT_GROUP}>
+                {t('auto.components.sidebar.AddRepoServerStartStep.noProjectGroup', 'No group')}
+              </SelectItem>
+              {joinableGroups.map((group) => (
+                <SelectItem key={group.id} value={group.id}>
+                  {group.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <div className="grid grid-cols-2 gap-2">
           <Button
-            onClick={() => onAddServerPath('git')}
+            onClick={() => onAddServerPath('git', selectedGroup)}
             disabled={!serverPath.trim() || isAddingServerPath}
             className="h-10"
           >
             {t('auto.components.sidebar.AddRepoServerStartStep.8da4d1a5be', 'Add Git Project')}
           </Button>
           <Button
-            onClick={() => onAddServerPath('folder')}
+            onClick={() => onAddServerPath('folder', selectedGroup)}
             disabled={!serverPath.trim() || isAddingServerPath}
             variant="outline"
             className="h-10"

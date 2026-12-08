@@ -33,12 +33,7 @@ export type FetchedRepoCatalog = {
   sourceOwner?: AppState['githubSourceCollections']
 }
 
-export async function fetchRepoCatalogForTarget(
-  target: RuntimeClientTarget,
-  reposAtRequest: readonly Repo[],
-  sourceOwner?: AppState['githubSourceCollections']
-): Promise<FetchedRepoCatalog> {
-  const sourceWrites = sourceOwner?.catalogSnapshot()
+export async function fetchRepoRowsForTarget(target: RuntimeClientTarget): Promise<Repo[]> {
   const fetchedRepos =
     target.kind === 'local'
       ? await window.api.repos.list()
@@ -48,7 +43,16 @@ export async function fetchRepoCatalogForTarget(
             reuseRecentCompatibilityFailure: true
           })
         ).repos
-  const repos = fetchedRepos.map((repo) => adoptFromEndpoint(target, { kind: 'repo', row: repo }))
+  return fetchedRepos.map((repo) => adoptFromEndpoint(target, { kind: 'repo', row: repo }))
+}
+
+export async function fetchRepoCatalogForTarget(
+  target: RuntimeClientTarget,
+  reposAtRequest: readonly Repo[],
+  sourceOwner?: AppState['githubSourceCollections']
+): Promise<FetchedRepoCatalog> {
+  const sourceWrites = sourceOwner?.catalogSnapshot()
+  const repos = await fetchRepoRowsForTarget(target)
   return {
     repos,
     projectHostSetupCompatibility: await fetchProjectHostSetupCompatibility(target, repos),

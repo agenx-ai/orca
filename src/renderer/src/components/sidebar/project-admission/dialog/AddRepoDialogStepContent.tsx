@@ -6,7 +6,7 @@ import { CreateStep } from './AddRepoCreateStep'
 import { AddRepoLocalStartStep } from './AddRepoStartSteps'
 import { AddRepoServerPathStartStep } from './AddRepoServerStartStep'
 import { AddRepoNestedImportStep } from '../nested-import/AddRepoNestedImportStep'
-import type { AddRepoDialogStep } from './add-repo-dialog-types'
+import type { AddRepoDialogStep, AddRepoProjectGroupChoice } from './add-repo-dialog-types'
 import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
 import type {
   SshConnectionState,
@@ -44,6 +44,7 @@ type AddRepoDialogStepContentProps = {
   nestedScan: NestedRepoScanResult | null
   nestedSelectedPaths: Set<string>
   nestedGroupName: string
+  nestedProjectGroup: AddRepoProjectGroupChoice | null
   createName: string
   createParent: string
   createError: string | null
@@ -64,7 +65,7 @@ type AddRepoDialogStepContentProps = {
   onOpenRemoteStep: (targetId?: string | null) => void
   onStopNestedScan: () => void
   onServerPathChange: (path: string) => void
-  onAddServerPath: (kind: 'git' | 'folder') => void
+  onAddServerPath: (kind: 'git' | 'folder', projectGroup: AddRepoProjectGroupChoice | null) => void
   onSelectTarget: (id: string) => void
   onRemotePathChange: (path: string) => void
   onAddRemoteRepo: () => void
@@ -112,6 +113,7 @@ export function AddRepoDialogStepContent({
   nestedScan,
   nestedSelectedPaths,
   nestedGroupName,
+  nestedProjectGroup,
   createName,
   createParent,
   createError,
@@ -242,6 +244,7 @@ export function AddRepoDialogStepContent({
       <AddRepoNestedImportStep
         scan={nestedScan}
         groupName={nestedGroupName}
+        existingGroupLabel={nestedProjectGroup?.label}
         selectedPaths={nestedSelectedPaths}
         isAdding={isAdding}
         scanInProgress={nestedScanInProgress}

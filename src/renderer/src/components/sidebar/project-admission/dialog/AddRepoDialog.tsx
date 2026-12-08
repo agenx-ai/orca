@@ -61,6 +61,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     nestedScan,
     nestedSelectedPaths,
     nestedGroupName,
+    nestedProjectGroup,
     nestedScanInProgress,
     nestedScanId,
     setNestedSelectedPaths,
@@ -327,6 +328,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         nestedScan={nestedScan}
         nestedSelectedPaths={nestedSelectedPaths}
         nestedGroupName={nestedGroupName}
+        nestedProjectGroup={nestedProjectGroup}
         createName={createName}
         createParent={createParent}
         createError={createError}
@@ -367,7 +369,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         onOpenRemoteStep={handleOpenRemoteStep}
         onStopNestedScan={handleStopNestedScan}
         onServerPathChange={setServerPath}
-        onAddServerPath={(kind) => void handleAddServerPath(kind)}
+        onAddServerPath={(kind, projectGroup) => void handleAddServerPath(kind, projectGroup)}
         onSelectTarget={(id) => {
           setSelectedTargetId(id)
           setRemoteError(null)
