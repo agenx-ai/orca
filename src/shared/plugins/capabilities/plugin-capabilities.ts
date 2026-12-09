@@ -3,6 +3,7 @@ import { PLUGIN_ENUM_SINCE_KEY } from '../manifest/plugin-engine-floor-keys'
 import { PLUGIN_APPEARANCE_SINCE } from '../workers/plugin-host-api-appearance'
 import { PLUGIN_HOST_API_1_8_SINCE } from '../workers/plugin-host-api-1-8'
 import { PLUGIN_HOST_API_1_9_SINCE } from '../workers/plugin-host-api-1-9'
+import { PLUGIN_HOST_API_1_11_SINCE } from '../workers/plugin-host-api-1-11'
 import {
   pluginFieldDoc,
   PLUGIN_HOST_ACTIONS_SINCE,
@@ -16,6 +17,8 @@ import {
 export const PLUGIN_CAPABILITY_KINDS = [
   'workspace:read',
   'workspace:write',
+  'files:read',
+  'files:write',
   'agent:read',
   'agent:launch',
   'terminal:send',
@@ -37,6 +40,8 @@ export type PluginCapabilityKind = (typeof PLUGIN_CAPABILITY_KINDS)[number]
 export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'workspace:read': PLUGIN_SCHEMA_SINCE_V1,
   'workspace:write': PLUGIN_HOST_ACTIONS_SINCE,
+  'files:read': PLUGIN_HOST_API_1_11_SINCE,
+  'files:write': PLUGIN_HOST_API_1_11_SINCE,
   'agent:read': PLUGIN_MANIFEST_V2_SINCE,
   'agent:launch': PLUGIN_HOST_ACTIONS_SINCE,
   'terminal:send': PLUGIN_SCHEMA_SINCE_V1,
@@ -80,6 +85,10 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     'Read your projects and workspaces (names, branches, paths and agent status) and the terminals in them, and get notified when they change',
   'workspace:write':
     'Open and rename your workspaces, hide projects from the sidebar or show them again, focus their terminals, open their files in Orca, and run its built-in commands',
+  'files:read':
+    'Read files inside your local workspaces and on paired Orca servers: full file contents, folder listings and Markdown document paths; never absolute host paths',
+  'files:write':
+    'Create, rename and delete folders and files inside your local workspaces and on paired Orca servers, and save file contents there; existing files are only replaced when they still match the version the plugin read',
   'agent:read': 'Get notified when agent status changes',
   'agent:launch': 'Start and resume agents in your workspaces, local and SSH',
   'terminal:send':

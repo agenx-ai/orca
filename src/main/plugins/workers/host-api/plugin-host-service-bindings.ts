@@ -3,6 +3,7 @@ import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-ho
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
+import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
 import {
   pluginSettingValueIssue,
@@ -49,6 +50,15 @@ export type PluginRuntimeDelegate = {
   listAgentTaskTitles?(): ReadonlyMap<string, string>
   /** The runtime RPC the `orca` CLI calls, in process; absent where none is bound. */
   callRuntime?: PluginRuntimeRpc
+  /** A paired runtime's RPC channel; absent where no pairing transport is available. */
+  callRuntimeEnvironment?: (
+    environmentId: string,
+    method: string,
+    params: unknown,
+    options?: { signal?: AbortSignal; timeoutMs?: number; expectedEnvironmentRuntimeId?: string }
+  ) => Promise<RuntimeRpcResponse<unknown>>
+  /** The paired runtime environments this Orca knows; absent where no desktop store runs. */
+  listRuntimeEnvironments?(): Promise<{ id: string }[]>
 }
 
 export function bindPluginHostServices(input: {
@@ -78,6 +88,8 @@ export function bindPluginHostServices(input: {
       ? statusBarServices(input.statusBar, input.declaredStatusBarItemIds, input.statusBarRevision)
       : null,
     runtimeRpc: delegate.callRuntime ?? null,
+    callRuntimeEnvironment: delegate.callRuntimeEnvironment,
+    listRuntimeEnvironments: delegate.listRuntimeEnvironments,
     renderer: input.renderer ?? null,
     resolveActiveWorktreeContext: async () => {
       const context = await delegate.resolveActiveWorktreeContext()

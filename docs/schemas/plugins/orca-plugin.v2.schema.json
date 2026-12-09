@@ -1676,6 +1676,8 @@
           "enum": [
             "workspace:read",
             "workspace:write",
+            "files:read",
+            "files:write",
             "agent:read",
             "agent:launch",
             "terminal:send",
@@ -1695,6 +1697,8 @@
           "x-orca-enum-since": {
             "workspace:read": "1.4.160",
             "workspace:write": "1.4.248",
+            "files:read": "1.4.290",
+            "files:write": "1.4.290",
             "agent:read": "1.4.245",
             "agent:launch": "1.4.248",
             "terminal:send": "1.4.160",

@@ -79,10 +79,14 @@ const WORKSPACE_CHANGE_DEBOUNCE_MS = 150
 export function pluginRuntimeDelegate(
   runtime: RuntimeDelegateSource,
   agentStatuses: () => readonly PluginAgentStatusRow[],
-  callRuntime?: PluginRuntimeRpc
+  callRuntime?: PluginRuntimeRpc,
+  callRuntimeEnvironment?: PluginRuntimeDelegate['callRuntimeEnvironment'],
+  listRuntimeEnvironments?: PluginRuntimeDelegate['listRuntimeEnvironments']
 ): PluginRuntimeDelegate {
   return {
     ...(callRuntime ? { callRuntime } : {}),
+    ...(callRuntimeEnvironment ? { callRuntimeEnvironment } : {}),
+    ...(listRuntimeEnvironments ? { listRuntimeEnvironments } : {}),
     resolveActiveWorktreeContext: () => runtime.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
@@ -108,7 +112,35 @@ export function bindPluginRuntime(
   const delegate = pluginRuntimeDelegate(
     runtime,
     statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups),
+    // Loaded per call so headless serve, which pairs no desktop runtime, never imports the transport.
+    async (environmentId, method, params, options) => {
+      const { callRuntimeEnvironment } =
+        await import('../../ipc/runtime-environments/requests/runtime-environment-transport-routing')
+      return callRuntimeEnvironment(
+        service.options.userDataPath,
+        environmentId,
+        method,
+        params,
+        options?.timeoutMs,
+        undefined,
+        undefined,
+        {
+          ...(options?.signal ? { signal: options.signal } : {}),
+          ...(options?.expectedEnvironmentRuntimeId
+            ? { expectedEnvironmentRuntimeId: options.expectedEnvironmentRuntimeId }
+            : {})
+        }
+      )
+    },
+    // Loaded per call so headless serve, which has no desktop environment store, never imports it.
+    async () => {
+      const { listEnvironments } =
+        await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
+      return (await listEnvironments(service.options.userDataPath)).map((environment) => ({
+        id: environment.id
+      }))
+    }
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)

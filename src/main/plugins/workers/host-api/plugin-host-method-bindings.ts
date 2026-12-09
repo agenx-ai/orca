@@ -26,6 +26,7 @@ import {
   type PluginStatusBarServices
 } from './plugin-host-status-bar-method-bindings'
 import { PLUGIN_WORKSPACE_ACTION_HANDLERS } from './plugin-host-workspace-method-bindings'
+import { PLUGIN_WORKSPACE_FILES_HANDLERS } from './plugin-host-workspace-files-bindings'
 import { PLUGIN_TERMINAL_ACTION_HANDLERS } from './plugin-host-terminal-method-bindings'
 import { PLUGIN_WORKSPACE_CREATE_HANDLERS } from './plugin-host-workspace-create-bindings'
 import { PLUGIN_AUTOMATION_HANDLERS } from './plugin-host-automation-bindings'
@@ -36,6 +37,7 @@ import {
   pluginWorkspaceSelector as workspaceSelector,
   type PluginRuntimeRpc
 } from './plugin-host-runtime-call'
+import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 import { PluginHostCallError } from './plugin-host-call-scope'
@@ -118,6 +120,15 @@ export type PluginHostServices = {
   statusBar?: PluginStatusBarServices | null
   /** The runtime methods the `orca` CLI calls, for workspace actions; absent without a runtime. */
   runtimeRpc?: PluginRuntimeRpc | null
+  /** A paired runtime's RPC channel, for workspaces that runtime serves; absent where none is paired. */
+  callRuntimeEnvironment?: (
+    environmentId: string,
+    method: string,
+    params: unknown,
+    options?: { signal?: AbortSignal; timeoutMs?: number; expectedEnvironmentRuntimeId?: string }
+  ) => Promise<RuntimeRpcResponse<unknown>>
+  /** The paired runtime environments this Orca knows; absent where no desktop store runs. */
+  listRuntimeEnvironments?(): Promise<{ id: string }[]>
   /** Orca's window, for actions only it can take; absent in headless serve. */
   renderer?: PluginHostRendererActions | null
   /** Asks the person before the plugin acts; absent where nobody can be asked (headless serve).
@@ -274,6 +285,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   ...PLUGIN_PANEL_BRIDGE_HANDLERS,
   ...PLUGIN_STATUS_BAR_HANDLERS,
   ...PLUGIN_WORKSPACE_ACTION_HANDLERS,
+  ...PLUGIN_WORKSPACE_FILES_HANDLERS,
   ...PLUGIN_PROJECT_VISIBILITY_HANDLERS,
   ...PLUGIN_TERMINAL_ACTION_HANDLERS,
   ...PLUGIN_WORKSPACE_CREATE_HANDLERS,
