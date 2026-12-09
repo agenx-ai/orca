@@ -66,7 +66,7 @@ export type RepositoryRowProps = {
   onRescan: () => void
   submoduleTasks: SubmoduleTasks
   onSelect: (key: string, mode: ScmSelectMode) => void
-  onToggleExpanded: (key: string) => void
+  onToggleExpanded: (key: string, expanded: boolean) => void
   onFocusIndex: (index: number) => void
 }
 
@@ -307,7 +307,7 @@ function RepositoryRowContent({
       onClick={(event) => onSelect(repo.key, repositoryClickMode(event, isMacUserAgent()))}
       onDoubleClick={() => {
         if (row.expandable) {
-          onToggleExpanded(repo.key)
+          onToggleExpanded(repo.key, !row.expanded)
         }
       }}
       onFocus={(event) => {
@@ -333,7 +333,7 @@ function RepositoryRowContent({
           className="flex size-4 shrink-0 items-center justify-center text-muted-foreground"
           onClick={(event) => {
             event.stopPropagation()
-            onToggleExpanded(repo.key)
+            onToggleExpanded(repo.key, !row.expanded)
           }}
           onDoubleClick={(event) => event.stopPropagation()}
         >

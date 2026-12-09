@@ -22,6 +22,7 @@ import {
   useSourceControlFilterToggleFocus
 } from '../../panel/file-filter-controls'
 import type { ScmPaneSpec } from '../panes/scm-pane-stack'
+import { useScmPaneScrollTop } from '../panes/use-scm-pane-scroll'
 import type { ScmRepo } from '../repos/scm-repo-types'
 import { ScmChangesPaneContext, type ScmChangesPaneState } from './scm-changes-context'
 import { ScmChangesRepoNode } from './scm-changes-repo-node'
@@ -38,7 +39,7 @@ const SCM_CHANGES_DECORATION_COLORS =
 export type ScmChangesPane = Pick<
   ScmPaneSpec,
   'title' | 'description' | 'actions' | 'persistentActions' | 'menu' | 'children'
->
+> & { managesOwnScroll: true }
 
 /**
  * The Changes pane for a ScmPaneStack: the selected repositories' commit input, actions and
@@ -47,10 +48,12 @@ export type ScmChangesPane = Pick<
  */
 export function useScmChangesPane({
   repos,
-  refreshRepo
+  refreshRepo,
+  layoutKey
 }: {
   repos: readonly ScmRepo[]
   refreshRepo: (key: string) => Promise<void>
+  layoutKey: string
 }): ScmChangesPane {
   const t = useTranslate()
   const { selectedKeys } = useScmSelection()
@@ -64,6 +67,7 @@ export function useScmChangesPane({
   const [filterExpanded, setFilterExpanded] = useState(false)
   const { toggleRef, onCollapsed } = useSourceControlFilterToggleFocus()
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  useScmPaneScrollTop(scroller, layoutKey, 'changes')
   const [titleSlot, setTitleSlot] = useState<HTMLSpanElement | null>(null)
   const [menuActions, setMenuActions] = useState<SourceControlBranchCompareMenuActions | null>(null)
   const [scopeMenus, setScopeMenus] = useState<ReadonlyMap<string, ScmChangesScopeMenuData>>(
@@ -121,6 +125,7 @@ export function useScmChangesPane({
   )
 
   return {
+    managesOwnScroll: true,
     title: t('sourceControl.changes.title', 'Changes'),
     description:
       scopeMenu && scopeMenu.scope.kind !== 'all'

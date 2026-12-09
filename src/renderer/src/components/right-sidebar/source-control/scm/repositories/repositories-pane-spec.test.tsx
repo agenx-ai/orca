@@ -36,7 +36,9 @@ vi.mock('./use-repositories-view-state', () => ({
     sort: 'discovery' as const,
     setSort: () => {},
     visibleRows: 10,
-    setVisibleRows: () => {}
+    setVisibleRows: () => {},
+    expandedOverrides: {},
+    setExpanded: () => {}
   })
 }))
 

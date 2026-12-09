@@ -82,14 +82,11 @@ describe('buildRepositoryRows', () => {
       relativePath: 'a-child',
       discoveryIndex: 1
     })
-    expect(summarize(buildRepositoryRows([root, child], 'name', new Set()))).toEqual([
-      'root',
-      'child'
-    ])
+    expect(summarize(buildRepositoryRows([root, child], 'name', {}))).toEqual(['root', 'child'])
   })
 
   it('keeps discovery order with submodules and uninitialized submodules under their parent', () => {
-    expect(summarize(buildRepositoryRows(repos, 'discovery', new Set()))).toEqual([
+    expect(summarize(buildRepositoryRows(repos, 'discovery', {}))).toEqual([
       'zeta',
       'app',
       '  app-core (z/app/libs)',
@@ -99,7 +96,7 @@ describe('buildRepositoryRows', () => {
   })
 
   it('sorts each level by name', () => {
-    expect(summarize(buildRepositoryRows(repos, 'name', new Set()))).toEqual([
+    expect(summarize(buildRepositoryRows(repos, 'name', {}))).toEqual([
       'app',
       '  app-core (z/app/libs)',
       '  ~z/app/libs/pending',
@@ -109,7 +106,7 @@ describe('buildRepositoryRows', () => {
   })
 
   it('sorts each level by path', () => {
-    expect(summarize(buildRepositoryRows(repos, 'path', new Set()))).toEqual([
+    expect(summarize(buildRepositoryRows(repos, 'path', {}))).toEqual([
       'zeta',
       'core (m)',
       'app',
@@ -123,16 +120,31 @@ describe('buildRepositoryRows', () => {
       repo({ key: 'late', name: 'core', relativePath: 'm/core', discoveryIndex: 0 }),
       repo({ key: 'early', name: 'core', relativePath: 'b/core', discoveryIndex: 1 })
     ]
-    expect(summarize(buildRepositoryRows(twins, 'name', new Set()))).toEqual([
-      'early (b)',
-      'late (m)'
-    ])
+    expect(summarize(buildRepositoryRows(twins, 'name', {}))).toEqual(['early (b)', 'late (m)'])
   })
 
   it('hides the subtree of a collapsed parent', () => {
-    const rows = buildRepositoryRows(repos, 'discovery', new Set(['app']))
+    const rows = buildRepositoryRows(repos, 'discovery', { app: false })
     expect(summarize(rows)).toEqual(['zeta', 'app', 'core (m)'])
     expect(rows[1]).toMatchObject({ expandable: true, expanded: false })
+  })
+
+  it('collapses a parent whose children are all uninitialized submodules until expanded', () => {
+    const parent = repo({
+      key: 'p',
+      name: 'p',
+      relativePath: 'p',
+      discoveryIndex: 0,
+      nested: { uninitializedSubmodules: ['p/a', 'p/b'] }
+    })
+    const collapsed = buildRepositoryRows([parent], 'discovery', {})
+    expect(collapsed[0]).toMatchObject({ expandable: true, expanded: false })
+    expect(summarize(collapsed)).toEqual(['p'])
+    expect(summarize(buildRepositoryRows([parent], 'discovery', { p: true }))).toEqual([
+      'p',
+      '  ~p/a',
+      '  ~p/b'
+    ])
   })
 })
 
@@ -153,7 +165,7 @@ describe('repositoryDescription', () => {
 })
 
 describe('repository selection input', () => {
-  const rows = buildRepositoryRows(repos, 'discovery', new Set()).filter(
+  const rows = buildRepositoryRows(repos, 'discovery', {}).filter(
     (row): row is RepositoryRepoRow => row.kind === 'repo'
   )
   const plain = { shift: false, primary: false }
@@ -203,7 +215,7 @@ describe('repository selection input', () => {
         repo({ key: 'next', name: 'next', relativePath: 'next', discoveryIndex: 1 })
       ],
       'discovery',
-      new Set()
+      { lone: true }
     ).filter((row): row is RepositoryRepoRow => row.kind === 'repo')
     expect(repositoryRowKey('ArrowRight', plain, lone, 0)).toBeNull()
   })

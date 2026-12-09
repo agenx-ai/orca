@@ -110,7 +110,7 @@ export function RepositoriesPane({
   onRescan: () => void
   /** Kept above the pane so a task survives collapsing its row or the pane. */
   submoduleTasks: SubmoduleTasks
-  onToggleExpanded: (key: string, expanded?: boolean) => void
+  onToggleExpanded: (key: string, expanded: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const treeRef = useRef<HTMLDivElement | null>(null)

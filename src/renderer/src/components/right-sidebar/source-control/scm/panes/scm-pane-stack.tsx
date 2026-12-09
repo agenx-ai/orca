@@ -20,6 +20,7 @@ import { ScmPaneCollapsedContext } from './scm-pane-collapsed'
 import { ScmPaneHeader } from './scm-pane-header'
 import { subscribeScmPaneReveal } from './scm-pane-reveal'
 import { ScmPaneSash } from './scm-pane-sash'
+import { useScmPaneScrollTop } from './use-scm-pane-scroll'
 
 export type ScmPaneSpec = {
   id: ScmPaneId
@@ -45,6 +46,8 @@ export type ScmPaneSpec = {
   onVisibleChange?: (visible: boolean) => void
   /** Fixed body height (see scmLockedBodyPx); null or absent lets the pane grow and drag. */
   lockedBodyPx?: number | null
+  /** The pane's content scrolls itself (Changes), so the stack leaves its body's offset alone. */
+  managesOwnScroll?: boolean
   children: React.ReactNode
 }
 
@@ -89,6 +92,37 @@ function useElementHeight(): [React.RefObject<HTMLDivElement | null>, number | n
     return () => observer.disconnect()
   }, [])
   return [ref, height]
+}
+
+/** A pane body; its scroll offset persists unless the pane's content scrolls itself. */
+function ScmPaneBody({
+  bodyId,
+  layoutKey,
+  paneId,
+  collapsed,
+  managesOwnScroll,
+  children
+}: {
+  bodyId: string
+  layoutKey: string
+  paneId: ScmPaneId
+  collapsed: boolean
+  managesOwnScroll: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  const [element, setElement] = useState<HTMLDivElement | null>(null)
+  useScmPaneScrollTop(managesOwnScroll ? null : element, layoutKey, paneId)
+  return (
+    <div
+      id={bodyId}
+      ref={setElement}
+      className={cn('scrollbar-sleek min-h-0 flex-1 overflow-auto', collapsed && 'hidden')}
+    >
+      <ScmPaneCollapsedContext.Provider value={collapsed}>
+        {children}
+      </ScmPaneCollapsedContext.Provider>
+    </div>
+  )
 }
 
 /** Vertically stacked, collapsible, resizable panes; the stack never scrolls, each body does.
@@ -248,17 +282,15 @@ export function ScmPaneStack({
                 }
               />
               {/* Collapsed bodies stay mounted so scroll position and selection survive. */}
-              <div
-                id={bodyId}
-                className={cn(
-                  'scrollbar-sleek min-h-0 flex-1 overflow-auto',
-                  collapsed && 'hidden'
-                )}
+              <ScmPaneBody
+                bodyId={bodyId}
+                layoutKey={layoutKey}
+                paneId={pane.id}
+                collapsed={collapsed}
+                managesOwnScroll={spec.managesOwnScroll === true}
               >
-                <ScmPaneCollapsedContext.Provider value={collapsed}>
-                  {spec.children}
-                </ScmPaneCollapsedContext.Provider>
-              </div>
+                {spec.children}
+              </ScmPaneBody>
             </div>
           </React.Fragment>
         )

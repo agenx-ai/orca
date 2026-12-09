@@ -90,7 +90,7 @@ function ScmPanelPanes({
     rescanVersion: model.scan?.rescanVersion ?? 0
   })
   const repositories = useRepositoriesPaneSpec({ model, refreshRepo })
-  const changes = useScmChangesPane({ repos: model.repos, refreshRepo })
+  const changes = useScmChangesPane({ repos: model.repos, refreshRepo, layoutKey })
   const views = useScmViewsPaneSpec({ repos: model.repos })
   return (
     <>

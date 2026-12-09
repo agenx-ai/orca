@@ -189,10 +189,9 @@ export function useRepositoriesPaneSpec({
   const t = useTranslate()
   const persistKey = useAppStore(selectScmPersistKey)
   const view = useRepositoriesViewState(persistKey)
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set())
   const rows = useMemo(
-    () => buildRepositoryRows(model.repos, view.sort, collapsed),
-    [collapsed, model.repos, view.sort]
+    () => buildRepositoryRows(model.repos, view.sort, view.expandedOverrides),
+    [model.repos, view.sort, view.expandedOverrides]
   )
   const rootUpgradeNotice = useRootRepoUpgradeNotice(model, t)
   const notices = scanNotices(model, t, rootUpgradeNotice)
@@ -205,16 +204,8 @@ export function useRepositoriesPaneSpec({
     void refreshRepo(key)
   })
 
-  const toggleExpanded = (key: string, expanded?: boolean): void => {
-    setCollapsed((current) => {
-      const next = new Set(current)
-      if (expanded ?? next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      return next
-    })
+  const toggleExpanded = (key: string, expanded: boolean): void => {
+    view.setExpanded(key, expanded)
   }
 
   const title = t('sourceControl.repositories.title', 'Repositories')

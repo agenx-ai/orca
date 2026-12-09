@@ -11,6 +11,8 @@ const MAX_SCOPES = 200
 
 export type ScmPaneId = 'repositories' | 'changes' | 'views'
 
+const SCM_PANE_IDS: readonly ScmPaneId[] = ['repositories', 'changes', 'views']
+
 /** User choices only; a missing entry falls back to the pane's defaults. */
 export type ScmPaneLayoutState = {
   collapsed: Partial<Record<ScmPaneId, boolean>>
@@ -35,6 +37,10 @@ export type ScmWorkspaceLayout = {
   /** Contributors view: count commits on HEAD or on every branch (git.contributors scope). */
   contributorsScope?: 'head' | 'all'
   fileHistory?: ScmFileHistoryLayout
+  /** Repositories tree rows the user expanded (true) or collapsed (false), keyed by ScmRepo.key. */
+  repositoriesExpanded?: Record<string, boolean>
+  /** Pane scroll offsets in px; a pane re-clamps its offset when its content changes. */
+  paneScrollTops?: Partial<Record<ScmPaneId, number>>
 }
 
 /** File History view: the pinned file (instead of the editor's) and whether to follow renames. */
@@ -90,8 +96,12 @@ export function loadScmWorkspaceLayout(scopeKey: string): ScmWorkspaceLayout {
     repositoriesVisible,
     views,
     contributorsScope,
-    fileHistory
+    fileHistory,
+    repositoriesExpanded,
+    paneScrollTops
   } = layout
+  const expandedOverrides = readRepositoriesExpanded(repositoriesExpanded)
+  const scrollTops = readPaneScrollTops(paneScrollTops)
   return {
     ...(isPlainObject(panes)
       ? {
@@ -114,7 +124,9 @@ export function loadScmWorkspaceLayout(scopeKey: string): ScmWorkspaceLayout {
       : {}),
     ...(isPlainObject(views) ? { views: readViewsLayout(views) } : {}),
     ...(contributorsScope === 'head' || contributorsScope === 'all' ? { contributorsScope } : {}),
-    ...(isPlainObject(fileHistory) ? { fileHistory: readFileHistoryLayout(fileHistory) } : {})
+    ...(isPlainObject(fileHistory) ? { fileHistory: readFileHistoryLayout(fileHistory) } : {}),
+    ...(expandedOverrides !== undefined ? { repositoriesExpanded: expandedOverrides } : {}),
+    ...(scrollTops !== undefined ? { paneScrollTops: scrollTops } : {})
   }
 }
 
@@ -140,6 +152,33 @@ function readFileHistoryLayout(fileHistory: Record<string, unknown>): ScmFileHis
 function readViewsLayout(views: Record<string, unknown>): ScmViewsLayout {
   const { current } = views
   return typeof current === 'string' ? { current } : {}
+}
+
+function readRepositoriesExpanded(value: unknown): Record<string, boolean> | undefined {
+  if (!isPlainObject(value)) {
+    return undefined
+  }
+  const entries: [string, boolean][] = []
+  for (const [key, expanded] of Object.entries(value)) {
+    if (typeof expanded === 'boolean') {
+      entries.push([key, expanded])
+    }
+  }
+  return Object.fromEntries(entries)
+}
+
+function readPaneScrollTops(value: unknown): Partial<Record<ScmPaneId, number>> | undefined {
+  if (!isPlainObject(value)) {
+    return undefined
+  }
+  const tops: Partial<Record<ScmPaneId, number>> = {}
+  for (const id of SCM_PANE_IDS) {
+    const top = value[id]
+    if (typeof top === 'number' && Number.isFinite(top) && top >= 0) {
+      tops[id] = top
+    }
+  }
+  return tops
 }
 
 const DEFAULT_VIEW_STORAGE_KEY = 'orca.scm.views.default'

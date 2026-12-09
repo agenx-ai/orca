@@ -125,12 +125,13 @@ function duplicateNames(repos: readonly ScmRepo[]): Set<string> {
 /**
  * Visible rows in display order: submodules and nested worktrees under their parent, each level
  * sorted by `sort`; a collapsed parent hides its subtree. A child whose parent is not listed is a
- * root row.
+ * root row. A parent whose children are all uninitialized submodules starts collapsed; manual
+ * expansion (`true`) or collapse (`false`) in `expandedOverrides` wins.
  */
 export function buildRepositoryRows(
   repos: readonly ScmRepo[],
   sort: ScmRepoSort,
-  collapsedKeys: ReadonlySet<string>
+  expandedOverrides: Readonly<Record<string, boolean>>
 ): RepositoryRow[] {
   const listed = new Set(repos.map((repo) => repo.key))
   const childrenOf = new Map<string, ScmRepo[]>()
@@ -160,11 +161,10 @@ export function buildRepositoryRows(
         })
         continue
       }
-      const children = [
-        ...(childrenOf.get(repo.key) ?? []).map(repoNode),
-        ...uninitializedNodes(repo)
-      ]
-      const expanded = !collapsedKeys.has(repo.key)
+      const checkedOutChildren = childrenOf.get(repo.key) ?? []
+      const children = [...checkedOutChildren.map(repoNode), ...uninitializedNodes(repo)]
+      const expanded =
+        expandedOverrides[repo.key] ?? (children.length === 0 || checkedOutChildren.length > 0)
       rows.push({
         kind: 'repo',
         key: repo.key,
