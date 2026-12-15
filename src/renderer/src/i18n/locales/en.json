@@ -15659,7 +15659,8 @@
           "agentStatusChanged": "When an agent’s status changes",
           "detail": "Background code runs",
           "workspaceChanged": "When you switch workspace or its terminals change",
-          "editorTypographyChanged": "When the editor font or zoom changes"
+          "editorTypographyChanged": "When the editor font or zoom changes",
+          "workspaceFilesChanged": "When watched workspace files change"
         },
         "pluginInstallAction": {
           "installed": "{{value0}} installed",

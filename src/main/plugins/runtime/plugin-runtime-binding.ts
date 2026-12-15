@@ -14,6 +14,7 @@ import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
+import { pluginRuntimeFileWatch } from './plugin-runtime-file-watch'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
@@ -127,6 +128,7 @@ export function bindPluginRuntime(
         undefined,
         {
           ...(options?.signal ? { signal: options.signal } : {}),
+          ...(options?.background ? { background: true, preparation: { wslStart: 'never' } } : {}),
           ...(options?.expectedEnvironmentRuntimeId
             ? { expectedEnvironmentRuntimeId: options.expectedEnvironmentRuntimeId }
             : {})
@@ -141,6 +143,11 @@ export function bindPluginRuntime(
         id: environment.id
       }))
     }
+  )
+  delegate.watchRuntimeFiles = pluginRuntimeFileWatch(
+    runtime,
+    service.options.userDataPath,
+    delegate.callRuntimeEnvironment!
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)

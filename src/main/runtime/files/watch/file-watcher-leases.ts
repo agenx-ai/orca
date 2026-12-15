@@ -56,7 +56,8 @@ export function registerRuntimeFileWatcherRelease(
   rootPaths: string[],
   unsubscribe: () => Promise<void>,
   restart: () => Promise<() => Promise<void>>,
-  onRestoreError: (error: Error) => void
+  onRestoreError: (error: Error) => void,
+  onRemoved?: () => void
 ): () => Promise<void> {
   const keys = Array.from(
     new Set(
@@ -159,6 +160,7 @@ export function registerRuntimeFileWatcherRelease(
     forget: () => {
       logicallyStopped = true
       removeLease()
+      onRemoved?.()
     }
   }
   for (const key of keys) {

@@ -24,6 +24,7 @@ import type {
 } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginHostRendererActions } from '../view/plugin-host-renderer-actions'
 import type { PluginServiceOptions } from '../plugin-service-options'
+import type { PluginWorkspaceFileWatches } from '../events/plugin-workspace-file-watches'
 
 type PluginHostCallRuntime = {
   executePluginHostCallRequest: typeof executePluginHostCallRequest
@@ -66,6 +67,7 @@ export type PluginHostCaller = {
   panel?: PluginPanelCaller
   /** Aborts when a worker cancels the call or exits. */
   signal?: AbortSignal
+  workerLifetime?: AbortSignal
 }
 
 type FindApprovedPlugin = (
@@ -84,6 +86,7 @@ export function createPluginHostCallScope(
   return {
     callerWebContentsId: caller?.webContentsId,
     signal: caller?.signal,
+    workerLifetime: caller?.workerLifetime,
     log,
     panel: caller?.panel,
     pluginName: admitted.manifest.name,
@@ -106,6 +109,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
   caller: PluginHostCaller | undefined
   findApprovedPlugin: FindApprovedPlugin
   runtimeDelegate: PluginRuntimeDelegate | null
+  workspaceFileWatches: PluginWorkspaceFileWatches
   pluginsDataDir: string
   desktop: PluginDesktopFrameServices | null | undefined
   panels: PluginPanelBridgeServices | null
@@ -125,6 +129,10 @@ export function resolvePluginServiceHostCallPolicy(input: {
             pluginsDataDir: input.pluginsDataDir,
             desktop: input.desktop,
             panels: input.panels,
+            workspaceFileWatches: input.workspaceFileWatches,
+            declaresWorkspaceFileEvents: plugin?.manifest.contributes.events.some(
+              ({ on }) => on === 'workspace.files.changed'
+            ),
             renderer: getPluginHostRendererActions(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,

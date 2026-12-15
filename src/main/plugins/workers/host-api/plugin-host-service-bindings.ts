@@ -3,6 +3,7 @@ import type { PluginHostServices, PluginDesktopFrameServices } from './plugin-ho
 import type { PluginPanelBridgeServices } from './plugin-host-panel-method-bindings'
 import type { PluginStatusBarState } from '../../status-bar/plugin-status-bar-state'
 import type { PluginRuntimeRpc } from './plugin-host-runtime-call'
+import type { PluginRuntimeFileWatch } from '../../runtime/plugin-runtime-file-watch'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { PluginHostRendererActions } from '../../view/plugin-host-renderer-actions'
 import {
@@ -55,10 +56,16 @@ export type PluginRuntimeDelegate = {
     environmentId: string,
     method: string,
     params: unknown,
-    options?: { signal?: AbortSignal; timeoutMs?: number; expectedEnvironmentRuntimeId?: string }
+    options?: {
+      signal?: AbortSignal
+      timeoutMs?: number
+      expectedEnvironmentRuntimeId?: string
+      background?: true
+    }
   ) => Promise<RuntimeRpcResponse<unknown>>
   /** The paired runtime environments this Orca knows; absent where no desktop store runs. */
   listRuntimeEnvironments?(): Promise<{ id: string }[]>
+  watchRuntimeFiles?: PluginRuntimeFileWatch
 }
 
 export function bindPluginHostServices(input: {
@@ -66,6 +73,8 @@ export function bindPluginHostServices(input: {
   pluginsDataDir: string
   desktop?: PluginDesktopFrameServices | null
   panels?: PluginPanelBridgeServices | null
+  workspaceFileWatches?: PluginHostServices['workspaceFileWatches']
+  declaresWorkspaceFileEvents?: boolean
   renderer?: PluginHostRendererActions | null
   /** The calling plugin's `contributes.settings`: defaults and value checks. */
   declaredSettings?: readonly PluginSettingContribution[]
@@ -90,6 +99,9 @@ export function bindPluginHostServices(input: {
     runtimeRpc: delegate.callRuntime ?? null,
     callRuntimeEnvironment: delegate.callRuntimeEnvironment,
     listRuntimeEnvironments: delegate.listRuntimeEnvironments,
+    watchRuntimeFiles: delegate.watchRuntimeFiles,
+    workspaceFileWatches: input.workspaceFileWatches,
+    declaresWorkspaceFileEvents: input.declaresWorkspaceFileEvents,
     renderer: input.renderer ?? null,
     resolveActiveWorktreeContext: async () => {
       const context = await delegate.resolveActiveWorktreeContext()

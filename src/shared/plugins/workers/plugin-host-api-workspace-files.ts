@@ -98,6 +98,15 @@ const writeBase64Params = lazyZodSchema(() =>
       .refine(isValidRuntimeFileBase64, 'File content must be base64')
   })
 )
+export const DEFAULT_PLUGIN_WORKSPACE_WATCH_PREFIX = '.orca-board'
+
+const watchStartParams = lazyZodSchema(() =>
+  z.strictObject({ workspaceId, watchPrefix: relativePath.optional() })
+)
+const watchId = lazyZodSchema(() => z.uuid())
+const watchStartResult = lazyZodSchema(() => z.object({ watchId }))
+const watchStopParams = lazyZodSchema(() => z.strictObject({ watchId }))
+
 const writeOkResult = lazyZodSchema(() => z.object({ ok: z.literal(true) }))
 
 const readDirParams = lazyZodSchema(() =>
@@ -164,6 +173,27 @@ const deleteParams = lazyZodSchema(() =>
  * Paths are always workspace-relative; absolute host paths never cross this surface.
  */
 export const PLUGIN_WORKSPACE_FILES_API = {
+  'workspaceFiles.watchStart': spec({
+    summary:
+      'Starts watching a workspace directory (default `.orca-board`) and returns a watch id once ready. Replaces this worker’s previous watch for the same workspace id. Requires a `workspace.files.changed` manifest subscription.',
+    since: 12,
+    scope: 'any-workspace',
+    capability: 'files:read',
+    mutation: false,
+    surfaces: WORKER_ONLY,
+    params: watchStartParams,
+    result: watchStartResult
+  }),
+  'workspaceFiles.watchStop': spec({
+    summary: 'Stops this worker’s watch by id. An already stopped or replaced watch is a no-op.',
+    since: 12,
+    scope: 'plugin-private',
+    capability: 'files:read',
+    mutation: false,
+    surfaces: WORKER_ONLY,
+    params: watchStopParams,
+    result: writeOkResult
+  }),
   'workspaceFiles.read': spec({
     summary:
       'Reads one text file of a workspace, local or paired server, and returns its full content and a signature for `workspaceFiles.writeIfUnchanged`; files above 1 MiB are refused.',

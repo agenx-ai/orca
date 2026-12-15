@@ -14,7 +14,10 @@ import {
   worktreeShowAnswer,
   type WorktreeShowAnswer
 } from './plugin-workspace-file-environment-call'
-import { resolvePairedWorkspaceRoute } from './plugin-workspace-file-paired-route'
+import {
+  getWatchedPairedWorkspace,
+  resolvePairedWorkspaceRoute
+} from './plugin-workspace-file-paired-route'
 import { assertLocalWorkspacePathsInsideRoot } from './plugin-workspace-file-root-guard'
 
 export {
@@ -41,6 +44,7 @@ export type WorkspaceFileRoute =
       selector: string
       /** The environment runtime the scan reached; pins later calls to it. */
       runtimeId?: string
+      instanceId?: string
     }
 
 function rawRuntimeRpc(ctx: PluginHostMethodContext): PluginRuntimeRpc {
@@ -68,6 +72,10 @@ export async function resolveWorkspaceRoute(
   ctx: PluginHostMethodContext,
   workspaceId: string
 ): Promise<WorkspaceFileRoute> {
+  const watched = getWatchedPairedWorkspace(workspaceId)
+  if (watched) {
+    return watched
+  }
   const call = rawRuntimeRpc(ctx)
   let shown: WorktreeShowAnswer
   try {
@@ -89,7 +97,12 @@ export async function resolveWorkspaceRoute(
   const selector = `id:${shown.worktree.id}`
   const ownerEnvironmentId = shown.worktree.runtimeOwnerEnvironmentId?.trim()
   if (ownerEnvironmentId) {
-    return { kind: 'runtime', environmentId: ownerEnvironmentId, selector }
+    return {
+      kind: 'runtime',
+      environmentId: ownerEnvironmentId,
+      selector,
+      instanceId: shown.worktree.instanceId
+    }
   }
   const hostId = shown.worktree.hostId?.trim() || LOCAL_EXECUTION_HOST_ID
   const parsed = parseExecutionHostId(hostId)
@@ -106,7 +119,12 @@ export async function resolveWorkspaceRoute(
         selector: workspaceId.startsWith('identity:') ? workspaceId : selector
       }
     case 'runtime':
-      return { kind: 'runtime', environmentId: parsed.environmentId, selector }
+      return {
+        kind: 'runtime',
+        environmentId: parsed.environmentId,
+        selector,
+        instanceId: shown.worktree.instanceId
+      }
     case 'ssh':
       // Why: the desktop has no plugin file route to an SSH target; a paired server owns it.
       throw new PluginHostCallError('unavailable', SSH_WORKSPACE_UNAVAILABLE_MESSAGE)

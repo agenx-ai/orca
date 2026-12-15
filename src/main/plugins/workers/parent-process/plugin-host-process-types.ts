@@ -1,6 +1,8 @@
 import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
 import type { PluginEventName } from '../../../../shared/plugins/manifest/plugin-manifest'
 import type { PluginHookName } from '../../../../shared/plugins/contributions/plugin-hook-contribution'
+import type { PluginWorkspaceFilesChanged } from '../../../../shared/plugins/events/plugin-events'
+import type { PluginFileWatchDelivery } from './plugin-file-event-mailbox'
 import type {
   PluginErrorCode,
   PluginHostCallOutcome
@@ -28,7 +30,8 @@ export type PluginWorkerLogSink = (level: 'info' | 'warn' | 'error', line: strin
 export type PluginWorkerHostCallExecutor = (
   method: string,
   params: unknown,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  workerLifetime?: AbortSignal
 ) => Promise<PluginHostCallOutcome>
 
 export type PluginWorkerHandle = {
@@ -36,6 +39,10 @@ export type PluginWorkerHandle = {
   commands: readonly string[]
   invokeCommand(commandId: string, args?: unknown): Promise<unknown>
   deliverEvent(event: PluginEventName, payload: unknown): void
+  deliverFileWatchEvent?(
+    payload: PluginWorkspaceFilesChanged,
+    delivery: PluginFileWatchDelivery
+  ): void
   /** A panel's `plugin.request`; rejects with a {@link PluginWorkerRequestError}. */
   requestFromPanel(request: PluginWorkerPanelRequest): Promise<unknown>
   /** One hook's handlers; resolves with the worker's raw decision, which the host validates. */

@@ -1,3 +1,5 @@
+import type { PluginWorkspaceFileWatches } from '../../events/plugin-workspace-file-watches'
+import type { PluginRuntimeDelegate } from './plugin-host-service-bindings'
 import { z } from 'zod'
 import {
   isPluginHostMethodName,
@@ -37,7 +39,6 @@ import {
   pluginWorkspaceSelector as workspaceSelector,
   type PluginRuntimeRpc
 } from './plugin-host-runtime-call'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { PluginAppearanceService } from '../../appearance/plugin-appearance-service'
 import type { PluginEditorTypographySource } from '../../appearance/plugin-editor-typography'
 import { PluginHostCallError } from './plugin-host-call-scope'
@@ -75,7 +76,10 @@ export type PluginDesktopFrameServices = {
   ): Promise<boolean>
 }
 
-export type PluginHostServices = {
+export type PluginHostServices = Pick<
+  PluginRuntimeDelegate,
+  'callRuntimeEnvironment' | 'listRuntimeEnvironments' | 'watchRuntimeFiles'
+> & {
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
   editorTypography?: PluginEditorTypographySource | null
@@ -120,15 +124,8 @@ export type PluginHostServices = {
   statusBar?: PluginStatusBarServices | null
   /** The runtime methods the `orca` CLI calls, for workspace actions; absent without a runtime. */
   runtimeRpc?: PluginRuntimeRpc | null
-  /** A paired runtime's RPC channel, for workspaces that runtime serves; absent where none is paired. */
-  callRuntimeEnvironment?: (
-    environmentId: string,
-    method: string,
-    params: unknown,
-    options?: { signal?: AbortSignal; timeoutMs?: number; expectedEnvironmentRuntimeId?: string }
-  ) => Promise<RuntimeRpcResponse<unknown>>
-  /** The paired runtime environments this Orca knows; absent where no desktop store runs. */
-  listRuntimeEnvironments?(): Promise<{ id: string }[]>
+  workspaceFileWatches?: PluginWorkspaceFileWatches
+  declaresWorkspaceFileEvents?: boolean
   /** Orca's window, for actions only it can take; absent in headless serve. */
   renderer?: PluginHostRendererActions | null
   /** Asks the person before the plugin acts; absent where nobody can be asked (headless serve).

@@ -40,8 +40,53 @@ function pairedWorkspaceKey(workspaceId: string): PairedWorkspaceKey | null {
 
 const PAIRED_ROUTE_CACHE_TTL_MS = 10_000
 
-const pairedRouteCache = new Map<string, { route: WorkspaceFileRoute; expiresAt: number }>()
+type CachedPairedRoute = { route: WorkspaceFileRoute; expiresAt: number; disconnected?: boolean }
+const pairedRouteCache = new Map<string, CachedPairedRoute>()
 const pairedRouteInFlight = new Map<string, Promise<WorkspaceFileRoute>>()
+
+export function rememberWatchedPairedWorkspace(
+  workspaceId: string,
+  route: WorkspaceFileRoute
+): void {
+  if (route.kind === 'runtime') {
+    pairedRouteInFlight.delete(workspaceId)
+    pairedRouteCache.set(workspaceId, { route, expiresAt: Infinity })
+  }
+}
+
+export function invalidateWatchedPairedWorkspace(
+  workspaceId: string,
+  route: WorkspaceFileRoute,
+  disconnected = false
+): void {
+  const cached = pairedRouteCache.get(workspaceId)
+  if (
+    route.kind === 'runtime' &&
+    cached?.route.kind === 'runtime' &&
+    cached.route.environmentId === route.environmentId &&
+    cached.route.runtimeId === route.runtimeId &&
+    cached.route.instanceId === route.instanceId
+  ) {
+    pairedRouteInFlight.delete(workspaceId)
+    if (disconnected) {
+      // Keep the original identity fenced; a fresh raw-id lookup could select another workspace.
+      cached.disconnected = true
+    } else {
+      pairedRouteCache.delete(workspaceId)
+    }
+  }
+}
+
+export function getWatchedPairedWorkspace(workspaceId: string): WorkspaceFileRoute | undefined {
+  const cached = pairedRouteCache.get(workspaceId)
+  if (cached?.expiresAt !== Infinity) {
+    return undefined
+  }
+  if (cached.disconnected) {
+    throw new PluginHostCallError('unavailable', PAIRED_WORKSPACE_UNAVAILABLE_MESSAGE)
+  }
+  return cached.route
+}
 
 /**
  * A workspace the local runtime does not hold: scan each paired environment's `worktree.ps` for a
@@ -66,13 +111,19 @@ export async function resolvePairedWorkspaceRoute(
   // Why not cache failures: a disconnected server may answer the next attempt.
   const pending = resolvePairedWorkspaceRouteUncached(ctx, workspaceId)
     .then((route) => {
-      pairedRouteCache.set(workspaceId, {
-        route,
-        expiresAt: Date.now() + PAIRED_ROUTE_CACHE_TTL_MS
-      })
+      if (pairedRouteInFlight.get(workspaceId) === pending) {
+        pairedRouteCache.set(workspaceId, {
+          route,
+          expiresAt: Date.now() + PAIRED_ROUTE_CACHE_TTL_MS
+        })
+      }
       return route
     })
-    .finally(() => pairedRouteInFlight.delete(workspaceId))
+    .finally(() => {
+      if (pairedRouteInFlight.get(workspaceId) === pending) {
+        pairedRouteInFlight.delete(workspaceId)
+      }
+    })
   pairedRouteInFlight.set(workspaceId, pending)
   return pending
 }
@@ -148,7 +199,8 @@ async function resolvePairedWorkspaceRouteUncached(
     kind: 'runtime',
     environmentId: match.environmentId,
     selector,
-    runtimeId: match.runtimeId
+    runtimeId: match.runtimeId,
+    instanceId: shown.worktree.instanceId ?? (key.kind === 'identity' ? key.instanceId : undefined)
   }
 }
 

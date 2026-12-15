@@ -1,5 +1,11 @@
+import { createHash } from 'node:crypto'
+import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
-import { PLUGIN_WORKSPACE_FILE_TEXT_MAX_BYTES } from '../../../../shared/plugins/workers/plugin-host-api-workspace-files'
+import {
+  DEFAULT_PLUGIN_WORKSPACE_WATCH_PREFIX,
+  PLUGIN_WORKSPACE_FILE_TEXT_MAX_BYTES,
+  PLUGIN_WORKSPACE_FILE_TEXT_CHUNK_BYTES
+} from '../../../../shared/plugins/workers/plugin-host-api-workspace-files'
 import {
   FILE_WRITE_DISK_PRECONDITION_RUNTIME_CAPABILITY,
   FILE_WRITE_IDENTICAL_RUNTIME_CAPABILITY,
@@ -11,14 +17,19 @@ import {
   STAGED_FILE_UPLOAD_RUNTIME_CAPABILITY
 } from '../../../../shared/file-write/staged-file-save'
 import { REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY } from '../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
-import { bind, type BoundPluginHostMethod } from './plugin-host-method-bind'
+import {
+  bind,
+  type BoundPluginHostMethod,
+  type PluginHostMethodContext
+} from './plugin-host-method-bind'
 import { PluginHostCallError } from './plugin-host-call-scope'
 import {
   TOO_LARGE_MESSAGE,
   assertLocalPaths,
   assertRemoteCapabilities,
   callMutation,
-  resolveWorkspaceRoute
+  resolveWorkspaceRoute,
+  type WorkspaceFileRoute
 } from './plugin-workspace-file-route'
 import {
   contentFitsRemoteRequest,
@@ -34,7 +45,106 @@ import {
 
 const api = PLUGIN_HOST_API
 
+function trackWrite<T extends { ok: boolean; unchanged?: boolean }>(
+  ctx: PluginHostMethodContext,
+  route: WorkspaceFileRoute,
+  path: string,
+  result: Promise<T>,
+  content: string,
+  encoding: 'utf8' | 'base64'
+): Promise<T> {
+  const watches = ctx.services.workspaceFileWatches
+  if (watches?.hasPluginWatches(ctx.pluginId)) {
+    const expected = createHash('sha256').update(content, encoding).digest('hex')
+    const size = Buffer.byteLength(content, encoding)
+    watches.trackWrite(
+      ctx.pluginId,
+      route,
+      path,
+      result.then(
+        (reply) => reply.ok && !reply.unchanged,
+        () => false
+      ),
+      async (signal) => {
+        const readContext = { ...ctx, scope: { ...ctx.scope, signal } }
+        await assertLocalPaths(route, [path])
+        const hash = createHash('sha256')
+        let offset = 0
+        for (;;) {
+          const chunk = await readBase64Chunk(
+            route,
+            readContext,
+            path,
+            offset,
+            PLUGIN_WORKSPACE_FILE_TEXT_CHUNK_BYTES
+          )
+          offset += chunk.bytesRead
+          if (offset > size) {
+            return false
+          }
+          hash.update(chunk.contentBase64, 'base64')
+          if (chunk.eof) {
+            return offset === size && hash.digest('hex') === expected
+          }
+          if (chunk.bytesRead === 0) {
+            return false
+          }
+        }
+      }
+    )
+  }
+  return result
+}
+
 export const PLUGIN_WORKSPACE_FILES_HANDLERS = {
+  'workspaceFiles.watchStart': bind(
+    api['workspaceFiles.watchStart'],
+    async ({ workspaceId, watchPrefix = DEFAULT_PLUGIN_WORKSPACE_WATCH_PREFIX }, ctx) => {
+      const { workspaceFileWatches, watchRuntimeFiles } = ctx.services
+      if (!workspaceFileWatches || !watchRuntimeFiles) {
+        throw new PluginHostCallError(
+          'unavailable',
+          'Live file refresh is unavailable on this host.'
+        )
+      }
+      if (!ctx.services.declaresWorkspaceFileEvents) {
+        throw new PluginHostCallError(
+          'not_permitted',
+          'Declare the workspace.files.changed event to watch files.'
+        )
+      }
+      if (watchPrefix.split('/').some((segment) => WATCHER_IGNORE_DIRS.includes(segment))) {
+        throw new PluginHostCallError(
+          'unavailable',
+          'Live refresh is unavailable in directories excluded by the workspace watcher.'
+        )
+      }
+      const route = await resolveWorkspaceRoute(ctx, workspaceId)
+      await assertLocalPaths(route, [watchPrefix])
+      ctx.scope.assertActive()
+      const watchId = await workspaceFileWatches.start({
+        pluginId: ctx.pluginId,
+        workspaceId,
+        prefix: watchPrefix,
+        route,
+        run: watchRuntimeFiles,
+        signal: ctx.scope.signal,
+        workerLifetime: ctx.scope.workerLifetime
+      })
+      try {
+        ctx.scope.assertActive()
+        ctx.scope.signal?.throwIfAborted()
+        return { watchId }
+      } catch (error) {
+        workspaceFileWatches.stop(ctx.pluginId, watchId)
+        throw error
+      }
+    }
+  ),
+  'workspaceFiles.watchStop': bind(api['workspaceFiles.watchStop'], async ({ watchId }, ctx) => {
+    ctx.services.workspaceFileWatches?.stop(ctx.pluginId, watchId)
+    return { ok: true as const }
+  }),
   'workspaceFiles.read': bind(
     api['workspaceFiles.read'],
     async ({ workspaceId, relativePath }, ctx) => {
@@ -63,12 +173,19 @@ export const PLUGIN_WORKSPACE_FILES_HANDLERS = {
             : [])
         ])
         if (staged) {
-          return mapWriteResult(
-            await writeTextStaged(route, ctx, relativePath, content, expectedSignature)
+          return trackWrite(
+            ctx,
+            route,
+            relativePath,
+            writeTextStaged(route, ctx, relativePath, content, expectedSignature).then(
+              mapWriteResult
+            ),
+            content,
+            'utf8'
           )
         }
       }
-      const result = await callMutation(route, ctx, 'files.writeIfUnchanged', {
+      const result = callMutation(route, ctx, 'files.writeIfUnchanged', {
         worktree: route.selector,
         relativePath,
         content,
@@ -77,8 +194,8 @@ export const PLUGIN_WORKSPACE_FILES_HANDLERS = {
           // The host refuses bytes it cannot round-trip rather than converting them unasked.
           requireLosslessUtf8: true
         }
-      })
-      return mapWriteResult(parseFileWriteResult(result))
+      }).then((reply) => mapWriteResult(parseFileWriteResult(reply)))
+      return trackWrite(ctx, route, relativePath, result, content, 'utf8')
     }
   ),
   'workspaceFiles.readBase64': bind(
@@ -101,7 +218,14 @@ export const PLUGIN_WORKSPACE_FILES_HANDLERS = {
           REMOTE_RUNTIME_SHARED_CONTROL_CAPABILITY
         ])
       }
-      return writeBase64Staged(route, ctx, relativePath, contentBase64)
+      return trackWrite(
+        ctx,
+        route,
+        relativePath,
+        writeBase64Staged(route, ctx, relativePath, contentBase64),
+        contentBase64,
+        'base64'
+      )
     }
   ),
   'workspaceFiles.readDir': bind(

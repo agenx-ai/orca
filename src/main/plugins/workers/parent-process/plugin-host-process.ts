@@ -1,3 +1,4 @@
+import { PluginWorkerEventDelivery } from './plugin-file-event-mailbox'
 import { fork, type ChildProcess } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -63,8 +64,8 @@ export async function startPluginWorker(
   pipePluginWorkerOutput(child.stdout, 'info', log)
   pipePluginWorkerOutput(child.stderr, 'error', log)
 
+  const lifetime = new AbortController()
   const pendingCommands = new Map<number, PendingCall>()
-  const pendingEvents = new Map<number, ReturnType<typeof setTimeout>>()
   const exitCallbacks: ((code: number | null) => void)[] = []
   // One id space for host → worker requests: commands and event deliveries share `res`.
   let nextId = 0
@@ -79,19 +80,37 @@ export async function startPluginWorker(
     }
   }
 
+  const events = new PluginWorkerEventDelivery({
+    limit: PLUGIN_WORKER_MAX_PENDING_EVENTS,
+    timeoutMs: eventTimeoutMs,
+    isRunning: () => !exited && !disposed,
+    nextId: () => nextId++,
+    send: (id, event, payload) => {
+      lastActivityAt = Date.now()
+      sendToChild(pluginRequest(id, WORKER_METHODS.deliverEvent, { event, payload }))
+    },
+    onBlocked: (event) => {
+      log(
+        'error',
+        event
+          ? `${tag} ${event} did not finish within ${eventTimeoutMs}ms`
+          : `${tag} exceeded the pending event limit`
+      )
+      child.kill('SIGKILL')
+    }
+  })
+
   function rejectAllPending(reason: string): void {
     for (const [callId, entry] of pendingCommands) {
       clearTimeout(entry.timer)
       pendingCommands.delete(callId)
       entry.reject(requestError('unavailable', reason))
     }
-    for (const timer of pendingEvents.values()) {
-      clearTimeout(timer)
-    }
-    pendingEvents.clear()
+    events.clear()
   }
 
   child.on('exit', (code) => {
+    lifetime.abort()
     exited = true
     exitCode = code
     rejectAllPending(`${tag} worker exited before responding`)
@@ -100,6 +119,7 @@ export async function startPluginWorker(
     }
   })
   child.on('disconnect', () => {
+    lifetime.abort()
     // IPC may close while the worker remains alive; kill it to enter normal supervision.
     rejectAllPending(`${tag} worker disconnected before responding`)
     if (!exited) {
@@ -115,6 +135,7 @@ export async function startPluginWorker(
     }, readyTimeoutMs)
     function fail(error: Error): void {
       if (!settled) {
+        lifetime.abort()
         settled = true
         clearTimeout(timer)
         options.signal?.removeEventListener('abort', onAbort)
@@ -145,9 +166,8 @@ export async function startPluginWorker(
       switch (message.kind) {
         case 'res': {
           lastActivityAt = Date.now()
-          clearTimeout(pendingEvents.get(message.id))
           const entry = pendingCommands.get(message.id)
-          if (pendingEvents.delete(message.id) || !entry) {
+          if (events.acknowledge(message.id) || !entry) {
             return
           }
           clearTimeout(entry.timer)
@@ -164,12 +184,14 @@ export async function startPluginWorker(
           lastActivityAt = Date.now()
           const { id } = message
           const signal = inFlightHostCalls.start(id)
-          void options.executeHostCall(message.method, message.params, signal).then((outcome) => {
-            lastActivityAt = Date.now()
-            if (inFlightHostCalls.finish(id)) {
-              sendToChild(pluginOutcomeResponse(id, outcome))
-            }
-          })
+          void options
+            .executeHostCall(message.method, message.params, signal, lifetime.signal)
+            .then((outcome) => {
+              lastActivityAt = Date.now()
+              if (inFlightHostCalls.finish(id)) {
+                sendToChild(pluginOutcomeResponse(id, outcome))
+              }
+            })
           return
         }
         case 'cancel':
@@ -252,32 +274,16 @@ export async function startPluginWorker(
         sendToChild(pluginEvent(WORKER_EVENTS.dataChanged, change))
       }
     },
-    deliverEvent(event, payload) {
-      if (exited || disposed) {
-        return
-      }
-      if (pendingEvents.size >= PLUGIN_WORKER_MAX_PENDING_EVENTS) {
-        log('error', `${tag} exceeded the pending event limit`)
-        child.kill('SIGKILL')
-        return
-      }
-      lastActivityAt = Date.now()
-      const eventId = nextId++
-      const timer = setTimeout(() => {
-        pendingEvents.delete(eventId)
-        log('error', `${tag} ${event} did not finish within ${eventTimeoutMs}ms`)
-        child.kill('SIGKILL')
-      }, eventTimeoutMs)
-      pendingEvents.set(eventId, timer)
-      sendToChild(pluginRequest(eventId, WORKER_METHODS.deliverEvent, { event, payload }))
-    },
+    deliverEvent: (event, payload) => events.deliver(event, payload),
+    deliverFileWatchEvent: (payload, delivery) => events.deliverFile(payload, delivery),
     lastActivityAt: () => lastActivityAt,
-    inFlightCount: () => pendingCommands.size + pendingEvents.size,
+    inFlightCount: () => pendingCommands.size + events.size,
     async dispose() {
       if (disposed) {
         return
       }
       disposed = true
+      lifetime.abort()
       if (exited) {
         return
       }

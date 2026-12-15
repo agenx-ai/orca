@@ -58,7 +58,8 @@ export class RuntimeFileWatches {
     worktreeSelector: string,
     callback: (events: FsChangeEvent[]) => void,
     onTerminalError: (error: Error) => void = () => undefined,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: { onRootPath: (rootPath: string) => void; onRemoved: () => void }
   ): Promise<() => Promise<void>> {
     const nested = isFolderNestedGitSelector(worktreeSelector)
       ? await this.host.resolveNestedRepoFileTarget(worktreeSelector)
@@ -83,8 +84,15 @@ export class RuntimeFileWatches {
         if (!rootStats.isDirectory()) {
           throw new Error('not_a_directory')
         }
+        options?.onRootPath(rootPath)
         if (process.platform === 'win32') {
-          const close = await this.windowsWatches.watch(rootPath, callback, onTerminalError, signal)
+          const close = await this.windowsWatches.watch(
+            rootPath,
+            callback,
+            onTerminalError,
+            signal,
+            Boolean(options)
+          )
           return { unsubscribe: close, rootPaths: [target.path, rootPath] }
         }
         // #5308/#8212: isolate native faults and blocking crawls from main/serve.
@@ -134,7 +142,8 @@ export class RuntimeFileWatches {
       initial.rootPaths,
       initial.unsubscribe,
       async () => (await open()).unsubscribe,
-      onTerminalError
+      onTerminalError,
+      options?.onRemoved
     )
   }
 

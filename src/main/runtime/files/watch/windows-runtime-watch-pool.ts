@@ -16,6 +16,7 @@ import {
 type Subscriber = {
   onEvents: (events: FsChangeEvent[]) => void
   onError: (error: Error) => void
+  preciseEvents: boolean
 }
 
 type WindowsRootWatch = {
@@ -33,14 +34,15 @@ export class WindowsRuntimeWatchPool {
     rootPath: string,
     onEvents: Subscriber['onEvents'],
     onError: Subscriber['onError'],
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    preciseEvents = false
   ): Promise<() => Promise<void>> {
     throwIfSignalAborted(signal)
     const key = normalizeRuntimePathForComparison(rootPath)
     let root = this.roots.get(key)
     if (root?.closing) {
       await waitForPromiseWithSignal(root.closing, signal)
-      return this.watch(rootPath, onEvents, onError, signal)
+      return this.watch(rootPath, onEvents, onError, signal, preciseEvents)
     }
     if (root?.closeError) {
       throw root.closeError
@@ -50,7 +52,7 @@ export class WindowsRuntimeWatchPool {
       this.roots.set(key, root)
     }
     const ownedRoot = root
-    const subscriber = { onEvents, onError }
+    const subscriber = { onEvents, onError, preciseEvents }
     ownedRoot.subscribers.add(subscriber)
     let releasePromise: Promise<void> | undefined
     return () => {
@@ -77,7 +79,7 @@ export class WindowsRuntimeWatchPool {
       (events) => {
         notifyRuntimeWatcherEvents(rootPath, events)
         for (const subscriber of Array.from(subscribers)) {
-          if (subscribers.has(subscriber)) {
+          if (!subscriber.preciseEvents && subscribers.has(subscriber)) {
             subscriber.onEvents(events)
           }
         }
@@ -92,6 +94,13 @@ export class WindowsRuntimeWatchPool {
         subscribers.clear()
         for (const subscriber of failedSubscribers) {
           subscriber.onError(error)
+        }
+      },
+      (event) => {
+        for (const subscriber of Array.from(subscribers)) {
+          if (subscriber.preciseEvents && subscribers.has(subscriber)) {
+            subscriber.onEvents([event])
+          }
         }
       }
     )
