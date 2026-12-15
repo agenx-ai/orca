@@ -3,10 +3,7 @@ import type {
   BrowserCertificateFailure,
   BrowserCertificateProceedResult
 } from '../../../shared/browser/workspaces/browser-workspace-types'
-import {
-  isEligibleLocalCertificateHost,
-  toSecureCertificateEndpoint
-} from '../../../shared/browser/navigation/browser-url'
+import { toSecureCertificateEndpoint } from '../../../shared/browser/navigation/browser-url'
 import {
   certificateChallengeIdentityMatches,
   CERTIFICATE_CHALLENGE_TTL_MS,
@@ -15,13 +12,12 @@ import {
   type BrowserCertificateTrustControllerDependencies,
   type PendingCertificateChallenge
 } from './browser-certificate-challenge'
+import { getLeafCertificateSha256 } from './browser-certificate-identity'
 import {
-  getLeafCertificateSha256,
-  getSupportedCertificateErrorCode,
-  SUPPORTED_CERTIFICATE_ERROR,
-  SUPPORTED_CERTIFICATE_ERROR_CODE
-} from './browser-certificate-identity'
-import { normalizeCertificateError } from '../../../shared/browser/certificate-trust/browser-certificate-errors'
+  getChromiumCertificateErrorCode,
+  isProceedableCertificateError,
+  normalizeCertificateError
+} from '../../../shared/browser/certificate-trust/browser-certificate-errors'
 import { BrowserSessionCertificateDecisions } from './browser-session-certificate-decisions'
 import {
   installBrowserSessionRequestGate,
@@ -70,7 +66,14 @@ export class BrowserCertificateTrustController {
       const endpoint = toSecureCertificateEndpoint(args.url)
       const digest = getLeafCertificateSha256(args.certificate)
       const error = normalizeCertificateError(args.error)
-      if (!context || !endpoint || !digest) {
+      const errorCode = getChromiumCertificateErrorCode(error)
+      if (
+        !context ||
+        !endpoint ||
+        !digest ||
+        errorCode === null ||
+        !isProceedableCertificateError(error, errorCode)
+      ) {
         answer(false)
         return
       }
@@ -84,8 +87,6 @@ export class BrowserCertificateTrustController {
       if (
         args.isMainFrame &&
         parsed.protocol === 'https:' &&
-        error === SUPPORTED_CERTIFICATE_ERROR &&
-        isEligibleLocalCertificateHost(parsed.hostname) &&
         this.sessions.has(session) &&
         this.decisions.canOffer(session, identity)
       ) {
@@ -97,6 +98,7 @@ export class BrowserCertificateTrustController {
           displayHost: parsed.host,
           secureEndpoint: endpoint,
           leafCertificateSha256: digest,
+          errorCode,
           error
         })
       }
@@ -171,7 +173,7 @@ export class BrowserCertificateTrustController {
       this.clearPending(webContentsId, true)
       return { ok: false, reason: 'expired' }
     }
-    if (pending.errorCode !== SUPPORTED_CERTIFICATE_ERROR_CODE) {
+    if (!isProceedableCertificateError(pending.error, pending.errorCode)) {
       return { ok: false, reason: 'ineligible' }
     }
     if (pending.navigationSequence !== (this.navigationSequenceByGuestId.get(webContentsId) ?? 0)) {
@@ -206,6 +208,7 @@ export class BrowserCertificateTrustController {
     displayHost: string
     secureEndpoint: string
     leafCertificateSha256: string
+    errorCode: number
     error: string
   }): void {
     const navigationSequence = this.navigationSequenceByGuestId.get(args.webContentsId) ?? 0
@@ -233,7 +236,7 @@ export class BrowserCertificateTrustController {
       displayHost: args.displayHost,
       secureEndpoint: args.secureEndpoint,
       leafCertificateSha256: args.leafCertificateSha256,
-      errorCode: getSupportedCertificateErrorCode(args.error),
+      errorCode: args.errorCode,
       error: args.error,
       observedAt,
       expiresAt: observedAt + CERTIFICATE_CHALLENGE_TTL_MS
