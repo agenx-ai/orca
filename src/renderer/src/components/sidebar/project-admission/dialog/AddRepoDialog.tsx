@@ -29,14 +29,11 @@ import { appStoreActions } from '@/store/actions'
 export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps) {
   const isOpen = useAppStore((s) => (hosted ? hosted.open : s.activeModal === 'add-repo'))
   const modalPaths = useAddRepoDialogModalPaths(Boolean(hosted), hosted?.entryRequest)
-  const addRepoPath = appStoreActions.addRepoPath
-  const addNonGitFolder = appStoreActions.addNonGitFolder
-  const openModal = appStoreActions.openModal
-  const scanNestedRepos = appStoreActions.scanNestedRepos
-  const cancelNestedRepoScan = appStoreActions.cancelNestedRepoScan
-  const importNestedRepos = appStoreActions.importNestedRepos
+  const directoryEntry =
+    modalPaths.entryRequest?.kind === 'directory' ? modalPaths.entryRequest : undefined
+  const { addRepoPath, addNonGitFolder, openModal, fetchWorktrees } = appStoreActions
+  const { scanNestedRepos, cancelNestedRepoScan, importNestedRepos } = appStoreActions
   const repos = useAppStore((s) => s.repos)
-  const fetchWorktrees = appStoreActions.fetchWorktrees
   const settings = useAppStore((s) => s.settings)
   const { closeModal, closeForFolderHandoff, finishProjectAdd } = useAddRepoHostedController(hosted)
   const [step, setStep] = useAddRepoEntryStepState(isOpen, modalPaths.entryRequest)
@@ -53,8 +50,9 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     defaultHostId: hosted?.defaultHostId ?? null,
     openKey: modalPaths.entryRequest?.id ?? null
   })
-  const selectedRuntimeEnvironmentId =
-    hostSelection.selectedParsedHost?.kind === 'runtime'
+  const selectedRuntimeEnvironmentId = directoryEntry
+    ? directoryEntry.runtimeEnvironmentId
+    : hostSelection.selectedParsedHost?.kind === 'runtime'
       ? hostSelection.selectedParsedHost.environmentId
       : null
   const {
@@ -62,6 +60,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     nestedConnectionId,
     nestedSelectedPaths,
     nestedGroupName,
+    nestedProjectGroup,
     nestedScanInProgress,
     nestedScanId,
     setNestedSelectedPaths,
@@ -84,7 +83,6 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     importNestedRepos,
     onGitRepoReady: completeGitRepoAdd,
     setIsAdding,
-    activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
     setStep
   })
   const {
@@ -197,6 +195,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
     addRepoPath,
     addNonGitFolder,
     activeRuntimeEnvironmentId: selectedRuntimeEnvironmentId,
+    directoryEntry,
     closeModal: closeForFolderHandoff,
     fetchWorktrees,
     getNestedRepoRuntimeKind,
@@ -211,7 +210,10 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
 
   const resetState = useAddRepoHostScopedReset({
     isOpen,
-    hostSelection,
+    hostSelection: {
+      selectedHostId: directoryEntry?.hostId ?? hostSelection.selectedHostId,
+      requestedHostId: directoryEntry?.hostId ?? hostSelection.requestedHostId
+    },
     setStep,
     setIsAdding,
     setAddProjectBusyLabel,
@@ -314,6 +316,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         nestedScanInProgress={nestedScanInProgress}
         nestedScanId={nestedScanId}
         serverPath={serverPath}
+        directoryEntry={directoryEntry}
         serverPathPrefilled={prefilledServerPath !== null && prefilledServerPath === serverPath}
         directEntry={directEntry}
         isAddingServerPath={isAddingServerPath}
@@ -333,6 +336,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         nestedIsSsh={Boolean(nestedConnectionId)}
         nestedSelectedPaths={nestedSelectedPaths}
         nestedGroupName={nestedGroupName}
+        nestedProjectGroup={nestedProjectGroup}
         createName={createName}
         createParent={createParent}
         createError={createError}
@@ -350,7 +354,6 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         createGitAvailability={createGitAvailability}
         createRuntimeParentStatus={createRuntimeParentStatus}
         createParentDefaultPending={createParentDefaultPending}
-        manualCreateParentEntry={Boolean(selectedRuntimeEnvironmentId)}
         onBrowse={() =>
           routeAddRepoBrowse(hostSelection.selectedParsedHost, {
             browseLocal: () => void handleBrowse(),
@@ -366,7 +369,7 @@ export default React.memo(function AddRepoDialog({ hosted }: AddRepoDialogProps)
         onOpenRemoteStep={handleOpenRemoteStep}
         onStopNestedScan={handleStopNestedScan}
         onServerPathChange={setServerPath}
-        onAddServerPath={(kind) => void handleAddServerPath(kind)}
+        onAddServerPath={(kind, projectGroup) => void handleAddServerPath(kind, projectGroup)}
         onSelectTarget={(id) => {
           setSelectedTargetId(id)
           setRemoteError(null)
