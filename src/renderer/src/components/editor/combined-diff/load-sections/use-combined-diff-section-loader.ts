@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react'
 import type React from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { GitDiffResult } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { isRefWorkingTreeDiffEditable } from '@/lib/source-control/ref-working-tree/ref-working-tree-editability'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import {
@@ -16,10 +17,14 @@ import {
   getDiffSectionLoadErrorResult
 } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
-import { isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
+import {
+  isUnchangedDiffSectionReload,
+  withReloadedOriginalSide
+} from './combined-diff-section-load-state'
 import { isRetiredIndexPin, takeIndexPin } from './combined-diff-index-pin'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
+import { useCombinedDiffDeferredSectionLoader } from './use-combined-diff-deferred-section-loader'
 import type { CombinedDiffLoadRequest } from './combined-diff-load-scheduler'
 import { useAppStore } from '@/store'
 import { gitDiffEncodingKey } from '../../../../../../shared/git/diff/git-diff-encoding'
@@ -43,10 +48,7 @@ export function useCombinedDiffSectionLoader({
   sectionCount: number
   setSectionHeights: React.Dispatch<React.SetStateAction<Record<number, number>>>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
-}): {
-  loadSection: (index: number) => void
-  loadDeferredSection: (index: number) => void
-} {
+}) {
   const {
     branchCompare,
     commitCompare,
@@ -54,7 +56,8 @@ export function useCombinedDiffSectionLoader({
     entrySignature,
     isAllMode,
     isBranchMode,
-    isCommitMode
+    isCommitMode,
+    refWorktreeCompare
   } = entrySet
   const {
     deferredLoadRequestsRef,
@@ -84,7 +87,7 @@ export function useCombinedDiffSectionLoader({
       const readEncodingKey = gitDiffEncodingKey(expectedEncoding)
       const encodingChanged = section?.encodingKey !== readEncodingKey
       if (
-        section?.dirty ||
+        (section?.dirty && encodingChanged) ||
         (section?.diffResult && encodingChanged && !isVisible) ||
         (loadedIndicesRef.current.has(index) && !encodingChanged) ||
         loadingIndicesRef.current.has(index)
@@ -94,7 +97,11 @@ export function useCombinedDiffSectionLoader({
       const indexPins = pendingIndexOidReloadsRef.current
       const indexPin = takeIndexPin(indexPins, index, encodingChanged)
       // Continuations keep a pin left by a mid-flight status request; explicit requests cleared it.
-      const reloadAgain = (): void => requestSectionReloadRef.current(index, indexPins.get(index))
+      const reloadAgain = (): void =>
+        requestSectionReloadRef.current(index, {
+          keepDraft: true,
+          pinnedIndexOid: indexPins.get(index)
+        })
 
       const gen = generationRef.current
       const loadToken = sectionLoadTokensRef.current.get(index) ?? 0
@@ -125,6 +132,7 @@ export function useCombinedDiffSectionLoader({
           isBranchMode,
           isCommitMode,
           encoding: expectedEncoding,
+          refWorktreeCompare,
           operation
         })
         result = loaded.result
@@ -160,16 +168,21 @@ export function useCombinedDiffSectionLoader({
       }
       // Sustained writes can invalidate every fetch; commit after one discard and refetch again to avoid starving visible updates.
       supersededLoadIndicesRef.current.delete(index)
-      // User edits outrank incoming disk content.
-      if (sectionsRef.current[index]?.dirty) {
-        loadedIndicesRef.current.add(index)
-        return
-      }
       if (invalidatedMidFlight) {
         queueMicrotask(reloadAgain)
       }
+      loadedIndicesRef.current.add(index)
       if (isRetiredIndexPin(sectionsRef.current[index], readLiveStatus, entry, indexPin)) {
-        loadedIndicesRef.current.add(index)
+        return
+      }
+      // User edits outrank incoming disk content; the original side (the index) still updates.
+      const current = sectionsRef.current[index]
+      if (current?.dirty) {
+        if (!error && withReloadedOriginalSide(current, result) !== current) {
+          setSections((prev) =>
+            prev.map((s, i) => (i === index && s.dirty ? withReloadedOriginalSide(s, result) : s))
+          )
+        }
         return
       }
       const largeDiffRenderLimit =
@@ -182,12 +195,12 @@ export function useCombinedDiffSectionLoader({
           : null
       const storedContent = getStoredTextDiffContent(result, largeDiffRenderLimit)
       const storedResult = getStoredTextDiffResult(result, largeDiffRenderLimit)
-      loadedIndicesRef.current.add(index)
-      const current = sectionsRef.current[index]
+      const editsWorkingTree = refWorktreeCompare && !error && isRefWorkingTreeDiffEditable(result)
       // Identical revalidation must not swap Monaco models or remeasure an unchanged row.
       const wasShowingContent = current !== undefined && !current.loading
       if (
         wasShowingContent &&
+        Boolean(current.editsWorkingTree) === Boolean(editsWorkingTree) &&
         isUnchangedDiffSectionReload(current, {
           diffResult: storedResult,
           error,
@@ -237,6 +250,8 @@ export function useCombinedDiffSectionLoader({
                 loading: false,
                 error,
                 largeDiffRenderLimit,
+                // The ref side is read-only; the disk side saves only where the host found a text file.
+                editsWorkingTree: editsWorkingTree ? true : undefined,
                 // Changed content needs a fresh generation because model paths otherwise retain the old snapshot.
                 contentGeneration: wasShowingContent
                   ? (s.contentGeneration ?? 0) + 1
@@ -260,7 +275,8 @@ export function useCombinedDiffSectionLoader({
       isAllMode,
       isBranchMode,
       isCommitMode,
-      isVisible
+      isVisible,
+      refWorktreeCompare?.commitOid
     ]
   )
   loadSectionRef.current = loadSectionNow
@@ -279,23 +295,6 @@ export function useCombinedDiffSectionLoader({
       loadSchedulerRef.current.request(index, options)
     },
     [encodingKey, isVisible, loadedIndicesRef, loadSchedulerRef, sectionsRef]
-  )
-
-  const loadDeferredSection = useCallback(
-    (index: number): void => {
-      const section = sectionsRef.current[index]
-      if (!section?.loadOnDemand) {
-        return
-      }
-      deferredLoadRequestsRef.current.add(index)
-      setSections((prev) =>
-        prev.map((item, itemIndex) =>
-          itemIndex === index ? { ...item, loadOnDemand: false, loading: true } : item
-        )
-      )
-      loadSchedulerRef.current.request(index)
-    },
-    [deferredLoadRequestsRef, loadSchedulerRef, sectionsRef, setSections]
   )
 
   useEffect(() => {
@@ -319,5 +318,6 @@ export function useCombinedDiffSectionLoader({
     }
   }, [entrySignature, generation, loadSection, loadedIndicesRef, sectionCount, sectionsRef])
 
+  const loadDeferredSection = useCombinedDiffDeferredSectionLoader(registry, setSections)
   return { loadSection, loadDeferredSection }
 }

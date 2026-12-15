@@ -3,7 +3,10 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
-import type { CombinedDiffFileTreeMode } from './combined-diff-section-identity'
+import type {
+  CombinedDiffFileTreeEntry,
+  CombinedDiffFileTreeMode
+} from './combined-diff-section-identity'
 import {
   getCombinedBranchEntries,
   getCombinedUncommittedEntries,
@@ -15,18 +18,20 @@ import { getRetainedResolvedSnapshotEntries } from './combined-diff-git-status-s
 // Stable empty arrays prevent selector invalidation on unchanged reads.
 export const EMPTY_GIT_STATUS_ENTRIES: GitStatusEntry[] = []
 export const EMPTY_GIT_BRANCH_ENTRIES: GitBranchChangeEntry[] = []
+const EMPTY_REF_WORKTREE_ENTRIES: NonNullable<OpenFile['refWorktreeEntriesSnapshot']> = []
 
 export type CombinedDiffEntrySet = {
   allEntries: (GitStatusEntry | GitBranchChangeEntry)[]
   branchCompare: NonNullable<OpenFile['branchCompare']> | null
   commitCompare: NonNullable<OpenFile['commitCompare']> | null
   commitEntries: GitBranchChangeEntry[]
-  entries: (GitStatusEntry | GitBranchChangeEntry)[]
+  entries: CombinedDiffFileTreeEntry[]
   entrySignature: string
   hasUncommittedEntriesSnapshot: boolean
   isAllMode: boolean
   isBranchMode: boolean
   isCommitMode: boolean
+  refWorktreeCompare: NonNullable<OpenFile['refWorktreeCompare']> | null
   renderableBranchEntries: GitBranchChangeEntry[]
   shouldAutoReloadFromGitStatus: boolean
   treeMode: CombinedDiffFileTreeMode
@@ -47,6 +52,10 @@ export function useCombinedDiffEntrySet({
   const isBranchMode = file.diffSource === 'combined-branch'
   const isCommitMode = file.diffSource === 'combined-commit'
   const isAllMode = file.diffSource === 'combined-all'
+  const refWorktreeCompare =
+    file.diffSource === 'combined-ref-worktree' && file.refWorktreeCompare
+      ? file.refWorktreeCompare
+      : null
   const branchCompare =
     file.branchCompare?.baseOid && file.branchCompare.headOid && file.branchCompare.mergeBase
       ? file.branchCompare
@@ -84,20 +93,25 @@ export function useCombinedDiffEntrySet({
     () => [...uncommittedEntries, ...renderableBranchEntries],
     [renderableBranchEntries, uncommittedEntries]
   )
-  const entries = isAllMode
-    ? allEntries
-    : isBranchMode
-      ? renderableBranchEntries
-      : isCommitMode
-        ? commitEntries
-        : uncommittedEntries
-  const treeMode = isAllMode
-    ? 'all'
-    : isBranchMode
-      ? 'branch'
-      : isCommitMode
-        ? 'commit'
-        : 'uncommitted'
+  const refWorktreeEntries = file.refWorktreeEntriesSnapshot ?? EMPTY_REF_WORKTREE_ENTRIES
+  const entries: CombinedDiffFileTreeEntry[] = refWorktreeCompare
+    ? refWorktreeEntries
+    : isAllMode
+      ? allEntries
+      : isBranchMode
+        ? renderableBranchEntries
+        : isCommitMode
+          ? commitEntries
+          : uncommittedEntries
+  const treeMode = refWorktreeCompare
+    ? 'ref-worktree'
+    : isAllMode
+      ? 'all'
+      : isBranchMode
+        ? 'branch'
+        : isCommitMode
+          ? 'commit'
+          : 'uncommitted'
   const hasUncommittedEntriesSnapshot = file.uncommittedEntriesSnapshot !== undefined
   const shouldAutoReloadFromGitStatus = shouldAutoReloadCombinedDiffFromGitStatus({
     mode: treeMode,
@@ -125,6 +139,7 @@ export function useCombinedDiffEntrySet({
                 parentOid: commitCompare.parentOid ?? null
               }
             : null,
+        refCommit: refWorktreeCompare?.commitOid ?? null,
         entries: entries.map((entry) => ({
           path: entry.path,
           status: entry.status,
@@ -143,7 +158,8 @@ export function useCombinedDiffEntrySet({
       file.commitCompare?.compareVersion,
       file.diffSource,
       isBranchMode,
-      isCommitMode
+      isCommitMode,
+      refWorktreeCompare?.commitOid
     ]
   )
 
@@ -158,6 +174,7 @@ export function useCombinedDiffEntrySet({
     isAllMode,
     isBranchMode,
     isCommitMode,
+    refWorktreeCompare,
     renderableBranchEntries,
     shouldAutoReloadFromGitStatus,
     treeMode,

@@ -9,7 +9,11 @@ import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/work
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { projectFolderLinkAccess, userNamedFileAccess } from './local-file-access'
+import {
+  projectFolderLinkAccess,
+  userNamedDirectoryAccess,
+  userNamedFileAccess
+} from './local-file-access'
 import { isPathInsideWorktree } from '../../../../../shared/terminal/links/terminal-links'
 import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
 
@@ -17,6 +21,8 @@ export type UserOpenedPathStat = {
   isDirectory: boolean
   /** The path sits in the project but resolves outside it, e.g. through a symlink. */
   escapesWorktree: boolean
+  /** Expanded absolute path when the caller passed a home-relative (`~/`) path. */
+  resolvedPath?: string
 }
 
 // Opening a path is a user act, so its stat may start a stopped WSL distro.
@@ -42,21 +48,27 @@ function isInsideLocalWorktree(context: RuntimeFileOperationArgs, filePath: stri
 
 async function statUserNamedPathWithUncConfirm(
   context: RuntimeFileOperationArgs,
-  filePath: string
+  filePath: string,
+  options: { allowOutsideWorkspace?: boolean } = {}
 ): Promise<Awaited<ReturnType<typeof statRuntimePath>>> {
   return withUncHostConfirmation(() =>
-    statRuntimePath(context, filePath, userNamedFileAccess(), USER_ACT)
+    statRuntimePath(context, filePath, userNamedFileAccess(), { ...USER_ACT, ...options })
   )
 }
 
 /** Stat user-opened local paths inside the project boundary first. If only user-named access succeeds, open externally: symlinks can lead outside despite lexical containment. */
 export async function statUserOpenedPath(
   context: RuntimeFileOperationArgs,
-  filePath: string
+  filePath: string,
+  options: { allowOutsideWorkspace?: boolean } = {}
 ): Promise<UserOpenedPathStat> {
   if (!isInsideLocalWorktree(context, filePath)) {
-    const stat = await statUserNamedPathWithUncConfirm(context, filePath)
-    return { isDirectory: stat.isDirectory, escapesWorktree: false }
+    const stat = await statUserNamedPathWithUncConfirm(context, filePath, options)
+    return {
+      isDirectory: stat.isDirectory,
+      escapesWorktree: false,
+      ...(stat.resolvedPath ? { resolvedPath: stat.resolvedPath } : {})
+    }
   }
   try {
     const stat = await statRuntimePath(context, filePath, undefined, USER_ACT)
@@ -79,13 +91,27 @@ export async function statUserOpenedPath(
   }
 }
 
-/** List a project folder contained first; with `followProjectFolderLink`, a refusal as outside retries as a project folder link. */
+/** List a project folder contained first; with `followProjectFolderLink`, a refusal as outside retries as a project folder link. `outsideProject` lists a folder the user named by absolute path. */
 export async function readUserOpenedDirectory(
   context: RuntimeFileOperationArgs,
   dirPath: string,
-  options: { followSymlinks?: boolean; wakeWslDistro?: boolean; followProjectFolderLink?: boolean }
+  options: {
+    followSymlinks?: boolean
+    wakeWslDistro?: boolean
+    followProjectFolderLink?: boolean
+    outsideProject?: boolean
+  }
 ): Promise<{ entries: DirEntry[]; escapesWorktree: boolean }> {
-  const { followProjectFolderLink, ...readOptions } = options
+  const { followProjectFolderLink, outsideProject, ...readOptions } = options
+  if (outsideProject === true) {
+    return {
+      entries: await readRuntimeDirectory(context, dirPath, {
+        ...readOptions,
+        access: userNamedDirectoryAccess()
+      }),
+      escapesWorktree: true
+    }
+  }
   try {
     return {
       entries: await readRuntimeDirectory(context, dirPath, readOptions),

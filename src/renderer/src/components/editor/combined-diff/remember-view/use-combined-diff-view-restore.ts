@@ -6,13 +6,8 @@ import type { GitStatusEntry } from '../../../../../../shared/git/status/git-sta
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { buildCombinedGitStatusSignature } from '../resolve-changes/combined-diff-git-status-signature'
 import { combinedDiffSectionsMatchEntryMetadata } from '../resolve-changes/combined-diff-section-cache-match'
-import { getCombinedDiffFileTreeSectionKey } from '../resolve-changes/combined-diff-section-identity'
 import { isCombinedDiffSectionViewed } from '../browse-files/combined-diff-file-tree-filter'
-import {
-  collectCountedCombinedDiffPasses,
-  getCombinedDiffCountingPassKey,
-  shouldLoadCombinedDiffOnDemand
-} from '../load-sections/combined-diff-on-demand-load'
+import { buildInitialCombinedDiffSections } from './build-initial-combined-diff-sections'
 import type { CombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
 import type { CombinedDiffSectionLoadRegistry } from '../load-sections/combined-diff-section-load-registry'
 import { clearPendingSectionReloadTimers } from '../load-sections/combined-diff-section-load-registry'
@@ -65,9 +60,16 @@ export function useCombinedDiffViewRestore({
         file.diffSource,
         file.combinedAreaFilter,
         file.branchCompare,
-        file.commitCompare
+        file.commitCompare,
+        file.refWorktreeCompare
       ]),
-    [file.diffSource, file.combinedAreaFilter, file.branchCompare, file.commitCompare]
+    [
+      file.diffSource,
+      file.combinedAreaFilter,
+      file.branchCompare,
+      file.commitCompare,
+      file.refWorktreeCompare
+    ]
   )
   const {
     entries,
@@ -227,37 +229,11 @@ export function useCombinedDiffViewRestore({
     scrollOffsetRef.current = memory?.scrollTop ?? 0
     scrollAnchorRef.current = memory?.scrollAnchor ?? null
     latestDomScrollAnchorRef.current = scrollAnchorRef.current
-    // Count evidence belongs to each independent pass; all mode must not treat compare success as proof uncommitted rows were counted.
-    const countedPasses = collectCountedCombinedDiffPasses(entries)
     setSections(
-      entries.map((entry) => {
-        const loadOnDemand = shouldLoadCombinedDiffOnDemand({
-          added: 'added' in entry ? entry.added : undefined,
-          removed: 'removed' in entry ? entry.removed : undefined,
-          path: entry.path,
-          area: 'area' in entry ? entry.area : undefined,
-          submodule: 'submodule' in entry ? entry.submodule : undefined,
-          hasCountedSiblings: countedPasses.has(getCombinedDiffCountingPassKey(entry))
-        })
-        return {
-          key: getCombinedDiffFileTreeSectionKey(treeMode, entry),
-          path: entry.path,
-          status: entry.status,
-          area: 'area' in entry ? entry.area : undefined,
-          oldPath: entry.oldPath,
-          added: 'added' in entry ? entry.added : undefined,
-          removed: 'removed' in entry ? entry.removed : undefined,
-          originalContent: '',
-          modifiedContent: '',
-          collapsed: combinedDiffViewPreferences.collapsed ?? false,
-          loading: !loadOnDemand,
-          loadOnDemand,
-          error: undefined,
-          dirty: false,
-          diffResult: null,
-          largeDiffRenderLimit: null
-        }
-      })
+      buildInitialCombinedDiffSections(
+        { entries, treeMode },
+        combinedDiffViewPreferences.collapsed ?? false
+      )
     )
     setSectionHeights({})
     loadedIndicesRef.current.clear()

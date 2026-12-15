@@ -30,6 +30,8 @@ import { useMonacoContentSyncBridge } from '../model-lifetime/buffer-text/use-mo
 import { useMonacoMarkdownAnnotations } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import { useMonacoEditorDecorations } from './use-monaco-editor-decorations'
 import { useMonacoGitBlame } from '../blame/use-monaco-git-blame'
+import { useFileBlameAnnotated } from '../blame/git-file-blame-toggle'
+import { MonacoQuickDiff } from '../quick-diff/MonacoQuickDiff'
 import { useMonacoEditorMount } from './use-monaco-editor-mount'
 import { snapshotMonacoViewState } from './monaco-view-state-persistence'
 import { MonacoMarkdownAnnotationOverlay } from '../markdown-source-tools/monaco/MonacoMarkdownAnnotationOverlay'
@@ -39,7 +41,6 @@ import {
   applyModelLanguage
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
-import { registerNavigationModelContext } from '@/lib/editor/navigation/monaco-code-navigation'
 import { useEditorModelRekeyCarry } from '../model-lifetime/identity/editor-model-rekey-carry'
 import { useUnownedEditorModelDisposal } from '../model-lifetime/retention/use-unowned-editor-model-disposal'
 import { useNewModelLineEnding } from '../model-lifetime/buffer-text/editor-new-model-line-ending'
@@ -47,6 +48,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { JsonSchemaProblems } from './JsonSchemaProblems'
 import { VimStatusBar } from './VimStatusBar'
 import { appStoreActions } from '@/store/actions'
+import { useEditorLanguageOverride } from './editor-language-override'
+import {
+  useActiveTextEditorRegistration,
+  useMonacoNavigationContext
+} from './use-active-text-editor-registration'
 
 type MonacoEditorProps = {
   fileId: string
@@ -103,7 +109,23 @@ export default function MonacoEditor({
   const editorContainerRef = useRef<HTMLDivElement | null>(null)
   const [mountedEditor, setMountedEditor] = useState<editor.IStandaloneCodeEditor | null>(null)
   const [autoHeightContentHeight, setAutoHeightContentHeight] = useState<number | null>(null)
-  const language = usePluginSyntaxLanguage(filePath, coreLanguage)
+  const unownedModelOwnerKey = useMemo(
+    () => JSON.stringify([null, `unresolved:${fileId}`]),
+    [fileId]
+  )
+  const modelOwnerKey = useAppStore((state) => {
+    const file = state.openFiles && firstOpenFileById(state.openFiles, fileId)
+    return file ? getEditorModelOwnerKey(file, state) : unownedModelOwnerKey
+  })
+  const modelUri = useMemo(
+    () => toEditorModelUri(filePath, modelOwnerKey),
+    [filePath, modelOwnerKey]
+  )
+  // A language picked in the status bar outranks detection for this file.
+  const language = useEditorLanguageOverride(
+    modelUri,
+    usePluginSyntaxLanguage(filePath, coreLanguage)
+  )
   const languageRef = useRef(language)
   useEffect(
     () => applyModelLanguage([mountedEditor?.getModel()], language, filePath),
@@ -131,44 +153,10 @@ export default function MonacoEditor({
   const typographyOptions = useMemo(() => monacoTypographyOptions(typography), [typography])
   // Mirrors Monaco's automatic spacing closely enough to size before mount.
   const autoHeightLineHeight = typography.lineHeight || Math.ceil(typography.fontSize * 1.45)
-  const unownedModelOwnerKey = useMemo(
-    () => JSON.stringify([null, `unresolved:${fileId}`]),
-    [fileId]
-  )
-  const modelOwnerKey = useAppStore((state) => {
-    const file = state.openFiles && firstOpenFileById(state.openFiles, fileId)
-    return file ? getEditorModelOwnerKey(file, state) : unownedModelOwnerKey
-  })
-  const modelUri = useMemo(
-    () => toEditorModelUri(filePath, modelOwnerKey),
-    [filePath, modelOwnerKey]
-  )
-  useEffect(() => {
-    if (!mountedEditor || !worktreeId) {
-      return
-    }
-    const registerCurrent = (): (() => void) => {
-      const model = mountedEditor.getModel()
-      return model
-        ? registerNavigationModelContext(model.uri.toString(), {
-            worktreeId,
-            filePath,
-            relativePath
-          })
-        : () => {}
-    }
-    let unregister = registerCurrent()
-    const modelSub = mountedEditor.onDidChangeModel(() => {
-      unregister()
-      unregister = registerCurrent()
-    })
-    return () => {
-      modelSub.dispose()
-      unregister()
-    }
-  }, [mountedEditor, modelUri, worktreeId, filePath, relativePath])
+  useMonacoNavigationContext(mountedEditor, modelUri, worktreeId, filePath, relativePath)
   useEditorModelRekeyCarry(fileId, modelUri)
   useUnownedEditorModelDisposal(modelUri, modelOwnerKey === unownedModelOwnerKey)
+  useActiveTextEditorRegistration(mountedEditor, fileId, !passiveMirror, readOnly)
   useNewModelLineEnding(mountedEditor, modelUri, fileId, language)
   const estimatedAutoHeight = useMemo(() => {
     if (!autoHeight) {
@@ -236,11 +224,14 @@ export default function MonacoEditor({
     }
   }, [cancelScheduledReveal, clearTransientRevealHighlight, modelUri, viewStateKey])
 
+  const fileBlame = useFileBlameAnnotated(fileId)
   useMonacoGitBlame({
     mountedEditor,
     fileId,
+    viewStateId,
     passiveMirror,
-    inlineEnabled: inlineBlameEnabled
+    inlineEnabled: inlineBlameEnabled,
+    fileBlame
   })
 
   const decorations = useMonacoEditorDecorations({
@@ -409,6 +400,14 @@ export default function MonacoEditor({
 
       {toastNode}
       {language === 'json' && !autoHeight && <JsonSchemaProblems editor={mountedEditor} />}
+      <MonacoQuickDiff
+        mountedEditor={mountedEditor}
+        fileId={fileId}
+        filePath={filePath}
+        enabled={!passiveMirror}
+        readOnly={readOnly}
+        onSave={onSave}
+      />
       <MonacoGutterContextMenu
         open={gutterMenuOpen}
         onOpenChange={setGutterMenuOpen}

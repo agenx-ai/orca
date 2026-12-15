@@ -5,12 +5,13 @@ import { removeDiffSectionMeasuredHeight } from '../../diff/sections/diff-sectio
 import { shouldRequestCombinedDiffSectionLoad } from './combined-diff-section-load-state'
 import {
   COMBINED_DIFF_SECTION_RELOAD_COALESCE_MS,
-  type CombinedDiffSectionLoadRegistry
+  type CombinedDiffSectionLoadRegistry,
+  type CombinedDiffSectionReload
 } from './combined-diff-section-load-registry'
 
 export type CombinedDiffSectionRetryActions = {
   ensureSectionLoaded: (index: number) => void
-  requestSectionReload: (index: number, pinnedIndexOid?: string) => void
+  requestSectionReload: CombinedDiffSectionReload
   retrySection: (index: number) => void
 }
 
@@ -93,10 +94,10 @@ export function useCombinedDiffSectionRetry({
   retrySectionRef.current = retrySection
 
   // Revalidate in place; clearing content first rebuilds Monaco even for identical refetches and stalls rebases.
-  const requestSectionReload = useCallback(
-    (index: number, pinnedIndexOid?: string): void => {
+  const requestSectionReload = useCallback<CombinedDiffSectionReload>(
+    (index, { keepDraft, pinnedIndexOid } = {}) => {
       const section = sectionsRef.current[index]
-      if (!section || section.dirty) {
+      if (!section || (section.dirty && !keepDraft)) {
         return
       }
       if (pinnedIndexOid === undefined) {

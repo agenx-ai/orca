@@ -67,6 +67,9 @@ describe('upstream refresh after a remote mutation', () => {
 
     expect(store.getState().remoteStatusesByWorktree['wt-1']).toEqual(upstream(0))
     // The push moved no files, so the poll's file status still lands.
-    expect(setGitStatus).toHaveBeenCalledWith('wt-1', statusWithAhead(1))
+    expect(setGitStatus).toHaveBeenCalledWith('wt-1', statusWithAhead(1), {
+      target,
+      connectionId: null
+    })
   })
 })

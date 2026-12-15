@@ -4,7 +4,8 @@ import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
-  GitCommitCompareSummary
+  GitCommitCompareSummary,
+  GitRefWorkingTreeChangeEntry
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import type {
@@ -12,10 +13,19 @@ import type {
   CombinedDiffAlternate,
   CombinedDiffSkippedConflict,
   CommitCompareSnapshot,
+  ComparisonHandoffBase,
   ConflictReviewState,
   DiffSource,
+  FileComparison,
+  GitRevisionFile,
   OpenCheckRunDetailsState,
-  OpenConflictMetadata
+  OpenConflictMetadata,
+  RefWorktreeCompareSnapshot
+} from '../../../../../../shared/editor/views/editor-tab-view-types'
+export type {
+  FileComparison,
+  FileComparisonSide,
+  GitRevisionFile
 } from '../../../../../../shared/editor/views/editor-tab-view-types'
 
 export type BranchCompareLike = Pick<
@@ -54,6 +64,17 @@ export type OpenFile = {
   /** Hash fragment to reveal when a preview tab opens from a link (`./guide.md#setup`); kept on tab state so repeat opens can retarget it. */
   markdownPreviewAnchor?: string
   diffSource?: DiffSource
+  fileComparison?: FileComparison
+  /** Latest handoff applied to this comparison; cached frames can still carry older handoffs. */
+  comparisonTransferSequence?: number
+  /** A working buffer view owned by a comparison, with no tab placement of its own. */
+  comparisonView?: { comparisonId: string; side: keyof FileComparison; sourceLost?: true }
+  /** Shared by every view of a comparison's lost source; never joins a replacement. */
+  comparisonSourceLost?: string
+  /** Last loaded text of a lost side received from another window, not a draft. */
+  comparisonLostText?: string
+  /** What the sending window left on this side before we started editing. */
+  comparisonHandoffBase?: ComparisonHandoffBase
   branchCompare?: BranchCompareSnapshot
   commitCompare?: CommitCompareSnapshot
   branchOldPath?: string
@@ -61,6 +82,8 @@ export type OpenFile = {
   combinedAreaFilter?: string
   branchEntriesSnapshot?: GitBranchChangeEntry[]
   commitEntriesSnapshot?: GitBranchChangeEntry[]
+  refWorktreeCompare?: RefWorktreeCompareSnapshot
+  refWorktreeEntriesSnapshot?: GitRefWorkingTreeChangeEntry[]
   // Snapshot uncommitted entries at open or later commits rebuild the diff and lose loaded content/scroll.
   uncommittedEntriesSnapshot?: GitStatusEntry[]
   conflict?: OpenConflictMetadata
@@ -76,7 +99,7 @@ export type OpenFile = {
   /** Blocks saves while a restored tab's filesystem authority is being replaced. */
   pendingOwnerMigration?: boolean
   // Transient Orca move echo proof; survives atomic rekey, operationId supersedes prior verifications after re-move.
-  pendingSelfMoveEcho?: { operationId: string; targetPath: string }
+  pendingSelfMoveEcho?: { operationId: string; targetPath: string; verified?: true }
   /** Why: diff bodies are cached in EditorPanel; bump this on re-select so the panel refetches instead of reusing a stale snapshot. */
   diffContentReloadNonce?: number
   /** Why: bumping refetches clean tabs — the user's manual recovery when a remote watcher misses an external write. */
@@ -91,6 +114,9 @@ export type OpenFile = {
   csvPreviewOnly?: boolean
   /** Why: explicit live tail, only meaningful for a read-only local log. */
   liveTail?: boolean
+  /** A read-only copy of the file as committed at `oid`, by its repo-relative `path` there in the
+   *  repo `git` addresses. It shares no buffer with the working file and is never persisted. */
+  gitRevision?: GitRevisionFile
   mode:
     | 'edit'
     | 'diff'
