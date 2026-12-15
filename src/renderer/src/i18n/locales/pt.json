@@ -12746,7 +12746,6 @@
           },
           "pluginIconTheme": {
             "title": "Tema de ícones",
-            "description": "Ícones de arquivos e pastas de um plugin ativado.",
             "builtIn": "Integrado",
             "search": "Buscar temas de ícones…"
           },
@@ -13211,7 +13210,6 @@
         "sidebar": {
           "SourceControl": {
             "1406954883": "Limpar todas as notas...",
-            "conflictsSection": "Conflitos",
             "cc05b2d088": "Abrir no Explorador de Arquivos",
             "03194cfff4": "Estado de sessão local derivado de um conflito que você abriu aqui.",
             "27a50fe970": "Revisar conflitos",
@@ -13345,7 +13343,6 @@
             "e283b50179": "Mensagem de commit",
             "f394c6128a": "Nenhum agente disponível para explicar este commit",
             "04a5d7239b": "Este repositório não tem um remote web suportado",
-            "15b6e834ac": "Falha ao abrir o commit no navegador",
             "d37e68f61d": "Preparando a branch para revisão…",
             "8d8f5c6c94": "Gerando mensagem de commit…",
             "fda060d6ce": "Revise a mensagem de commit e tente novamente Criar PR.",
@@ -13368,7 +13365,6 @@
             "createPrIntentCreatingReview": "Criando revisão…",
             "a91f8e2b01": "Ver como lista",
             "b82e9f3c12": "Ver como árvore",
-            "f71c4a8d90": "Mais ações de controle de versão",
             "c8e4a1f902": "Filtro: {{value0}}",
             "b3c8f1a902": "Filtrar arquivos por nome",
             "d4f8c2a901": "Limpar e fechar filtro",
@@ -13449,7 +13445,6 @@
             "markResolved": "Marcar como resolvido",
             "keepFile": "Manter arquivo",
             "keepDeletion": "Manter exclusão",
-            "refreshAll": "Atualizar tudo",
             "statusReadFailed": "O Git não conseguiu ler este espaço de trabalho. As alterações mostradas podem estar desatualizadas.",
             "rebaseResolveConflictsFirst": "Resolva os conflitos primeiro",
             "rebaseContinue": "Continuar",
@@ -13477,7 +13472,6 @@
             "scopeUncommitted": "Não commitadas",
             "scopeAllChanges": "Todas as alterações",
             "scopeNone": "Nenhuma",
-            "scopeShowAll": "Mostrar todas as alterações",
             "scopeBranchCommits": "Commits nesta branch",
             "scopeRecentCommits": "Commits recentes",
             "scopeCompareTo": "Comparar com {{ref}}",
@@ -13932,7 +13926,8 @@
                   "statusForcePushFirst": "Faça force push antes",
                   "statusSyncFirst": "Sincronize antes",
                   "statusUnsupported": "Não suportado",
-                  "statusStashFirst": "Faça stash antes"
+                  "statusStashFirst": "Faça stash antes",
+                  "titleOperationInProgress": "Operação em andamento…"
                 }
               },
               "primary": {
@@ -14009,7 +14004,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "Conflitos"
+                    "bdf8772106": "Conflitos",
+                    "completeMerge": "Concluir mesclagem"
                   }
                 }
               },
@@ -14228,7 +14224,6 @@
             "1a3df04ae1": "Abrir",
             "bce4d4e44f": "'{{value0}}' baixado",
             "e26010014a": "Ignorado pelo .gitignore",
-            "a06551beee": "Enter",
             "66a29dde82": "Copiar Caminho Relativo",
             "42e10cbf57": "Copiar Caminhos Relativos",
             "b5d436aa30": "Copiar Caminho",
@@ -16065,11 +16060,6 @@
           "searchPlaceholder": "Buscar worktrees...",
           "empty": "Nenhuma worktree elegível correspondente.",
           "setParentForName": "Definir o espaço de trabalho pai de <name>{{name}}</name>"
-        },
-        "AddProjectFromFolderDialog": {
-          "7d1f51678c": "Adicionar Projeto",
-          "7726a16374": "Cancelar",
-          "046751dbfb": "Adicione esta pasta como um projeto separado do Orca."
         },
         "WorkspaceKanbanDrawerHeader": {
           "f369f5c5a3": "Fechar",
@@ -22198,13 +22188,6 @@
           "actionsUnavailable": "As ações de plugin não estão disponíveis neste cliente.",
           "messageTooLarge": "A mensagem excede o limite de tamanho.",
           "tooManyRequests": "Muitas requisições."
-        },
-        "FolderWorkspaceSourceControl": {
-          "openWorktree": "Abrir este worktree",
-          "reconnect": "Reconecte para ver as alterações deste worktree.",
-          "changeCount_one": "{{count}} alteração",
-          "changeCount_other": "{{count}} alterações",
-          "changeCount_many": "{{count}} alterações"
         },
         "PluginDeclarativePanel": {
           "dismissLoadError": "Descartar",
@@ -29619,7 +29602,8 @@
       "botItemBack": "Voltar aos itens",
       "editorNavigateBack": "Navegar para trás",
       "editorNavigateForward": "Navegar para frente",
-      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho"
+      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho",
+      "fileExplorerRename": "Renomear arquivo ou pasta"
     },
     "group": {
       "global": "Global",

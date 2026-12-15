@@ -468,5 +468,21 @@
     "dynamic": false,
     "count": 1,
     "reason": "Shape of a Telegram bot token, not prose."
+  },
+  {
+    "filePath": "src/renderer/src/components/status-bar/editor-status/EditorStatusSegment.tsx",
+    "kind": "jsx-text",
+    "text": "LF",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Line-ending sequence name, shown untranslated like VS Code's status bar."
+  },
+  {
+    "filePath": "src/renderer/src/components/status-bar/editor-status/EditorStatusSegment.tsx",
+    "kind": "jsx-text",
+    "text": "CRLF",
+    "dynamic": false,
+    "count": 1,
+    "reason": "Line-ending sequence name, shown untranslated like VS Code's status bar."
   }
 ]
