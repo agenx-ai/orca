@@ -55,7 +55,8 @@ export async function fetchRemoteRepoIcon(
   rawUrl: string,
   fetch: RepoIconFetch,
   timeoutMs = REPO_ICON_FETCH_TIMEOUT_MS,
-  allows: (url: URL) => boolean = () => true
+  allows: (url: URL) => boolean = () => true,
+  onFetchError?: (error: unknown) => void
 ): Promise<FetchedRepoIcon | null> {
   const signal = AbortSignal.timeout(timeoutMs)
   const allowed = (url: URL | null): URL | null => (url && allows(url) ? url : null)
@@ -80,7 +81,8 @@ export async function fetchRemoteRepoIcon(
           : null
     }
     return null
-  } catch {
+  } catch (error) {
+    onFetchError?.(error)
     return null
   }
 }

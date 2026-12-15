@@ -4,7 +4,6 @@ import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import {
   assertLocalFilesystemFallbackAllowed,
   canReadRelativeRuntimeFile,
-  getRelativePathInsideWorktree,
   getRemoteFileArgs,
   withSshMutationExpectation,
   localAccess
@@ -154,8 +153,12 @@ export async function renameRuntimePath(
   access?: LocalFileAccess
 ): Promise<void> {
   const oldRemoteArgs = getRemoteFileArgs(context, oldPath)
-  const newRelativePath = getRelativePathInsideWorktree(context.worktreePath, newPath)
-  if (!oldRemoteArgs || newRelativePath === null) {
+  const newRemoteArgs = getRemoteFileArgs(context, newPath)
+  if (
+    !oldRemoteArgs ||
+    !newRemoteArgs ||
+    newRemoteArgs.worktreeSelector !== oldRemoteArgs.worktreeSelector
+  ) {
     assertLocalFilesystemFallbackAllowed(context)
     const result = await window.api.fs.rename(
       withSshMutationExpectation(context, {
@@ -177,7 +180,7 @@ export async function renameRuntimePath(
       withSshMutationExpectation(context, {
         worktree: oldRemoteArgs.worktreeSelector,
         oldRelativePath: oldRemoteArgs.relativePath,
-        newRelativePath
+        newRelativePath: newRemoteArgs.relativePath
       }),
       15_000
     )

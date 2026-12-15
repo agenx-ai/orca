@@ -1,5 +1,6 @@
 import { dirname, isAbsolute, resolve } from 'node:path'
 import { stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import type { RuntimeStore } from '../../../runtime/construction/runtime-store-contract'
 import {
   formatUncHostNotAllowedMessage,
@@ -41,10 +42,13 @@ export async function resolveDesktopAuthorizedPath(
   })
 }
 
-/** User-named absolute paths require no root and grant no persistent access. */
+/** User-named absolute (or home-relative `~/`) paths require no root and grant no persistent access. */
 function resolveUserNamedLocalPath(targetPath: string, store: RuntimeStore): string {
+  if ((targetPath.startsWith('~/') || targetPath.startsWith('~\\')) && targetPath.length > 2) {
+    targetPath = resolve(homedir(), targetPath.slice(2))
+  }
   // Reject raw relative and drive-relative paths before resolve can anchor them to main's cwd.
-  if (typeof targetPath !== 'string' || !isAbsolute(targetPath)) {
+  if (!isAbsolute(targetPath)) {
     throw new Error(USER_FILE_NEEDS_ABSOLUTE_PATH_MESSAGE)
   }
   const resolvedTarget = resolve(targetPath)
@@ -185,28 +189,22 @@ function parseLocalFileAccess(access: unknown): LocalFileAccess | undefined {
   if (typeof access !== 'object' || access === null || !('kind' in access)) {
     return undefined
   }
-  if (access.kind === 'user-file') {
-    return { kind: 'user-file' }
-  }
-  if (access.kind === 'chat-image') {
-    return { kind: 'chat-image' }
-  }
   if (
-    access.kind === 'document-folder' &&
-    'documentPath' in access &&
-    typeof access.documentPath === 'string'
+    access.kind === 'user-file' ||
+    access.kind === 'user-directory' ||
+    access.kind === 'chat-image'
   ) {
-    return { kind: 'document-folder', documentPath: access.documentPath }
+    return { kind: access.kind }
   }
   if (access.kind === 'project-folder-link') {
     return { kind: 'project-folder-link' }
   }
   if (
-    access.kind === 'document-resource' &&
+    (access.kind === 'document-folder' || access.kind === 'document-resource') &&
     'documentPath' in access &&
     typeof access.documentPath === 'string'
   ) {
-    return { kind: 'document-resource', documentPath: access.documentPath }
+    return { kind: access.kind, documentPath: access.documentPath }
   }
   return undefined
 }
@@ -228,10 +226,15 @@ function declaredKindRule(
 ): KindRule | undefined {
   switch (fileAccess.kind) {
     case 'user-file':
-      // Only the opened document itself receives rename access; listings need a project folder link.
-      return operation !== 'import-into' && operation !== 'list'
+    case 'user-directory': {
+      const allowed =
+        fileAccess.kind === 'user-directory'
+          ? operation === 'list'
+          : operation !== 'import-into' && operation !== 'list'
+      return allowed
         ? async (targetPath) => resolveUserNamedLocalPath(targetPath, store)
         : undefined
+    }
     case 'document-resource':
       return operation === 'read'
         ? (targetPath) => resolveDocumentResourcePath(targetPath, fileAccess.documentPath)

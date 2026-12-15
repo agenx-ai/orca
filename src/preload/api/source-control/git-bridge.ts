@@ -1,4 +1,3 @@
-import type { GitBlameResult } from '../../../shared/git/blame/git-blame-types'
 import type { GitCommitOutcome } from '../../../shared/host-copy/host-copy'
 import type { DiscardStagedReceipt } from '../../../shared/source-control/listing/source-control-discard-all-sequence'
 import type { GitInspectionApi } from './git-inspection-api'
@@ -7,6 +6,8 @@ import type {
   GitCommitActionResult
 } from '../../../shared/git/commands/git-commit-action'
 import { ipcRenderer } from 'electron'
+import { gitAvatarApi } from './git-avatar-bridge'
+import { gitStageContentApi } from './git-stage-content-bridge'
 import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
@@ -34,6 +35,8 @@ import type { PreloadApi } from '../../api-types'
 type AbortArgs = { worktreePath: string; connectionId?: string } & GitAbortOperationRequest
 
 export const gitApi = {
+  ...gitAvatarApi,
+  ...gitStageContentApi,
   status: (args: {
     worktreePath: string
     connectionId?: string
@@ -104,7 +107,7 @@ export const gitApi = {
   rebaseAutoStash: (args: { worktreePath: string; connectionId?: string }): Promise<boolean> =>
     ipcRenderer.invoke('git:rebaseAutoStash', args),
   diff: (args: Parameters<GitInspectionApi['diff']>[0]) => ipcRenderer.invoke('git:diff', args),
-  branchCompare: (args: { worktreePath: string; baseRef: string; connectionId?: string }) =>
+  branchCompare: (args: Parameters<PreloadApi['git']['branchCompare']>[0]) =>
     ipcRenderer.invoke('git:branchCompare', args),
   commitCompare: (args: { worktreePath: string; commitId: string; connectionId?: string }) =>
     ipcRenderer.invoke('git:commitCompare', args),
@@ -156,6 +159,7 @@ export const gitApi = {
   commit: (args: {
     worktreePath: string
     message: string
+    amend?: boolean
     connectionId?: string
   }): Promise<GitCommitOutcome> => ipcRenderer.invoke('git:commit', args),
   createBranch: (args: {
@@ -274,10 +278,7 @@ export const gitApi = {
     sha: string
     connectionId?: string
   }): Promise<string | null> => ipcRenderer.invoke('git:remoteCommitUrl', args),
-  blame: (args: {
-    worktreePath: string
-    filePath: string
-    knownHeadOid?: string
-    connectionId?: string
-  }): Promise<GitBlameResult> => ipcRenderer.invoke('git:blame', args)
+  blame: (args: Parameters<PreloadApi['git']['blame']>[0]) => ipcRenderer.invoke('git:blame', args),
+  commitLineDiff: (args: Parameters<PreloadApi['git']['commitLineDiff']>[0]) =>
+    ipcRenderer.invoke('git:commitLineDiff', args)
 } satisfies PreloadApi['git']

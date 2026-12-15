@@ -30,10 +30,14 @@ import {
   watchFileExplorerInWatcherProcess
 } from './file-watcher-host'
 import { findWslHostWindowsDrivePath } from '../../terminal/launch/wsl-host-windows-drive-guard'
+import {
+  requireRealPathInsideNestedRepo,
+  resolveNestedRepoFileTargetIfSelected
+} from '../nested-repo-file-target'
 
 type RuntimeFileWatchHost = Pick<
   RuntimeFileCommandHost,
-  'getRuntimeId' | 'requireStore' | 'resolveRuntimeFileTarget'
+  'getRuntimeId' | 'requireStore' | 'resolveRuntimeFileTarget' | 'resolveNestedRepoFileTarget'
 >
 
 export class RuntimeFileWatches {
@@ -59,9 +63,13 @@ export class RuntimeFileWatches {
     worktreeSelector: string,
     callback: (events: FsChangeEvent[]) => void,
     onTerminalError: (error: Error) => void = () => undefined,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    options?: { onRootPath: (rootPath: string) => void; onRemoved: () => void }
   ): Promise<() => Promise<void>> {
-    const target = await resolveFileExplorerPath(this.host, worktreeSelector, '')
+    const nested = await resolveNestedRepoFileTargetIfSelected(worktreeSelector, this.host)
+    const target = nested
+      ? { ...nested, path: nested.worktree.path }
+      : await resolveFileExplorerPath(this.host, worktreeSelector, '')
     // Reject runtime-host namespace mismatches before registering watcher leases.
     const sshTargetId = runtimeFileSshTargetId(target)
     const open = async (): Promise<{
@@ -72,17 +80,25 @@ export class RuntimeFileWatches {
       try {
         requireLocalRuntimeFileRoute(target)
         const rootPath = await resolveRuntimeAuthorizedPath(target.path, this.host.requireStore())
+        await requireRealPathInsideNestedRepo(target.path, nested)
         const rootStats = await stat(rootPath)
         if (!rootStats.isDirectory()) {
           throw new Error('not_a_directory')
         }
+        options?.onRootPath(rootPath)
         // A WSL host's drvfs root: inotify misses edits made from Windows, and the delivery canary
         // (it probes tmpdir) would still read healthy. Clients refresh this tree on window focus.
         if (await findWslHostWindowsDrivePath(rootPath)) {
           return { unsubscribe: async () => undefined, rootPaths: [target.path, rootPath] }
         }
         if (process.platform === 'win32') {
-          const close = await this.windowsWatches.watch(rootPath, callback, onTerminalError, signal)
+          const close = await this.windowsWatches.watch(
+            rootPath,
+            callback,
+            onTerminalError,
+            signal,
+            Boolean(options)
+          )
           return { unsubscribe: close, rootPaths: [target.path, rootPath] }
         }
         // #5308/#8212: isolate native faults and blocking crawls from main/serve.
@@ -132,7 +148,8 @@ export class RuntimeFileWatches {
       initial.rootPaths,
       initial.unsubscribe,
       async () => (await open()).unsubscribe,
-      onTerminalError
+      onTerminalError,
+      options?.onRemoved
     )
   }
 

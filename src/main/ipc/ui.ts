@@ -31,6 +31,8 @@ import { registerLazyIpcHandleGroup } from './lazy-ipc-handle-group'
 import { consumePendingNativePaste } from '../window/editing/app-menu-paste-request'
 import { activityMarkRegistryFor } from '../runtime/client/activity-marks/activity-mark-registry'
 import type { ActivityMarkPatch } from '../../shared/agent-status/activity-marks/activity-mark-patch'
+import { windowShortcutActionForId } from '../../shared/keybindings/window-shortcut-action-by-id'
+import { sendResolvedWindowShortcutAction } from '../window/main-window/main-window-shortcut-actions'
 
 const UI_JIRA_FILTER_IPC_CHANNELS = [
   'ui:getJiraQuickFilters',
@@ -202,6 +204,19 @@ export function registerUIHandlers(
       return true
     } catch {
       return false
+    }
+  })
+
+  // The command palette runs a window chord's action as if main had matched the key.
+  ipcMain.removeAllListeners('ui:runWindowShortcutAction')
+  ipcMain.on('ui:runWindowShortcutAction', (event, actionId: unknown) => {
+    if (!isFullTrustUIRenderer(event.sender)) {
+      return
+    }
+    const window = resolveSenderWindow(event.sender)
+    const action = typeof actionId === 'string' ? windowShortcutActionForId(actionId) : null
+    if (window && action) {
+      sendResolvedWindowShortcutAction(window, action)
     }
   })
 }
