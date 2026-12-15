@@ -15,6 +15,7 @@ import {
 } from '@/store/appearance/worktree-card-style'
 import { getWorktreeCardStyleEntry } from './appearance-worktree-card-style-search'
 import { USAGE_PERCENTAGE_DISPLAY_SETTING_ID } from './appearance-usage-percentage-search'
+import { getIconThemeEntries } from './appearance-icon-theme-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
 import {
   getCodeEditorThemeEntries,
@@ -34,10 +35,7 @@ import {
   getWorkspaceCardLayoutEntry
 } from './appearance-sidebar-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
-import {
-  getPluginIconThemeSearchEntry,
-  getThemeSlotSearchEntries
-} from './appearance-theme-slot-search'
+import { getThemeSlotSearchEntries } from './appearance-theme-slot-search'
 import { getTerminalAppearanceSearchEntries } from '../terminal/terminal-search'
 import { TerminalAppearanceSection } from '../terminal/appearance/TerminalAppearanceSection'
 import type { UseTerminalConfigImportReturn } from '../terminal/configuration/useTerminalConfigImport'
@@ -53,7 +51,6 @@ import {
   type SettingsHostScope
 } from '../host-scope/settings-host-scope'
 import { appStoreActions } from '@/store/actions'
-import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 
 type AppearancePaneProps = {
   settings: GlobalSettings
@@ -96,7 +93,6 @@ export function AppearancePane({
   const worktreeCardStyleEntry = isWorktreeCardStyleInSettings(settings)
     ? getWorktreeCardStyleEntry()
     : undefined
-  const hasPluginIconThemes = usePluginIconThemeStore((state) => state.entries.length > 0)
 
   useLayoutEffect(() => {
     if (!appearanceAccordionDeepLink) {
@@ -127,7 +123,7 @@ export function AppearancePane({
     { title: interfaceTitle },
     ...getThemeEntries(),
     ...Object.values(getThemeSlotSearchEntries()),
-    ...(hasPluginIconThemes ? [getPluginIconThemeSearchEntry()] : []),
+    ...getIconThemeEntries(),
     ...getCodeEditorThemeEntries(),
     ...getZoomEntries(),
     ...getTypographyEntries(),

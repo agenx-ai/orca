@@ -13,11 +13,8 @@ import { getStatusBarUsageFormatEntry } from './appearance-status-bar-usage-form
 import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
-import {
-  getPluginIconThemeSearchEntry,
-  getThemeEntries,
-  getThemeSlotSearchEntries
-} from './appearance-theme-slot-search'
+import { getThemeEntries, getThemeSlotSearchEntries } from './appearance-theme-slot-search'
+import { getIconThemeEntries } from './appearance-icon-theme-search'
 
 export { getThemeEntries }
 
@@ -276,7 +273,6 @@ type AppearancePaneSearchOptions = {
   showMenuBarIcon?: boolean
   showTilingWindowMode?: boolean
   showWorkspaceCardLayout?: boolean
-  showPluginIconTheme?: boolean
 }
 
 export function getAppearancePaneSearchEntries(
@@ -286,8 +282,8 @@ export function getAppearancePaneSearchEntries(
     ...getAppearanceSectionEntries(),
     ...getThemeEntries(),
     ...Object.values(getThemeSlotSearchEntries()),
-    ...(options.showPluginIconTheme ? [getPluginIconThemeSearchEntry()] : []),
     ...getCodeEditorThemeEntries(),
+    ...getIconThemeEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTypographyEntries(),
     ...getZoomEntries(),
