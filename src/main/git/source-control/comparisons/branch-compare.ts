@@ -28,15 +28,25 @@ function isMissingRefExit(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
 }
 
+function shortRefLabel(ref: string): string {
+  if (ref.startsWith('refs/heads/')) {
+    return ref.slice('refs/heads/'.length)
+  }
+  return ref.startsWith('refs/remotes/') ? ref.slice('refs/remotes/'.length) : ref
+}
+
 export async function getBranchCompare(
   worktreePath: string,
   baseRef: string,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  headRef?: string
 ): Promise<GitBranchCompareResult> {
+  const compareRefLabel = headRef === undefined ? undefined : shortRefLabel(headRef)
   const summary: GitBranchCompareSummary = {
+    // Why verbatim: renderers compare it with the canonical base they passed (refs/remotes/...).
     baseRef,
     baseOid: null,
-    compareRef: 'HEAD',
+    compareRef: compareRefLabel ?? 'HEAD',
     headOid: null,
     mergeBase: null,
     changedFiles: 0,
@@ -48,7 +58,10 @@ export async function getBranchCompare(
   // Reuse peeled commit OIDs only for branch refs; remote-tracking refs may hold annotated tags.
   const reusableProbedOidByRef = new Map<string, string>()
   const { compareRef, headOidResult, baseOidResult } = await readBranchCompareHead({
-    readCompareRef: () => resolveCompareRef(worktreePath, options),
+    readCompareRef: () =>
+      headRef === undefined
+        ? resolveCompareRef(worktreePath, options)
+        : Promise.resolve(compareRefLabel ?? headRef),
     resolveBaseRef: () =>
       // Short remote names can collide with local branches; resolve the qualified ref.
       resolveWorktreeAddBaseRef(baseRef, async (qualifiedRef) => {
@@ -58,7 +71,7 @@ export async function getBranchCompare(
         }
         return oid !== null
       }),
-    readHeadOid: () => resolveRefOid(worktreePath, 'HEAD', options),
+    readHeadOid: () => resolveRefOid(worktreePath, headRef ?? 'HEAD', options),
     readBaseOid: (ref) => {
       const reusableOid = reusableProbedOidByRef.get(ref)
       return reusableOid === undefined
@@ -82,6 +95,14 @@ export async function getBranchCompare(
           : BRANCH_COMPARE_FAILED_MESSAGE
       return { summary, entries: [] }
     }
+    if (headRef !== undefined) {
+      if (baseOidResult.ok) {
+        summary.baseOid = baseOidResult.oid
+      }
+      summary.status = 'error'
+      summary.errorMessage = `Comparison ref ${headRef} could not be resolved in this repository.`
+      return { summary, entries: [] }
+    }
     if (baseOidResult.ok) {
       baseOid = baseOidResult.oid
       summary.baseOid = baseOid
@@ -103,7 +124,7 @@ export async function getBranchCompare(
     summary.baseOid = baseOid
   } else {
     summary.status = 'invalid-base'
-    summary.errorMessage = `Base ref ${baseRef} could not be resolved in this repository.`
+    summary.errorMessage = `Base ref ${shortRefLabel(baseRef)} could not be resolved in this repository.`
     return { summary, entries: [] }
   }
 
@@ -123,7 +144,7 @@ export async function getBranchCompare(
     summary.mergeBase = mergeBase
   } catch {
     summary.status = 'no-merge-base'
-    summary.errorMessage = `This branch and ${baseRef} do not share a merge base, so compare-to-base is unavailable.`
+    summary.errorMessage = `This branch and ${shortRefLabel(baseRef)} do not share a merge base, so compare-to-base is unavailable.`
     return { summary, entries: [] }
   }
 

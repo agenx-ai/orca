@@ -14,8 +14,7 @@ import {
   readWorktreePathsDiffStamp,
   type WorktreeDiffStamp
 } from '../input-stamps/worktree-diff-stamp'
-import { buildDiffResult } from './diff-result'
-import { isImageOrPdfPreviewPath } from './textconv-driver'
+import { buildDiffResult, isImageOrPdfPreviewPath } from './diff-result'
 import {
   blobConversion,
   type GitBlobReadResult,
@@ -106,7 +105,7 @@ async function readFileDiffStamp(
   const [baseStamp, textconvStamp] = await Promise.all([
     // A staged diff compares HEAD to the index, so the working tree is not one of its inputs.
     readWorktreePathsDiffStamp(worktreePath, staged ? [] : [filePath], options),
-    readTextconvInputsStamp(worktreePath, filePath, staged, options, revalidateAgedConfigByStat)
+    readConversionInputsStamp(worktreePath, filePath, staged, options, revalidateAgedConfigByStat)
   ])
   if (!baseStamp || !textconvStamp) {
     return null
@@ -118,8 +117,8 @@ async function readFileDiffStamp(
   }
 }
 
-/** Stamp the configured textconv drivers and, when any exist, the attribute files that can assign one. */
-async function readTextconvInputsStamp(
+/** Checkout filters can affect previewable files even without a textconv driver. */
+async function readConversionInputsStamp(
   worktreePath: string,
   filePath: string,
   staged: boolean,
@@ -127,8 +126,9 @@ async function readTextconvInputsStamp(
   revalidateAgedConfigByStat: boolean
 ): Promise<WorktreeDiffStamp | null> {
   if (
+    staged &&
     isImageOrPdfPreviewPath(filePath) &&
-    (!staged || options.oldPath === undefined || isImageOrPdfPreviewPath(options.oldPath))
+    (options.oldPath === undefined || isImageOrPdfPreviewPath(options.oldPath))
   ) {
     return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
   }
@@ -136,9 +136,11 @@ async function readTextconvInputsStamp(
   const config = await readStampedGitConfig(worktreePath, options, {
     revalidateAgedByStat: revalidateAgedConfigByStat
   })
-  if (!config || config.diffTextconvDrivers.size === 0) {
-    // Without a stampable driver the base stamp alone decides reuse, as for any raw diff.
+  if (staged && !config?.diffTextconvDrivers.size) {
     return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
+  }
+  if (!config) {
+    return null
   }
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
   if (!hostWorktreePath) {
@@ -227,14 +229,6 @@ async function loadDiff(
     }
   }
 
-  let originalContent = ''
-  let modifiedContent = ''
-  let originalIsBinary = false
-  let modifiedIsBinary = false
-  let modifiedDeleted = false
-  let readFailed = false
-  let tooLarge = false
-  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   const conversion = blobConversion(
     worktreePath,
     filePath,
@@ -247,10 +241,10 @@ async function loadDiff(
       ? blobConversion(worktreePath, options.oldPath, options)
       : conversion
 
+  let blobs: [GitBlobReadResult, GitBlobReadResult]
   try {
     if (staged) {
-      // HEAD and index blobs are independent; read them concurrently.
-      const [leftBlob, rightBlob] = await Promise.all([
+      blobs = await Promise.all([
         readGitBlobAtOidPath(
           worktreePath,
           'HEAD',
@@ -258,20 +252,13 @@ async function loadDiff(
           options,
           leftConversion
         ),
-        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
+        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion, true)
       ])
-      originalContent = leftBlob.content
-      originalIsBinary = leftBlob.isBinary
-      modifiedContent = rightBlob.content
-      modifiedIsBinary = rightBlob.isBinary
-      modifiedDeleted = !rightBlob.exists && !rightBlob.failed
-      readFailed = leftBlob.failed === true || rightBlob.failed === true
-      tooLarge = leftBlob.tooLarge === true || rightBlob.tooLarge === true
     } else {
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
       // WSL Git can use a Linux cwd while Node needs its Win32 spelling.
       const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-      const [leftBlob, workingTreeBlob] = await Promise.all([
+      blobs = await Promise.all([
         compareAgainstHead
           ? readGitBlobAtOidPath(worktreePath, 'HEAD', filePath, options, conversion)
           : readGitBlobAtIndexPath(worktreePath, filePath, options, conversion),
@@ -285,35 +272,40 @@ async function loadDiff(
             )
           : Promise.resolve(UNSPELLABLE_WORKING_TREE_READ)
       ])
-      originalContent = leftBlob.content
-      originalIsBinary = leftBlob.isBinary
-      modifiedContent = workingTreeBlob.content
-      modifiedIsBinary = workingTreeBlob.isBinary
-      modifiedDeleted = !workingTreeBlob.exists
-      readFailed = leftBlob.failed === true || workingTreeBlob.failed === true
-      tooLarge = leftBlob.tooLarge === true || workingTreeBlob.tooLarge === true
-      modifiedUtf8DiskSignature = workingTreeBlob.utf8DiskSignature
     }
   } catch {
-    readFailed = true
+    return notReusable(buildDiffResult('', '', false, false, filePath))
   }
 
+  const [left, right] = blobs
   const result = buildDiffResult(
-    originalContent,
-    modifiedContent,
-    originalIsBinary,
-    modifiedIsBinary,
+    left.content,
+    right.content,
+    left.isBinary,
+    right.isBinary,
     filePath,
-    tooLarge
+    left.tooLarge === true || right.tooLarge === true
   )
   // Converted output depends on config, keys and tools the stamp doesn't cover.
-  const reusable = !readFailed && !(await conversion.hasDriver) && !(await leftConversion.hasDriver)
+  const reusable =
+    !left.failed &&
+    !right.failed &&
+    !(await conversion.hasDriver) &&
+    !(await leftConversion.hasDriver)
   // Mark proven deletions so previewers can distinguish them from failed empty reads.
-  if (result.kind === 'binary' && modifiedDeleted) {
+  if (result.kind === 'binary' && !right.exists && !right.failed) {
     return { result: { ...result, modifiedDeleted: true }, reusable }
   }
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
+  if (result.kind === 'text') {
+    if (!result.largeDiffRenderLimit && right.utf8DiskSignature) {
+      result.modifiedUtf8DiskSignature = await right.utf8DiskSignature()
+    }
+    if (!left.exists && !left.failed) {
+      result.originalMissing = true
+    }
+    if (left.conversionFailed) {
+      result.originalConversionFailed = true
+    }
   }
   return { result, reusable }
 }

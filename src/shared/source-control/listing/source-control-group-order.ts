@@ -1,6 +1,6 @@
 import type { SourceControlGroupOrder } from '../../ui-chrome/ui-chrome-types'
 
-export const DEFAULT_SOURCE_CONTROL_GROUP_ORDER = 'changes-first' satisfies SourceControlGroupOrder
+export const DEFAULT_SOURCE_CONTROL_GROUP_ORDER = 'staged-first' satisfies SourceControlGroupOrder
 
 export function normalizeSourceControlGroupOrder(
   value: unknown
