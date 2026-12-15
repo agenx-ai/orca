@@ -1,12 +1,20 @@
-import { ArrowUpCircle, RefreshCw, RotateCcw, ServerOff, Trash2, Wrench } from 'lucide-react'
+import {
+  ArrowUpCircle,
+  CircleSlash,
+  RefreshCw,
+  RotateCcw,
+  ServerOff,
+  Trash2,
+  Wrench
+} from 'lucide-react'
 import type { OrcadManagedRuntimeStatus } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { isTerminalBlockedOrcadUpdate } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-update-blocking-terminals'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
 import {
-  forceUpdateMessage,
   managedServerOutcomeLabel,
   migrationPhaseLabel,
   recoveryLabel,
@@ -32,6 +40,11 @@ export function managedServerVersionLabel(
     : t('auto.components.settings.managedServers.row.checking', 'Checking…')
 }
 
+/** A deferral only the host's terminals hold back: the update is ready and waits on them. */
+function terminalBlockedDeferral(status: OrcadManagedRuntimeStatus | null): boolean {
+  return isTerminalBlockedOrcadUpdate(status?.deferredUpdate?.code)
+}
+
 export function getManagedServerSummary(
   lifecycle: ManagedServerLifecycle,
   t: Translate = translate
@@ -44,6 +57,18 @@ export function getManagedServerSummary(
     return t('auto.components.settings.managedServers.row.migration', 'Migration: {{phase}}', {
       phase: migrationPhaseLabel(status.migration.phase, t)
     })
+  }
+  if (status?.updateWhenIdle) {
+    return t(
+      'auto.components.settings.managedServers.blockedUpdate.waiting',
+      'Updates once its terminals end'
+    )
+  }
+  if (terminalBlockedDeferral(status)) {
+    return t(
+      'auto.components.settings.managedServers.blockedUpdate.ready',
+      'Update ready to install'
+    )
   }
   if (status?.deferredUpdate) {
     return t(
@@ -95,17 +120,36 @@ export function ManagedServerDetailLines({
               {managedServerOutcomeLabel(status.deferredUpdate, t)}
             </p>
           ) : null}
+          {status.updateWhenIdleFailure ? (
+            <p className="text-destructive">
+              {t(
+                'auto.components.settings.managedServers.blockedUpdate.waitFailed',
+                'The automatic update failed: {{reason}}',
+                { reason: status.updateWhenIdleFailure }
+              )}
+            </p>
+          ) : null}
         </>
       ) : null}
     </div>
   )
 }
 
-// Updates stay in the row menu; only recovery takes the row's action slot.
+// Updates stay in the row menu; a terminal-blocked update also takes the row's action slot.
+function terminalBlockedUpdateOffered(lifecycle: ManagedServerLifecycle): boolean {
+  return (
+    lifecycle.recovery === null &&
+    !lifecycle.status?.migration &&
+    terminalBlockedDeferral(lifecycle.status)
+  )
+}
+
 export function managedServerHasPrimaryAction(lifecycle: ManagedServerLifecycle): boolean {
   const { recovery } = lifecycle
   return (
-    recovery !== null && (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)
+    (recovery !== null &&
+      (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)) ||
+    terminalBlockedUpdateOffered(lifecycle)
   )
 }
 
@@ -117,6 +161,22 @@ export function ManagedServerPrimaryAction({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { recovery, busy, run } = lifecycle
+  if (!recovery && terminalBlockedUpdateOffered(lifecycle)) {
+    return (
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        disabled={busy !== null}
+        onClick={() => void run('update')}
+      >
+        {busy === 'update' || busy === 'endTerminalsAndUpdate' ? (
+          <LoadingSpinner className="size-3" />
+        ) : null}
+        {t('auto.components.settings.managedServers.blockedUpdate.updateNow', 'Update now')}
+      </Button>
+    )
+  }
   if (!recovery || !managedServerHasPrimaryAction(lifecycle)) {
     return null
   }
@@ -185,7 +245,6 @@ export function managedServerHasConfirmation(
   forgettable: boolean
 ): boolean {
   return (
-    lifecycle.confirmingForceUpdate !== null ||
     lifecycle.confirmingStop ||
     (forgettable && lifecycle.confirmingForget) ||
     (lifecycle.recovery !== null && lifecycle.confirmingRestore)
@@ -202,23 +261,6 @@ export function ManagedServerConfirmations({
   const t = useTranslate()
   const { recovery, busy, run } = lifecycle
   const disabled = busy !== null
-  const forceUpdate = lifecycle.confirmingForceUpdate
-  if (forceUpdate) {
-    return (
-      <ConfirmStrip
-        message={forceUpdateMessage(t, forceUpdate.uncounted === true)}
-        confirmLabel={t(
-          'auto.components.settings.managedServers.row.updateAnyway',
-          'Update anyway'
-        )}
-        keepLabel={t('auto.components.settings.managedServers.row.notNow', 'Not now')}
-        disabled={disabled}
-        tone="default"
-        onConfirm={() => void run('forceUpdate')}
-        onKeep={() => lifecycle.setConfirmingForceUpdate(null)}
-      />
-    )
-  }
   if (lifecycle.confirmingStop) {
     return (
       <ConfirmStrip
@@ -306,6 +348,15 @@ export function ManagedServerMenuItems({
           'Update Orca on this host'
         )}
       </DropdownMenuItem>
+      {status?.updateWhenIdle ? (
+        <DropdownMenuItem disabled={disabled} onSelect={() => void run('cancelUpdateWhenIdle')}>
+          <CircleSlash />
+          {t(
+            'auto.components.settings.managedServers.blockedUpdate.cancelWaiting',
+            'Cancel automatic update'
+          )}
+        </DropdownMenuItem>
+      ) : null}
       {status?.rollbackAvailable ? (
         <DropdownMenuItem disabled={disabled} onSelect={() => void run('rollback')}>
           <RotateCcw />

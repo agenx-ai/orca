@@ -104,10 +104,13 @@ export abstract class SshConnectionAttempt extends SshConnectionSystemTransport 
     return isCurrent() ? responses : null
   }
 
-  protected async attemptConnect(connectGeneration = ++this.connectGeneration): Promise<void> {
+  protected async attemptConnect(
+    connectGeneration = ++this.connectGeneration,
+    backgroundReconnect?: true
+  ): Promise<void> {
     this.credentialAbortController.abort()
     this.credentialAbortController = new AbortController()
-    this.setState('connecting')
+    this.setState('connecting', undefined, backgroundReconnect)
     this.killProxy()
     this.keyboardInteractiveCancelled = false
     this.keyboardInteractivePasswordState = { passwordAutoAnswered: false }

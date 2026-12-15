@@ -26,7 +26,11 @@ import type { OrcadRemoteContext } from '../install/orcad-remote-context'
 import { deployOrcad } from '../install/orcad-remote-deploy'
 import type { OrcadDeployOptions } from '../install/orcad-remote-deploy'
 import type { OrcadUpdateForce } from '../activation/orcad-update-plan'
-import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../activation/orcad-installed-activation'
+import {
+  ORCAD_ACTIVATION_POLICY_REFUSED_CODE,
+  ORCAD_UPDATE_WITHDRAWN_CODE
+} from '../activation/orcad-installed-activation'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   pruneManagedOrcadVersions,
   pruneSupersededOrcadCandidates
@@ -43,6 +47,16 @@ import { updateTerminalCounts } from '../activation/orcad-fenced-stop'
 import { refreshMaintainedOrcadPairing } from './orcad-maintenance-pairing-refresh'
 import type { LifecycleArgs } from './orcad-managed-lifecycle'
 import { withManagedOrcadLifecycle, followLaunchedServerPort } from './orcad-managed-lifecycle'
+import { settleOrcadUpdateWhenIdle } from './orcad-managed-update-when-idle'
+import { fenceHostSpawnsForManagedUpdate } from './orcad-managed-update-spawn-fence'
+
+/** What a caller arranges around the update itself; see OrcadDeployOptions. */
+export type ManagedOrcadUpdateHooks = {
+  /** The census the first plan uses in place of the counted one, such as once confirmed terminals end; the stop's recount is never replaced. */
+  planCensus?: (census: OrcadTerminalCensus) => OrcadTerminalCensus
+  endConfirmedTerminals?: OrcadDeployOptions['endConfirmedTerminals']
+  withdrawBeforeStop?: OrcadDeployOptions['withdrawBeforeStop']
+}
 
 export async function updateManagedOrcadEnvironment(
   userDataPath: string,
@@ -50,6 +64,7 @@ export async function updateManagedOrcadEnvironment(
     force?: boolean
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
     endInProcessTerminals?: boolean
+    hooks?: ManagedOrcadUpdateHooks
   }
 ): Promise<OrcadManagedDeployResult> {
   const { pastLiveTerminals } = args
@@ -67,7 +82,7 @@ export async function updateManagedOrcadEnvironment(
       userDataPath,
       managed,
       await resolveLinkedOrcadContext(managed.environment, managed.deployment, args.signal),
-      { signal: args.signal, force, admitRecord }
+      { signal: args.signal, force, admitRecord, ...args.hooks }
     )
     // A completed manual update clears automatic failure suppression; deferred attempts do not.
     if (result.outcome !== 'deferred') {
@@ -86,11 +101,13 @@ export async function runManagedOrcadUpdate(
     signal?: AbortSignal
     localOrcadDir?: string
     admitRecord?: OrcadDeployOptions['admitRecord']
-  }
+  } & ManagedOrcadUpdateHooks
 ): Promise<OrcadManagedDeployResult> {
   const { signal } = args
   // Windows can idle out a loopback WSL distro mid-upload; keep it running for this update.
   const hold = await holdWslForSshUpgrade(context, signal)
+  // Taken once the switch begins, not for the upload: a pane reopened mid-switch would block this update again.
+  const spawns: { release: (() => void) | null } = { release: null }
   try {
     signal?.throwIfAborted()
     const { countFirst, ...recount } = updateTerminalCounts((options) =>
@@ -102,64 +119,97 @@ export async function runManagedOrcadUpdate(
         options
       )
     )
-    const census = await countFirst()
+    const counted = await countFirst()
+    const census = args.planCensus ? args.planCensus(counted) : counted
     const localOrcadDir =
       args.localOrcadDir ?? (await materializeOrcadArtifact(context.serverTarget, { signal }))
     const slot = managedOrcadSlot(context, deployment.remotePort, signal)
-    const result = await deployOrcad({
-      ...slot,
-      localOrcadDir,
-      target: context.serverTarget,
+    return await finishManagedOrcadUpdate(userDataPath, environment, context, slot, localOrcadDir, {
+      ...args,
       census,
-      ...recount,
-      censusRecord: context.activationRecord,
-      force: args.force,
-      appVersion: getAppEnvironment().getVersion(),
-      ...(args.admitRecord ? { admitRecord: args.admitRecord } : {})
-    })
-    if (result.outcome === 'installed-not-activated') {
-      const deferral = {
-        outcome: 'deferred' as const,
-        candidateVersion: result.fullVersion,
-        code: result.code,
-        reason: result.reason,
-        // Force may override policy deferrals, including a newer host build.
-        forceable:
-          isForceableOrcadDeferral(result) || result.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE
+      recount,
+      onSwitching: () => {
+        spawns.release ??= fenceHostSpawnsForManagedUpdate(environment.id)
       }
-      // Policy refusal is final for this host, not a transient update to retry.
-      if (result.code !== ORCAD_ACTIVATION_POLICY_REFUSED_CODE) {
-        recordManagedOrcadUpdateDeferral(environment.id, deferral, context.activationRecord)
-      }
-      await pruneSupersededOrcadCandidates(slot, context.serverTarget, result.fullVersion)
-      return deferral
-    }
-    clearManagedOrcadUpdateDeferral(environment.id)
-    const alreadyActive = result.outcome === 'already-active'
-    const managed = { environmentId: environment.id, hostLabel: context.target.label }
-    const started = alreadyActive && (await wakeAlreadyActiveOrcad(slot, managed))
-    const readiness = await probeManagedOrcadReadiness(
-      context,
-      localOrcadDir,
-      result.fullVersion,
-      signal
-    )
-    await pruneManagedOrcadVersions({
-      slot,
-      serverTarget: context.serverTarget,
-      activeVersion: result.fullVersion,
-      readiness
     })
-    const updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
-    if (started || result.outcome !== 'already-active') {
-      await followLaunchedServerPort(userDataPath, environment.id)
-    }
-    return {
-      outcome: result.outcome === 'already-active' ? 'already-current' : 'updated',
-      environment: redactRuntimeEnvironment(updated),
-      activeVersion: result.fullVersion
-    }
   } finally {
+    spawns.release?.()
     hold?.release()
+  }
+}
+
+async function finishManagedOrcadUpdate(
+  userDataPath: string,
+  environment: Awaited<ReturnType<typeof requireManagedOrcadEnvironment>>['environment'],
+  context: OrcadRemoteContext,
+  slot: ReturnType<typeof managedOrcadSlot>,
+  localOrcadDir: string,
+  args: Parameters<typeof runManagedOrcadUpdate>[3] & {
+    census: OrcadTerminalCensus
+    recount: Pick<OrcadDeployOptions, 'recountCensus' | 'releaseIncumbentAdmission'>
+    onSwitching: () => void
+  }
+): Promise<OrcadManagedDeployResult> {
+  const result = await deployOrcad({
+    ...slot,
+    localOrcadDir,
+    target: context.serverTarget,
+    census: args.census,
+    ...args.recount,
+    censusRecord: context.activationRecord,
+    force: args.force,
+    appVersion: getAppEnvironment().getVersion(),
+    onSwitching: args.onSwitching,
+    ...(args.admitRecord ? { admitRecord: args.admitRecord } : {}),
+    ...(args.endConfirmedTerminals ? { endConfirmedTerminals: args.endConfirmedTerminals } : {}),
+    ...(args.withdrawBeforeStop ? { withdrawBeforeStop: args.withdrawBeforeStop } : {})
+  })
+  if (result.outcome === 'installed-not-activated') {
+    const deferral = {
+      outcome: 'deferred' as const,
+      candidateVersion: result.fullVersion,
+      incumbentVersion: context.activationRecord.active,
+      code: result.code,
+      reason: result.reason,
+      // Force may override policy deferrals, including a newer host build.
+      forceable:
+        isForceableOrcadDeferral(result) || result.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE
+    }
+    // Policy refusal is final for this host, not a transient update to retry; a withdrawal is the caller's.
+    if (
+      result.code !== ORCAD_ACTIVATION_POLICY_REFUSED_CODE &&
+      result.code !== ORCAD_UPDATE_WITHDRAWN_CODE
+    ) {
+      recordManagedOrcadUpdateDeferral(environment.id, deferral, context.activationRecord)
+    }
+    await pruneSupersededOrcadCandidates(slot, context.serverTarget, result.fullVersion)
+    return deferral
+  }
+  clearManagedOrcadUpdateDeferral(environment.id)
+  // Whichever path landed the build, nothing is left to wait for.
+  settleOrcadUpdateWhenIdle(environment.id)
+  const alreadyActive = result.outcome === 'already-active'
+  const managed = { environmentId: environment.id, hostLabel: context.target.label }
+  const started = alreadyActive && (await wakeAlreadyActiveOrcad(slot, managed))
+  const readiness = await probeManagedOrcadReadiness(
+    context,
+    localOrcadDir,
+    result.fullVersion,
+    args.signal
+  )
+  await pruneManagedOrcadVersions({
+    slot,
+    serverTarget: context.serverTarget,
+    activeVersion: result.fullVersion,
+    readiness
+  })
+  const updated = await refreshMaintainedOrcadPairing(userDataPath, environment.id, readiness)
+  if (started || result.outcome !== 'already-active') {
+    await followLaunchedServerPort(userDataPath, environment.id)
+  }
+  return {
+    outcome: result.outcome === 'already-active' ? 'already-current' : 'updated',
+    environment: redactRuntimeEnvironment(updated),
+    activeVersion: result.fullVersion
   }
 }

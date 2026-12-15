@@ -46,6 +46,7 @@ import {
 } from '../managed-servers/managed-server-row-content'
 import type { ManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
 import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
+import { ManagedServerBlockedUpdateDialog } from '../managed-servers/managed-server-blocked-update-dialog'
 
 const NO_SSH_TARGETS: SshTarget[] = []
 const NO_DUPLICATES: readonly string[] = []
@@ -133,7 +134,8 @@ export function RuntimeServerRow({
   const needsRecheck =
     row.connectionState === 'runtime-unavailable' ||
     row.connectionState === 'workspace-window-closed'
-  // Updates live in the row menu and the list's Update all, so the row keeps only recovery actions.
+  // Updates live in the row menu and the list's Update all; only recovery and a terminal-blocked
+  // update take the row's action slot.
   const primary: 'managed' | 'repair' | 'connect' | 'retry' | 'recheck' | null =
     managed && managedServerHasPrimaryAction(managed)
       ? 'managed'
@@ -158,7 +160,7 @@ export function RuntimeServerRow({
       disconnecting,
       remoteUpdate,
       managedNotRunning: Boolean(managed?.status && !managed.status.activeVersion),
-      managedUpdating: managed?.busy === 'update' || managed?.busy === 'forceUpdate'
+      managedUpdating: managed?.busy === 'update' || managed?.busy === 'endTerminalsAndUpdate'
     },
     t
   )
@@ -230,21 +232,16 @@ export function RuntimeServerRow({
       {infoParts.length > 0 ? (
         <span className="min-w-0 shrink-100 truncate">{infoParts.join(' · ')}</span>
       ) : null}
-      {availableVersion ? (
+      {availableVersion || availableText ? (
         <span
           className="max-w-full shrink-0 truncate text-status-warning-text"
           title={availableText ?? undefined}
         >
-          {t('auto.components.settings.serverList.updateArrow', '→ {{version}}', {
-            version: availableVersion
-          })}
-        </span>
-      ) : availableText ? (
-        <span
-          className="max-w-full shrink-0 truncate text-status-warning-text"
-          title={availableText}
-        >
-          {availableText}
+          {availableVersion
+            ? t('auto.components.settings.serverList.updateArrow', '→ {{version}}', {
+                version: availableVersion
+              })
+            : availableText}
         </span>
       ) : null}
       {newerThanAppText ? (
@@ -393,6 +390,7 @@ export function RuntimeServerRow({
         }
         footer={footer}
       />
+      {managed ? <ManagedServerBlockedUpdateDialog lifecycle={managed} /> : null}
       <RuntimeRepairDialog
         open={repairOpen}
         onOpenChange={setRepairOpen}

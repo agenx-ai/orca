@@ -1,4 +1,5 @@
 import type { SshManagedServerUpdateNote } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { isTerminalBlockedOrcadUpdate } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-update-blocking-terminals'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SshHostServerStatusLine } from './ssh-host-server-status-copy'
@@ -17,6 +18,16 @@ export function managedUpdateLine(
         )
       }
     case 'deferred':
+      if (isTerminalBlockedOrcadUpdate(update.code)) {
+        return {
+          tone: 'muted',
+          text: t(
+            'auto.components.settings.sshHostServer.updateDeferredTerminals',
+            'Runs Orca’s server; an update is pending while terminals run. Open Remote Orca Servers to update now.'
+          ),
+          ...withDetail(update.detail)
+        }
+      }
       return {
         tone: 'muted',
         text: t(

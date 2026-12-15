@@ -26,6 +26,7 @@ import {
   withManagedOrcadLifecycle,
   followLaunchedServerPort
 } from './orcad-managed-lifecycle'
+import { settleOrcadUpdateWhenIdle } from './orcad-managed-update-when-idle'
 
 export async function rollbackManagedOrcadEnvironment(
   userDataPath: string,
@@ -86,6 +87,8 @@ export async function rollbackManagedOrcadEnvironment(
       if (result.outcome !== 'rolled-back') {
         return result
       }
+      // The host now runs another build; a waiting update was for the one it left.
+      settleOrcadUpdateWhenIdle(environment.id)
       const readiness = await probeActiveOrcadReadiness(
         { ...slot, remoteInstallDir: targetDir },
         { buildHash: targetBuildHash, fullVersion: result.target }
