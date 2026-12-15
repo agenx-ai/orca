@@ -1,3 +1,5 @@
+import type { PluginWorkspaceFileWatches } from '../../events/plugin-workspace-file-watches'
+import type { PluginRuntimeDelegate } from './plugin-host-service-bindings'
 import { z } from 'zod'
 import {
   isPluginHostMethodName,
@@ -26,6 +28,7 @@ import {
   type PluginStatusBarServices
 } from './plugin-host-status-bar-method-bindings'
 import { PLUGIN_WORKSPACE_ACTION_HANDLERS } from './plugin-host-workspace-method-bindings'
+import { PLUGIN_WORKSPACE_FILES_HANDLERS } from './plugin-host-workspace-files-bindings'
 import { PLUGIN_TERMINAL_ACTION_HANDLERS } from './plugin-host-terminal-method-bindings'
 import { PLUGIN_WORKSPACE_CREATE_HANDLERS } from './plugin-host-workspace-create-bindings'
 import { PLUGIN_AUTOMATION_HANDLERS } from './plugin-host-automation-bindings'
@@ -73,7 +76,10 @@ export type PluginDesktopFrameServices = {
   ): Promise<boolean>
 }
 
-export type PluginHostServices = {
+export type PluginHostServices = Pick<
+  PluginRuntimeDelegate,
+  'callRuntimeEnvironment' | 'listRuntimeEnvironments' | 'watchRuntimeFiles'
+> & {
   appearance?: PluginAppearanceService | null
   /** This Orca's own editor settings; absent where no profile is loaded (relay conformance). */
   editorTypography?: PluginEditorTypographySource | null
@@ -118,6 +124,8 @@ export type PluginHostServices = {
   statusBar?: PluginStatusBarServices | null
   /** The runtime methods the `orca` CLI calls, for workspace actions; absent without a runtime. */
   runtimeRpc?: PluginRuntimeRpc | null
+  workspaceFileWatches?: PluginWorkspaceFileWatches
+  declaresWorkspaceFileEvents?: boolean
   /** Orca's window, for actions only it can take; absent in headless serve. */
   renderer?: PluginHostRendererActions | null
   /** Asks the person before the plugin acts; absent where nobody can be asked (headless serve).
@@ -274,6 +282,7 @@ const HANDLERS: Record<PluginHostMethodName, BoundPluginHostMethod> = {
   ...PLUGIN_PANEL_BRIDGE_HANDLERS,
   ...PLUGIN_STATUS_BAR_HANDLERS,
   ...PLUGIN_WORKSPACE_ACTION_HANDLERS,
+  ...PLUGIN_WORKSPACE_FILES_HANDLERS,
   ...PLUGIN_PROJECT_VISIBILITY_HANDLERS,
   ...PLUGIN_TERMINAL_ACTION_HANDLERS,
   ...PLUGIN_WORKSPACE_CREATE_HANDLERS,

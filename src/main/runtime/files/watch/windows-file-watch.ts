@@ -1,6 +1,7 @@
 import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
 import { PhysicalExitTracker } from '../../../../shared/process-observation/physical-exit-tracker'
 import { watch as watchFs } from 'node:fs'
+import { isAbsolute, resolve, relative, sep } from 'node:path'
 import { WatcherProcessFailure } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
 import { watchBatchFlushDelayMs } from '../../../../shared/file-watch/filesystem-watch-batch-window'
 import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
@@ -17,7 +18,8 @@ export const WINDOWS_RUNTIME_FILE_WATCH_CLOSE_DEADLINE_MS = 10_000
 export function watchWindowsRuntimeFileExplorer(
   rootPath: string,
   callback: (events: FsChangeEvent[]) => void,
-  onTerminalError: (error: Error) => void
+  onTerminalError: (error: Error) => void,
+  onPathEvent?: (event: FsChangeEvent) => void
 ): () => Promise<void> {
   let disposed = false
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -71,6 +73,16 @@ export function watchWindowsRuntimeFileExplorer(
         }
       }
     }
+    if (onPathEvent && !disposed) {
+      const absolutePath =
+        typeof filename === 'string' && !isAbsolute(filename) ? resolve(rootPath, filename) : null
+      const inside = absolutePath && relative(rootPath, absolutePath)
+      onPathEvent(
+        inside && inside !== '..' && !inside.startsWith(`..${sep}`) && !isAbsolute(inside)
+          ? { kind: eventType === 'rename' ? 'rename' : 'update', absolutePath }
+          : { kind: 'overflow', absolutePath: rootPath }
+      )
+    }
     scheduleOverflow()
   })
   const onClose = (): void => {
@@ -89,7 +101,9 @@ export function watchWindowsRuntimeFileExplorer(
     physicalClose.markExited()
     if (!disposed) {
       try {
-        callback([{ kind: 'overflow', absolutePath: rootPath }])
+        const overflow = { kind: 'overflow', absolutePath: rootPath } as const
+        callback([overflow])
+        onPathEvent?.(overflow)
       } finally {
         onTerminalError(err)
       }

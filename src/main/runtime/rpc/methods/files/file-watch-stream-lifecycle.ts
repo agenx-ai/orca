@@ -4,10 +4,20 @@ import { createFileWatchEventBatcher } from './file-watch-event-batcher'
 import { dirListingPageCache } from './files-read-dir-page'
 import type { FileWatchBatchCadence } from '../../../../../shared/rpc-contract/filesystem/files-target-params'
 
+export type FileWatchStreamRuntime = Pick<
+  OrcaRuntimeService,
+  | 'watchFileExplorer'
+  | 'registerSubscriptionCleanup'
+  | 'retrySubscriptionCleanupAfter'
+  | 'cleanupSubscription'
+  | 'cleanupSubscriptionAndWait'
+>
+
 export async function runFileWatchStream(args: {
-  runtime: OrcaRuntimeService
+  runtime: FileWatchStreamRuntime
   worktree: string
   batchCadence?: FileWatchBatchCadence
+  desktopPluginWatch?: boolean
   connectionId?: string
   signal?: AbortSignal
   subscriptionId: string
@@ -120,7 +130,18 @@ export async function runFileWatchStream(args: {
         eventBatcher.push(events)
       },
       handleTerminalError,
-      setupAbortController.signal
+      setupAbortController.signal,
+      args.desktopPluginWatch
+        ? {
+            onRootPath: (rootPath) => args.emit({ type: 'root', rootPath }),
+            onRemoved: () => {
+              if (!settled) {
+                args.emit({ type: 'removed' })
+                args.runtime.cleanupSubscription(args.subscriptionId)
+              }
+            }
+          }
+        : undefined
     )
     void setupPromise
       .then((nextUnwatch) => {

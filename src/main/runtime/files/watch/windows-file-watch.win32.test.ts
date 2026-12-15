@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -29,6 +29,37 @@ describe('watchWindowsRuntimeFileExplorer', () => {
         await expect(dispose()).resolves.toBeUndefined()
       } finally {
         consoleError.mockRestore()
+        rmSync(root, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.runIf(process.platform === 'win32')(
+    'keeps legacy overflow while opted-in desktop consumers get filenames',
+    async () => {
+      const root = mkdtempSync(join(tmpdir(), 'orca-windows-file-watch-'))
+      const file = join(root, 'board.md')
+      const coarse: FsChangeEvent[] = []
+      const precise: FsChangeEvent[] = []
+      const dispose = watchWindowsRuntimeFileExplorer(
+        root,
+        (events) => coarse.push(...events),
+        (error) => {
+          throw error
+        },
+        (event) => precise.push(event)
+      )
+      try {
+        writeFileSync(file, 'board')
+        await vi.waitFor(
+          () => {
+            expect(precise).toContainEqual(expect.objectContaining({ absolutePath: file }))
+            expect(coarse).toContainEqual({ kind: 'overflow', absolutePath: root })
+          },
+          { timeout: 5_000 }
+        )
+      } finally {
+        await dispose()
         rmSync(root, { recursive: true, force: true })
       }
     }
