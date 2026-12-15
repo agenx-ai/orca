@@ -4,6 +4,7 @@ import {
   resolveRemoteOperationErrorMessage
 } from '@/lib/source-control/remote/source-control-remote-error'
 import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import { isFolderNestedGitSelector } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import type { SourceControlActionError } from './action-error'
 import type { RemoteOpKind } from '../review/source-control-primary-action-types'
 
@@ -25,17 +26,26 @@ export function refreshSourceControlAfterRemoteAction({
   refreshGitStatus,
   refreshBranchCompare,
   refreshGitHistory,
+  actionLanded = false,
   onError = (error) => console.warn('[SourceControl] post-remote refresh failed', error)
 }: {
   worktreeId: string
   refreshGitStatus: () => Promise<void>
   refreshBranchCompare: () => Promise<void>
   refreshGitHistory: () => Promise<void>
+  actionLanded?: boolean
   onError?: (error: unknown) => void
 }): void {
   window.dispatchEvent(new CustomEvent(GIT_GRAPH_REFRESH_EVENT, { detail: worktreeId }))
+  // A nested folder repo's store action that lands publishes a refs invalidation, which
+  // reloads its status and history; a thrown action published none, so it refreshes here.
+  const refsInvalidated = actionLanded && isFolderNestedGitSelector(worktreeId)
   // Fetch/sync can move the remote base without local file changes; refresh every projection.
-  void Promise.all([refreshGitStatus(), refreshBranchCompare(), refreshGitHistory()]).catch(onError)
+  void Promise.all([
+    refsInvalidated ? undefined : refreshGitStatus(),
+    refreshBranchCompare(),
+    refsInvalidated ? undefined : refreshGitHistory()
+  ]).catch(onError)
 }
 
 function remoteActionErrorMatchesSettledConflictOperation(

@@ -1,14 +1,50 @@
 import { useAppStore } from '@/store/index'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { getKnownExecutionHostIdForWorktree } from '../../workspace/ownership/worktree-runtime-owner'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '../../workspace/ownership/resolve-owner'
+import type { WorktreeGitCopy } from '../../workspace/ownership/worktree-git-copy'
 import {
   parseExecutionHostId,
-  toRuntimeExecutionHostId
+  parseRoutableExecutionHostId,
+  toRuntimeExecutionHostId,
+  toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { writeWorkspaceFileDragSourceIfResolved } from './workspace-file-drag'
 
-/** Source-control rows list the live workspace, so the owner is resolved now
- *  rather than captured with the listing (unlike the explorer's cached tree). */
+/** Synthetic Git selectors have no catalog row; use the folder scope's fixed owner. */
+export function writeWorkspaceFileDragSourceForGitWorktree(
+  dataTransfer: Pick<DataTransfer, 'setData'>,
+  worktreeId: string,
+  scope: { placementWorkspaceId: string; gitCopy?: WorktreeGitCopy } | null
+): void {
+  if (!scope?.gitCopy) {
+    writeWorkspaceFileDragSourceForWorkspace(dataTransfer, worktreeId)
+    return
+  }
+  const { gitCopy } = scope
+  const host = parseRoutableExecutionHostId(gitCopy.hostId)
+  if (!host) {
+    return
+  }
+  const runtimeEnvironmentId = runtimeTargetEnvironmentId(gitCopy.transport)
+  // A runtime-hosted repo can live on a downstream SSH target of that runtime.
+  let executionHostId = host.id
+  if (host.kind !== 'ssh' && runtimeEnvironmentId) {
+    executionHostId = gitCopy.connectionId
+      ? toSshExecutionHostId(gitCopy.connectionId)
+      : host.kind === 'local'
+        ? toRuntimeExecutionHostId(runtimeEnvironmentId)
+        : host.id
+  }
+  writeWorkspaceFileDragSourceIfResolved(
+    dataTransfer,
+    scope.placementWorkspaceId,
+    executionHostId,
+    runtimeEnvironmentId
+  )
+}
+
+/** Resolve the live workspace owner rather than capturing it with the listing. */
 export function writeWorkspaceFileDragSourceForWorkspace(
   dataTransfer: Pick<DataTransfer, 'setData'>,
   workspaceId: string

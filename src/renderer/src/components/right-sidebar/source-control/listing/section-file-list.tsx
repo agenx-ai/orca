@@ -39,6 +39,7 @@ export function SourceControlSectionFileList({
   revealInExplorer,
   activeConnectionId,
   handleOpenDiff,
+  handleOpenFile,
   handleStage,
   handleResolveConflict,
   handleUnstage,
@@ -68,6 +69,7 @@ export function SourceControlSectionFileList({
   revealInExplorer: (worktreeId: string, absolutePath: string) => void
   activeConnectionId: string | null
   handleOpenDiff: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
+  handleOpenFile: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
   handleStage: (path: string) => Promise<void>
   handleResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   handleUnstage: (path: string, oldPath?: string) => Promise<void>
@@ -128,6 +130,7 @@ export function SourceControlSectionFileList({
             onRevealInExplorer={revealInExplorer}
             connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
+            onOpenFile={handleOpenFile}
             onStage={handleStage}
             onResolveConflict={handleResolveConflict}
             onUnstage={handleUnstage}
@@ -181,6 +184,7 @@ export function SourceControlSectionFileList({
             onRevealInExplorer={revealInExplorer}
             connectionId={activeConnectionId}
             onOpen={handleOpenDiff}
+            onOpenFile={handleOpenFile}
             onStage={handleStage}
             onResolveConflict={handleResolveConflict}
             onUnstage={handleUnstage}

@@ -38,6 +38,53 @@ describe('useSourceControlGitHistory session page', () => {
     }
   )
 
+  it('returns the same error state for unchanged inputs, so the scope menu cannot loop', async () => {
+    mocks.getRuntimeGitHistory.mockResolvedValueOnce({
+      ...historyResult('wrong context', 'h1'),
+      currentRef: { id: 'refs/heads/other', name: 'other', revision: 'h1', category: 'branches' }
+    })
+    const root = mount({ branchName: 'main', headOid: 'h1', compareBaseRef: null })
+    await act(() => Promise.resolve())
+    const settled = historyProbe.current?.gitHistoryState
+    expect(settled).toEqual({ status: 'error' })
+
+    await act(async () => {
+      root.rerender(<Probe branchName="main" headOid="h1" compareBaseRef={null} />)
+    })
+    expect(historyProbe.current?.gitHistoryState).toBe(settled)
+  })
+
+  it('holds the Scope menu wake until a hidden section becomes readable', async () => {
+    mocks.getRuntimeGitHistory.mockResolvedValue(historyResult('menu commit', 'h1'))
+    const root = mount({
+      headOid: 'h1',
+      compareBaseRef: null,
+      isBranchVisible: false,
+      isGitHistoryNeeded: false
+    })
+    await act(() => Promise.resolve())
+    expect(mocks.getRuntimeGitHistory).not.toHaveBeenCalled()
+
+    // Opening Scope needs history, but activates the section only on the next commit.
+    await act(async () => {
+      root.rerender(
+        <Probe headOid="h1" compareBaseRef={null} isBranchVisible={false} isGitHistoryNeeded />
+      )
+    })
+    await act(() => Promise.resolve())
+    expect(mocks.getRuntimeGitHistory).not.toHaveBeenCalled()
+
+    await act(async () => {
+      root.rerender(<Probe headOid="h1" compareBaseRef={null} isBranchVisible isGitHistoryNeeded />)
+    })
+    await act(() => Promise.resolve())
+    expect(mocks.getRuntimeGitHistory).toHaveBeenCalledOnce()
+    expect(mocks.getRuntimeGitHistory).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ wakeWslDistro: true })
+    )
+  })
+
   it('settles an unborn HEAD as an empty page when status reports (initial)', async () => {
     const emptyPage: GitHistoryResult = { ...historyResult('unused'), items: [] }
     mocks.getRuntimeGitHistory.mockResolvedValueOnce(emptyPage)

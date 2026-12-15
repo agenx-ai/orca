@@ -49,7 +49,7 @@ function resolveHeadFlowLabel(
 }
 
 /**
- * Two rows: HEAD with the review action, then a quiet status line (commits vs base, line totals).
+ * Two rows: HEAD, then a quiet status line (commits vs base, line totals).
  * The base ref name is not shown; Change Base Ref lives in the overflow and scope menus, and the
  * group's accessible name still says which base the counts measure.
  */
@@ -57,18 +57,14 @@ export function SourceControlBranchContextRow({
   summary,
   compareBaseRef,
   headDisplay = null,
-  headControl,
   branchLineTotal,
-  reviewControl,
   operationRow = null,
   onRetry
 }: {
   summary: GitBranchCompareSummary | null
   compareBaseRef: string | null
   headDisplay?: WorktreeGitIdentityDisplay | null
-  headControl?: React.ReactNode
   branchLineTotal?: GitBranchLineTotal | null
-  reviewControl?: React.ReactNode
   /** A paused rebase, merge, cherry-pick or revert; it replaces the HEAD row and status line. */
   operationRow?: React.ReactNode
   onRetry: () => void
@@ -131,7 +127,7 @@ export function SourceControlBranchContextRow({
       </div>
     )
   }
-  const headRowShown = headDisplay != null || reviewControl != null
+  const headRowShown = headDisplay != null
   if (!headRowShown && !statusLine) {
     return null
   }
@@ -143,12 +139,10 @@ export function SourceControlBranchContextRow({
       data-testid="source-control-branch-context"
     >
       {headRowShown ? (
-        // gap-2 keeps the ellipsized branch name from reading as part of the review action.
         <div className="flex min-h-7 min-w-0 items-center gap-2">
           <span className="flex min-w-0 flex-1 items-center">
-            {headDisplay ? (headControl ?? <HeadIdentity display={headDisplay} />) : null}
+            {headDisplay ? <HeadIdentity display={headDisplay} /> : null}
           </span>
-          {reviewControl}
         </div>
       ) : null}
       {statusLine}

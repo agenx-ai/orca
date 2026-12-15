@@ -9,6 +9,7 @@ export const longGenerateError = defineFixture({
   width: 320,
   render: () => (
     <CommitNotices
+      idPrefix="commit-notices-fixture"
       worktreeId="wt-1"
       groupId={null}
       commitError={null}

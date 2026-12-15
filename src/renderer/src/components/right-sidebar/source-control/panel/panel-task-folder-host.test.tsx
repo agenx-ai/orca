@@ -1,16 +1,15 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 
 const mocks = vi.hoisted(() => {
   const state: {
-    model: unknown
     capability: 'supported' | 'unsupported' | 'unknown'
     hostEntry: unknown
     callRuntimeRpc: ReturnType<typeof vi.fn>
     getMultiRepoStatus: ReturnType<typeof vi.fn>
   } = {
-    model: null,
     capability: 'supported',
     hostEntry: undefined,
     callRuntimeRpc: vi.fn(),
@@ -19,10 +18,6 @@ const mocks = vi.hoisted(() => {
   return state
 })
 
-vi.mock('./use-panel-model', () => ({
-  useSourceControlPanelModel: () => mocks.model
-}))
-vi.mock('./panel-ready', () => ({ SourceControlPanelReady: () => null }))
 vi.mock('./TaskFolderPrStatusBadge', () => ({
   TaskFolderPrStatusBadge: () => null
 }))
@@ -51,12 +46,26 @@ vi.mock('@/store', () => ({
 }))
 
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { SourceControlPanel } from './panel'
+import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
+import { useTaskFolderSourceControlRoute } from './use-task-folder-source-control-route'
 
-function renderPanel(): void {
+function renderPanel(hostId: ExecutionHostId): void {
+  const worktree = folderTaskWorktree(hostId)
+  function TaskFolderSurface(): React.JSX.Element | null {
+    const route = useTaskFolderSourceControlRoute({ worktreeId: worktree.id, hostId })
+    return route ? (
+      <TaskFolderUnifiedSourceControl
+        route={route}
+        taskFolderRoot={worktree.taskFolderRoot}
+        members={worktree.taskFolderMembers}
+        anchorCheckoutPath=""
+        anchorContent={null}
+      />
+    ) : null
+  }
   render(
     <TooltipProvider>
-      <SourceControlPanel />
+      <TaskFolderSurface />
     </TooltipProvider>
   )
 }
@@ -79,26 +88,21 @@ const SNAPSHOT = {
   scannedAt: 1
 }
 
-function folderTaskModel(hostId: string) {
+function folderTaskWorktree(hostId: ExecutionHostId) {
   return {
-    activeRepo: { id: 'anchor', kind: 'folder' },
-    isFolder: true,
-    worktreePath: '/home/dev/orca/workspaces/test-work',
-    activeWorktree: {
-      id: 'anchor::/home/dev/orca/workspaces/test-work',
-      hostId,
-      taskFolderRoot: '/home/dev/orca/workspaces/test-work',
-      taskFolderMembers: [
-        {
-          memberId: 'api',
-          displayName: 'api',
-          kind: 'git' as const,
-          sourcePath: '/home/dev/src/api',
-          checkoutPath: '/home/dev/orca/workspaces/test-work/api',
-          relativePath: 'api'
-        }
-      ]
-    }
+    id: 'anchor::/home/dev/orca/workspaces/test-work',
+    hostId,
+    taskFolderRoot: '/home/dev/orca/workspaces/test-work',
+    taskFolderMembers: [
+      {
+        memberId: 'api',
+        displayName: 'api',
+        kind: 'git' as const,
+        sourcePath: '/home/dev/src/api',
+        checkoutPath: '/home/dev/orca/workspaces/test-work/api',
+        relativePath: 'api'
+      }
+    ]
   }
 }
 
@@ -119,11 +123,9 @@ describe('Task Folder Source Control on the workspace host', () => {
   })
 
   it("shows the unified panel for a WSL host's Task Folder and asks that host's runtime", async () => {
-    mocks.model = folderTaskModel('runtime:wsl-env')
-    renderPanel()
+    renderPanel('runtime:wsl-env')
 
     await screen.findAllByText('api')
-    expect(screen.queryByText('Source Control is only available for Git repositories')).toBeNull()
     expect(mocks.callRuntimeRpc).toHaveBeenCalledWith(
       { kind: 'environment', environmentId: 'wsl-env' },
       'git.taskFolderStatus',
@@ -134,14 +136,13 @@ describe('Task Folder Source Control on the workspace host', () => {
   })
 
   it("keeps a local Task Folder on this app's IPC", async () => {
-    mocks.model = folderTaskModel('local')
-    renderPanel()
+    renderPanel('local')
 
     await screen.findAllByText('api')
     expect(mocks.getMultiRepoStatus).toHaveBeenCalledWith({
       worktreeId: 'anchor::/home/dev/orca/workspaces/test-work',
       workspaceRoot: '/home/dev/orca/workspaces/test-work',
-      explicitMembers: folderTaskModel('local').activeWorktree.taskFolderMembers,
+      explicitMembers: folderTaskWorktree('local').taskFolderMembers,
       discoverNested: false
     })
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
@@ -153,8 +154,7 @@ describe('Task Folder Source Control on the workspace host', () => {
     mocks.capability = 'unknown'
     mocks.hostEntry = { status: { capabilities: [] }, checkedAt: 1 }
     mocks.callRuntimeRpc.mockRejectedValue(new Error('runtime_unavailable'))
-    mocks.model = folderTaskModel('runtime:wsl-env')
-    renderPanel()
+    renderPanel('runtime:wsl-env')
 
     await screen.findByText('runtime_unavailable')
     expect(mocks.callRuntimeRpc).toHaveBeenCalledTimes(1)
@@ -164,8 +164,7 @@ describe('Task Folder Source Control on the workspace host', () => {
     mocks.callRuntimeRpc.mockRejectedValue(
       Object.assign(new Error('Unknown method: git.taskFolderStatus'), { code: 'method_not_found' })
     )
-    mocks.model = folderTaskModel('runtime:wsl-env')
-    renderPanel()
+    renderPanel('runtime:wsl-env')
 
     await screen.findByText(
       "Update Orca on Ubuntu-22.04 (and on the computer it's reached through) to see all of this Task Folder's repositories here"
@@ -193,8 +192,7 @@ describe('Task Folder Source Control on the workspace host', () => {
       ]
     })
     mocks.callRuntimeRpc.mockRejectedValueOnce(new Error('request timed out'))
-    mocks.model = folderTaskModel('runtime:wsl-env')
-    renderPanel()
+    renderPanel('runtime:wsl-env')
     const input = await screen.findByRole('textbox')
     await waitFor(() => expect(input).toHaveProperty('disabled', false))
 
@@ -205,11 +203,9 @@ describe('Task Folder Source Control on the workspace host', () => {
     expect(input).toHaveProperty('disabled', true)
   })
 
-  it('has no unified panel for a Task Folder on a direct SSH host', async () => {
-    mocks.model = folderTaskModel('ssh:box')
-    renderPanel()
+  it('does not read a Task Folder on a direct SSH host', () => {
+    renderPanel('ssh:box')
 
-    await screen.findByText('Source Control is only available for Git repositories')
     expect(screen.queryByText('All repos')).toBeNull()
     expect(mocks.callRuntimeRpc).not.toHaveBeenCalled()
     expect(mocks.getMultiRepoStatus).not.toHaveBeenCalled()

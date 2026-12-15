@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import { formatSourceControlRefLabel } from '../panel/branch-context-stats'
 
 export type BranchCompareStatusHeadSnapshot = {
   baseRef: string
@@ -81,7 +82,7 @@ export function CompareSummary({
             'auto.components.right.sidebar.SourceControl.comparingAgainstRef',
             'Comparing against {{ref}}',
             {
-              ref: summary?.baseRef ?? '…'
+              ref: summary?.baseRef ? formatSourceControlRefLabel(summary.baseRef) : '…'
             }
           )}
         </span>
@@ -124,7 +125,7 @@ export function CompareSummary({
         '{{count}} commits ahead of {{ref}}',
         {
           count: commitsAhead,
-          ref: summary.baseRef,
+          ref: formatSourceControlRefLabel(summary.baseRef),
           defaultValue_one: '{{count}} commit ahead of {{ref}}'
         }
       )
