@@ -9,18 +9,19 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { isQuickOpenRemoteQueryTooLarge } from '../../../../../shared/quick-open/quick-open-path-search'
-import { QUICK_OPEN_LISTING_MAX_RESULTS } from '../../../../../shared/quick-open/quick-open-listing-limits'
-import {
-  cancelRuntimeFileList,
-  listRuntimeFiles,
-  searchRuntimeFilePaths
-} from '@/runtime/files/search/runtime-file-search-client'
-import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
+import { cancelRuntimeFileList } from '@/runtime/files/search/runtime-file-search-client'
 import { splitFileNameFilterTokens } from '../../../../../shared/file-listing/file-name-filter-tokens'
 import {
   nextCappedLocalListing,
   type CappedLocalListing
 } from '@/components/file-actions/quick-open/quick-open-capped-local-listing'
+import {
+  getCachedQuickOpenListing,
+  NO_LISTING,
+  resolveQuickOpenListing,
+  setCachedQuickOpenListing
+} from './quick-open-renderer-listing-cache'
+import { executeQuickOpenListingRequest } from './quick-open-remote-search-request'
 import { useAppStore } from '@/store'
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
@@ -36,6 +37,7 @@ import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-
 export type RuntimeFileListState = {
   files: string[]
   loading: boolean
+  refreshing?: boolean
   loadError: string | null
   recentError?: string | null
   truncated?: boolean
@@ -43,16 +45,6 @@ export type RuntimeFileListState = {
   /** The host never listed this query (too large for a remote path search), so empty is not a miss. */
   querySkipped?: boolean
 }
-
-/** Files settled for one request key; local listings key without the query, so they answer every query. */
-type RuntimeFileListing = {
-  requestKey: string
-  files: string[]
-  truncated: boolean
-  recentError?: string | null
-}
-
-const NO_LISTING: RuntimeFileListing = { requestKey: '', files: [], truncated: false }
 
 export function cleanRuntimeFileListError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error)
@@ -65,6 +57,7 @@ export function useRuntimeFileListForWorktree({
   worktreeId,
   query,
   hostFilterWhenCapped = false,
+  retainPreviousResults = false,
   recentPaths
 }: {
   enabled: boolean
@@ -73,6 +66,8 @@ export function useRuntimeFileListForWorktree({
   recentPaths?: readonly string[]
   /** When a local listing hits its cap, re-list with `query` applied as the Explorer name filter on the host. */
   hostFilterWhenCapped?: boolean
+  /** Keep the cached or previous listing visible while refreshing or typing a new query. */
+  retainPreviousResults?: boolean
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
   const worktree = useFileListWorktree(worktreeId)
@@ -128,15 +123,28 @@ export function useRuntimeFileListForWorktree({
   const eligibilityKey = `${listingKey}\n${recentKey}`
   const eligibleRecentCache = useQuickOpenRecentCache(enabled, eligibilityKey)
   const requestKey = `${listingKey}\n${recentKey}${usesRuntimePathSearch ? `\n${remoteQuery}` : ''}${hostNameFilter ? `\nname-filter\n${hostNameFilter}` : ''}`
-  // Hide results immediately on request-key changes, before passive effects start the replacement request.
-  const currentListing = listing.requestKey === requestKey ? listing : NO_LISTING
+  const cachedListing =
+    target.canList && operationRouteAvailable ? getCachedQuickOpenListing(listingKey) : null
+  const canRetainForKey =
+    retainPreviousResults && !(usesRuntimePathSearch && remoteQueryTooLarge) && loadError === null
+  const { currentListing, hasRetainedListing } = resolveQuickOpenListing({
+    cachedListing,
+    listing,
+    listingKey,
+    requestKey,
+    canRetainForKey,
+    useCachedListing:
+      !retainPreviousResults && !usesRuntimePathSearch && !hostNameFilter && loadError === null
+  })
   const startsRequest =
     enabled &&
     target.canList &&
     operationRouteAvailable &&
     !(usesRuntimePathSearch && remoteQueryTooLarge)
   // In the same render/effect gap, report upcoming-request loading instead of a false no-results state.
-  const loading = loadingRequest.requestKey === requestKey ? loadingRequest.loading : startsRequest
+  const rawLoading =
+    loadingRequest.requestKey === requestKey ? loadingRequest.loading : startsRequest
+  const loading = hasRetainedListing ? false : rawLoading
 
   useEffect(() => {
     if (!enabled) {
@@ -176,53 +184,42 @@ export function useRuntimeFileListForWorktree({
       worktreePath,
       connectionId
     }
+    const isBaseListingRequest =
+      (!usesRuntimePathSearch && !hostNameFilter) ||
+      (usesRuntimePathSearch && remoteQuery.length === 0)
 
-    const listFiles = (nameFilter?: string) =>
-      listRuntimeFiles(requestContext, {
-        includeIgnored,
-        ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
-        followSymlinks,
-        rootPath: worktreePath,
-        excludePaths,
-        requestToken,
-        maxResults: QUICK_OPEN_LISTING_MAX_RESULTS,
-        ...(nameFilter ? { nameFilter } : {}),
-        signal: requestAbortController.signal
-      }).then((files) => ({
-        // A full caller-capped page may have more paths; surface possible truncation instead of silently calling it complete (#12547).
-        files,
-        truncated: files.length >= QUICK_OPEN_LISTING_MAX_RESULTS
-      }))
-    const request =
-      usesRuntimePathSearch && remoteQuery.length > 0
-        ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
-            searchRuntimeFilePaths(requestContext, {
-              includeIgnored,
-              ...(includeIgnored === false ? { allowLegacyIncludeIgnored: true } : {}),
-              followSymlinks,
-              query: remoteQuery,
-              limit: 32,
-              excludePaths,
-              ...(connectionId ? { requestToken } : {}),
-              signal: requestAbortController.signal
-            })
-          )
-        : hostNameFilter
-          ? debounceRuntimeFileRequest(120, requestAbortController.signal, () =>
-              listFiles(hostNameFilter)
-            )
-          : listFiles()
+    const publish = (next: { files: string[]; truncated: boolean; recentError?: string }): void => {
+      if (cancelled) {
+        return
+      }
+      setListing({ requestKey, listingKey, ...next })
+      setListedOperationOwner(requestOperationOwner)
+      if (isBaseListingRequest) {
+        setCachedQuickOpenListing(listingKey, {
+          files: next.files,
+          truncated: next.truncated,
+          recentError: next.recentError
+        })
+      }
+    }
 
-    void request
+    void executeQuickOpenListingRequest({
+      context: requestContext,
+      worktreePath,
+      runtimeEnvironmentId,
+      connectionId,
+      usesRuntimePathSearch,
+      remoteQuery,
+      hostNameFilter,
+      includeIgnored,
+      followSymlinks,
+      excludePaths,
+      requestToken,
+      signal: requestAbortController.signal
+    })
       .then((result) => {
         if (cancelled) {
           return
-        }
-        const publish = (next: typeof result & { recentError?: string }): void => {
-          if (!cancelled) {
-            setListing({ requestKey, ...next })
-            setListedOperationOwner(requestOperationOwner)
-          }
         }
         publish(result)
         setLoadingRequest({ requestKey, loading: false })
@@ -289,6 +286,7 @@ export function useRuntimeFileListForWorktree({
     requestKey,
     hostNameFilter,
     listingKey,
+    retainPreviousResults,
     runtimeEnvironmentId,
     target.canList,
     worktreeId,
@@ -301,6 +299,7 @@ export function useRuntimeFileListForWorktree({
   return {
     files: currentListing.files,
     loading: loading || connectionPending,
+    refreshing: rawLoading || connectionPending,
     loadError,
     truncated: currentListing.truncated,
     recentError: currentListing.recentError,

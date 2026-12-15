@@ -3,10 +3,7 @@ import type { RefObject } from 'react'
 import { useCallback, useMemo } from 'react'
 import { createNewTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-create'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  buildAddProjectFromFolderModalData,
-  canShowAddAsProjectAction
-} from '../navigation/file-explorer-add-project-action'
+import { buildAddProjectFromFolderEntry } from '../navigation/file-explorer-add-project-action'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { FileExplorerSelectionMode } from '../selection/file-explorer-selection'
 import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
@@ -14,15 +11,21 @@ import type { InlineInput } from './file-explorer-inline-input-row'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { useFileDuplicate } from './useFileDuplicate'
 import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
-import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
-import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import { appStoreActions } from '@/store/actions'
+import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
+import { useFileExplorerAppMenuClipboard } from '../selection/use-file-explorer-app-menu-clipboard'
+import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
+import {
+  useFileExplorerClipboardCommands,
+  type FileExplorerClipboardCommands
+} from './use-file-explorer-clipboard-commands'
 
 type UseFileExplorerNodeCommandsParams = {
   activeWorktreeId: string | null
   worktreePath: string | null
   activeRepo: Repo | null
-  containerRef: RefObject<HTMLDivElement | null>
+  /** The explorer shell, and the tree viewport where type navigation and app-menu Copy/Paste answer. */
+  refs: { shell: RefObject<HTMLDivElement | null>; tree: RefObject<HTMLDivElement | null> }
   rowProjection: FileExplorerRowProjection
   rowExpandedPaths: Set<string>
   selectedPaths: Set<string>
@@ -43,6 +46,11 @@ type UseFileExplorerNodeCommandsParams = {
   scrollToIndex: (index: number) => void
   onOpenSearch?: (options?: OpenExplorerSearchOptions) => void
   pathOwner: LocalPathOpenOwner
+  /** Paste's default target, import pipeline state, and the move that Cut + Paste reuses from drag and drop. */
+  paste: Pick<
+    Parameters<typeof useFileExplorerClipboardCommands>[0],
+    'displayRootPath' | 'moveDrop' | 'operationOwner' | 'setSelectedPath'
+  >
 }
 
 type UseFileExplorerNodeCommandsResult = {
@@ -54,13 +62,14 @@ type UseFileExplorerNodeCommandsResult = {
   handleFindInFolder: (node: TreeNode) => void
   handleAddFolderAsProject: (node: TreeNode) => void
   handleOpenInTerminal: (node: TreeNode) => void
+  clipboard: FileExplorerClipboardCommands
 }
 
 export function useFileExplorerNodeCommands({
   activeWorktreeId,
   worktreePath,
   activeRepo,
-  containerRef,
+  refs,
   rowProjection,
   rowExpandedPaths,
   selectedPaths,
@@ -76,12 +85,23 @@ export function useFileExplorerNodeCommands({
   toggleDir,
   scrollToIndex,
   onOpenSearch,
-  pathOwner
+  pathOwner,
+  paste
 }: UseFileExplorerNodeCommandsParams): UseFileExplorerNodeCommandsResult {
   const collapseDirSubtree = appStoreActions.collapseDirSubtree
   const openModal = appStoreActions.openModal
   const showRightSidebarSearch = appStoreActions.showRightSidebarSearch
 
+  const clipboard = useFileExplorerClipboardCommands({
+    ...paste,
+    activeWorktreeId,
+    worktreePath,
+    connectionId: activeRepo?.connectionId ?? null,
+    rowProjection,
+    selectedPaths,
+    expanded: rowExpandedPaths,
+    refreshDir
+  })
   const selectedNodes = useMemo(
     () => rowProjection.getRowsByPaths(selectedPaths),
     [rowProjection, selectedPaths]
@@ -95,7 +115,8 @@ export function useFileExplorerNodeCommands({
     [handleClick]
   )
   useFileExplorerKeys({
-    containerRef,
+    containerRef: refs.shell,
+    treeRef: refs.tree,
     rowProjection,
     expandedPaths: rowExpandedPaths,
     canToggleDirectories: true,
@@ -111,7 +132,15 @@ export function useFileExplorerNodeCommands({
     scrollToIndex,
     onOpenSearch,
     activeWorktreeId,
-    pathOwner
+    pathOwner,
+    clipboard
+  })
+  useFileExplorerAppMenuClipboard({
+    treeRef: refs.tree,
+    rowProjection,
+    selectedNode,
+    inlineInput,
+    clipboard
   })
 
   // Delete the multi-selection only when the context-menu target belongs to it.
@@ -138,9 +167,11 @@ export function useFileExplorerNodeCommands({
       if (!activeWorktreeId || !node.isDirectory) {
         return
       }
-      collapseDirSubtree(activeWorktreeId, node.path)
+      // A compact row collapses as one, from its first folder, whichever segment was clicked.
+      const segments = rowProjection.getRowByPath(node.path)?.compactSegments
+      collapseDirSubtree(activeWorktreeId, segments?.[0].path ?? node.path)
     },
-    [activeWorktreeId, collapseDirSubtree]
+    [activeWorktreeId, collapseDirSubtree, rowProjection]
   )
   const handleFindInFolder = useCallback(
     (node: TreeNode) => {
@@ -156,13 +187,10 @@ export function useFileExplorerNodeCommands({
 
   const handleAddFolderAsProject = useCallback(
     (node: TreeNode) => {
-      if (!activeRepo || !canShowAddAsProjectAction(node, activeRepo)) {
-        return
+      const entryRequest = buildAddProjectFromFolderEntry(node, activeRepo)
+      if (entryRequest) {
+        openModal('add-repo', { entryRequest })
       }
-      openModal(
-        'confirm-add-project-from-folder',
-        buildAddProjectFromFolderModalData(node, activeRepo)
-      )
     },
     [activeRepo, openModal]
   )
@@ -184,6 +212,7 @@ export function useFileExplorerNodeCommands({
     handleCollapseFolderSubtree,
     handleFindInFolder,
     handleAddFolderAsProject,
-    handleOpenInTerminal
+    handleOpenInTerminal,
+    clipboard
   }
 }

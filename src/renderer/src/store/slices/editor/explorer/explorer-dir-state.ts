@@ -1,6 +1,10 @@
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
 import type { TreeNode } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
+import {
+  clearPendingExpandedDirs,
+  prunePendingExpandedDirsSubtree
+} from '@/components/right-sidebar/file-explorer/tree/file-explorer-expanded-persistence'
 
 export type PendingExplorerReveal = {
   worktreeId: string
@@ -18,6 +22,7 @@ export type ExplorerDirState = {
   collapseAllDirs: (worktreeId: string) => void
   collapseDirSubtree: (worktreeId: string, dirPath: string) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
+  setDirsExpanded: (worktreeId: string, dirPaths: readonly string[], expanded: boolean) => void
   pendingExplorerReveal: PendingExplorerReveal | null
   revealInExplorer: (
     worktreeId: string,
@@ -32,6 +37,7 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
     expandedDirs: {},
     collapseAllDirs: (worktreeId) =>
       set((s) => {
+        clearPendingExpandedDirs(worktreeId)
         const current = s.expandedDirs[worktreeId]
         if (!current?.size) {
           return s
@@ -46,13 +52,15 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
     collapseDirSubtree: (worktreeId, dirPath) =>
       set((s) => {
         const current = s.expandedDirs[worktreeId]
-        if (!current?.size) {
-          return s
-        }
-        const next = new Set(
-          Array.from(current).filter((expandedDir) => !isPathInsideOrEqual(dirPath, expandedDir))
-        )
-        if (next.size === current.size) {
+        const next = current?.size
+          ? new Set(
+              Array.from(current).filter(
+                (expandedDir) => !isPathInsideOrEqual(dirPath, expandedDir)
+              )
+            )
+          : undefined
+        prunePendingExpandedDirsSubtree(worktreeId, dirPath, next ?? new Set<string>())
+        if (!current?.size || !next || next.size === current.size) {
           return s
         }
         return { expandedDirs: { ...s.expandedDirs, [worktreeId]: next } }
@@ -65,6 +73,22 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
           next.delete(dirPath)
         } else {
           next.add(dirPath)
+        }
+        return { expandedDirs: { ...s.expandedDirs, [worktreeId]: next } }
+      }),
+    setDirsExpanded: (worktreeId, dirPaths, expanded) =>
+      set((s) => {
+        const current = s.expandedDirs[worktreeId] ?? new Set<string>()
+        if (dirPaths.every((dirPath) => current.has(dirPath) === expanded)) {
+          return s
+        }
+        const next = new Set(current)
+        for (const dirPath of dirPaths) {
+          if (expanded) {
+            next.add(dirPath)
+          } else {
+            next.delete(dirPath)
+          }
         }
         return { expandedDirs: { ...s.expandedDirs, [worktreeId]: next } }
       }),

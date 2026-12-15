@@ -2,6 +2,7 @@
 import React, { useMemo } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
@@ -52,49 +53,57 @@ function ExplorerRowsHarness({
   const selection = useFileExplorerSelection(rowProjection, isMac, 'local')
 
   return (
-    <div>
-      <output aria-label="Selected paths">{[...selection.selectedPaths].join(',')}</output>
-      {NODES.map((node) => (
-        <FileExplorerRow
-          key={node.path}
-          node={node}
-          isExpanded={false}
-          isLoading={false}
-          isSelected={selection.selectedPaths.has(node.path)}
-          isFlashing={false}
-          selectedPaths={selection.selectedPaths}
-          nodeStatus={null}
-          statusColor={null}
-          isIgnored={false}
-          deleteShortcutLabel=""
-          canOpenInOrcaBrowser={false}
-          canCollapseFolderSubtree={false}
-          targetDir="/repo"
-          targetDepth={0}
-          selectionSize={selection.selectedPaths.has(node.path) ? selection.selectedPaths.size : 1}
-          onClick={(event) => selection.selectRowWithModifiers(node, event, onOpenNode)}
-          onDoubleClick={() => onPinNode?.(node)}
-          onViewFile={() => onOpenNode(node)}
-          onContextMenuSelect={() => selection.preserveSelectionForContextMenu(node)}
-          onCopyPaths={(kind) => onCopyPaths?.(node, kind, [...selection.selectedPaths])}
-          onStartNew={noop}
-          onStartRename={noop}
-          onDuplicate={noop}
-          onAddFolderAsProject={noop}
-          canAddAsProject={false}
-          onOpenInTerminal={noop}
-          onRequestDelete={noop}
-          onCollapseFolderSubtree={noop}
-          onFindInFolder={noop}
-          onMoveDrop={noop}
-          onDragTargetChange={noop}
-          onDragSourceChange={noop}
-          onDragExpandDir={noop}
-          onNativeDragTargetChange={noop}
-          onNativeDragExpandDir={noop}
-        />
-      ))}
-    </div>
+    <TooltipProvider>
+      <div>
+        <output aria-label="Selected paths">{[...selection.selectedPaths].join(',')}</output>
+        {NODES.map((node) => (
+          <FileExplorerRow
+            key={node.path}
+            node={node}
+            isExpanded={false}
+            isLoading={false}
+            isSelected={selection.selectedPaths.has(node.path)}
+            isFlashing={false}
+            selectedPaths={selection.selectedPaths}
+            nodeStatus={null}
+            statusColor={null}
+            isIgnored={false}
+            deleteShortcutLabel=""
+            canOpenInOrcaBrowser={false}
+            canCollapseFolderSubtree={false}
+            targetDir="/repo"
+            targetDepth={0}
+            selectionSize={
+              selection.selectedPaths.has(node.path) ? selection.selectedPaths.size : 1
+            }
+            onClick={(event) => selection.selectRowWithModifiers(node, event, onOpenNode)}
+            onDoubleClick={() => onPinNode?.(node)}
+            onViewFile={() => onOpenNode(node)}
+            onContextMenuSelect={() => selection.preserveSelectionForContextMenu(node)}
+            onCopyPaths={(kind) => onCopyPaths?.(node, kind, [...selection.selectedPaths])}
+            onCut={noop}
+            onCopy={noop}
+            onPaste={noop}
+            canPaste={false}
+            onStartNew={noop}
+            onStartRename={noop}
+            onDuplicate={noop}
+            onAddFolderAsProject={noop}
+            canAddAsProject={() => false}
+            onOpenInTerminal={noop}
+            onRequestDelete={noop}
+            onCollapseFolderSubtree={noop}
+            onFindInFolder={noop}
+            onMoveDrop={noop}
+            onDragTargetChange={noop}
+            onDragSourceChange={noop}
+            onDragExpandDir={noop}
+            onNativeDragTargetChange={noop}
+            onNativeDragExpandDir={noop}
+          />
+        ))}
+      </div>
+    </TooltipProvider>
   )
 }
 

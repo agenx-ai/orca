@@ -32,6 +32,11 @@ export function prepareQuickOpenFiles(files: readonly string[]): QuickOpenIndexe
 
 const identifierBoundaries = new WeakMap<QuickOpenIndexedFile, ReadonlySet<number>>()
 
+/** Number of cached CamelCase boundary indices retained for `file` in `identifierBoundaries`. */
+export function quickOpenIdentifierBoundaryCount(file: QuickOpenIndexedFile): number {
+  return identifierBoundaries.get(file)?.size ?? 0
+}
+
 const preparedQuickOpenFiles = new WeakMap<readonly string[], QuickOpenIndexedFile[]>()
 
 export function getPreparedQuickOpenFiles(
@@ -99,6 +104,15 @@ export function rankQuickOpenFilesWithTotalCount(
   }
   lastMatches.set(files, { terms: normalizedQuery, matches })
   return { results: finalizeResults(results), totalCount: matches.length }
+}
+
+/** The runtime file inventory's name for the same ranking. */
+export function rankQuickOpenFilesWithCount(
+  query: string,
+  files: readonly QuickOpenIndexedFile[],
+  limit = QUICK_OPEN_RESULT_LIMIT
+): { results: QuickOpenSearchResult[]; totalCount: number } {
+  return rankQuickOpenFilesWithTotalCount(query, files, limit)
 }
 
 /** True when every earlier term is a prefix of some new term, so new matches are a subset. */
