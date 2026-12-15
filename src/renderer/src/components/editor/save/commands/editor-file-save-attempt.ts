@@ -1,3 +1,7 @@
+import {
+  ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT,
+  type EditorSaveDirtyFilesDetail
+} from '../../../../../../shared/editor/saving/editor-save-events'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { basename } from '@/lib/path'
@@ -75,4 +79,17 @@ export async function attemptEditorFileSave(
     )
     return false
   }
+}
+
+export function requestSaveAllEditorFiles(): void {
+  window.dispatchEvent(
+    new CustomEvent<EditorSaveDirtyFilesDetail>(ORCA_EDITOR_SAVE_DIRTY_FILES_EVENT, {
+      detail: {
+        interactive: true,
+        claim: () => {},
+        resolve: () => {},
+        reject: (message) => toast.error(message)
+      }
+    })
+  )
 }

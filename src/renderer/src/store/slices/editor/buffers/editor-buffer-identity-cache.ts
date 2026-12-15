@@ -3,6 +3,7 @@ import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/work
 import { worktreeOwnerRowsTokenOf } from '@/lib/workspace/ownership/worktree-owner-rows-token'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { editorBufferIdentityOf } from './editor-buffer-identity'
+import { detachedEditorBufferId } from './editor-buffer-views'
 
 /** Route state plus the counter bumped when the runtime revision registry changes. */
 export type EditorBufferRouteState = WorktreeOperationRouteState & {
@@ -84,6 +85,9 @@ export function editorBufferIdentityKeyOf(
 
 /** Edit views use identity keys; nonedit views own records. Host mirrors share only with mirrors because host owns their buffer state. */
 export function editorBufferIdForFile(file: OpenFile, state: EditorBufferRouteState): string {
+  if (file.comparisonSourceLost) {
+    return detachedEditorBufferId(`comparison-source:${file.comparisonSourceLost}`)
+  }
   const key = editorBufferIdentityKeyOf(file, state)
   if (key === null) {
     return file.id

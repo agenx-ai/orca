@@ -6,6 +6,17 @@ import type { OpenFile } from '../types/open-file'
 import { isDetachedEditorBufferId } from './editor-buffer-views'
 import './editor-buffer-rejoin'
 import { getEditorModelOwnerKey } from '@/components/editor/model-lifetime/identity/editor-model-owner'
+import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { buildEditorExternalWatchEventHandler } from '@/components/editor/external-changes/watching/editor-external-watch-event-reconciliation'
+import { verifyLatchedEditorMoveDestinations } from '@/components/editor/external-changes/watching/editor-external-watch-disk-verification'
+import { createEditorSaveQueue } from '@/components/editor/save/queue/editor-save-queue'
+import { withEditorFileWriteLock } from '@/components/editor/save/queue/editor-file-write-lock'
+import { editorPathHoldKey } from '@/components/editor/autosave/editor-autosave-holds'
+import {
+  createFakeEditorDisk,
+  stubEditorWindowWithDisk
+} from '@/components/editor/autosave/editor-autosave-controller-test-fixture'
+import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import {
   drawTabsFromMain,
   type TabsDrawnFromMain
@@ -211,5 +222,177 @@ describe('a dirty record whose last view closed without a prompt', () => {
     expect(Object.keys(state().editorBufferKept)).toHaveLength(1)
     state().releaseKeptEditorBuffers(2)
     expect(state().editorBufferKept).toEqual({})
+  })
+})
+
+describe('comparison buffer ownership', () => {
+  const path = '/repo/a.ts'
+  const movedPath = '/repo/moved.ts'
+  const base = 'same bytes'
+  const signature = getDiskBaselineSignature(base)
+  let queue: ReturnType<typeof createEditorSaveQueue>
+  let disk: ReturnType<typeof createFakeEditorDisk>
+
+  beforeEach(() => {
+    disk = stubEditorWindowWithDisk(createFakeEditorDisk({ [path]: base }))
+    queue = createEditorSaveQueue(useAppStore)
+  })
+
+  afterEach(() => {
+    queue.dispose()
+    vi.unstubAllGlobals()
+  })
+
+  const ordinary = (operationProvenance?: OpenFile['operationProvenance']): string =>
+    state().openFile({ ...tab(path, 'wt-1'), runtimeEnvironmentId: null, operationProvenance })
+
+  async function comparison(provenance?: OpenFile['operationProvenance']): Promise<OpenFile> {
+    const operationProvenance =
+      provenance ?? captureEditorFileOperationProvenance(state(), 'wt-1', null, true)
+    const left = { ...tab(path, 'wt-1'), operationProvenance, runtimeEnvironmentId: null }
+    const right = { ...left, filePath: '/repo/right.ts', relativePath: 'right.ts' }
+    const parent = state().openFile({ ...right, mode: 'diff', fileComparison: { left, right } })
+    await main.settle()
+    return state().openFiles.find(
+      (file) => file.comparisonView?.comparisonId === parent && file.comparisonView.side === 'left'
+    )!
+  }
+
+  function edit(id: string, draft: string): void {
+    state().setLastKnownDiskSignature(id, signature)
+    state().setEditorDraft(id, draft)
+    state().markFileDirty(id, true)
+  }
+
+  it('shares the current SSH owner, never the old endpoint with the same target ID', async () => {
+    const targetId = 'comparison-target'
+    const hostId = `ssh:${targetId}` as const
+    useAppStore.setState({
+      worktreesByRepo: {
+        'repo-1': [makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: '/repo', hostId })]
+      }
+    })
+    const configure = (connectionGeneration: number) => {
+      state().setSshConnectionState(targetId, {
+        targetId,
+        status: 'connected',
+        error: null,
+        reconnectAttempt: 0,
+        connectionGeneration
+      })
+      return captureEditorFileOperationProvenance(state(), 'wt-1', null, true, hostId)
+    }
+    const endpointA = configure(1)
+    const tabA = ordinary(endpointA)
+    edit(tabA, 'only on A')
+    const endpointB = configure(2)
+    const compareB = await comparison(endpointB)
+    expect(recordOf(compareB.id)).not.toBe(recordOf(tabA))
+    expect(state().editorDrafts[compareB.id]).toBeUndefined()
+    const tabB = ordinary(endpointB)
+    expect(tabB).not.toBe(tabA)
+    expect(recordOf(compareB.id)).toBe(recordOf(tabB))
+    expect(getEditorModelOwnerKey(view(tabB)!, state())).not.toBe(
+      getEditorModelOwnerKey(view(tabA)!, state())
+    )
+    edit(compareB.id, 'only on B')
+    expect(state().editorDrafts[tabB]).toBe('only on B')
+    expect(await queue.queueSave(view(compareB.id)!, 'only on B')).toBe('written')
+    expect(disk.files.get(path)).toBe('only on B')
+    expect(state().editorDrafts[tabA]).toBe('only on A')
+  })
+
+  it('keeps a lost source draft apart from a byte-identical replacement, even for a queued ordinary save', async () => {
+    const editId = ordinary()
+    const compared = await comparison()
+    expect(recordOf(editId)).toBe(recordOf(compared.id))
+    edit(editId, 'old draft')
+    const watcher = buildEditorExternalWatchEventHandler(() => ({
+      worktreeId: 'wt-1',
+      worktreePath: '/repo',
+      connectionId: undefined,
+      runtimeEnvironmentId: null
+    }))
+    let release = (): void => {}
+    const gate = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const lock = withEditorFileWriteLock(
+      editorPathHoldKey(state(), view(editId)!, path),
+      () => gate
+    )
+    try {
+      const queued = queue.queueSave(view(editId)!, 'old draft')
+      disk.files.delete(path)
+      watcher.handleFsChanged({
+        worktreePath: '/repo',
+        events: [{ kind: 'delete', absolutePath: path }]
+      })
+      disk.files.set(path, base)
+      watcher.handleFsChanged({
+        worktreePath: '/repo',
+        events: [{ kind: 'create', absolutePath: path }]
+      })
+      expect(view(compared.id)?.comparisonView?.sourceLost).toBe(true)
+      expect(recordOf(compared.id)).toBe(recordOf(editId))
+      expect(state().editorDrafts[editId]).toBe('old draft')
+      const replacement = ordinary()
+      expect(replacement).not.toBe(editId)
+      expect(recordOf(replacement)).not.toBe(recordOf(editId))
+      expect(state().editorDrafts[replacement]).toBeUndefined()
+      expect(await queue.queueSave(view(editId)!, 'old draft', 'overwrite')).toBe('blocked-stale')
+      // Even if the old ordinary tab ID is reused, the queued write has lost its file.
+      useAppStore.setState({ openFiles: [], editorDrafts: {} })
+      expect(ordinary()).toBe(editId)
+      edit(editId, 'new draft')
+      release()
+      await lock
+      expect(await queued).toBe('blocked-stale')
+      expect(disk.files.get(path)).toBe(base)
+      expect(await queue.queueSave(view(editId)!, 'new draft')).toBe('written')
+      expect(disk.files.get(path)).toBe('new draft')
+    } finally {
+      release()
+      watcher.dispose()
+    }
+  })
+
+  it('allows comparison saving after proactive destination verification without consuming its watcher echo', async () => {
+    const compared = await comparison()
+    edit(compared.id, 'moved draft')
+    disk.files.set(movedPath, base)
+    Object.assign(window.api.fs, {
+      readFile: async ({ filePath }: { filePath: string }) => ({
+        content: disk.files.get(filePath),
+        isBinary: false
+      })
+    })
+    expect(
+      state().rekeyOpenFilesForPathChange({
+        moveOperationId: 'comparison-move',
+        rekeys: [
+          {
+            oldFileId: compared.id,
+            newFileId: compared.id,
+            oldFilePath: path,
+            newFilePath: movedPath,
+            newRelativePath: 'moved.ts'
+          }
+        ]
+      })
+    ).toEqual({ ok: true })
+    await main.settle()
+    expect(await queue.queueSave(view(compared.id)!, 'moved draft')).toBe('blocked-stale')
+    verifyLatchedEditorMoveDestinations('/repo', undefined, [compared.id])
+    await vi.waitFor(() =>
+      expect(view(compared.id)?.pendingSelfMoveEcho).toEqual({
+        operationId: 'comparison-move',
+        targetPath: movedPath,
+        verified: true
+      })
+    )
+    expect(await queue.queueSave(view(compared.id)!, 'moved draft')).toBe('written')
+    expect(disk.files.get(movedPath)).toBe('moved draft')
+    expect(disk.files.get(path)).toBe(base)
   })
 })

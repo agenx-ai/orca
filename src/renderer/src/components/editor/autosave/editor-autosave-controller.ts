@@ -8,6 +8,7 @@ import {
   type EditorSaveQuiesceDetail
 } from './editor-autosave'
 import { editorFileHoldKey, pathMutationHoldKeys } from './editor-autosave-holds'
+import { editorClosingDirtyViews } from '@/store/slices/editor/tabs/editor-tab-close-target'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { flushPendingEditorBuffer } from '../save/flush/editor-pending-flush'
 import {
@@ -30,14 +31,18 @@ import {
 
 const NOT_SAVED_MESSAGE = "The file wasn't saved. Try saving again."
 
-export function attachEditorAutosaveController(store: AppStoreApi): () => void {
+export function attachEditorAutosaveController(
+  store: AppStoreApi,
+  confirmConversion?: (file: OpenFile) => Promise<boolean>
+): () => void {
   const saveQueue = createEditorSaveQueue(store)
   const { queueSave, settleFileSaves, holdAutoSave, syncAutoSave } = saveQueue
 
   const { handleSaveDirtyFiles, handlePrepareHotExit } = createEditorRestartSaveHandlers({
     store,
     queueSave,
-    settleFileSaves
+    settleFileSaves,
+    confirmConversion
   })
 
   const handleExternalFileChange = createEditorExternalChangeTabReset(store)
@@ -52,21 +57,49 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       return
     }
 
-    flushPendingEditorBuffer(store.getState(), file.id)
-    const draft = store.getState().editorDrafts[fileId]
-    // Bytes custom editors keep their edits outside editorDrafts; the queue writes those.
-    if (draft !== undefined || hasEditorBytesDraft(fileId)) {
-      try {
-        // Close only after a written result so refusals retain the tab and edits.
-        const result = await queueSave(file, draft ?? '')
-        if (result !== 'written') {
-          onNotClosed?.(result === 'failed' ? 'not-saved' : result)
+    const views = file.fileComparison
+      ? editorClosingDirtyViews(store.getState(), fileId, tabId)
+      : [file]
+    for (const view of views) {
+      if (
+        file.fileComparison &&
+        !editorClosingDirtyViews(store.getState(), fileId, tabId).some(
+          (side) => side.id === view.id
+        )
+      ) {
+        continue
+      }
+      flushPendingEditorBuffer(store.getState(), view.id)
+      const draft = store.getState().editorDrafts[view.id]
+      // Bytes custom editors keep their edits outside editorDrafts; the queue writes those.
+      if (draft !== undefined || hasEditorBytesDraft(view.id)) {
+        try {
+          // Close only after a written result so refusals retain the tab and edits.
+          let result = await queueSave(view, draft ?? '')
+          if (
+            result === 'not-utf8' &&
+            file.fileComparison &&
+            confirmConversion &&
+            (await confirmConversion(view))
+          ) {
+            result = await queueSave(view, draft ?? '', 'convert')
+          }
+          if (result !== 'written') {
+            onNotClosed?.(result === 'failed' ? 'not-saved' : result)
+            return
+          }
+        } catch {
+          onNotClosed?.('not-saved')
           return
         }
-      } catch {
-        onNotClosed?.('not-saved')
-        return
       }
+    }
+    if (
+      file.fileComparison &&
+      editorClosingDirtyViews(store.getState(), fileId, tabId).length > 0
+    ) {
+      onNotClosed?.('not-saved')
+      return
     }
     if (tabId) {
       store.getState().closeUnifiedTab(tabId)
@@ -102,7 +135,7 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       }
 
       const trigger = detail.overwrite ? 'overwrite' : detail.convertToUtf8 ? 'convert' : 'user'
-      const result = await queueSave(file, content ?? '', trigger)
+      const result = await queueSave(file, content ?? '', trigger, detail.comparisonModelUri)
       if (result !== 'written') {
         detail.reject(
           result === 'blocked-stale'
