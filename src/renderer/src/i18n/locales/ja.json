@@ -7731,11 +7731,6 @@
         }
       },
       "sidebar": {
-        "AddProjectFromFolderDialog": {
-          "7d1f51678c": "プロジェクトを追加",
-          "7726a16374": "キャンセル",
-          "046751dbfb": "このフォルダーを別の Orca プロジェクトとして追加します。"
-        },
         "AddRepoCreateStep": {
           "0ae45b8238": "my-project",
           "a8149a3a5a": "名前",
@@ -15197,7 +15192,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "アイコンテーマ",
-            "description": "有効なプラグインのファイルとフォルダーのアイコンです。",
             "builtIn": "組み込み",
             "search": "アイコンテーマを検索…"
           },
@@ -15861,7 +15855,6 @@
             "1a3df04ae1": "オープン",
             "bce4d4e44f": "「{{value0}}」をダウンロードしました",
             "e26010014a": ".gitignore によって無視される",
-            "a06551beee": "入力",
             "66a29dde82": "相対パスをコピー",
             "42e10cbf57": "相対パスのコピー",
             "b5d436aa30": "パスのコピー",
@@ -16018,7 +16011,6 @@
           },
           "SourceControl": {
             "1406954883": "すべてのメモをクリアします…",
-            "conflictsSection": "競合",
             "cc05b2d088": "ファイルエクスプローラーで開く",
             "03194cfff4": "ここで開いた競合から派生したローカルセッション状態。",
             "27a50fe970": "競合をレビューする",
@@ -16152,7 +16144,6 @@
             "e283b50179": "コミットメッセージ",
             "f394c6128a": "このコミットを説明できる Agent がありません",
             "04a5d7239b": "このリポジトリには対応するWebリモートがありません",
-            "15b6e834ac": "コミットをブラウザで開けませんでした",
             "d37e68f61d": "レビュー用にブランチを準備中…",
             "8d8f5c6c94": "コミットメッセージを生成中…",
             "fda060d6ce": "コミットメッセージを確認してから、Create PR を再試行してください。",
@@ -16175,7 +16166,6 @@
             "createPrIntentCreatingReview": "レビューを作成中…",
             "a91f8e2b01": "リスト表示",
             "b82e9f3c12": "ツリー表示",
-            "f71c4a8d90": "その他のソース管理操作",
             "c8e4a1f902": "フィルター: {{value0}}",
             "b3c8f1a902": "ファイル名でフィルター",
             "d4f8c2a901": "フィルターをクリアして閉じる",
@@ -16237,7 +16227,6 @@
             "markResolved": "解決済みとしてマーク",
             "keepFile": "ファイルを残す",
             "keepDeletion": "削除を維持",
-            "refreshAll": "すべて更新",
             "rebaseResolveConflictsFirst": "先に競合を解決してください",
             "rebaseContinue": "続行",
             "continueRebasePausedAgain": "次の競合でリベースを一時停止しました",
@@ -16262,7 +16251,6 @@
             "scopeUncommitted": "未コミット",
             "scopeAllChanges": "すべての変更",
             "scopeNone": "なし",
-            "scopeShowAll": "すべての変更を表示",
             "scopeBranchCommits": "このブランチのコミット",
             "scopeRecentCommits": "最近のコミット",
             "scopeCompareTo": "{{ref}} と比較",
@@ -16843,7 +16831,8 @@
                   "rebaseFromNamedBase": "{{baseRef}} からリベース",
                   "rebaseDirtyHint": "リベースを試行します。git が先にローカルの変更のコミットまたは stash を要求する場合があります",
                   "statusStashFirst": "先に stash",
-                  "statusPullFirst": "先にプル"
+                  "statusPullFirst": "先にプル",
+                  "titleOperationInProgress": "操作が進行中です…"
                 }
               },
               "primary": {
@@ -16919,7 +16908,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "競合"
+                    "bdf8772106": "競合",
+                    "completeMerge": "マージを完了"
                   }
                 }
               },
@@ -20844,12 +20834,6 @@
           "loadFailedKeptLastGood": "{{value0}} の読み込みに失敗しました。最後に読み込めたバージョンを表示しています。",
           "pluginMessage": "{{value0}} からのメッセージ: {{value1}}",
           "reloaded": "再読み込みしました"
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_other": "{{count}} 件の変更",
-          "openWorktree": "このワークツリーを開く",
-          "reconnect": "再接続して、このワークツリーの変更を表示してください。",
-          "changeCount_one": "{{count}} 件の変更"
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "ワークツリーを作成",
@@ -29314,7 +29298,8 @@
       "pageSearch": "このページを検索",
       "editorNavigateBack": "戻る",
       "editorNavigateForward": "進む",
-      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動"
+      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動",
+      "fileExplorerRename": "ファイルまたはフォルダーの名前を変更"
     },
     "group": {
       "global": "グローバル",
