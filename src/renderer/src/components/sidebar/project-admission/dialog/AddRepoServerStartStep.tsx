@@ -1,14 +1,36 @@
-import { useState, type ComponentType, type ReactNode } from 'react'
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react'
 import { FolderOpen, Globe, Lightbulb, Loader2, Server } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { RemoteFileBrowser } from '../../host-path-browser/RemoteFileBrowser'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
+import { projectGroupBelongsToCatalog } from '@/store/project-groups/project-group-owner-routing'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  projectGroupChoices,
+  type AddRepoDirectoryEntry,
+  type AddRepoProjectGroupChoice
+} from './add-repo-dialog-types'
+
+import { shouldSubmitDirectoryEntryOnEnter } from './use-add-repo-entry-request-state'
+
+const NO_PROJECT_GROUP = '__no-project-group__'
 
 type AddRepoServerPathStartStepProps = {
   serverPath: string
+  directoryEntry?: AddRepoDirectoryEntry
   runtimeEnvironmentId: string | null | undefined
   isAddingServerPath: boolean
   addProjectBusyLabel: string | null
@@ -17,13 +39,14 @@ type AddRepoServerPathStartStepProps = {
   initialBrowsing?: boolean
   directEntry?: boolean
   onServerPathChange: (path: string) => void
-  onAddServerPath: (kind: 'git' | 'folder') => void
+  onAddServerPath: (kind: 'git' | 'folder', projectGroup: AddRepoProjectGroupChoice | null) => void
   onOpenCloneStep: () => void
   onOpenCreateStep: () => void
 }
 
 export function AddRepoServerPathStartStep({
   serverPath,
+  directoryEntry,
   runtimeEnvironmentId,
   isAddingServerPath,
   addProjectBusyLabel,
@@ -37,9 +60,37 @@ export function AddRepoServerPathStartStep({
   onOpenCreateStep
 }: AddRepoServerPathStartStepProps): React.JSX.Element {
   const t = useTranslate()
+  const projectGroups = useAppStore((s) => s.projectGroups)
+  const fetchProjectGroups = appStoreActions.fetchProjectGroups
+  const catalogEnvironmentId = directoryEntry
+    ? directoryEntry.runtimeEnvironmentId
+    : (runtimeEnvironmentId ?? undefined)
+  const [loadedGroupCatalog, setLoadedGroupCatalog] = useState<string | null>()
+  const isLoadingGroupCatalog =
+    catalogEnvironmentId !== undefined && loadedGroupCatalog !== catalogEnvironmentId
+  const [groupSelection, setGroupSelection] = useState<{
+    id: string
+    catalogEnvironmentId: typeof catalogEnvironmentId
+  } | null>(null)
   const [browsing, setBrowsing] = useState(initialBrowsing)
-  // Windows picks/Explorer drops arrive prefilled; expose their path immediately.
-  const [pathEntryOpen, setPathEntryOpen] = useState(initialBrowsing || serverPath.trim() !== '')
+  const [pathEntryOpen, setPathEntryOpen] = useState(
+    Boolean(directoryEntry) || initialBrowsing || serverPath.trim() !== ''
+  )
+
+  useEffect(() => {
+    if (!pathEntryOpen || browsing || !isLoadingGroupCatalog) {
+      return
+    }
+    let canceled = false
+    void fetchProjectGroups({ runtimeEnvironmentId: catalogEnvironmentId }).then(() => {
+      if (!canceled) {
+        setLoadedGroupCatalog(catalogEnvironmentId)
+      }
+    })
+    return () => {
+      canceled = true
+    }
+  }, [browsing, catalogEnvironmentId, fetchProjectGroups, isLoadingGroupCatalog, pathEntryOpen])
 
   if (browsing && runtimeEnvironmentId) {
     return (
@@ -156,11 +207,30 @@ export function AddRepoServerPathStartStep({
     )
   }
 
+  const groupCatalog = runtimeTargetForOwnerEnvironment(catalogEnvironmentId ?? null)
+  const joinableGroups =
+    catalogEnvironmentId !== undefined
+      ? projectGroupChoices(
+          projectGroups.filter((group) => projectGroupBelongsToCatalog(group, groupCatalog))
+        )
+      : []
+  const selectedGroup =
+    groupSelection && groupSelection.catalogEnvironmentId === catalogEnvironmentId
+      ? (joinableGroups.find((group) => group.id === groupSelection.id) ?? null)
+      : null
+
+  const canSubmit = Boolean(serverPath.trim()) && !isAddingServerPath
+
   return (
     <>
       <DialogHeader>
         <DialogTitle>
-          {t('auto.components.sidebar.AddRepoServerStartStep.3d0c035483', 'Open host project')}
+          {directoryEntry
+            ? t(
+                'auto.components.sidebar.AddRepoServerStartStep.addProjectFromFolder',
+                'Add Project from Folder'
+              )
+            : t('auto.components.sidebar.AddRepoServerStartStep.3d0c035483', 'Open host project')}
         </DialogTitle>
         <DialogDescription>
           {t(
@@ -183,8 +253,19 @@ export function AddRepoServerPathStartStep({
           <div className="flex gap-2">
             <Input
               id="server-project-path"
+              data-add-repo-initial-focus={directoryEntry ? '' : undefined}
               value={serverPath}
               onChange={(event) => onServerPathChange(event.target.value)}
+              onKeyDown={
+                directoryEntry
+                  ? (event) => {
+                      if (canSubmit && shouldSubmitDirectoryEntryOnEnter(event.nativeEvent)) {
+                        event.preventDefault()
+                        onAddServerPath('git', selectedGroup)
+                      }
+                    }
+                  : undefined
+              }
               placeholder={t(
                 'auto.components.sidebar.AddRepoServerStartStep.92d25420a0',
                 '/home/user/project'
@@ -194,43 +275,82 @@ export function AddRepoServerPathStartStep({
               autoFocus
               spellCheck={false}
             />
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="icon"
-                  className="h-11 w-11 shrink-0"
-                  onClick={() => setBrowsing(true)}
-                  disabled={isAddingServerPath || !runtimeEnvironmentId}
-                  aria-label={t(
+            {!directoryEntry && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-11 w-11 shrink-0"
+                    onClick={() => setBrowsing(true)}
+                    disabled={isAddingServerPath || !runtimeEnvironmentId}
+                    aria-label={t(
+                      'auto.components.sidebar.AddRepoServerStartStep.ac66a3ed2d',
+                      'Browse host filesystem'
+                    )}
+                  >
+                    <FolderOpen className="size-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top" sideOffset={4}>
+                  {t(
                     'auto.components.sidebar.AddRepoServerStartStep.ac66a3ed2d',
                     'Browse host filesystem'
                   )}
-                >
-                  <FolderOpen className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top" sideOffset={4}>
-                {t(
-                  'auto.components.sidebar.AddRepoServerStartStep.ac66a3ed2d',
-                  'Browse host filesystem'
-                )}
-              </TooltipContent>
-            </Tooltip>
+                </TooltipContent>
+              </Tooltip>
+            )}
           </div>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="server-project-group" variant="dialog-muted">
+            {t('auto.components.sidebar.AddRepoServerStartStep.projectGroup', 'Project Group')}
+          </Label>
+          <Select
+            value={selectedGroup?.id ?? NO_PROJECT_GROUP}
+            onValueChange={(id) =>
+              setGroupSelection(id === NO_PROJECT_GROUP ? null : { id, catalogEnvironmentId })
+            }
+            disabled={isAddingServerPath || joinableGroups.length === 0}
+          >
+            <SelectTrigger
+              id="server-project-group"
+              className="w-full"
+              aria-busy={isLoadingGroupCatalog}
+            >
+              <SelectValue>
+                {isLoadingGroupCatalog && joinableGroups.length === 0
+                  ? t(
+                      'auto.components.sidebar.AddRepoServerStartStep.loadingProjectGroups',
+                      'Loading groups…'
+                    )
+                  : undefined}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value={NO_PROJECT_GROUP}>
+                {t('auto.components.sidebar.AddRepoServerStartStep.noProjectGroup', 'No group')}
+              </SelectItem>
+              {joinableGroups.map((group) => (
+                <SelectItem key={group.id} value={group.id}>
+                  {group.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <Button
-            onClick={() => onAddServerPath('git')}
-            disabled={!serverPath.trim() || isAddingServerPath}
+            onClick={() => onAddServerPath('git', selectedGroup)}
+            disabled={!canSubmit}
             className="h-10"
           >
             {t('auto.components.sidebar.AddRepoServerStartStep.8da4d1a5be', 'Add Git Project')}
           </Button>
           <Button
-            onClick={() => onAddServerPath('folder')}
-            disabled={!serverPath.trim() || isAddingServerPath}
+            onClick={() => onAddServerPath('folder', selectedGroup)}
+            disabled={!canSubmit}
             variant="outline"
             className="h-10"
           >

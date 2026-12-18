@@ -45,7 +45,6 @@ import type { FloatingWorkspacePanelState } from '../components/floating-termina
 import type { OnboardingGate } from './startup/use-onboarding-and-feature-tips'
 
 import {
-  AddProjectFromFolderDialog,
   AddRepoDialog,
   ContextualTourOverlay,
   DeleteOldOrcaChatsDialog,
@@ -163,11 +162,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         {activeModal === 'confirm-non-git-folder' ? (
           <ModalBoundary boundaryId="modal.confirm-non-git-folder" resetKey>
             <NonGitFolderDialog />
-          </ModalBoundary>
-        ) : null}
-        {activeModal === 'confirm-add-project-from-folder' ? (
-          <ModalBoundary boundaryId="modal.confirm-add-project-from-folder" resetKey>
-            <AddProjectFromFolderDialog />
           </ModalBoundary>
         ) : null}
         {activeModal === 'project-added' ? (

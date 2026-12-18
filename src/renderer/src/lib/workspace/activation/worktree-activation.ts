@@ -5,6 +5,8 @@ import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 import { useAppStore } from '@/store/index'
 import { activateWebRuntimeSessionWorktree } from '@/runtime/web-session-tabs-sync/actions/web-runtime-worktree-activation'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
+import { setWebRuntimeInitialTerminalCwd } from '@/runtime/web-session-tabs-sync/initial-terminal/web-runtime-initial-terminal-bootstrap'
+import { getLastKnownHostTerminalTabCount } from '@/runtime/web-session-tabs-sync/tracking/tracking-lifecycle'
 import { registerWorktreeActivation } from '@/lib/workspace/activation/worktree-activation-nav-registration'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
@@ -98,6 +100,14 @@ export function activateAndRevealWorktreeWithOutcome(
     opts && 'runtimeEnvironmentId' in opts
       ? (opts.runtimeEnvironmentId ?? null)
       : runtimeEnvironmentIdOrLocalUnlessTwin(postActivationState, wt.id)
+  if (
+    ownerRuntimeEnvironmentId &&
+    opts?.initialCwd &&
+    !Object.hasOwn(postActivationState.tabsByWorktree, worktreeId) &&
+    !getLastKnownHostTerminalTabCount(ownerRuntimeEnvironmentId, worktreeId)
+  ) {
+    setWebRuntimeInitialTerminalCwd(ownerRuntimeEnvironmentId, worktreeId, opts.initialCwd)
+  }
   if (opts?.notifyHostRuntime !== false && isWebRuntimeSessionActive(ownerRuntimeEnvironmentId)) {
     // Why: paired web clients own only local selection, so the desktop host publishes session surfaces without treating it as a nav command.
     void activateWebRuntimeSessionWorktree({

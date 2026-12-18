@@ -28,6 +28,7 @@ import {
   clearAllWebRuntimeWakeTerminalRespawn
 } from '../../hosted-terminals/restoration/web-runtime-wake-terminal-respawn'
 import {
+  clearWebRuntimeInitialTerminalCwd,
   endWebRuntimeInitialTerminalBootstrap,
   clearWebRuntimeInitialTerminalBootstrapsForEnvironment
 } from '../initial-terminal/web-runtime-initial-terminal-bootstrap'
@@ -128,6 +129,7 @@ export function clearWebSessionTabsTrackingForWorktree(
   lastHostTerminalTabCountByWorktree.delete(key)
   sessionTabsInventoryOmissionsByWorktree.delete(key)
   clearWebRuntimeWakeTerminalRespawnForWorktree(worktreeId)
+  clearWebRuntimeInitialTerminalCwd(environmentId, worktreeId)
   endWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)
   clearWebSessionReorderIntentsForWorktree({ environmentId }, worktreeId)
   clearWebSessionCloseIntentsForWorktree({ environmentId }, worktreeId)

@@ -4,7 +4,8 @@ import type { NestedRepoScanResult } from '../../../../../../shared/project/grou
 import type { PausedLocalPathAdd } from '../dialog/add-repo-local-path-batch'
 import {
   defaultProjectGroupNameForPath,
-  type AddRepoDialogStep
+  type AddRepoDialogStep,
+  type AddRepoProjectGroupChoice
 } from '../dialog/add-repo-dialog-types'
 
 export type NestedProjectReporter = (added: PausedLocalPathAdd | null) => void
@@ -18,6 +19,7 @@ export type ShowNestedRepoReviewArgs = {
   inProgress: boolean
   scanId: string | null
   runtimeEnvironmentId?: string | null
+  projectGroup?: AddRepoProjectGroupChoice | null
   /** Settles the add that opened this review with the project it added, or null. */
   reportProject?: NestedProjectReporter
 }
@@ -37,6 +39,7 @@ export function useAddRepoNestedReviewState({
   nestedScan: NestedRepoScanResult | null
   nestedSelectedPaths: Set<string>
   nestedGroupName: string
+  nestedProjectGroup: AddRepoProjectGroupChoice | null
   nestedConnectionId: string | null
   nestedAttemptId: string | null
   nestedRuntimeKind: NestedRepoTelemetryRuntimeKind | null
@@ -58,6 +61,9 @@ export function useAddRepoNestedReviewState({
   const [nestedScan, setNestedScan] = useState<NestedRepoScanResult | null>(null)
   const [nestedSelectedPaths, setNestedSelectedPaths] = useState<Set<string>>(new Set())
   const [nestedGroupName, setNestedGroupName] = useState('')
+  const [nestedProjectGroup, setNestedProjectGroup] = useState<AddRepoProjectGroupChoice | null>(
+    null
+  )
   const [nestedConnectionId, setNestedConnectionId] = useState<string | null>(null)
   const [nestedAttemptId, setNestedAttemptId] = useState<string | null>(null)
   const [nestedRuntimeKind, setNestedRuntimeKind] = useState<NestedRepoTelemetryRuntimeKind | null>(
@@ -93,6 +99,7 @@ export function useAddRepoNestedReviewState({
       setNestedGroupName(
         defaultProjectGroupNameForPath(args.scan.selectedPath || args.selectedPath)
       )
+      setNestedProjectGroup(args.projectGroup ?? null)
       setNestedConnectionId(args.connectionId)
       setNestedAttemptId(args.attemptId)
       setNestedRuntimeKind(args.runtimeKind)
@@ -137,6 +144,7 @@ export function useAddRepoNestedReviewState({
     setNestedScan(null)
     setNestedSelectedPaths(new Set())
     setNestedGroupName('')
+    setNestedProjectGroup(null)
     setNestedConnectionId(null)
     setNestedAttemptId(null)
     setNestedRuntimeKind(null)
@@ -150,6 +158,7 @@ export function useAddRepoNestedReviewState({
     nestedScan,
     nestedSelectedPaths,
     nestedGroupName,
+    nestedProjectGroup,
     nestedConnectionId,
     nestedAttemptId,
     nestedRuntimeKind,

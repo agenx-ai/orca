@@ -18,6 +18,7 @@ import { useTranslate } from '@/i18n/use-translate'
 type AddRepoNestedImportStepProps = {
   scan: NestedRepoScanResult
   groupName: string
+  existingGroupLabel?: string
   selectedPaths: Set<string>
   isAdding: boolean
   scanInProgress: boolean
@@ -32,6 +33,7 @@ type AddRepoNestedImportStepProps = {
 export function AddRepoNestedImportStep({
   scan,
   groupName,
+  existingGroupLabel,
   selectedPaths,
   isAdding,
   scanInProgress,
@@ -50,6 +52,7 @@ export function AddRepoNestedImportStep({
   const [pendingImportMode, setPendingImportMode] = useState<
     'folder' | ProjectGroupImportMode | null
   >(null)
+  const canCreateMultiRepoProject = !isSsh && !existingGroupLabel
   const noRepositoriesSelected = selectedPaths.size === 0
   const showOpenAsFolderSpinner = isAdding && pendingImportMode === 'folder'
   const showSeparateSpinner =
@@ -116,42 +119,56 @@ export function AddRepoNestedImportStep({
         {scanInProgress || scan.truncated || scan.timedOut || scan.stopped ? (
           <NestedRepoScanLimitNotice scan={scan} />
         ) : null}
-        <div className="min-w-0 shrink-0 space-y-1">
-          <p className="text-sm font-medium text-foreground">
+        {existingGroupLabel ? (
+          <p className="shrink-0 break-words text-sm text-muted-foreground">
             {t(
-              'auto.components.sidebar.AddRepoNestedImportStep.multiRepoPromptTitle',
-              'Create a Multi-Repo Project?'
+              'auto.components.sidebar.AddRepoNestedImportStep.existingGroup',
+              'Project group: {{name}}',
+              { name: existingGroupLabel }
             )}
           </p>
-          <p className="text-xs text-muted-foreground">
-            {t(
-              'auto.components.sidebar.AddRepoNestedImportStep.multiRepoPromptDescription',
-              'Recommended when these repositories belong together. Orca creates one project with coordinated multi-repo worktrees and unified Source Control.'
-            )}
-          </p>
-        </div>
-        <div className="min-w-0 shrink-0 space-y-1">
-          <div className="flex shrink-0 items-center gap-1">
-            <Label htmlFor={groupNameInputId} className="text-[11px] text-muted-foreground">
-              {t(
-                'auto.components.sidebar.AddRepoNestedImportStep.projectNameLabel',
-                'Project name'
-              )}
-            </Label>
-          </div>
-          <Input
-            id={groupNameInputId}
-            aria-label={t(
-              'auto.components.sidebar.AddRepoNestedImportStep.projectNameLabel',
-              'Project name'
-            )}
-            value={groupName}
-            onChange={(event) => onGroupNameChange(event.target.value)}
-            disabled={isAdding || scanInProgress}
-            className="h-9 min-w-0"
-            placeholder={folderName}
-          />
-        </div>
+        ) : (
+          <>
+            {canCreateMultiRepoProject ? (
+              <div className="min-w-0 shrink-0 space-y-1">
+                <p className="text-sm font-medium text-foreground">
+                  {t(
+                    'auto.components.sidebar.AddRepoNestedImportStep.multiRepoPromptTitle',
+                    'Create a Multi-Repo Project?'
+                  )}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'auto.components.sidebar.AddRepoNestedImportStep.multiRepoPromptDescription',
+                    'Recommended when these repositories belong together. Orca creates one project with coordinated multi-repo worktrees and unified Source Control.'
+                  )}
+                </p>
+              </div>
+            ) : null}
+            <div className="min-w-0 shrink-0 space-y-1">
+              <div className="flex shrink-0 items-center gap-1">
+                <Label htmlFor={groupNameInputId} className="text-[11px] text-muted-foreground">
+                  {t(
+                    'auto.components.sidebar.AddRepoNestedImportStep.projectNameLabel',
+                    'Project name'
+                  )}
+                </Label>
+              </div>
+              <Input
+                id={groupNameInputId}
+                aria-label={t(
+                  'auto.components.sidebar.AddRepoNestedImportStep.projectNameLabel',
+                  'Project name'
+                )}
+                value={groupName}
+                onChange={(event) => onGroupNameChange(event.target.value)}
+                disabled={isAdding || scanInProgress}
+                className="h-9 min-w-0"
+                placeholder={folderName}
+              />
+            </div>
+          </>
+        )}
         {noRepositoriesSelected ? (
           <p className="shrink-0 text-xs text-muted-foreground">
             {t(
@@ -161,23 +178,25 @@ export function AddRepoNestedImportStep({
           </p>
         ) : null}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={groupInSidebarId}
-              checked={groupSeparatelyInSidebar}
-              onCheckedChange={(checked) => setGroupSeparatelyInSidebar(checked === true)}
-              disabled={isAdding || scanInProgress || noRepositoriesSelected}
-            />
-            <Label htmlFor={groupInSidebarId}>
-              <span className="cursor-pointer text-xs text-muted-foreground">
-                {t(
-                  'auto.components.sidebar.AddRepoNestedImportStep.groupSeparatelyInSidebar',
-                  'Group in sidebar when importing separately'
-                )}
-              </span>
-            </Label>
-          </div>
-          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+          {!existingGroupLabel ? (
+            <div className="flex items-center gap-2">
+              <Checkbox
+                id={groupInSidebarId}
+                checked={groupSeparatelyInSidebar}
+                onCheckedChange={(checked) => setGroupSeparatelyInSidebar(checked === true)}
+                disabled={isAdding || scanInProgress || noRepositoriesSelected}
+              />
+              <Label htmlFor={groupInSidebarId}>
+                <span className="cursor-pointer text-xs text-muted-foreground">
+                  {t(
+                    'auto.components.sidebar.AddRepoNestedImportStep.groupSeparatelyInSidebar',
+                    'Group in sidebar when importing separately'
+                  )}
+                </span>
+              </Label>
+            </div>
+          ) : null}
+          <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-2">
             {noRepositoriesSelected ? (
               <Button
                 onClick={handleOpenAsFolder}
@@ -189,14 +208,24 @@ export function AddRepoNestedImportStep({
               </Button>
             ) : null}
             <Button
-              onClick={() => handleImport(groupSeparatelyInSidebar ? 'group' : 'separate')}
+              onClick={() =>
+                handleImport(existingGroupLabel || groupSeparatelyInSidebar ? 'group' : 'separate')
+              }
               disabled={isAdding || scanInProgress || noRepositoriesSelected}
-              variant={isSsh ? 'default' : 'outline'}
+              variant={canCreateMultiRepoProject ? 'outline' : 'default'}
             >
               {showSeparateSpinner ? <Loader2 className="size-3.5 animate-spin" /> : null}
-              {t('auto.components.sidebar.AddRepoNestedImportStep.aa0247680d', 'Import separately')}
+              {existingGroupLabel
+                ? t(
+                    'auto.components.sidebar.AddRepoNestedImportStep.importIntoGroup',
+                    'Import into group'
+                  )
+                : t(
+                    'auto.components.sidebar.AddRepoNestedImportStep.aa0247680d',
+                    'Import separately'
+                  )}
             </Button>
-            {!isSsh ? (
+            {canCreateMultiRepoProject ? (
               <Button
                 onClick={() => handleImport('project')}
                 disabled={isAdding || scanInProgress || noRepositoriesSelected}
