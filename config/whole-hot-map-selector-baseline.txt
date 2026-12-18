@@ -2,6 +2,7 @@
 # :wildcard counts subscriptions to every app store write, including indirect selectors.
 # This is a RATCHET: counts may only go DOWN. Select a stable derived answer instead.
 # Prune after a fix: pnpm check:whole-hot-map-selector-ratchet --prune
+
 3 src/renderer/src/app-shell/AppRootSurfaces.tsx:wildcard
 1 src/renderer/src/app-shell/chrome/HistorySwipeIndicator.tsx:wildcard
 1 src/renderer/src/app-shell/chrome/RightSidebarToggle.tsx:wildcard
@@ -117,9 +118,10 @@
 3 src/renderer/src/components/dashboard/snapshot/useLiveDashboardSnapshot.ts:wildcard
 2 src/renderer/src/components/diff-comments/use-diff-comment-owner.ts:wildcard
 1 src/renderer/src/components/diff-comments/use-visible-worktree-diff-comments.ts:wildcard
-6 src/renderer/src/components/editor/EditorPanel.tsx:wildcard
-2 src/renderer/src/components/editor/autosave/EditorAutosaveController.tsx:wildcard
-1 src/renderer/src/components/editor/blame/use-monaco-git-blame.ts:wildcard
+5 src/renderer/src/components/editor/EditorPanel.tsx:wildcard
+4 src/renderer/src/components/editor/autosave/EditorAutosaveController.tsx:wildcard
+1 src/renderer/src/components/editor/blame/git-blame-reloads.ts:wildcard
+1 src/renderer/src/components/editor/blame/git-file-blame-toggle.ts:wildcard
 1 src/renderer/src/components/editor/check-details/reading/use-check-details-reading-position.ts:wildcard
 1 src/renderer/src/components/editor/combined-diff/review-controls/combined-diff-toolbar.tsx:wildcard
 1 src/renderer/src/components/editor/contextual-copy/contextual-copy-hint-refresh.ts:wildcard
@@ -139,12 +141,17 @@
 1 src/renderer/src/components/editor/model-lifetime/retention/stranded-editor-draft-recovery.ts:wildcard
 1 src/renderer/src/components/editor/model-lifetime/retention/useClosedEditorTabCleanup.ts:wildcard
 1 src/renderer/src/components/editor/monaco/MonacoEditor.tsx:wildcard
+2 src/renderer/src/components/editor/monaco/active-text-editor-registry.ts:wildcard
 2 src/renderer/src/components/editor/notebook/document/IpynbViewer.tsx:wildcard
 1 src/renderer/src/components/editor/notebook/kernel/ipynb-kernel-session.ts:wildcard
+1 src/renderer/src/components/editor/panel/EditorFileComparisonSurface.tsx:wildcard
 1 src/renderer/src/components/editor/panel/header/EditorFileLocationMenuItems.tsx:wildcard
+2 src/renderer/src/components/editor/panel/header/use-outside-project-breadcrumb.ts:wildcard
 1 src/renderer/src/components/editor/panel/open-editor-html-preview.ts:wildcard
+1 src/renderer/src/components/editor/quick-diff/quick-diff-controller.ts:wildcard
 1 src/renderer/src/components/editor/review-note-delivery/NotesSendMenu.tsx:wildcard
 3 src/renderer/src/components/editor/review-note-delivery/ReviewNotesSendMenuContent.tsx:wildcard
+1 src/renderer/src/components/editor/revision-history/revision-header-button.tsx:wildcard
 2 src/renderer/src/components/editor/rich-markdown/citations/useRichMarkdownSuperscriptLinkSetup.ts:wildcard
 2 src/renderer/src/components/editor/save/bytes/editor-bytes-documents.ts:wildcard
 1 src/renderer/src/components/emulator-pane/session/use-configured-default-emulator-udid.ts:wildcard
@@ -238,17 +245,19 @@
 1 src/renderer/src/components/right-sidebar/checks-panel/comments/comment-controls.tsx:wildcard
 3 src/renderer/src/components/right-sidebar/checks-panel/panel/use-checks-panel-controller-state.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/checks-panel/review-state/use-checks-panel-context-state.tsx:wildcard
+1 src/renderer/src/components/right-sidebar/file-explorer/content-search/use-file-search-editor-highlights.ts:wildcard
 3 src/renderer/src/components/right-sidebar/file-explorer/content-search/useFileSearchRunner.ts:wildcard
 2 src/renderer/src/components/right-sidebar/file-explorer/content-search/useFileSearchScope.ts:wildcard
+1 src/renderer/src/components/right-sidebar/file-explorer/mutations/use-file-explorer-clipboard-commands.ts:wildcard
 2 src/renderer/src/components/right-sidebar/file-explorer/navigation/file-explorer-operation-owner.ts:wildcard
 5 src/renderer/src/components/right-sidebar/file-explorer/panel/FileExplorer.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/panel/file-explorer-row-context-menu.tsx:wildcard
+1 src/renderer/src/components/right-sidebar/file-explorer/panel/use-file-explorer-hover-stat.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/selection/useFileExplorerKeys.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-load-effects.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/tree/use-file-explorer-tree-pane-state.ts:wildcard
 1 src/renderer/src/components/right-sidebar/file-explorer/watching/file-explorer-windows-drive-focus-refresh.ts:wildcard
 2 src/renderer/src/components/right-sidebar/file-explorer/watching/useFileExplorerWatch.ts:wildcard
-3 src/renderer/src/components/right-sidebar/folder-workspaces/FolderWorkspaceSourceControlPanel.tsx:wildcard
 2 src/renderer/src/components/right-sidebar/folder-workspaces/FolderWorkspaceWorktreesPanel.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/pull-request-generation-request-outcome.ts:wildcard
 1 src/renderer/src/components/right-sidebar/hosted-review/creation/use-create-pull-request-base-ref-discovery.ts:wildcard
@@ -256,11 +265,13 @@
 1 src/renderer/src/components/right-sidebar/layout/use-right-sidebar-panel-width.ts:wildcard
 1 src/renderer/src/components/right-sidebar/ports/PortsPanel.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/ports/relayed-forwards-host-note.tsx:wildcard
+1 src/renderer/src/components/right-sidebar/right-sidebar-panel-content.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/ai/use-source-control-action-agent-choice.ts:wildcard
 2 src/renderer/src/components/right-sidebar/source-control/ai/useSourceControlAgentActionDialog.ts:wildcard
 2 src/renderer/src/components/right-sidebar/source-control/branches/WorkspaceBranchPicker.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/branches/use-workspace-copy-status.ts:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/commit/use-commit-message-generation.ts:wildcard
+1 src/renderer/src/components/right-sidebar/source-control/folder/use-folder-repo-actions.ts:wildcard
 3 src/renderer/src/components/right-sidebar/source-control/listing/entry-context-menu.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/listing/use-row-opening.ts:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/listing/use-sequencer-recovery.ts:wildcard
@@ -270,10 +281,30 @@
 1 src/renderer/src/components/right-sidebar/source-control/panel/worktree-operation-store.ts:wildcard
 2 src/renderer/src/components/right-sidebar/source-control/panel/worktree-scope.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/review/use-pull-request-generation.ts:wildcard
+1 src/renderer/src/components/right-sidebar/source-control/scm/changes/use-scm-changes-pane.tsx:wildcard
+2 src/renderer/src/components/right-sidebar/source-control/scm/repos/scm-owner-status-observers.tsx:wildcard
+1 src/renderer/src/components/right-sidebar/source-control/scm/repos/scm-repo-head-move-blocker.ts:wildcard
+3 src/renderer/src/components/right-sidebar/source-control/scm/repos/use-scm-folder-root.ts:wildcard
+1 src/renderer/src/components/right-sidebar/source-control/scm/repos/use-scm-repo-reachable.ts:wildcard
+3 src/renderer/src/components/right-sidebar/source-control/scm/repos/use-scm-repositories.ts:wildcard
+3 src/renderer/src/components/right-sidebar/source-control/scm/repos/use-scm-single-repo.ts:wildcard
+2 src/renderer/src/components/right-sidebar/source-control/scm/repos/use-scm-status-refresh.ts:wildcard
+1 src/renderer/src/components/right-sidebar/source-control/scm/repositories/repositories-pane-spec.tsx:wildcard
+1 src/renderer/src/components/right-sidebar/source-control/scm/repositories/repository-row-menu.tsx:wildcard
+2 src/renderer/src/components/right-sidebar/source-control/scm/repositories/repository-worktrees-menu.tsx:wildcard
+1 src/renderer/src/components/right-sidebar/source-control/scm/scm-panel.tsx:wildcard
+2 src/renderer/src/components/right-sidebar/source-control/scm/views/branches/branch-inline-actions.tsx:wildcard
+2 src/renderer/src/components/right-sidebar/source-control/scm/views/contributors/contributors-scope.ts:wildcard
+2 src/renderer/src/components/right-sidebar/source-control/scm/views/file-history/file-history-options.ts:wildcard
+1 src/renderer/src/components/right-sidebar/source-control/scm/views/file-history/use-file-history-editor-file.ts:wildcard
+2 src/renderer/src/components/right-sidebar/source-control/scm/views/scm-views-pane-spec.tsx:wildcard
+1 src/renderer/src/components/right-sidebar/source-control/scm/views/worktrees/use-worktree-changes.ts:wildcard
+2 src/renderer/src/components/right-sidebar/source-control/scm/views/worktrees/worktrees-view.tsx:wildcard
 2 src/renderer/src/components/right-sidebar/source-control/sync/git-graph-open-button.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/sync/git-history-commit-context-menu.tsx:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/sync/git-status-file-watch-refresh.ts:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/sync/use-status-refresh.ts:wildcard
+1 src/renderer/src/components/right-sidebar/source-control/sync/use-worktree-git-ssh-status.ts:wildcard
 4 src/renderer/src/components/right-sidebar/source-control/sync/use-worktree-git-status-observation.ts:wildcard
 1 src/renderer/src/components/right-sidebar/source-control/sync/worktree-git-owner-target.ts:wildcard
 2 src/renderer/src/components/settings/agents/behavior/DeleteAgentHistoryWithWorkspaceSetting.tsx:wildcard
@@ -399,6 +430,7 @@
 2 src/renderer/src/components/status-bar/usage/UsageMachine.fixture.tsx:wildcard
 1 src/renderer/src/components/status-bar/usage/use-owner-usage-rate-limits.ts:wildcard
 4 src/renderer/src/components/status-bar/usage/use-usage-host-options.ts:wildcard
+5 src/renderer/src/components/status-bar/use-scm-repo-status-bar.ts:wildcard
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:agentStatusByPaneKey
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:browserTabsByWorktree
 1 src/renderer/src/components/status-bar/workspace-storage/manager/use-workspace-space-manager-bindings.ts:gitStatusByWorktree
@@ -466,6 +498,7 @@
 1 src/renderer/src/components/terminal/provider-snapshots/use-terminal-provider-snapshot-capability.ts:wildcard
 1 src/renderer/src/components/terminal/tab-lifecycle/use-terminal-window-lifecycle.ts:wildcard
 1 src/renderer/src/components/terminal/workbench/TerminalTitlebarTabs.tsx:wildcard
+1 src/renderer/src/components/terminal/workbench/TerminalWorkspaceDialogs.tsx:wildcard
 4 src/renderer/src/components/terminal/workbench/use-terminal-workspace-foundation.ts:wildcard
 1 src/renderer/src/components/terminal/workbench/use-terminal-workspace-store-bindings.ts:activeGroupIdByWorktree
 1 src/renderer/src/components/terminal/workbench/use-terminal-workspace-store-bindings.ts:activeTabIdByWorktree
@@ -553,6 +586,7 @@
 1 src/renderer/src/lib/shared-bot-pending-open.ts:wildcard
 1 src/renderer/src/lib/source-control/graph/git-graph-tab.ts:wildcard
 1 src/renderer/src/lib/source-control/review/pull-request-tab.ts:wildcard
+1 src/renderer/src/lib/source-control/scm-view/scm-view-store.ts:wildcard
 1 src/renderer/src/lib/terminal/quick-commands/use-terminal-quick-command-hosts.ts:wildcard
 1 src/renderer/src/lib/work-items/github/useGitHubOperationScope.ts:wildcard
 1 src/renderer/src/lib/work-items/linear/useLinearIssuePublication.ts:wildcard

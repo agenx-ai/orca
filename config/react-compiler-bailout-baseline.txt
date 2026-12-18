@@ -102,7 +102,6 @@
 1 src/renderer/src/components/editor/markdown/navigation/VirtualMarkdownTableOfContents.tsx
 1 src/renderer/src/components/editor/monaco/use-plugin-syntax-language.ts
 1 src/renderer/src/components/editor/notebook/cells/IpynbCellEditor.tsx
-1 src/renderer/src/components/editor/panel/EditorPanelShell.tsx
 1 src/renderer/src/components/editor/panel/header/editor-header-file-rename.ts
 1 src/renderer/src/components/editor/plugin-editors/PluginCustomEditorFrame.tsx
 2 src/renderer/src/components/editor/review-note-delivery/ReviewNotesSendMenuContent.tsx
@@ -289,6 +288,7 @@
 1 src/renderer/src/components/right-sidebar/ports/host-scoped-ports-panel.tsx
 1 src/renderer/src/components/right-sidebar/source-control/ai/text-generation-dialog.tsx
 2 src/renderer/src/components/right-sidebar/source-control/commit/recovery-notice.tsx
+2 src/renderer/src/components/right-sidebar/source-control/folder/use-folder-repos.ts # render-time knownRepoPaths/runRef writes; an effect would let watch and queued rescan callbacks read stale values
 2 src/renderer/src/components/right-sidebar/source-control/listing/use-file-projection.ts
 2 src/renderer/src/components/right-sidebar/source-control/listing/use-worktree-context.ts
 1 src/renderer/src/components/right-sidebar/source-control/panel/branch-line-total-chip.tsx
@@ -382,7 +382,6 @@
 2 src/renderer/src/components/shared/useDaemonActions.tsx
 15 src/renderer/src/components/sidebar/project-admission/create/useCreateProjectDefaults.ts
 2 src/renderer/src/components/sidebar/project-admission/create/useCreateRepo.ts
-3 src/renderer/src/components/sidebar/project-admission/dialog/AddProjectFromFolderDialog.tsx
 2 src/renderer/src/components/sidebar/project-admission/dialog/useAddRepoCloneFlow.ts
 1 src/renderer/src/components/sidebar/project-admission/host-selection/use-add-repo-wsl-host-paths.ts
 2 src/renderer/src/components/sidebar/setup-script-prompts/useRenderedSetupScriptPromptState.ts

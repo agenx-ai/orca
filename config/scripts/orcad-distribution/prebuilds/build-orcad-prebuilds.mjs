@@ -30,6 +30,7 @@ import {
   findSlotProblems,
   highestGlibcNeed,
   isCompatSlot,
+  LINUX_PROVIDER_EXEC_MODE,
   mergeManifest,
   readManifest,
   sha256Of,
@@ -335,6 +336,7 @@ async function build() {
       libc,
       glibc,
       napi: SLOT_NAPI_VERSION,
+      ...(process.platform === 'linux' ? { providerExecMode: LINUX_PROVIDER_EXEC_MODE } : {}),
       files
     }
   })

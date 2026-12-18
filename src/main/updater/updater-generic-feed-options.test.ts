@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { createRequire } from 'node:module'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { getGenericUpdateFeedOptions } from './updater-generic-feed-options'
 import {
@@ -12,7 +13,7 @@ const { netRequestMock } = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({ net: { fetch: vi.fn(), request: netRequestMock } }))
 
-const FEED_URL = 'https://github.com/stablyai/orca/releases/download/v1.4.306'
+const FEED_URL = 'https://github.com/agenx-ai/orca/releases/download/v1.4.306'
 
 describe('Windows bridge updater feed and readiness', () => {
   beforeEach(() => {
@@ -103,6 +104,63 @@ describe('Windows bridge updater feed and readiness', () => {
     })
   })
 
+  it('reads the same release version through latest.yml for old Windows clients and stable.yml for new ones', async () => {
+    const require = createRequire(import.meta.url)
+    const { GenericProvider } = require('electron-updater/out/providers/GenericProvider')
+    const version = '1.4.310-folder.1'
+    const sha512 = 'c2hhNTEyLXRlc3Q='
+    const manifest = [
+      `version: ${version}`,
+      'files:',
+      '  - url: orca-windows-setup.exe',
+      `    sha512: ${sha512}`,
+      '    size: 42',
+      'path: orca-windows-setup.exe',
+      `sha512: ${sha512}`,
+      ''
+    ].join('\n')
+    const feedUrl = `https://github.com/agenx-ai/orca/releases/download/v${version}`
+    const readWith = async (configuration: { channel?: string }) => {
+      const requested: string[] = []
+      const executor = {
+        request: async (options: {
+          protocol: string
+          hostname: string
+          port?: string
+          path: string
+        }) => {
+          requested.push(
+            `${options.protocol}//${options.hostname}${options.port ? `:${options.port}` : ''}${options.path}`
+          )
+          return manifest
+        }
+      }
+      const provider = new GenericProvider(
+        { provider: 'generic', url: feedUrl, useMultipleRangeRequest: false, ...configuration },
+        { channel: undefined, isAddNoCacheQuery: false },
+        { isUseMultipleRangeRequest: false, platform: 'win32', executor }
+      )
+      const info = await provider.getLatestVersion()
+      const files = provider.resolveFiles(info)
+      return {
+        requested,
+        version: info.version,
+        urls: files.map((file: { url: URL }) => file.url.href)
+      }
+    }
+
+    const oldClient = await readWith({})
+    const newFeed = getGenericUpdateFeedOptions(feedUrl, { platform: 'win32', arch: 'x64' })
+    const newClient = await readWith({ channel: newFeed.channel })
+
+    expect(oldClient.requested).toEqual([`${feedUrl}/latest.yml`])
+    expect(newClient.requested).toEqual([`${feedUrl}/stable.yml`])
+    expect(oldClient.version).toBe(version)
+    expect(newClient.version).toBe(version)
+    expect(oldClient.urls).toEqual([`${feedUrl}/orca-windows-setup.exe`])
+    expect(newClient.urls).toEqual(oldClient.urls)
+  })
+
   it('classifies missing stable*.yml errors identically to latest*.yml errors', () => {
     for (const manifest of ['stable.yml', 'stable-arm64.yml', 'latest.yml', 'latest-arm64.yml']) {
       expect(isGitHubReleaseTransitionFailure(`http error 404 for ${manifest}`)).toBe(true)
@@ -134,8 +192,8 @@ describe('Windows bridge updater feed and readiness', () => {
       probeRemoteServerTagReadiness('v1.4.306', { hostPlatform: 'win32' })
     ).resolves.toEqual({ readiness: 'ready', daemonProtocolVersion: null })
     expect(probedUrls.sort()).toEqual([
-      'https://github.com/stablyai/orca/releases/download/v1.4.306/stable-arm64.yml',
-      'https://github.com/stablyai/orca/releases/download/v1.4.306/stable.yml'
+      'https://github.com/agenx-ai/orca/releases/download/v1.4.306/stable-arm64.yml',
+      'https://github.com/agenx-ai/orca/releases/download/v1.4.306/stable.yml'
     ])
   })
 })
