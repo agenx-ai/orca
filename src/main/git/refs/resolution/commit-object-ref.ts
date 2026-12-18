@@ -18,3 +18,20 @@ export async function hasCommitObjectViaGitExec(gitExec: GitExec, ref: string): 
     return false
   }
 }
+
+/** Accept `oid` only when Git resolves it to exactly that commit: no abbreviations, refs or tag objects. */
+export async function requireExactCommitId(
+  gitExec: (args: string[]) => Promise<{ stdout: string }>,
+  oid: string
+): Promise<string> {
+  const resolved = isFullGitObjectId(oid)
+    ? await gitExec(['rev-parse', '--verify', '--quiet', `${oid}^{commit}`]).then(
+        ({ stdout }) => stdout.trim(),
+        () => ''
+      )
+    : ''
+  if (!resolved || resolved !== oid.toLowerCase()) {
+    throw new Error('Expected the full id of a commit in this repository.')
+  }
+  return resolved
+}

@@ -12,20 +12,25 @@ import {
   gitOptionsForWorktree
 } from '../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
+import { getCachedGitCurrentUser } from './git-current-user'
 
 export async function getHistory(
   worktreePath: string,
   options: GitHistoryOptions & GitRuntimeOptions = {}
 ): Promise<GitHistoryResult> {
-  return loadGitHistoryFromExecutor(
-    (args, cwd, stdin) =>
-      gitExecFileAsync(args, {
-        ...gitOptionsForWorktree(cwd, options),
-        ...(stdin !== undefined ? { stdin } : {})
-      }),
-    worktreePath,
-    options
-  )
+  const [history, currentUser] = await Promise.all([
+    loadGitHistoryFromExecutor(
+      (args, cwd, stdin) =>
+        gitExecFileAsync(args, {
+          ...gitOptionsForWorktree(cwd, options),
+          ...(stdin !== undefined ? { stdin } : {})
+        }),
+      worktreePath,
+      options
+    ),
+    getCachedGitCurrentUser(worktreePath, options)
+  ])
+  return currentUser ? { ...history, currentUser } : history
 }
 
 export async function getHistoryRefs(
