@@ -8,7 +8,7 @@ vi.mock('../../network/http-client', () => ({
 import { fetchReleaseFeedTags } from './updater-release-feed-fetch'
 
 const ENTRY =
-  '<entry><updated>2026-12-01T10:00:00Z</updated><link href="https://github.com/stablyai/orca/releases/tag/v1.4.300"/></entry>'
+  '<entry><updated>2026-12-01T10:00:00Z</updated><link href="https://github.com/agenx-ai/orca/releases/tag/v1.4.300"/></entry>'
 const encoder = new TextEncoder()
 
 const FEED = ['<feed>', ENTRY, '</feed>']
@@ -110,6 +110,20 @@ describe('fetchReleaseFeedTags', () => {
     await vi.advanceTimersByTimeAsync(1_000)
     await expect(result).resolves.toEqual(PARSED)
     expect(mainHttpFetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores upstream repository entries even when they carry a higher version', async () => {
+    const body = [
+      '<feed>',
+      '<entry><updated>2026-12-02T10:00:00Z</updated><link href="https://github.com/stablyai/orca/releases/tag/v9.9.9"/></entry>',
+      ENTRY,
+      '<entry><updated>2026-12-03T10:00:00Z</updated><link href="https://github.com/stablyai/orca/releases/tag/v1.4.400"/></entry>',
+      '</feed>'
+    ].join('')
+    mainHttpFetchMock.mockImplementation(feedResponse([body], 100, 100))
+    const result = fetchReleaseFeedTags()
+    await vi.advanceTimersByTimeAsync(1_000)
+    await expect(result).resolves.toEqual(PARSED)
   })
 
   it('does not retry a client error and releases its body', async () => {

@@ -264,6 +264,9 @@ importers:
       ssh2:
         specifier: ^1.17.0
         version: 1.17.0(patch_hash=def1408158978a9387f38303972030c1962519b7ce563dbf4ca376deb3a308bf)
+      string-width:
+        specifier: 8.2.1
+        version: 8.2.1
       tweetnacl:
         specifier: ^1.0.3
         version: 1.0.3
@@ -487,6 +490,9 @@ importers:
       electron-vite:
         specifier: ^6.0.0
         version: 6.0.0(@swc/core@1.16.22)(electron@45.6.1(supports-color@7.2.0))(supports-color@7.2.0)(vite@8.4.2(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      emojibase-data:
+        specifier: 17.0.0
+        version: 17.0.0(emojibase@17.0.0)
       es-module-lexer:
         specifier: 2.3.2
         version: 2.3.2
@@ -5266,6 +5272,19 @@ packages:
 
   emoji-regex@8.0.0:
     resolution: {integrity: sha512-MSjYzcWNOA0ewAHpz0MxpYFvwg6yjy1NG3xteoqz644VCo/RPgnr1/GGt+ic3iJTzQ8Eu3TdM14SawnVUmGE6A==}
+
+  emojibase-data@17.0.0:
+    resolution: {integrity: sha512-Yvgb5AWoHViHV/gq1qr5ZAarcBip+B27/ZLRsUJkbgAEaLlZ/fof9g882LTpmEpyhBNEC0m2SEmItljHsTygjA==}
+    peerDependencies:
+      '@types/emojibase': '*'
+      emojibase: '*'
+    peerDependenciesMeta:
+      '@types/emojibase':
+        optional: true
+
+  emojibase@17.0.0:
+    resolution: {integrity: sha512-bXdpf4HPY3p41zK5swVKZdC/VynsMZ4LoLxdYDE+GucqkFwzcM1GVc4ODfYAlwoKaf2U2oNNUoOO78N96ovpBA==}
+    engines: {node: '>=18.12.0'}
 
   encodeurl@2.0.0:
     resolution: {integrity: sha512-Q0n9HRi4m6JuGIV1eFlmvJB7ZEVxu93IrMyiMsGC0lrMJMWzRgx6WGquyfQgZVb31vhGgXnfmPNNXmxnOkRBrg==}
@@ -11628,6 +11647,12 @@ snapshots:
   emoji-regex@10.6.0: {}
 
   emoji-regex@8.0.0: {}
+
+  emojibase-data@17.0.0(emojibase@17.0.0):
+    dependencies:
+      emojibase: 17.0.0
+
+  emojibase@17.0.0: {}
 
   encodeurl@2.0.0: {}
 

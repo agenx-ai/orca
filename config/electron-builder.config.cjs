@@ -158,6 +158,12 @@ const isMacAdhoc = process.env.ORCA_MAC_ADHOC === '1'
 const isWinHourly = process.env.ORCA_WIN_HOURLY === '1'
 const isWinAdhoc = process.env.ORCA_WIN_ADHOC === '1'
 const isWinDevChannel = isWinHourly || isWinAdhoc
+// The signed release and signing rehearsal lanes both use the NSIS uninstaller relay.
+const isSignedWindowsRelease =
+  !isWinDevChannel &&
+  Boolean(
+    process.env.ORCA_WIN_UNINSTALLER_EXPORT_PATH || process.env.ORCA_WIN_UNINSTALLER_SIGNED_PATH
+  )
 const isLinuxHourly = process.env.ORCA_LINUX_HOURLY === '1'
 const isLinuxAdhoc = process.env.ORCA_LINUX_ADHOC === '1'
 const isLinuxDevChannel = isLinuxHourly || isLinuxAdhoc
@@ -182,8 +188,6 @@ const extraMetadata = buildElectronBuilderExtraMetadata({
   versionOverride: devChannelBuildVersion ?? localBuildVersion,
   packageVersion: rootPackageVersion
 })
-// Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
-const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
 const appId = 'com.stablyai.orca'
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
@@ -862,14 +866,13 @@ module.exports = {
   },
   win: {
     executableName: 'Orca',
-    // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
-    // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
+    // The fork's unsigned builds omit publisherName so the updater accepts unsigned installers.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
     signtoolOptions: {
       sign: signWindowsUninstallerViaSignPath,
-      ...(isWinDevChannel ? {} : { publisherName: WINDOWS_RELEASE_PUBLISHER_NAMES })
+      ...(isSignedWindowsRelease ? { publisherName: WINDOWS_RELEASE_PUBLISHER_NAMES } : {})
     },
-    ...(isWinDevChannel ? { verifyUpdateCodeSignature: false } : {}),
+    ...(isSignedWindowsRelease ? {} : { verifyUpdateCodeSignature: false }),
     extraResources: [
       ...commonExtraResources,
       ...createPlatformRustHelperResources('win32'),
@@ -1128,10 +1131,12 @@ module.exports = {
   npmRebuild: true,
   publish: {
     provider: 'github',
-    owner: 'stablyai',
-    repo: devChannelRepo ?? 'orca',
-    // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
-    releaseType: devChannelRepo ? 'prerelease' : 'draft',
+    // The fork owns its update feed: clients built here must install newer builds from
+    // agenx-ai/orca only, never from the upstream stablyai/orca feed.
+    owner: 'agenx-ai',
+    repo: 'orca',
+    // Published like a normal release so public clients resolve it through releases/latest.
+    releaseType: 'release',
     ...getWindowsUpdateChannelPublishOptions()
   }
 }

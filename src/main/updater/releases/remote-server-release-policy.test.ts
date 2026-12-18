@@ -191,6 +191,62 @@ describe('resolveRemoteServerReleaseTarget', () => {
     expect(fetchLatestStableTag).toHaveBeenCalledTimes(1)
   })
 
+  it('uses the actual fork /releases/latest redirect when Atom fails and excludes -folder.N', async () => {
+    const redirectTo = (redirectUrl: string): void => {
+      netRequestMock.mockImplementation(() => {
+        const request = Object.assign(new EventEmitter(), { abort: () => {}, end: () => {} })
+        queueMicrotask(() => request.emit('redirect', 302, 'GET', redirectUrl))
+        return request
+      })
+    }
+    const baseDeps = {
+      fetchReleaseTags: async () => ({
+        tags: [],
+        state: 'unavailable' as const,
+        unavailableReason: 'feed' as const
+      })
+    }
+    const target = {
+      currentVersion: '1.4.309',
+      hostPlatform: 'win32' as const,
+      installMode: 'interactive' as const
+    }
+    const policy = {
+      teamPolicy: { orgIds: ['org'], updateChannel: 'stable' as const },
+      emergencyFloor: null,
+      memberChannel: null,
+      getUpdateDelayDays: () => 0
+    }
+    const probeTagReadiness = vi.fn(async () => ({
+      readiness: 'ready' as const,
+      daemonProtocolVersion: null
+    }))
+
+    redirectTo('https://github.com/agenx-ai/orca/releases/tag/v1.4.310')
+    await expect(
+      resolveRemoteServerReleaseTarget(target, {}, policy, { ...baseDeps, probeTagReadiness })
+    ).resolves.toEqual({ kind: 'target', targetTag: 'v1.4.310', delayedUpdate: null })
+    expect(netRequestMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        method: 'HEAD',
+        url: 'https://github.com/agenx-ai/orca/releases/latest'
+      })
+    )
+    expect(probeTagReadiness).toHaveBeenCalledWith(
+      'v1.4.310',
+      expect.objectContaining({ hostPlatform: 'win32' }),
+      undefined
+    )
+
+    netRequestMock.mockClear()
+    probeTagReadiness.mockClear()
+    redirectTo('https://github.com/agenx-ai/orca/releases/tag/v1.4.310-folder.1')
+    await expect(
+      resolveRemoteServerReleaseTarget(target, {}, policy, { ...baseDeps, probeTagReadiness })
+    ).resolves.toEqual({ kind: 'unavailable' })
+    expect(probeTagReadiness).not.toHaveBeenCalled()
+  })
+
   it('refuses immediately when disableUpdates is active unless emergency floor applies', async () => {
     const fetchReleaseTags = vi.fn(async () => ({ tags: ['v2.1.0'], state: 'ready' as const }))
     const disabled = await resolveRemoteServerReleaseTarget(
@@ -322,7 +378,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
                 'redirect',
                 302,
                 'HEAD',
-                `https://github.com/stablyai/orca/releases/tag/${tag}`
+                `https://github.com/agenx-ai/orca/releases/tag/${tag}`
               )
             })
           }
@@ -403,7 +459,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
   it('returns unavailable when REST history fails under a floor or unsettled delay instead of not-available', async () => {
     const atomFeed = (tag: string, updatedIso: string) =>
       new Response(
-        `<feed><entry><link href="https://github.com/stablyai/orca/releases/tag/${tag}"/><updated>${updatedIso}</updated></entry></feed>`,
+        `<feed><entry><link href="https://github.com/agenx-ai/orca/releases/tag/${tag}"/><updated>${updatedIso}</updated></entry></feed>`,
         { status: 200 }
       )
     const stubRest503 = (tag: string, updatedIso: string): void => {
