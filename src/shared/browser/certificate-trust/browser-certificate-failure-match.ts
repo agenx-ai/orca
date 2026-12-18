@@ -3,7 +3,10 @@ import type {
   BrowserCertificateProceedFailureReason,
   BrowserLoadError
 } from '../workspaces/browser-workspace-types'
-import { normalizeCertificateError } from './browser-certificate-errors'
+import {
+  isProceedableCertificateError,
+  normalizeCertificateError
+} from './browser-certificate-errors'
 
 /** The host's certificate challenge when it is the one this failure shows and can be proceeded past; desktop and phone share the rule. */
 export function matchBrowserCertificateFailure(args: {
@@ -25,7 +28,7 @@ export function matchBrowserCertificateFailure(args: {
     !certificateFailure?.canProceed ||
     !expectedBrowserPageId ||
     certificateFailure.browserPageId !== expectedBrowserPageId ||
-    certificateFailure.errorCode !== -202 ||
+    !isProceedableCertificateError(certificateFailure.error, certificateFailure.errorCode) ||
     !errorMatchesChallenge
   ) {
     return null
