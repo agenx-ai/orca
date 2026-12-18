@@ -43,6 +43,10 @@ import {
   type FloatingWorkspacePanelState
 } from './components/floating-terminal/workspace/use-floating-workspace-panel'
 import { useGlobalKeybindings } from './hooks/app-commands/use-global-keybindings'
+import { useFileSearchStepShortcuts } from './components/right-sidebar/file-explorer/content-search/use-file-search-step-shortcuts'
+import { useCommandPaletteShortcut } from './components/command-palette/use-command-palette-shortcut'
+import { useQuickOpenShortcut } from './components/file-actions/quick-open/use-quick-open-shortcut'
+import { CommandPaletteHost } from './components/command-palette/CommandPaletteHost'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'
@@ -77,6 +81,9 @@ function AppGlobalKeybindings({
   layout: AppChromeLayout
   floatingWorkspace: FloatingWorkspacePanelState
 }): null {
+  useFileSearchStepShortcuts()
+  useCommandPaletteShortcut()
+  useQuickOpenShortcut()
   useGlobalKeybindings({ layout, floatingWorkspace })
   return null
 }
@@ -196,6 +203,7 @@ function App(): React.JSX.Element {
             <PlainSshTerminalPanels />
             <PluginShotReplayMount />
             <PluginUpdateReviewHost />
+            <CommandPaletteHost />
           </>
         )}
         {createPortal(

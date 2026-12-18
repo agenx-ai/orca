@@ -166,9 +166,13 @@ describe('App global keybindings behind ManagedSignInGate', () => {
     keybindingMountSpy.mockClear()
     keybindingUnmountSpy.mockClear()
     mountOrder.length = 0
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub only supplies window.api.orcaProfiles.initialManagedDevice read by App.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub supplies only the managed-device flag and command palette subscription.
     window.api = {
       ...originalApi,
+      ui: {
+        ...originalApi?.ui,
+        onOpenCommandPalette: () => () => {}
+      },
       orcaProfiles: {
         ...originalApi?.orcaProfiles,
         initialManagedDevice: true
