@@ -13,14 +13,14 @@ import {
   pluginEvent,
   pluginOutcomeResponse,
   pluginRequest,
-  normalizePluginErrorCode,
   readPluginEnvelope,
   type PluginEnvelope
 } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginWorkerHandle, StartPluginWorkerOptions } from './plugin-host-process-types'
 import {
-  requestError,
+  rejectPluginWorkerRequests,
   sendPluginWorkerRequest,
+  settlePluginWorkerRequest,
   type PendingCall,
   type PluginWorkerRequestChannel
 } from './plugin-worker-requests'
@@ -69,6 +69,7 @@ export async function startPluginWorker(
   pipePluginWorkerOutput(child.stderr, 'error', log)
   workerEnv.attachPluginWorkerWatchdogPipe(child)
 
+  const lifetime = new AbortController()
   const pendingCommands = new Map<number, PendingCall>()
   const exitCallbacks: ((code: number | null) => void)[] = []
   // One id space for host → worker requests: commands and event deliveries share `res`.
@@ -87,8 +88,10 @@ export async function startPluginWorker(
   const events = createPluginWorkerEventWindow({
     timeoutMs: eventTimeoutMs,
     nextId: () => nextId++,
-    send: (id, event, payload) =>
-      sendToChild(pluginRequest(id, WORKER_METHODS.deliverEvent, { event, payload })),
+    send: (id, event, payload) => {
+      lastActivityAt = Date.now()
+      sendToChild(pluginRequest(id, WORKER_METHODS.deliverEvent, { event, payload }))
+    },
     kill: (reason) => {
       log('error', `${tag} ${reason}`)
       child.kill('SIGKILL')
@@ -96,15 +99,12 @@ export async function startPluginWorker(
   })
 
   function rejectAllPending(reason: string): void {
-    for (const [callId, entry] of pendingCommands) {
-      clearTimeout(entry.timer)
-      pendingCommands.delete(callId)
-      entry.reject(requestError('unavailable', reason))
-    }
+    rejectPluginWorkerRequests(pendingCommands, reason)
     events.clear()
   }
 
   child.on('exit', (code) => {
+    lifetime.abort()
     exited = true
     exitCode = code
     rejectAllPending(`${tag} worker exited before responding`)
@@ -113,6 +113,7 @@ export async function startPluginWorker(
     }
   })
   child.on('disconnect', () => {
+    lifetime.abort()
     // IPC may close while the worker remains alive; kill it to enter normal supervision.
     rejectAllPending(`${tag} worker disconnected before responding`)
     if (!exited) {
@@ -128,6 +129,7 @@ export async function startPluginWorker(
     }, readyTimeoutMs)
     function fail(error: Error): void {
       if (!settled) {
+        lifetime.abort()
         settled = true
         clearTimeout(timer)
         options.signal?.removeEventListener('abort', onAbort)
@@ -140,6 +142,7 @@ export async function startPluginWorker(
     }
     options.signal?.addEventListener('abort', onAbort, { once: true })
     child.on('error', (error) => {
+      lifetime.abort()
       const failure = new Error(`${tag} worker process error: ${error.message}`)
       fail(failure)
       child.kill('SIGKILL')
@@ -156,32 +159,23 @@ export async function startPluginWorker(
         return
       }
       switch (message.kind) {
-        case 'res': {
+        case 'res':
           lastActivityAt = Date.now()
-          const entry = pendingCommands.get(message.id)
-          if (events.settle(message.id) || !entry) {
-            return
-          }
-          clearTimeout(entry.timer)
-          pendingCommands.delete(message.id)
-          if (message.error) {
-            const code = normalizePluginErrorCode(message.error.code)
-            entry.reject(requestError(code, message.error.message || 'plugin command failed'))
-          } else {
-            entry.resolve(message.result)
+          if (!events.settle(message.id)) {
+            settlePluginWorkerRequest(pendingCommands, message)
           }
           return
-        }
         case 'req': {
           lastActivityAt = Date.now()
-          const { id } = message
-          const signal = inFlightHostCalls.start(id)
-          void options.executeHostCall(message.method, message.params, signal).then((outcome) => {
-            lastActivityAt = Date.now()
-            if (inFlightHostCalls.finish(id)) {
-              sendToChild(pluginOutcomeResponse(id, outcome))
-            }
-          })
+          const signal = inFlightHostCalls.start(message.id)
+          void options
+            .executeHostCall(message.method, message.params, signal, lifetime.signal)
+            .then((outcome) => {
+              lastActivityAt = Date.now()
+              if (inFlightHostCalls.finish(message.id)) {
+                sendToChild(pluginOutcomeResponse(message.id, outcome))
+              }
+            })
           return
         }
         case 'cancel':
@@ -276,6 +270,11 @@ export async function startPluginWorker(
       lastActivityAt = Date.now()
       events.deliver(event, payload)
     },
+    deliverFileWatchEvent(payload, delivery) {
+      if (!lifetime.signal.aborted) {
+        events.deliverFile(payload, delivery)
+      }
+    },
     lastActivityAt: () => lastActivityAt,
     inFlightCount: () => pendingCommands.size + events.inFlightCount(),
     async dispose() {
@@ -283,6 +282,7 @@ export async function startPluginWorker(
         return
       }
       disposed = true
+      lifetime.abort()
       events.clear()
       if (exited) {
         return

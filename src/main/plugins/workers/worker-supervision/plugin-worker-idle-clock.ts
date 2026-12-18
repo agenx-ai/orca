@@ -20,7 +20,8 @@ export class PluginWorkerIdleClock {
   /** Records a sweep at `now` and returns the workers idle for a full reap window. */
   idleWorkers<T extends ReapableWorker>(
     workers: ReadonlyMap<string, T>,
-    now: number
+    now: number,
+    hasLiveSubscriptions?: (pluginKey: string) => boolean
   ): [string, T][] {
     // Why: a sweep gap well past the interval means the machine slept, and
     // worker timers slept with it, so that wall-clock time isn't idleness.
@@ -29,8 +30,9 @@ export class PluginWorkerIdleClock {
     }
     this.lastSweepAt = now
     return [...workers].filter(
-      ([, worker]) =>
+      ([key, worker]) =>
         !worker.spec.keepWarm &&
+        !hasLiveSubscriptions?.(key) &&
         worker.handle.inFlightCount() === 0 &&
         now - Math.max(worker.handle.lastActivityAt(), this.windowStartAt) > this.idleReapMs
     )

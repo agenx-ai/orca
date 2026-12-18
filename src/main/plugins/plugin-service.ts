@@ -59,7 +59,7 @@ export class PluginService {
   readonly contentPacks: ReturnType<typeof createPluginContentPacks>
   readonly panels: LazyPluginPanelController
   readonly panelBridge: LazyPluginPanelBridge
-  private readonly hostCall: PluginServiceHostCall
+  readonly executeHostCall: PluginServiceHostCall
   private readonly changeListeners = new Set<(event: PluginChangeEvent) => void>()
   private readonly discovery = new PluginDiscoveryTracker()
   private readonly housekeeping = new PluginServiceHousekeeping()
@@ -83,19 +83,20 @@ export class PluginService {
     const resolveApproved = (pluginKey: string, allowRefreshPause = false) =>
       this.findApprovedPlugin(pluginKey, allowRefreshPause)
     this.panelBridge = new LazyPluginPanelBridge({
-      findApprovedPlugin: (pluginKey) => resolveApproved(pluginKey),
+      findApprovedPlugin: resolveApproved,
       grantedCapabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
       ensureWorker: (plugin) => this.workerController.ensure(plugin),
       runningWorker: (pluginKey) => this.workerController.runningHandle(pluginKey),
       log: (pluginKey) => this.installed.captureLog(pluginKey, 'warn'),
       runtimeDelegate: () => this.runtimeDelegate
     })
-    this.hostCall = createPluginServiceHostCall((pluginKey, caller) =>
+    this.executeHostCall = createPluginServiceHostCall((pluginKey, caller) =>
       resolvePluginServiceHostCallPolicy({
         pluginKey,
         caller,
         findApprovedPlugin: resolveApproved,
         runtimeDelegate: this.runtimeDelegate,
+        workspaceFileWatches: this.workerController.workspaceFileWatches,
         pluginsDataDir: getPluginsDataDir(this.options.userDataPath),
         desktop: this.options.getDesktopFrameServices?.(),
         panels: pluginPanelBridgeServices(this.panelBridge),
@@ -107,13 +108,13 @@ export class PluginService {
     this.panels = new LazyPluginPanelController({
       resolveApprovedPlugin: resolveApproved,
       contentVerifier: this.contentVerifier,
-      executeHostCall: (pluginKey, method, params, surface, caller) =>
-        this.executeHostCall(pluginKey, method, params, surface, caller),
+      executeHostCall: this.executeHostCall,
       log: (pluginKey) => this.installed.captureLog(pluginKey, 'error'),
       onSessionClosed: (panelId) => this.panelBridge.close(panelId)
     })
     this.workerController = new LazyPluginWorkerController({
       entryPath: options.hostEntryPath ?? '',
+      findApprovedPlugin: resolveApproved,
       maxActive: options.maxActiveWorkers,
       idleReapMs: options.idleReapMs,
       workerFactory: options.workerFactory,
@@ -121,8 +122,8 @@ export class PluginService {
       capabilities: (pluginKey) => this.getGrantedCapabilities(pluginKey),
       isCurrentApproved: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey)),
       isApprovalKept: (spec) => isApprovedWorkerSpec(spec, resolveApproved(spec.pluginKey, true)),
-      executeHostCall: (pluginKey, method, params, signal) =>
-        this.executeHostCall(pluginKey, method, params, 'worker', signal ? { signal } : undefined),
+      executeHostCall: (pluginKey, method, params, signal, workerLifetime) =>
+        this.executeHostCall(pluginKey, method, params, 'worker', { signal, workerLifetime }),
       onPanelPost: (pluginKey, post) => this.panelBridge.onWorkerPost(pluginKey, post),
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
       onStateChanged: () => this.notifyChanged(false)
@@ -281,10 +282,6 @@ export class PluginService {
     const plugin = this.findApprovedPlugin(pluginKey)
     return plugin ? capabilityKinds(plugin.manifest.capabilities) : null
   }
-
-  readonly executeHostCall = (
-    ...args: Parameters<PluginServiceHostCall>
-  ): ReturnType<PluginServiceHostCall> => this.hostCall(...args)
 
   invokeCommand(pluginKey: string, commandId: string, args?: unknown, startBy?: number) {
     const [plugin, workers] = [this.findApprovedPlugin(pluginKey), this.workerController]

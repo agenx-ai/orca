@@ -1,7 +1,8 @@
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type {
   AppThemeSlotSelection,
-  CodeEditorThemeChoice
+  CodeEditorThemeChoice,
+  IconThemeSelection
 } from './plugin-appearance-settings-types'
 import type { TerminalPluginPalette } from '../../terminal-themes/terminal-color-overrides'
 import {
@@ -23,6 +24,9 @@ type PluginThemeSettings = Pick<
 
 /** The app theme slot value that paints Orca from the active terminal theme's colors. */
 export const MATCH_TERMINAL_APP_THEME = 'match-terminal' satisfies AppThemeSlotSelection
+
+/** The icon theme value that uses built-in monochrome line icons instead of colored file icons. */
+export const MONOCHROME_ICON_THEME = 'monochrome' satisfies IconThemeSelection
 
 /** The setting that holds the app theme for one light/dark mode. */
 export function pluginAppThemeSlotUpdate(
@@ -77,6 +81,10 @@ function appThemeSlot(value: unknown): AppThemeSlotSelection | null {
   return value === MATCH_TERMINAL_APP_THEME ? MATCH_TERMINAL_APP_THEME : contentId(value)
 }
 
+function iconThemeSelection(value: unknown): IconThemeSelection | null {
+  return value === MONOCHROME_ICON_THEME ? MONOCHROME_ICON_THEME : contentId(value)
+}
+
 /** Unvalidated plugin theme keys as a settings write or load carries them. */
 export type PluginThemeSettingsInput = { [Key in keyof PluginThemeSettings]?: unknown }
 
@@ -101,7 +109,7 @@ export function normalizePluginThemeSettings(
     result.editorThemeDark = editorThemeChoice(input.editorThemeDark)
   }
   if ('pluginIconTheme' in input) {
-    result.pluginIconTheme = contentId(input.pluginIconTheme)
+    result.pluginIconTheme = iconThemeSelection(input.pluginIconTheme)
   }
   if ('themeBeforePlugin' in input) {
     const theme = input.themeBeforePlugin
