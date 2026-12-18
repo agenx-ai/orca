@@ -7674,11 +7674,6 @@
         }
       },
       "sidebar": {
-        "AddProjectFromFolderDialog": {
-          "7d1f51678c": "프로젝트 추가",
-          "7726a16374": "취소",
-          "046751dbfb": "이 폴더를 별도의 Orca 프로젝트로 추가합니다."
-        },
         "AddRepoCreateStep": {
           "0ae45b8238": "my-project",
           "a8149a3a5a": "이름",
@@ -15161,7 +15156,6 @@
         "AppearanceInterfaceSection": {
           "pluginIconTheme": {
             "title": "아이콘 테마",
-            "description": "활성화된 플러그인의 파일 및 폴더 아이콘입니다.",
             "builtIn": "기본 제공",
             "search": "아이콘 테마 검색…"
           },
@@ -15820,7 +15814,6 @@
             "1a3df04ae1": "열기",
             "bce4d4e44f": "'{{value0}}'을(를) 다운로드했습니다.",
             "e26010014a": ".gitignore에 의해 무시됨",
-            "a06551beee": "Enter",
             "66a29dde82": "상대 경로 복사",
             "42e10cbf57": "상대 경로 복사",
             "b5d436aa30": "경로 복사",
@@ -15977,7 +15970,6 @@
           },
           "SourceControl": {
             "1406954883": "모든 메모 지우기...",
-            "conflictsSection": "충돌",
             "cc05b2d088": "파일 탐색기에서 열기",
             "03194cfff4": "여기에서 연 충돌에서 파생된 로컬 세션 상태입니다.",
             "27a50fe970": "충돌 리뷰",
@@ -16111,7 +16103,6 @@
             "e283b50179": "커밋 메시지",
             "f394c6128a": "이 커밋을 설명할 에이전트가 없습니다",
             "04a5d7239b": "이 저장소에는 지원되는 웹 원격이 없습니다",
-            "15b6e834ac": "브라우저에서 커밋을 열지 못했습니다",
             "d37e68f61d": "리뷰용 브랜치를 준비하는 중…",
             "8d8f5c6c94": "커밋 메시지를 생성하는 중…",
             "fda060d6ce": "커밋 메시지를 검토한 다음 PR 만들기를 다시 시도하세요.",
@@ -16134,7 +16125,6 @@
             "createPrIntentCreatingReview": "리뷰 생성 중…",
             "a91f8e2b01": "목록으로 보기",
             "b82e9f3c12": "트리로 보기",
-            "f71c4a8d90": "더 많은 소스 제어 작업",
             "c8e4a1f902": "필터: {{value0}}",
             "b3c8f1a902": "파일 이름으로 필터링",
             "d4f8c2a901": "필터 지우고 닫기",
@@ -16205,7 +16195,6 @@
             "markResolved": "해결됨으로 표시",
             "keepFile": "파일 유지",
             "keepDeletion": "삭제 유지",
-            "refreshAll": "모두 새로고침",
             "rebaseResolveConflictsFirst": "먼저 충돌을 해결하세요",
             "rebaseContinue": "계속",
             "continueRebasePausedAgain": "다음 충돌에서 리베이스가 일시 중지됨",
@@ -16230,7 +16219,6 @@
             "scopeUncommitted": "커밋되지 않음",
             "scopeAllChanges": "모든 변경 사항",
             "scopeNone": "없음",
-            "scopeShowAll": "모든 변경 사항 표시",
             "scopeBranchCommits": "이 브랜치의 커밋",
             "scopeRecentCommits": "최근 커밋",
             "scopeCompareTo": "{{ref}}과(와) 비교",
@@ -16790,7 +16778,8 @@
                   "continueRebase": "리베이스 계속",
                   "titleContinueRebase": "일시 중지된 리베이스 계속",
                   "rebaseFromNamedBase": "{{baseRef}}에서 리베이스",
-                  "rebaseDirtyHint": "리베이스를 시도합니다. git에서 먼저 로컬 변경 사항을 커밋하거나 stash해야 할 수 있습니다"
+                  "rebaseDirtyHint": "리베이스를 시도합니다. git에서 먼저 로컬 변경 사항을 커밋하거나 stash해야 할 수 있습니다",
+                  "titleOperationInProgress": "작업 진행 중…"
                 }
               },
               "primary": {
@@ -16866,7 +16855,8 @@
               "conflict": {
                 "status": {
                   "cards": {
-                    "bdf8772106": "충돌"
+                    "bdf8772106": "충돌",
+                    "completeMerge": "병합 완료"
                   }
                 }
               },
@@ -20788,12 +20778,6 @@
           "loadFailedKeptLastGood": "{{value0}}을(를) 불러오지 못했습니다. 마지막으로 불러온 버전을 표시합니다.",
           "pluginMessage": "{{value0}}의 메시지: {{value1}}",
           "reloaded": "다시 불러옴"
-        },
-        "FolderWorkspaceSourceControl": {
-          "changeCount_one": "변경 {{count}}개",
-          "changeCount_other": "변경 {{count}}개",
-          "openWorktree": "이 워크트리 열기",
-          "reconnect": "이 워크트리의 변경 사항을 보려면 다시 연결하세요."
         },
         "FolderWorkspaceEmptyState": {
           "createWorktree": "워크트리 만들기",
@@ -29084,7 +29068,8 @@
       "pageSearch": "이 페이지 검색",
       "editorNavigateBack": "뒤로 이동",
       "editorNavigateForward": "앞으로 이동",
-      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동"
+      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동",
+      "fileExplorerRename": "파일 또는 폴더 이름 바꾸기"
     },
     "group": {
       "global": "글로벌",
