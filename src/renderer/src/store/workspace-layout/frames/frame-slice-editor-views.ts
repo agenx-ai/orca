@@ -21,7 +21,11 @@ import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 export const frameEditorFileKey = (worktreeId: string, fileId: string): string =>
   `${worktreeId}\0${fileId}`
 
-export type FramedViewFile = { view: EditorTabView; file: OpenFile }
+export type FramedViewFile = {
+  view: EditorTabView
+  file: OpenFile
+  transfer?: PublishedTab['fileComparisonTransfer']
+}
 
 /** Each editor tab's open file as its frame's view rebuilds it, by workspace and file id. */
 export function framedViewFiles(
@@ -33,10 +37,13 @@ export function framedViewFiles(
     for (const tab of layout.tabs) {
       if (tab.editorView) {
         const k = frameEditorFileKey(tab.editorView.file.worktreeId ?? key, tab.entityId)
-        if (!files.has(k)) {
+        const existing = files.get(k)
+        const transfer = tab.fileComparisonTransfer
+        if (!existing || (transfer && transfer.sequence > (existing.transfer?.sequence ?? 0))) {
           files.set(k, {
             view: tab.editorView.view,
-            file: openFileOfLayoutEditorView(tab.editorView, { ...tab, worktreeId: key })
+            file: openFileOfLayoutEditorView(tab.editorView, { ...tab, worktreeId: key }),
+            transfer
           })
         }
       } else if (tab.kind === 'pull-request') {

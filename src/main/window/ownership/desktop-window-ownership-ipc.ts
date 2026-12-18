@@ -23,6 +23,7 @@ import {
   settleAllHeldInput
 } from './ownership-release-response-parser'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { windowComparisonTransfers } from '../../../shared/window-ownership/window-comparison-transfers'
 import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
 import { waitUntilDesktopWindowReady } from './desktop-window-readiness'
@@ -35,7 +36,7 @@ type PendingRelease = {
   readonly webContentsId: number
   readonly workspaces: ReadonlySet<WorkspaceIdentity>
   readonly resolve: (response: MainOwnershipReleaseResponse | null) => void
-  readonly cleanup: () => void
+  readonly stageComparisons: (raw: unknown) => void
 }
 
 type FollowUpRelease = {
@@ -50,6 +51,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 export function installDesktopWindowOwnershipIpc(deps: {
   readonly runtime: OrcaRuntimeService
+  readonly sendToWindow: (windowKey: string, channel: string, payload: unknown) => void
   readonly onLateHeldInput?: (
     ptyId: string,
     segments: readonly MainHeldPtyInputSegment[],
@@ -61,6 +63,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     request: OwnershipReleaseRequest,
     timeoutMs: number
   ) => Promise<MainOwnershipReleaseResponse | null>
+  readonly notifyReleaseAborted: (windowKey: string, transferId: string) => void
   readonly dispose: () => void
 } {
   const { runtime, onLateHeldInput } = deps
@@ -157,7 +160,11 @@ export function installDesktopWindowOwnershipIpc(deps: {
         webContentsId: entry.webContentsId,
         workspaces: allowedWorkspaces,
         resolve: settle,
-        cleanup
+        stageComparisons: windowComparisonTransfers.prepare(
+          request,
+          windowKey,
+          runtime.windowOwnership.groups
+        )
       })
       win.once('closed', onGone)
       contents.once('destroyed', onGone)
@@ -258,6 +265,9 @@ export function installDesktopWindowOwnershipIpc(deps: {
       if (pending.webContentsId === event.sender.id) {
         // Keep transferId briefly so post-reply keys drained on detach/moved still deliver (R1).
         rememberFollowUpRelease(response.transferId, pending.webContentsId, pending.workspaces)
+        if (!response.flushIncomplete && isPlainObject(raw)) {
+          pending.stageComparisons(raw.comparisons)
+        }
         pending.resolve(response)
       } else {
         settleAllHeldInput(response.heldInput, false)
@@ -282,6 +292,10 @@ export function installDesktopWindowOwnershipIpc(deps: {
 
   return {
     requestWindowRelease,
+    notifyReleaseAborted: (windowKey, transferId) => {
+      windowComparisonTransfers.forget(transferId)
+      deps.sendToWindow(windowKey, 'ownership:releaseAborted', { transferId })
+    },
     dispose: () => {
       launchRouter.dispose()
       resetBotOpenRoutingState()
@@ -293,6 +307,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
         clearTimeout(entry.timer)
       }
       followUpReleases.clear()
+      windowComparisonTransfers.clear()
       for (const ch of registeredHandlers) {
         ipcMain.removeHandler(ch)
       }

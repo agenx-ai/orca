@@ -95,6 +95,7 @@ export function installDesktopWindowOwnershipAdapter(
 
   const ipc = installDesktopWindowOwnershipIpc({
     runtime,
+    sendToWindow,
     onLateHeldInput: (ptyId, segments, allowedWorkspaces) => {
       const ws = runtime.windowOwnership.workspaceOfPty(ptyId)
       if (!ws || !allowedWorkspaces.has(ws)) {
@@ -207,9 +208,7 @@ export function installDesktopWindowOwnershipAdapter(
           void runtime.windowOwnership.handleWindowRendererGone(deadKey, webContentsId)
         }),
       requestRelease: ipc.requestWindowRelease,
-      notifyReleaseAborted: (windowKey, transferId) => {
-        sendToWindow(windowKey, 'ownership:releaseAborted', { transferId })
-      },
+      notifyReleaseAborted: ipc.notifyReleaseAborted,
       broadcastChanged: (snapshot) => {
         sendToAllFullWindows('ownership:changed', snapshot)
       },

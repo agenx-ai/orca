@@ -30,19 +30,35 @@ function renamesOf(
   before: ReadonlyMap<string, OpenFile>,
   after: ReadonlyMap<string, OpenFile>
 ): EditorFileRename[] {
-  return rekeys.map(({ oldFileId, newFileId }) => {
+  const comparisonIds = new Set<string>()
+  const renames = rekeys.flatMap(({ oldFileId, newFileId }): EditorFileRename[] => {
     const old = before.get(oldFileId)
+    if (old?.comparisonView) {
+      comparisonIds.add(old.comparisonView.comparisonId)
+      return []
+    }
     const renamed = after.get(newFileId)
     const view = renamed && layoutEditorViewOfOpenFile(renamed, workspaceId)
-    return {
-      fileId: oldFileId,
-      newFileId,
-      ...(old?.mode === 'edit' && renamed?.worktreeId === workspaceId
-        ? { record: { fromFilePath: old.filePath, file: restorableEditorFile(renamed) } }
-        : {}),
-      ...(view ? { view } : {})
-    }
+    return [
+      {
+        fileId: oldFileId,
+        newFileId,
+        ...(old?.mode === 'edit' && renamed?.worktreeId === workspaceId
+          ? { record: { fromFilePath: old.filePath, file: restorableEditorFile(renamed) } }
+          : {}),
+        ...(view ? { view } : {})
+      }
+    ]
   })
+  // A side has no layout file record. Update the comparison tab in place.
+  for (const id of comparisonIds) {
+    const parent = after.get(id)
+    const view = parent && layoutEditorViewOfOpenFile(parent, workspaceId)
+    if (view) {
+      renames.push({ fileId: id, newFileId: id, view })
+    }
+  }
+  return renames
 }
 
 /** The workspace's editor tabs under their ids after the rename, as main renames them. */
@@ -99,15 +115,13 @@ export function renameEditorFilesThroughLayoutOwner(
   }
   const byWorktree = new Map<string, OpenFilePathRekey[]>()
   for (const rekey of rekeys) {
-    const ownerId = before.get(rekey.oldFileId)?.worktreeId
+    const old = before.get(rekey.oldFileId)
+    const entityId = old?.comparisonView?.comparisonId ?? rekey.oldFileId
+    const ownerId = before.get(entityId)?.worktreeId
     if (ownerId === undefined) {
       continue
     }
-    for (const worktreeId of editorFileWorkspaces(
-      state.unifiedTabsByWorktree,
-      rekey.oldFileId,
-      ownerId
-    )) {
+    for (const worktreeId of editorFileWorkspaces(state.unifiedTabsByWorktree, entityId, ownerId)) {
       byWorktree.set(worktreeId, [...(byWorktree.get(worktreeId) ?? []), rekey])
     }
   }

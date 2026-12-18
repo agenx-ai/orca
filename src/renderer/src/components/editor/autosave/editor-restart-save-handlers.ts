@@ -1,3 +1,6 @@
+import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
+import { attemptEditorFileSave } from '../save/commands/editor-file-save-attempt'
+import { requestEditorUntitledSave } from '../panel/untitled-rename/untitled-file-rename-request'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { editorBufferIdOfView } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { shouldPersistWorkspaceSession } from '@/lib/workspace/persistence/workspace-session'
@@ -7,7 +10,12 @@ import {
   flushPendingEditorBuffer,
   hasPendingEditorBufferChange
 } from '../save/flush/editor-pending-flush'
-import { getDuplicateDirtySavePaths, restartSaveTargets } from './editor-autosave-state-projections'
+import { translate } from '@/i18n/i18n'
+import {
+  dirtySavePathKey,
+  getDuplicateDirtySavePaths,
+  restartSaveTargets
+} from './editor-autosave-state-projections'
 import type { AppStoreApi, EditorSaveQueue } from '../save/queue/editor-save-queue-contract'
 import type {
   EditorPrepareHotExitDetail,
@@ -18,18 +26,81 @@ type EditorRestartSaveHandlerOptions = {
   store: AppStoreApi
   queueSave: EditorSaveQueue['queueSave']
   settleFileSaves: EditorSaveQueue['settleFileSaves']
+  confirmConversion?: (file: OpenFile) => Promise<boolean>
 }
 
 export function createEditorRestartSaveHandlers({
   store,
   queueSave,
-  settleFileSaves
+  settleFileSaves,
+  confirmConversion
 }: EditorRestartSaveHandlerOptions): {
   handleSaveDirtyFiles: (event: Event) => Promise<void>
   handlePrepareHotExit: (event: Event) => Promise<void>
 } {
   const getLatestWritableContent = (file: OpenFile): string | null => {
     return store.getState().editorDrafts[file.id] ?? null
+  }
+
+  const saveAllInteractively = async (detail: EditorSaveDirtyFilesDetail): Promise<void> => {
+    const flushFailures = new Set<string>()
+    for (const file of restartSaveTargets(store.getState())) {
+      try {
+        flushPendingEditorBuffer(store.getState(), file.id)
+      } catch (error) {
+        flushFailures.add(file.id)
+        console.error('[editor] flushing changes for Save All failed', error)
+      }
+    }
+
+    const state = store.getState()
+    const targets = restartSaveTargets(state)
+    const conflicts = new Set(getDuplicateDirtySavePaths(state, targets))
+    let saved = 0
+    for (const file of targets) {
+      if (
+        conflicts.has(dirtySavePathKey(state, file)) ||
+        flushFailures.has(file.id) ||
+        !canAutoSaveOpenFile(file)
+      ) {
+        continue
+      }
+      try {
+        const didSave = file.isUntitled
+          ? await requestEditorUntitledSave(file.id)
+          : await attemptEditorFileSave(
+              { fileId: file.id },
+              confirmConversion ? () => confirmConversion(file) : undefined
+            )
+        if (
+          didSave &&
+          !store.getState().openFiles.some((tab) => tab.id === file.id && tab.isDirty)
+        ) {
+          saved += 1
+        }
+      } catch (error) {
+        console.error('[editor] Save All failed for a file', error)
+      }
+    }
+
+    if (saved === targets.length) {
+      detail.resolve()
+      return
+    }
+    const counts = { saved, total: targets.length }
+    detail.reject(
+      conflicts.size > 0
+        ? translate(
+            'editor.saveAll.conflicts',
+            'Save All: {{saved}} of {{total}} editors saved. Files with separate drafts were skipped; save them individually.',
+            counts
+          )
+        : translate(
+            'editor.saveAll.incomplete',
+            'Save All: {{saved}} of {{total}} editors saved.',
+            counts
+          )
+    )
   }
 
   const handleSaveDirtyFiles = async (event: Event): Promise<void> => {
@@ -40,6 +111,10 @@ export function createEditorRestartSaveHandlers({
 
     try {
       detail.claim()
+      if (detail.interactive) {
+        await saveAllInteractively(detail)
+        return
+      }
 
       const dirtyFiles = restartSaveTargets(store.getState())
       const unsupportedDirtyFiles = dirtyFiles.filter((file) => !canAutoSaveOpenFile(file))
@@ -52,7 +127,7 @@ export function createEditorRestartSaveHandlers({
         flushPendingEditorBuffer(store.getState(), file.id)
       }
 
-      const duplicateDirtySavePaths = getDuplicateDirtySavePaths(dirtyFiles)
+      const duplicateDirtySavePaths = getDuplicateDirtySavePaths(store.getState(), dirtyFiles)
       if (duplicateDirtySavePaths.length > 0) {
         // Different dirty records can share a path; refuse restart rather than choose an implicit save winner.
         detail.reject(
@@ -112,7 +187,17 @@ export function createEditorRestartSaveHandlers({
         return
       }
       const dirtyFiles = state.openFiles.filter((file) => file.isDirty)
-      const unsupportedDirtyFiles = dirtyFiles.filter((file) => file.mode !== 'edit')
+      const unsupportedDirtyFiles = dirtyFiles.filter(
+        (file) =>
+          file.mode !== 'edit' ||
+          file.comparisonSourceLost ||
+          (file.comparisonView &&
+            !editorBufferSiblingViewIds(state, file.id).some((id) =>
+              state.openFiles.some(
+                (view) => view.id === id && !view.comparisonView && !view.readOnly
+              )
+            ))
+      )
       if (unsupportedDirtyFiles.length > 0) {
         detail.reject('Some unsaved editor changes cannot be backed up before restart.')
         return

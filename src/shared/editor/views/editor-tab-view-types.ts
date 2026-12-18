@@ -3,7 +3,8 @@
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary,
-  GitCommitCompareSummary
+  GitCommitCompareSummary,
+  GitRefWorkingTreeChangeEntry
 } from '../../git/diff/git-diff-compare-types'
 import type {
   GitConflictKind,
@@ -14,6 +15,67 @@ import type {
 import type { GitLabProjectRef } from '../../gitlab/gitlab-types'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../github/checks/check-types'
 import type { GitHubRepositoryIdentity } from '../../github/repositories/repository-identity'
+import type { ExecutionHostId } from '../../execution-host/execution-host'
+import type { HostAuthority } from '../../execution-host/host-authority'
+import type { RuntimeClientTarget } from '../../remote-runtime/host-catalog/runtime-client-target'
+
+export type WorktreeOperationGenerationSnapshot = {
+  route: { executionHostId: ExecutionHostId | null; runtimeEnvironmentId: string | null }
+  authority?: HostAuthority
+  runtimeConnectionGeneration: number | null
+  runtimePairingRevision: number | undefined
+  runtimeSshGeneration: number | null
+  nestedSshGeneration: number | null
+  directSshGeneration: number | null
+}
+
+export type EditorFileOperationProvenance = {
+  generation: WorktreeOperationGenerationSnapshot
+  ownershipProjection: 'explicit' | 'qualified' | 'legacy'
+  childRepo?: { id: string; path: string }
+  expectedSshConnectionGeneration?: number
+}
+
+/** Each side names a working file, independently of the comparison tab and its peer. */
+export type FileComparisonSide = {
+  filePath: string
+  relativePath: string
+  worktreeId: string
+  language: string
+  runtimeEnvironmentId: string | null
+  operationProvenance: EditorFileOperationProvenance
+}
+
+export type FileComparison = { left: FileComparisonSide; right: FileComparisonSide }
+
+export type ComparisonHandoffBase = {
+  windowKey: string
+  filePath: string
+  draft?: string
+  sourceLost?: true
+}
+
+/** In-flight desktop handoff, not part of an editor view's saved or remote layout. */
+export type FileComparisonTransfer = {
+  [Side in keyof FileComparison]: FileComparisonSide & {
+    draft?: string
+    lastKnownDiskSignature?: string
+    sourceLost?: string
+    lostText?: string
+    handoffBase?: ComparisonHandoffBase
+  }
+}
+
+export type GitRevisionFile = {
+  oid: string
+  path: string
+  git: {
+    target: RuntimeClientTarget
+    worktreeId: string | null | undefined
+    worktreePath: string
+    connectionId?: string
+  }
+}
 
 export type DiffSource =
   | 'unstaged'
@@ -24,6 +86,8 @@ export type DiffSource =
   | 'combined-uncommitted'
   | 'combined-branch'
   | 'combined-commit'
+  | 'ref-worktree'
+  | 'combined-ref-worktree'
 
 export type BranchCompareSnapshot = Pick<
   GitBranchCompareSummary,
@@ -39,6 +103,13 @@ export type CommitCompareSnapshot = Pick<
   compareVersion: string
   subject?: string
   message?: string
+}
+
+/** A ref compared with the working tree; `commitOid` is what `ref` named when the tab opened. */
+export type RefWorktreeCompareSnapshot = {
+  ref: string
+  label: string
+  commitOid: string
 }
 
 export type CombinedDiffAlternate = {
@@ -86,9 +157,10 @@ export type OpenCheckRunDetailsState = {
 
 /** An editor tab's view, keyed by its mode, with exactly the open-file fields that mode uses today. The view is not saved. */
 export type EditorTabView =
-  | { mode: 'edit'; conflict?: OpenConflictMetadata }
+  | { mode: 'edit'; conflict?: OpenConflictMetadata; gitRevision?: GitRevisionFile }
   | {
       mode: 'diff'
+      fileComparison?: FileComparison
       diffSource?: DiffSource
       branchCompare?: BranchCompareSnapshot
       commitCompare?: CommitCompareSnapshot
@@ -97,6 +169,8 @@ export type EditorTabView =
       combinedAreaFilter?: string
       branchEntriesSnapshot?: GitBranchChangeEntry[]
       commitEntriesSnapshot?: GitBranchChangeEntry[]
+      refWorktreeCompare?: RefWorktreeCompareSnapshot
+      refWorktreeEntriesSnapshot?: GitRefWorkingTreeChangeEntry[]
       uncommittedEntriesSnapshot?: GitStatusEntry[]
       skippedConflicts?: CombinedDiffSkippedConflict[]
     }

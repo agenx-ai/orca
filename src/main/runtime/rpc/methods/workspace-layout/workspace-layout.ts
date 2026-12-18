@@ -25,6 +25,7 @@ import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import { listEnvironments } from '../../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { openTeammateLayoutStream } from '../../../../bots/team-share/teammate-layout-stream'
+import { windowComparisonTransfers } from '../../../../../shared/window-ownership/window-comparison-transfers'
 
 let layoutSubscriptionSeq = 0
 
@@ -58,11 +59,17 @@ export const WORKSPACE_LAYOUT_METHODS = [
         hiddenKinds.add('pull-request')
       }
       const project = hiddenKinds.size > 0 ? createGitGraphFrameProjection(hiddenKinds) : null
-      const emit = (frame: WorkspaceLayoutStreamFrame): void =>
-        emitFrame(project ? project(frame) : frame)
+      const remoteEnvId = params?.environmentId
+      const emit = (frame: WorkspaceLayoutStreamFrame): void => {
+        const visible = project ? project(frame) : frame
+        emitFrame(
+          windowKey === undefined
+            ? visible
+            : windowComparisonTransfers.project(visible, windowKey, remoteEnvId)
+        )
+      }
       const keys = params?.workspaces
       const wanted = (key: string) => !Array.isArray(keys) || keys.includes(key)
-      const remoteEnvId = params?.environmentId
       if (remoteEnvId !== undefined) {
         if (windowKey === undefined) {
           throw new Error('forbidden')

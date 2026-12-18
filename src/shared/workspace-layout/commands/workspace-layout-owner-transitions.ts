@@ -83,7 +83,14 @@ function retainedEditViews(
     for (const tab of workspace.tabs) {
       const view = workspace.editorViews?.[tab.id]
       const owner = view?.file.worktreeId
-      if (!view || view.view.mode !== 'edit' || !owner || owner === key || removed.has(owner)) {
+      if (
+        !view ||
+        view.view.mode !== 'edit' ||
+        view.view.gitRevision ||
+        !owner ||
+        owner === key ||
+        removed.has(owner)
+      ) {
         continue
       }
       const views = byOwner.get(owner) ?? []
