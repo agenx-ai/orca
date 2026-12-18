@@ -29,10 +29,19 @@ export const OrcadTerminalCensusSchema = lazyZodSchema(() =>
 export type OrcadTerminalCensus = z.infer<typeof OrcadTerminalCensusSchema> & {
   /** Client-side stamp, never on the wire: the desktop's census client parsed a server reply. */
   answered?: true
+  /** Client-side, from the same connection's status capabilities; absent without status evidence. */
+  nativeChatsSupported?: boolean
   /** Client-side, never on the wire: the check that left an unanswered census uncounted. */
   unansweredBecause?: string
   /** Client-side, never on the wire: the incumbent orcad is proven not running, so it runs no terminals itself. */
   incumbentStopped?: true
+}
+
+export function orcadChatSessionsForUpdate(census: OrcadTerminalCensus): number | null {
+  if (census.chatSessions === undefined && census.nativeChatsSupported === false) {
+    return 0
+  }
+  return census.chatSessions ?? null
 }
 
 export function countOrcadTerminals(census: OrcadTerminalCensus): number | null {

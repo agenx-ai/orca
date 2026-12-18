@@ -33,9 +33,13 @@ export type FencedStop<Stopped, Refused> = {
   recountCensus: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
   releaseIncumbentAdmission: (admissionFenceId?: string) => Promise<void>
   now: () => number
+  /** Asked only once the server reported admission closed: ends what the caller confirmed when the count shows that clears the stop, and closes nothing once `stillFenced` turns false. True when it closed any, so the stop recounts. */
+  endConfirmed?: (census: OrcadTerminalCensus, stillFenced: () => boolean) => Promise<boolean>
   refuse: (census: OrcadTerminalCensus) => Refused | null
   /** What must land between the count and the stop, such as the journal. */
   prepare?: (admissionDeadline?: number) => Promise<void>
+  /** The caller's last word before the stop; a refusal withdraws it with nothing stopped. */
+  withdraw?: () => Refused | null
   /** The refusal once the count may have outlived its fence. */
   stale: () => Refused
   /** `stillFenced` is for reads that run before the stop is actually sent. */
@@ -49,13 +53,31 @@ export async function runFencedStop<Stopped, Refused>(
   fence: FencedStop<Stopped, Refused>
 ): Promise<{ refused: Refused } | { stopped: Stopped }> {
   // Start the deadline before recount so it expires before the server's admission fence.
-  const stopBy = fence.now() + ORCAD_UPDATE_ADMISSION_STOP_BY_MS
+  let stopBy = fence.now() + ORCAD_UPDATE_ADMISSION_STOP_BY_MS
   const { admissionFenceId } = fence
   const reopen = (): Promise<void> =>
     fence.releaseIncumbentAdmission(admissionFenceId).catch(() => {})
-  const census = await fence
-    .recountCensus(admissionFenceId)
-    .catch(() => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS)
+  const recount = (): Promise<OrcadTerminalCensus> =>
+    fence.recountCensus(admissionFenceId).catch(() => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS)
+  let census = await recount()
+  // Only a server that reported closing admission keeps new terminals out while these close; older ones never do.
+  const fenced = (census.admissionClosedUntil ?? 0) > 0
+  if (fence.endConfirmed && fenced) {
+    // Why the local deadline, not the server's timestamp: the two clocks may disagree.
+    const stillFenced = (): boolean => fence.now() <= stopBy
+    let ended: boolean
+    try {
+      ended = await fence.endConfirmed(census, stillFenced)
+    } catch (error) {
+      await reopen()
+      throw error
+    }
+    if (ended) {
+      // The stop plans on what the host runs now; this count closes admission afresh, so the deadline restarts with it.
+      stopBy = fence.now() + ORCAD_UPDATE_ADMISSION_STOP_BY_MS
+      census = await recount()
+    }
+  }
   const refusal = fence.refuse(census)
   if (refusal !== null) {
     await reopen()
@@ -76,6 +98,11 @@ export async function runFencedStop<Stopped, Refused>(
   } catch (error) {
     await reopen()
     throw error
+  }
+  const withdrawn = fence.withdraw?.() ?? null
+  if (withdrawn !== null) {
+    await reopen()
+    return { refused: withdrawn }
   }
   if (fence.now() > stopBy) {
     await reopen()

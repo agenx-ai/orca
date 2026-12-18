@@ -144,4 +144,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     skipClaudeRateLimitResetConfirm: boolean
     /** Why: Force Push can overwrite others' commits on the remote; keep this skip separate from local confirmations. */
     skipForcePushConfirm: boolean
+    editorInlineBlameDefaultedOn?: boolean
+    diffDefaultViewDefaultedToSideBySide?: boolean
   }

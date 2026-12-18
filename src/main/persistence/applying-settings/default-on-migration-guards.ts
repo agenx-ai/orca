@@ -2,6 +2,8 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 
 // Each setting whose default flipped once, paired with its one-shot migration guard.
 const DEFAULT_ON_MIGRATION_GUARDS = [
+  ['editorInlineBlame', 'editorInlineBlameDefaultedOn'],
+  ['diffDefaultView', 'diffDefaultViewDefaultedToSideBySide'],
   ['terminalTuiScrollSensitivity', 'terminalTuiScrollSensitivityDefaultedToOne'],
   ['autoRenameBranchFromWork', 'autoRenameBranchFromWorkDefaultedOn'],
   ['pluginSystemEnabled', 'pluginSystemDefaultedOn'],

@@ -146,12 +146,14 @@ function admitSshManagedServerUpdateNote(value: unknown): { update?: SshManagedS
     return {}
   }
   const detail = 'detail' in value && typeof value.detail === 'string' ? value.detail : ''
+  const code = 'code' in value && typeof value.code === 'string' ? value.code : ''
   return {
     update: {
       state,
       ...(detail
         ? { detail: clampUtf8TextPrefix(detail, SSH_CONNECTION_ERROR_MAX_UTF8_BYTES) }
-        : {})
+        : {}),
+      ...(code ? { code: clampUtf8TextPrefix(code, SSH_RETAINED_IDENTIFIER_MAX_UTF8_BYTES) } : {})
     }
   }
 }

@@ -57,10 +57,22 @@ export type OrcadDeployOptions = {
   /** Best-effort reopen when incumbent keeps serving; admission also expires server-side. */
   releaseIncumbentAdmission: () => Promise<void>
   force?: OrcadUpdateForce
+  /** Managed SSH chat confirmation never lifts terminal restrictions. */
+  allowChatInterruption?: boolean
   /** The Orca app version activating, recorded so an older client never downgrades the host. */
   appVersion?: string
   /** Reapply version policy under lock because peer activation/stop may land during upload. */
   admitRecord?: (record: OrcadActivationRecord, candidateVersion: string) => string | null
+  /** Under the host lock, once the incumbent's recount reported terminal admission closed: may end terminals the caller confirmed, only when `clears` shows the update then goes ahead, and none once `stillFenced` turns false. True when it closed any; the stop then plans on a fresh recount. */
+  endConfirmedTerminals?: (fenced: {
+    census: OrcadTerminalCensus
+    clears: (census: OrcadTerminalCensus) => boolean
+    stillFenced: () => boolean
+  }) => Promise<boolean>
+  /** Asked after the final recount and journal, right before the stop; a returned reason withdraws the update with nothing stopped. */
+  withdrawBeforeStop?: () => string | null
+  /** The update is admitted and the switch begins; the caller holds what the switch needs until deploy returns. */
+  onSwitching?: () => void
   readinessTimeoutMs?: number
   /** WSL only; SSH hosts always re-hash the runtime (see `installOrcadBundle`). */
   recordedNodeRuntimeProbe?: boolean

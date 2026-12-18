@@ -9,6 +9,7 @@ import {
 } from './orcad-activation-record-store'
 import { launchAndJudgeOrcadSlot } from './orcad-candidate-launch-verdict'
 import { recountLostInProcessCount } from './orcad-update-plan'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   asksCandidateForLiveDaemons,
   awaitsCandidateDaemonProbe,
@@ -57,6 +58,9 @@ type Outcome = Extract<OrcadDeployResult, { outcome: 'installed-not-activated' }
 
 export const ORCAD_ACTIVATION_POLICY_REFUSED_CODE = 'orcad_activation_policy_refused'
 
+/** The caller withdrew the update before the switch; nothing was stopped. */
+export const ORCAD_UPDATE_WITHDRAWN_CODE = 'orcad_update_withdrawn'
+
 export async function activateInstalledOrcad(
   options: OrcadDeployOptions & { localOrcadDir: string },
   fullVersion: string,
@@ -75,7 +79,7 @@ export async function activateInstalledOrcad(
       ...(defer.liveTerminals !== undefined ? { liveTerminals: defer.liveTerminals } : {})
     })
   const record = await readOrcadActivationRecord(options)
-  const planFor = orcadUpdatePlanner(record, fullVersion, options.force)
+  const planFor = orcadUpdatePlanner(record, fullVersion, options)
   const census = censusForLockedRecord(options, record)
   let plan = planFor(census)
   if (plan.action === 'noop') {
@@ -150,7 +154,6 @@ export async function activateInstalledOrcad(
   if (roomless) {
     return notActivated(ORCAD_SNAPSHOT_SPACE_INSUFFICIENT_CODE, roomless)
   }
-
   const startedAt = now()
   let transaction: OrcadActivateTransaction = createOrcadActivationTransaction({
     transactionId: randomUUID(),
@@ -160,7 +163,24 @@ export async function activateInstalledOrcad(
     snapshotDirName: orcadSnapshotDirName(fullVersion, startedAt.getTime()),
     now: startedAt
   })
+  const withdrawal = (): Outcome | null => {
+    const reason = options.withdrawBeforeStop?.() ?? null
+    return reason ? notActivated(ORCAD_UPDATE_WITHDRAWN_CODE, reason) : null
+  }
+  const refusalFor = (recounted: OrcadTerminalCensus): Outcome | null => {
+    // Once a host reported a chat count, a missing recount isn't the legacy no-chat case.
+    const lostChatCount =
+      options.allowChatInterruption === false &&
+      census.chatSessions !== undefined &&
+      recounted.chatSessions === undefined
+    const plan =
+      recountLostInProcessCount(census, recounted) ??
+      planFor(lostChatCount ? { ...recounted, chatSessions: null } : recounted, hostDaemonProtocols)
+    return plan.action === 'defer' ? deferred(plan) : null
+  }
+  const { endConfirmedTerminals } = options
   const beginMutating = (): void => {
+    options.onSwitching?.()
     lock.retainOnError()
     // After mutation starts, cancellation would strand a stopped host; finish or roll back.
     options = withoutAbortSignal(options)
@@ -174,12 +194,20 @@ export async function activateInstalledOrcad(
           : Promise.reject(new Error('not the incumbent this update counted')),
       releaseIncumbentAdmission: options.releaseIncumbentAdmission,
       now: () => now().getTime(),
-      refuse: (recounted) => {
-        const plan =
-          recountLostInProcessCount(census, recounted) ?? planFor(recounted, hostDaemonProtocols)
-        return plan.action === 'defer' ? deferred(plan) : null
-      },
+      ...(endConfirmedTerminals
+        ? {
+            endConfirmed: (fenced: OrcadTerminalCensus, stillFenced: () => boolean) =>
+              endConfirmedTerminals({
+                census: fenced,
+                clears: (next) => refusalFor(next) === null,
+                stillFenced
+              })
+          }
+        : {}),
+      refuse: refusalFor,
       prepare: () => writeOrcadActivationTransaction(options, transaction),
+      // Before the stop the journal is still `prepared`; releasing the lock removes it.
+      withdraw: withdrawal,
       stale: () =>
         notActivated(
           'orcad_update_terminal_census_unavailable',
@@ -213,6 +241,10 @@ export async function activateInstalledOrcad(
       )
     }
   } else {
+    const withdrawn = withdrawal()
+    if (withdrawn) {
+      return withdrawn
+    }
     await writeOrcadActivationTransaction(options, transaction)
     beginMutating()
   }

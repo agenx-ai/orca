@@ -62,7 +62,7 @@ export function awaitsCandidateDaemonProbe(
 export function orcadUpdatePlanner(
   record: OrcadActivationRecord,
   candidateVersion: string,
-  force: OrcadUpdateForce | undefined
+  options: Pick<OrcadDeployOptions, 'force' | 'allowChatInterruption'>
 ): (census: OrcadTerminalCensus, hostDaemonProtocols?: readonly number[]) => OrcadUpdatePlan {
   return (census, hostDaemonProtocols) =>
     planOrcadUpdate({
@@ -71,6 +71,7 @@ export function orcadUpdatePlanner(
       census,
       candidateDaemonProtocol: CURRENT_ORCAD_DAEMON_PROTOCOL,
       ...(hostDaemonProtocols ? { hostDaemonProtocols } : {}),
-      ...(force !== undefined ? { force } : {})
+      force: options.force,
+      allowChatInterruption: options.allowChatInterruption
     })
 }

@@ -1,15 +1,14 @@
-import { ArrowUpCircle, RefreshCw, RotateCcw, ServerOff, Trash2, Wrench } from 'lucide-react'
 import {
   orcadManagedStatusOffersUpdate,
   type OrcadManagedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { orcadChatSessionsForUpdate } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import { isWorkBlockedOrcadUpdate } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-update-blocking-terminals'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { LoadingSpinner } from '../../../ui/LoadingSpinner'
 import { Button } from '../../../ui/button'
-import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
 import {
-  forceUpdateMessage,
   managedServerOutcomeLabel,
   migrationPhaseLabel,
   recoveryLabel,
@@ -35,6 +34,11 @@ export function managedServerVersionLabel(
     : t('auto.components.settings.managedServers.row.checking', 'Checking…')
 }
 
+/** A deferral over terminals or chats: the update is ready and waits on them. */
+function workBlockedDeferral(status: OrcadManagedRuntimeStatus | null): boolean {
+  return isWorkBlockedOrcadUpdate(status?.deferredUpdate?.code)
+}
+
 export function getManagedServerSummary(
   lifecycle: ManagedServerLifecycle,
   t: Translate = translate
@@ -47,6 +51,30 @@ export function getManagedServerSummary(
     return t('auto.components.settings.managedServers.row.migration', 'Migration: {{phase}}', {
       phase: migrationPhaseLabel(status.migration.phase, t)
     })
+  }
+  if (status?.updateWhenIdle) {
+    if (orcadChatSessionsForUpdate(status.terminals) === null) {
+      return t(
+        'auto.components.settings.managedServers.blockedUpdate.waitingForChatCount',
+        'Waiting: this host can’t confirm whether chats are running.'
+      )
+    }
+    if (status.terminals.liveSessions === null) {
+      return t(
+        'auto.components.settings.managedServers.blockedUpdate.waitingForTerminals',
+        'Waiting for the host to confirm that no terminals are running.'
+      )
+    }
+    return t(
+      'auto.components.settings.managedServers.blockedUpdate.waiting',
+      'Waiting for the host to become idle'
+    )
+  }
+  if (workBlockedDeferral(status)) {
+    return t(
+      'auto.components.settings.managedServers.blockedUpdate.ready',
+      'Update ready to install'
+    )
   }
   if (status?.deferredUpdate) {
     return t(
@@ -98,17 +126,36 @@ export function ManagedServerDetailLines({
               {managedServerOutcomeLabel(status.deferredUpdate, t)}
             </p>
           ) : null}
+          {status.updateWhenIdleFailure ? (
+            <p className="text-destructive">
+              {t(
+                'auto.components.settings.managedServers.blockedUpdate.waitFailed',
+                'The automatic update failed: {{reason}}',
+                { reason: status.updateWhenIdleFailure }
+              )}
+            </p>
+          ) : null}
         </>
       ) : null}
     </div>
   )
 }
 
-// Recovery takes the row's primary slot ahead of Connect/Retry.
+// Updates stay in the row menu; a blocked update also takes the row's action slot.
+function workBlockedUpdateOffered(lifecycle: ManagedServerLifecycle): boolean {
+  return (
+    lifecycle.recovery === null &&
+    !lifecycle.status?.migration &&
+    workBlockedDeferral(lifecycle.status)
+  )
+}
+
 export function managedServerHasPrimaryAction(lifecycle: ManagedServerLifecycle): boolean {
   const { recovery } = lifecycle
   return (
-    recovery !== null && (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)
+    (recovery !== null &&
+      (recovery.operation === 'decommission' || !lifecycle.confirmingRestore)) ||
+    workBlockedUpdateOffered(lifecycle)
   )
 }
 
@@ -118,7 +165,7 @@ export function managedServerHasUpdateAction(lifecycle: ManagedServerLifecycle):
   return (
     statusError === null &&
     status !== null &&
-    !lifecycle.confirmingForceUpdate &&
+    !lifecycle.blockedUpdate &&
     !lifecycle.confirmingStop &&
     !lifecycle.confirmingForget &&
     !lifecycle.confirmingRestore &&
@@ -134,6 +181,22 @@ export function ManagedServerPrimaryAction({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { recovery, busy, run } = lifecycle
+  if (!recovery && workBlockedUpdateOffered(lifecycle)) {
+    return (
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        disabled={busy !== null}
+        onClick={() => void run('update')}
+      >
+        {busy === 'update' || busy === 'endTerminalsAndUpdate' ? (
+          <LoadingSpinner className="size-3" />
+        ) : null}
+        {t('auto.components.settings.managedServers.blockedUpdate.updateNow', 'Update now')}
+      </Button>
+    )
+  }
   if (!recovery || !managedServerHasPrimaryAction(lifecycle)) {
     return null
   }
@@ -172,7 +235,9 @@ export function ManagedServerUpdateAction({
       disabled={busy !== null}
       onClick={() => void run('update')}
     >
-      {busy === 'update' || busy === 'forceUpdate' ? <LoadingSpinner className="size-3" /> : null}
+      {busy === 'update' || busy === 'endTerminalsAndUpdate' ? (
+        <LoadingSpinner className="size-3" />
+      ) : null}
       {t('auto.components.settings.RuntimeEnvironmentsPane.updateServer', 'Update')}
     </Button>
   )
@@ -226,7 +291,6 @@ export function managedServerHasConfirmation(
   forgettable: boolean
 ): boolean {
   return (
-    lifecycle.confirmingForceUpdate !== null ||
     lifecycle.confirmingStop ||
     (forgettable && lifecycle.confirmingForget) ||
     (lifecycle.recovery !== null && lifecycle.confirmingRestore)
@@ -243,23 +307,6 @@ export function ManagedServerConfirmations({
   const t = useTranslate()
   const { recovery, busy, run } = lifecycle
   const disabled = busy !== null
-  const forceUpdate = lifecycle.confirmingForceUpdate
-  if (forceUpdate) {
-    return (
-      <ConfirmStrip
-        message={forceUpdateMessage(t, forceUpdate)}
-        confirmLabel={t(
-          'auto.components.settings.managedServers.row.updateAnyway',
-          'Update anyway'
-        )}
-        keepLabel={t('auto.components.settings.managedServers.row.notNow', 'Not now')}
-        disabled={disabled}
-        tone="default"
-        onConfirm={() => void run('forceUpdate')}
-        onKeep={() => lifecycle.setConfirmingForceUpdate(null)}
-      />
-    )
-  }
   if (lifecycle.confirmingStop) {
     return (
       <ConfirmStrip
@@ -324,67 +371,4 @@ export function ManagedServerConfirmations({
   return null
 }
 
-export function ManagedServerMenuItems({
-  lifecycle,
-  forgettable
-}: {
-  lifecycle: ManagedServerLifecycle
-  forgettable: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const { status, recovery, busy, run } = lifecycle
-  const disabled = busy !== null
-  return (
-    <>
-      <DropdownMenuItem disabled={disabled} onSelect={() => void lifecycle.loadStatus()}>
-        <RefreshCw />
-        {t('auto.components.settings.managedServers.row.refresh', 'Refresh status')}
-      </DropdownMenuItem>
-      <DropdownMenuItem disabled={disabled} onSelect={() => void run('update')}>
-        <ArrowUpCircle />
-        {t(
-          'auto.components.settings.managedServers.row.updateOrcaOnHost',
-          'Update Orca on this host'
-        )}
-      </DropdownMenuItem>
-      {status?.rollbackAvailable ? (
-        <DropdownMenuItem disabled={disabled} onSelect={() => void run('rollback')}>
-          <RotateCcw />
-          {t('auto.components.settings.managedServers.row.rollback', 'Roll back')}
-        </DropdownMenuItem>
-      ) : null}
-      {/* Cancel stop owns the primary slot during decommission; keep Recover in the menu. */}
-      {recovery?.operation === 'decommission' ? (
-        <DropdownMenuItem disabled={disabled} onSelect={() => void run('recover')}>
-          <Wrench />
-          {t('auto.components.settings.managedServers.row.recover', 'Recover')}
-        </DropdownMenuItem>
-      ) : null}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem
-        variant="destructive"
-        disabled={disabled}
-        onSelect={() => {
-          lifecycle.setConfirmingForget(false)
-          lifecycle.setConfirmingStop(true)
-        }}
-      >
-        <ServerOff />
-        {t('auto.components.settings.managedServers.row.stop', 'Stop…')}
-      </DropdownMenuItem>
-      {forgettable ? (
-        <DropdownMenuItem
-          variant="destructive"
-          disabled={disabled}
-          onSelect={() => {
-            lifecycle.setConfirmingStop(false)
-            lifecycle.setConfirmingForget(true)
-          }}
-        >
-          <Trash2 />
-          {t('auto.components.settings.managedServers.row.forget', 'Forget…')}
-        </DropdownMenuItem>
-      ) : null}
-    </>
-  )
-}
+export { ManagedServerMenuItems } from './managed-server-menu-items'

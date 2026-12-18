@@ -1,25 +1,15 @@
 import type { RuntimeRpcFailure } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { translateMain } from '../../../i18n/main-i18n'
+import { isHostSpawnMethod } from '../../../runtime/rpc/terminal/host-spawn-methods'
+
+// Why a cap: a release lost to a crashed reload must not leave the host unusable from here.
+const FENCE_MAX_MS = 120_000
 
 /**
  * While "Use on this computer again" stops a project's terminals on its WSL host, this window's
  * host panes must not start them again. An open host pane whose terminal the stop killed resumes
  * its agent on the host; the reloaded window then resumes it here too.
  */
-const HOST_SPAWN_METHODS: ReadonlySet<string> = new Set([
-  'terminal.create',
-  'terminal.createAgentSession',
-  'terminal.ensureAgentSession',
-  'terminal.split',
-  'agentSession.create',
-  'agentSession.ensure',
-  'agentSession.restartResume',
-  'agentSession.restartContinue'
-])
-
-// Why a cap: a release lost to a crashed reload must not leave the host unusable from here.
-const FENCE_MAX_MS = 120_000
-
 const fences = new Map<string, Set<symbol>>()
 
 /** Refuses this window's starts on the host until the returned release runs, or the cap passes. */
@@ -41,7 +31,7 @@ export function fenceHostSpawnsForWslMoveUndo(environmentId: string): () => void
 }
 
 export function isHostSpawnFencedForWslMoveUndo(environmentId: string, method: string): boolean {
-  return HOST_SPAWN_METHODS.has(method) && (fences.get(environmentId)?.size ?? 0) > 0
+  return isHostSpawnMethod(method) && (fences.get(environmentId)?.size ?? 0) > 0
 }
 
 export function wslMoveUndoSpawnFencedResponse(
