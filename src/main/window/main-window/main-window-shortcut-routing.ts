@@ -59,7 +59,7 @@ export function installMainWindowShortcutRouting(args: {
       return false
     }
     event.preventDefault()
-    if (dispatch === 'consume') {
+    if (dispatch === 'consume' || (isAutoRepeat && action.type === 'openCommandPalette')) {
       return true
     }
     if (

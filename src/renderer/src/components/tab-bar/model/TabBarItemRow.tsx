@@ -79,6 +79,8 @@ type TabBarItemRowProps = {
   canCloseSplitPane: boolean
   /** This editor tab's own status, so a git status write re-renders only the tabs it changed. */
   gitStatus: GitFileStatus | null
+  /** Parent folder suffix that tells same-named editor tabs apart; '' when the name is unique. */
+  labelDescription?: string
 }
 
 function TabBarItemRow({
@@ -101,19 +103,17 @@ function TabBarItemRow({
   viewModeTabId,
   canDuplicate,
   canCloseSplitPane,
-  gitStatus
+  gitStatus,
+  labelDescription
 }: TabBarItemRowProps): React.JSX.Element {
   const t = useTranslate()
   const liveTerminalTitle = useLiveTerminalTabTitle(
     item.type === 'terminal' ? item.id : null,
     item.type === 'terminal' ? item.data.title : ''
   )
-  const hasLiveLabel =
-    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator'
-  const liveTabLabel = useLiveTabLabel(
-    hasLiveLabel ? item.unifiedTabId : null,
-    hasLiveLabel ? item.data.label : ''
-  )
+  const liveLabelItem =
+    item.type === 'agent-session' || item.type === 'room' || item.type === 'simulator' ? item : null
+  const liveTabLabel = useLiveTabLabel(liveLabelItem?.unifiedTabId, liveLabelItem?.data.label ?? '')
   const chatTabItem = item.type === 'agent-session' ? item.data : undefined
   const chatNaming = useStructuredChatTabNaming(chatTabItem)
   const namingFailure = useStructuredChatTabNamingFailure(chatTabItem)
@@ -393,6 +393,7 @@ function TabBarItemRow({
     <EditorFileTab
       {...fileTabProps}
       file={effectiveItem.data}
+      labelDescription={labelDescription}
       onMakePermanent={() =>
         actions.makePreviewFilePermanent(effectiveItem.data.id, effectiveItem.data.tabId)
       }

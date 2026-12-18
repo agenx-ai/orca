@@ -25,7 +25,7 @@ import { getDropIndicatorClasses, getTabRootStateClasses } from '../strip/drop-i
 import { canOpenMarkdownPreview } from '@/components/editor/view-mode/markdown-preview-controls'
 import { LazyEditorFileTabContextMenu } from './editor-file-tab-context-menu-lazy'
 import { useTranslate } from '@/i18n/use-translate'
-import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
+import { EditorFileTabLabel } from './EditorFileTabLabel'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
 import { EditorFileTabStatusSlot } from './EditorFileTabCloseButton'
 import { useTabStripActivation } from '../strip/tab-strip-activation'
@@ -54,7 +54,8 @@ export default function EditorFileTab({
   onMakePermanent,
   onTogglePin,
   dragData,
-  dropIndicator
+  dropIndicator,
+  labelDescription
 }: EditorFileTabProps): React.JSX.Element {
   const t = useTranslate()
   const placedElsewhere = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
@@ -279,8 +280,9 @@ export default function EditorFileTab({
             onBlur={commitRename}
           />
         ) : (
-          <span
-            className={`${TAB_LABEL_WIDTH_CLASSES}${isPreviewTab ? ' italic' : ''}${isMissingFileMutation ? ' line-through' : ''}`}
+          <EditorFileTabLabel
+            description={labelDescription}
+            className={`${isPreviewTab ? ' italic' : ''}${isMissingFileMutation ? ' line-through' : ''}`}
             style={tabStatusStyle}
             onDoubleClick={(e) => {
               if (isPreviewTab && onMakePermanent) {
@@ -298,7 +300,7 @@ export default function EditorFileTab({
           >
             {getEditorDisplayLabel(file, undefined, t)}
             {placedElsewhere && repo ? ` · ${repo.displayName}` : ''}
-          </span>
+          </EditorFileTabLabel>
         )}
         {isMissingFileMutation && !isRenaming && (
           <span className="shrink-0 text-[10px] leading-none font-semibold tracking-wide text-muted-foreground">
@@ -315,7 +317,7 @@ export default function EditorFileTab({
         )}
       </span>
       <EditorFileTabStatusSlot
-        isDirty={file.isDirty}
+        file={file}
         isPinned={isPinned}
         showsSelectionChrome={isActive}
         onClose={onClose}
@@ -346,7 +348,11 @@ export default function EditorFileTab({
                   className="size-4"
                 />
               }
-              description={file.relativePath}
+              description={
+                file.fileComparison
+                  ? getEditorDisplayLabel(file, 'relativePath', t)
+                  : file.relativePath
+              }
             >
               {tabRoot}
             </TabHoverCard>
