@@ -36,8 +36,7 @@ import {
   filePreviewForPath
 } from '../../../shared/file-preview/file-preview-kind'
 import { detectImageFileSignature } from '../../../shared/file-content/image-file-signature'
-import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
-import { resolveRuntimeReadAuthorizedPath } from './runtime-read-authorized-path'
+import { authorizeRuntimeReadPath } from './runtime-read-authorized-path'
 import {
   NodeFileReadTooLargeError,
   readNodeFileWithinLimit
@@ -50,10 +49,17 @@ import type {
   DocPreviewFileTarget
 } from '../../../shared/document-preview/doc-preview-file-access'
 import type { LocalFilesystemProvider } from '../../providers/filesystem/local-provider'
+import {
+  requireRealPathInsideNestedRepo,
+  resolveNestedRepoFileTargetIfSelected
+} from './nested-repo-file-target'
 
 const CHAT_IMAGE_ACCESS: LocalFileAccess = { kind: 'chat-image' }
 
-type RuntimeFileReadHost = Pick<RuntimeFileCommandHost, 'requireStore' | 'resolveRuntimeFileTarget'>
+type RuntimeFileReadHost = Pick<
+  RuntimeFileCommandHost,
+  'requireStore' | 'resolveRuntimeFileTarget' | 'resolveNestedRepoFileTarget'
+>
 
 export class RuntimeFileReads {
   constructor(private readonly host: RuntimeFileReadHost) {}
@@ -64,7 +70,8 @@ export class RuntimeFileReads {
     options: { allowProjectFolderLinks?: boolean } = {}
   ): Promise<RuntimeFileReadResult> {
     const store = this.host.requireStore()
-    const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
+    const nested = await resolveNestedRepoFileTargetIfSelected(worktreeSelector, this.host)
+    const target = nested ?? (await this.host.resolveRuntimeFileTarget(worktreeSelector))
     const { worktree } = target
     requireLocalRuntimeFileRoute(target)
     if (!isSafeMobileRelativePath(relativePath)) {
@@ -75,6 +82,7 @@ export class RuntimeFileReads {
     }
 
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
+    await requireRealPathInsideNestedRepo(filePath, nested)
     const content = await readLocalMobileFile(filePath, store, options)
     const truncated = truncateMobileFilePreview(content)
 
@@ -271,16 +279,6 @@ async function readPreviewBytes(filePath: string, maxBytes: number): Promise<Buf
     }
     throw error
   }
-}
-
-function authorizeRuntimeReadPath(
-  filePath: string,
-  store: RuntimeStore,
-  options: { allowProjectFolderLinks?: boolean }
-): Promise<string> {
-  return options.allowProjectFolderLinks === true
-    ? resolveRuntimeReadAuthorizedPath(filePath, store)
-    : resolveRuntimeAuthorizedPath(filePath, store)
 }
 
 async function readLocalMobileFile(

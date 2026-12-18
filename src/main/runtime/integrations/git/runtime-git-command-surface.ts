@@ -5,6 +5,7 @@ type RuntimeGitCommandName =
   | 'getRuntimeGitSubmoduleStatus'
   | 'checkRuntimeGitIgnoredPaths'
   | 'getRuntimeGitRefs'
+  | 'searchRuntimeGitRemoteRefs'
   | 'getRuntimeGitHistory'
   | 'getRuntimeGitConflictOperation'
   | 'getRuntimeGitMutationInFlight'
@@ -13,6 +14,34 @@ type RuntimeGitCommandName =
   | 'abortRuntimeGitRebase'
   | 'continueRuntimeGitRebase'
   | 'readRuntimeGitRebaseAutoStash'
+  | 'runRuntimeGitSubmoduleAction'
+  | 'listRuntimeGitStashes'
+  | 'createRuntimeGitStash'
+  | 'applyRuntimeGitStash'
+  | 'dropRuntimeGitStash'
+  | 'dropRuntimeGitStashes'
+  | 'listRuntimeGitTags'
+  | 'createRuntimeGitTag'
+  | 'deleteRuntimeGitTag'
+  | 'listRuntimeGitRemotes'
+  | 'addRuntimeGitRemote'
+  | 'removeRuntimeGitRemote'
+  | 'fetchRuntimeGitRemote'
+  | 'pruneRuntimeGitRemote'
+  | 'pushRuntimeGitRef'
+  | 'deleteRuntimeGitRemoteRef'
+  | 'fastForwardRuntimeGitBranch'
+  | 'pushRuntimeGitCommit'
+  | 'getRuntimeGitRefWorkingTreeChanges'
+  | 'getRuntimeGitRefWorkingTreeDiff'
+  | 'undoRuntimeGitCommit'
+  | 'resetRuntimeGit'
+  | 'mergeRuntimeGitRef'
+  | 'rebaseRuntimeGitOntoRef'
+  | 'deleteRuntimeGitBranch'
+  | 'renameRuntimeGitBranch'
+  | 'listRuntimeGitWorktrees'
+  | 'listRuntimeGitContributors'
   | 'switchRuntimeGitBranch'
   | 'checkoutRuntimeGitBranch'
   | 'listRuntimeGitLocalBranches'
@@ -44,6 +73,7 @@ type RuntimeGitCommandName =
   | 'generateRuntimePullRequestFields'
   | 'cancelRuntimeGeneratePullRequestFields'
   | 'stageRuntimeGitPath'
+  | 'stageRuntimeGitPathContent'
   | 'resolveRuntimeGitConflict'
   | 'unstageRuntimeGitPath'
   | 'bulkStageRuntimeGitPaths'
@@ -52,6 +82,7 @@ type RuntimeGitCommandName =
   | 'discardRuntimeGitPath'
   | 'getRuntimeGitRemoteFileUrl'
   | 'getRuntimeGitRemoteCommitUrl'
+  | 'getRuntimeGitCommitLineDiff'
   | 'getRuntimeGitBlame'
 
 export type RuntimeGitCommandSurface = Pick<RuntimeGitCommands, RuntimeGitCommandName>
@@ -65,6 +96,7 @@ export function installRuntimeGitCommandSurface(
     getRuntimeGitSubmoduleStatus: commands.getRuntimeGitSubmoduleStatus.bind(commands),
     checkRuntimeGitIgnoredPaths: commands.checkRuntimeGitIgnoredPaths.bind(commands),
     getRuntimeGitRefs: commands.getRuntimeGitRefs.bind(commands),
+    searchRuntimeGitRemoteRefs: commands.searchRuntimeGitRemoteRefs.bind(commands),
     getRuntimeGitHistory: commands.getRuntimeGitHistory.bind(commands),
     getRuntimeGitConflictOperation: commands.getRuntimeGitConflictOperation.bind(commands),
     getRuntimeGitMutationInFlight: commands.getRuntimeGitMutationInFlight.bind(commands),
@@ -74,6 +106,34 @@ export function installRuntimeGitCommandSurface(
     abortRuntimeGitRebase: commands.abortRuntimeGitRebase.bind(commands),
     continueRuntimeGitRebase: commands.continueRuntimeGitRebase.bind(commands),
     readRuntimeGitRebaseAutoStash: commands.readRuntimeGitRebaseAutoStash.bind(commands),
+    runRuntimeGitSubmoduleAction: commands.runRuntimeGitSubmoduleAction.bind(commands),
+    listRuntimeGitStashes: commands.listRuntimeGitStashes.bind(commands),
+    createRuntimeGitStash: commands.createRuntimeGitStash.bind(commands),
+    applyRuntimeGitStash: commands.applyRuntimeGitStash.bind(commands),
+    dropRuntimeGitStash: commands.dropRuntimeGitStash.bind(commands),
+    dropRuntimeGitStashes: commands.dropRuntimeGitStashes.bind(commands),
+    listRuntimeGitTags: commands.listRuntimeGitTags.bind(commands),
+    createRuntimeGitTag: commands.createRuntimeGitTag.bind(commands),
+    deleteRuntimeGitTag: commands.deleteRuntimeGitTag.bind(commands),
+    listRuntimeGitRemotes: commands.listRuntimeGitRemotes.bind(commands),
+    addRuntimeGitRemote: commands.addRuntimeGitRemote.bind(commands),
+    removeRuntimeGitRemote: commands.removeRuntimeGitRemote.bind(commands),
+    fetchRuntimeGitRemote: commands.fetchRuntimeGitRemote.bind(commands),
+    pruneRuntimeGitRemote: commands.pruneRuntimeGitRemote.bind(commands),
+    pushRuntimeGitRef: commands.pushRuntimeGitRef.bind(commands),
+    deleteRuntimeGitRemoteRef: commands.deleteRuntimeGitRemoteRef.bind(commands),
+    fastForwardRuntimeGitBranch: commands.fastForwardRuntimeGitBranch.bind(commands),
+    pushRuntimeGitCommit: commands.pushRuntimeGitCommit.bind(commands),
+    getRuntimeGitRefWorkingTreeChanges: commands.getRuntimeGitRefWorkingTreeChanges.bind(commands),
+    getRuntimeGitRefWorkingTreeDiff: commands.getRuntimeGitRefWorkingTreeDiff.bind(commands),
+    undoRuntimeGitCommit: commands.undoRuntimeGitCommit.bind(commands),
+    resetRuntimeGit: commands.resetRuntimeGit.bind(commands),
+    mergeRuntimeGitRef: commands.mergeRuntimeGitRef.bind(commands),
+    rebaseRuntimeGitOntoRef: commands.rebaseRuntimeGitOntoRef.bind(commands),
+    deleteRuntimeGitBranch: commands.deleteRuntimeGitBranch.bind(commands),
+    renameRuntimeGitBranch: commands.renameRuntimeGitBranch.bind(commands),
+    listRuntimeGitWorktrees: commands.listRuntimeGitWorktrees.bind(commands),
+    listRuntimeGitContributors: commands.listRuntimeGitContributors.bind(commands),
     switchRuntimeGitBranch: commands.switchRuntimeGitBranch.bind(commands),
     checkoutRuntimeGitBranch: commands.checkoutRuntimeGitBranch.bind(commands),
     listRuntimeGitLocalBranches: commands.listRuntimeGitLocalBranches.bind(commands),
@@ -107,6 +167,7 @@ export function installRuntimeGitCommandSurface(
     cancelRuntimeGeneratePullRequestFields:
       commands.cancelRuntimeGeneratePullRequestFields.bind(commands),
     stageRuntimeGitPath: commands.stageRuntimeGitPath.bind(commands),
+    stageRuntimeGitPathContent: commands.stageRuntimeGitPathContent.bind(commands),
     resolveRuntimeGitConflict: commands.resolveRuntimeGitConflict.bind(commands),
     unstageRuntimeGitPath: commands.unstageRuntimeGitPath.bind(commands),
     bulkStageRuntimeGitPaths: commands.bulkStageRuntimeGitPaths.bind(commands),
@@ -115,6 +176,7 @@ export function installRuntimeGitCommandSurface(
     discardRuntimeGitPath: commands.discardRuntimeGitPath.bind(commands),
     getRuntimeGitRemoteFileUrl: commands.getRuntimeGitRemoteFileUrl.bind(commands),
     getRuntimeGitRemoteCommitUrl: commands.getRuntimeGitRemoteCommitUrl.bind(commands),
+    getRuntimeGitCommitLineDiff: commands.getRuntimeGitCommitLineDiff.bind(commands),
     getRuntimeGitBlame: commands.getRuntimeGitBlame.bind(commands)
   } satisfies RuntimeGitCommandSurface)
 }

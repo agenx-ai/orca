@@ -54,7 +54,8 @@ const FILESYSTEM_GIT_STATUS_CHANNELS = [
   'git:diff',
   'git:refs',
   'git:history',
-  'git:blame'
+  'git:blame',
+  'git:commitLineDiff'
 ] as const
 const FILESYSTEM_GIT_AT_RISK_CHANNELS = [
   'git:atRiskLocalFiles',
@@ -85,6 +86,7 @@ const FILESYSTEM_GIT_REMOTE_CHANNELS = [
 const FILESYSTEM_GIT_DIFF_CHANNELS = ['git:branchDiff', 'git:commitDiff'] as const
 const FILESYSTEM_GIT_INDEX_CHANNELS = [
   'git:stage',
+  'git:stageContent',
   'git:resolveConflict',
   'git:unstage',
   'git:discard',

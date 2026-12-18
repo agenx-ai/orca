@@ -167,6 +167,8 @@ export function createWebUiApi(): WebUiApi {
     },
     readClipboardText: readWebClipboardText,
     readClipboardPasteContent: readWebClipboardPasteContent,
+    readWindowsFileExplorerClipboard: () =>
+      Promise.resolve({ sequenceNumber: null, filePaths: [], hasImage: false }),
     readSelectionClipboardText: () =>
       Promise.reject(new Error('Selection clipboard is unavailable in the web client')),
     saveClipboardImageAsTempFile: saveWebClipboardImageAsTempFile,
@@ -224,6 +226,9 @@ export function createWebUiApi(): WebUiApi {
     onToggleFloatingTerminal: () => noopUnsubscribe,
     onTerminalShortcutCaptured: () => noopUnsubscribe,
     onToggleQuickOpen: () => noopUnsubscribe,
+    // No desktop main process owns window chords here.
+    runWindowShortcutAction: () => {},
+    onOpenCommandPalette: () => noopUnsubscribe,
     onToggleQuickCommandsMenu: () => noopUnsubscribe,
     onOpenTasks: () => noopUnsubscribe,
     onOpenNewWorkspace: () => noopUnsubscribe,

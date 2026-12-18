@@ -6,6 +6,7 @@ import type {
   OrcadManagedCancelStopResult,
   OrcadManagedConversionResult,
   OrcadManagedDeployResult,
+  OrcadManagedEndTerminalsAndUpdateResult,
   OrcadManagedForgetResult,
   OrcadManagedPastLiveTerminals,
   OrcadManagedPendingMigrationRow,
@@ -17,6 +18,7 @@ import type {
   OrcadManagedRuntimeStatus,
   OrcadManagedStopResult
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadUpdateBlockingTerminals } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-update-blocking-terminals'
 import type { PublicKnownRuntimeEnvironment } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type {
   RuntimeSshAccessLinkRequest,
@@ -35,6 +37,16 @@ export type ManagedOrcadPreloadApi = {
     force?: boolean
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
   }) => Promise<OrcadManagedDeployResult>
+  /** The terminals an Update deferred over, and which of them it keeps. */
+  listUpdateBlockingTerminals: (args: { selector: string }) => Promise<OrcadUpdateBlockingTerminals>
+  /** Ends the confirmed terminals, then updates past the ones it keeps. */
+  endTerminalsAndUpdate: (args: {
+    selector: string
+    handles: string[]
+    pastLiveTerminals: OrcadManagedPastLiveTerminals
+  }) => Promise<OrcadManagedEndTerminalsAndUpdateResult>
+  /** Arms or cancels updating once the host's terminals end; it never ends one. */
+  setUpdateWhenIdle: (args: { selector: string; armed: boolean }) => Promise<void>
   rollback: (args: { selector: string }) => Promise<OrcadManagedRollbackResult>
   recover: (args: {
     selector: string
@@ -68,6 +80,12 @@ export const managedOrcadApi: ManagedOrcadPreloadApi = {
   deploy: (args) => ipcRenderer.invoke('runtimeEnvironments:deployOrcad', args),
   getStatus: (args) => ipcRenderer.invoke('runtimeEnvironments:getOrcadStatus', args),
   update: (args) => ipcRenderer.invoke('runtimeEnvironments:updateOrcad', args),
+  listUpdateBlockingTerminals: (args) =>
+    ipcRenderer.invoke('runtimeEnvironments:listOrcadUpdateBlockingTerminals', args),
+  endTerminalsAndUpdate: (args) =>
+    ipcRenderer.invoke('runtimeEnvironments:endTerminalsAndUpdateOrcad', args),
+  setUpdateWhenIdle: (args) =>
+    ipcRenderer.invoke('runtimeEnvironments:setOrcadUpdateWhenIdle', args),
   rollback: (args) => ipcRenderer.invoke('runtimeEnvironments:rollbackOrcad', args),
   recover: (args) => ipcRenderer.invoke('runtimeEnvironments:recoverOrcad', args),
   restart: (args) => ipcRenderer.invoke('runtimeEnvironments:restartOrcad', args),

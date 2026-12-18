@@ -114,6 +114,12 @@ export const FileTreePath = lazyZodSchema(() =>
   })
 )
 
+export const FileStat = lazyZodSchema(() =>
+  FileTreePath.extend({
+    allowOutsideWorkspace: z.boolean().optional()
+  })
+)
+
 /** With `after` or `limit` the reply is a `DirEntryPage`; without both it stays the bare entry array. */
 export const FileDirRead = lazyZodSchema(() =>
   FileTreePath.extend({

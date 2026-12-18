@@ -19,7 +19,9 @@ export const StatusBarItem = lazyZodSchema(() =>
     'ssh',
     'resource-usage',
     'ports',
-    'git-blame'
+    'git-blame',
+    'source-control',
+    'editor-status'
   ])
 )
 
@@ -63,6 +65,8 @@ export const ClientUiStatusBarFields = {
   _museStatusBarDefaultAdded: OptionalBoolean,
   _deepseekStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
+  _sourceControlStatusBarDefaultAdded: OptionalBoolean,
+  _editorStatusStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),
   statusBarUsageMode: lazyZodSchema(() => z.enum(['verbose', 'compact']).optional()),

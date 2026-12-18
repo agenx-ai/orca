@@ -1,12 +1,66 @@
 import { GIT_REVERT_CONFLICT_CLIENT_CAPABILITY } from '../../../../../../shared/git/commands/git-commit-action'
 import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import { isAbsolute, resolve } from 'node:path'
+import {
+  FOLDER_ROOT_REPO_PATH,
+  parseFolderNestedGitSelector
+} from '../../../../../../shared/folder-workspaces/folder-nested-git'
+import { parseLinkedWorktreeGitSelector } from '../../../../../../shared/git/worktrees/git-linked-worktree-selector'
 import {
   GitStatusParams,
   GitSubmoduleStatus,
   WorktreeSelector
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
+import { realpathAcrossWslDriveMount } from '../../../../../wsl/filesystem/wsl-unc-drive-fs-path'
+import { folderGitPathSegments } from '../../../../../project-groups/folder-git-settings'
+import { FolderGitSettingsScopes } from '../../../../../project-groups/folder-git-settings-scopes'
+import {
+  requireLocalRuntimeFileRoute,
+  type ResolvedRuntimeFileTarget
+} from '../../../../files/file-target'
 import { defineMethod } from '../../../core'
 import { GIT_TASK_FOLDER_METHODS } from './git-task-folder-methods'
+
+async function nestedIgnoreSubmodules(
+  runtime: { resolveRuntimeFileTarget: (selector: string) => Promise<ResolvedRuntimeFileTarget> },
+  worktreeSelector: string,
+  signal?: AbortSignal
+): Promise<'all' | 'dirty' | 'untracked' | undefined> {
+  const linked = parseLinkedWorktreeGitSelector(worktreeSelector)
+  const parsed = parseFolderNestedGitSelector(linked?.parentSelector ?? worktreeSelector)
+  if (!parsed || isAbsolute(parsed.relativePath)) {
+    return undefined
+  }
+  const segments =
+    parsed.relativePath === FOLDER_ROOT_REPO_PATH
+      ? []
+      : parsed.relativePath.split(process.platform === 'win32' ? /[\\/]/ : '/')
+  if (segments.some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    return undefined
+  }
+  try {
+    const folder = await runtime.resolveRuntimeFileTarget(parsed.folderSelector)
+    requireLocalRuntimeFileRoute(folder)
+    const rootPath = await realpathAcrossWslDriveMount(folder.worktree.path)
+    const scopes = new FolderGitSettingsScopes(rootPath, signal)
+    if (linked) {
+      const path = linked.worktreePath
+      const canonical =
+        isAbsolute(path) && folderGitPathSegments(rootPath, path)
+          ? await realpathAcrossWslDriveMount(path).catch(() => null)
+          : null
+      const inside = canonical ? folderGitPathSegments(rootPath, canonical) : null
+      return (await scopes.get(inside ?? [])).settings.ignoreSubmodules ?? undefined
+    }
+    const canonical = segments.length
+      ? await realpathAcrossWslDriveMount(resolve(rootPath, ...segments))
+      : rootPath
+    const inside = folderGitPathSegments(rootPath, canonical)
+    return inside ? ((await scopes.get(inside)).settings.ignoreSubmodules ?? undefined) : undefined
+  } catch {
+    return undefined
+  }
+}
 
 function projectConflictOperation(
   operation: GitConflictOperation,
@@ -23,11 +77,13 @@ export const GIT_STATUS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitSubmoduleStatus,
-    handler: async (params, { runtime, clientCapabilities }) => {
+    handler: async (params, { runtime, signal, clientCapabilities }) => {
+      const ignoreSubmodules = await nestedIgnoreSubmodules(runtime, params.worktree, signal)
       const status = await runtime.getRuntimeGitSubmoduleStatus(
         params.worktree,
         params.submodulePath,
-        params.area
+        params.area,
+        ignoreSubmodules === undefined ? undefined : { ignoreSubmodules }
       )
       return {
         ...status,
@@ -41,7 +97,9 @@ export const GIT_STATUS_METHODS = [
     share: 'not-shared',
     params: GitStatusParams,
     handler: async (params, { runtime, signal, clientCapabilities }) => {
+      const ignoreSubmodules = await nestedIgnoreSubmodules(runtime, params.worktree, signal)
       const options =
+        ignoreSubmodules === undefined &&
         params.includeIgnored === undefined &&
         params.includeLineStats === undefined &&
         params.bypassEffectiveUpstreamNegativeCache === undefined &&
@@ -64,6 +122,7 @@ export const GIT_STATUS_METHODS = [
               ...(params.branchLineTotalMergeBase === undefined
                 ? {}
                 : { branchLineTotalMergeBase: params.branchLineTotalMergeBase }),
+              ...(ignoreSubmodules === undefined ? {} : { ignoreSubmodules }),
               admissionTier: params.admissionTier ?? 'status',
               ...(signal ? { signal } : {})
             }
