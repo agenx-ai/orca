@@ -29,6 +29,8 @@ import { DiffSectionSaveConflictBar } from './DiffSectionSaveConflictBar'
 import { onDiffModelEdit, useDiffModelLineEnding } from '../monaco-view/diff-model-line-ending'
 import { isEditableDiffSection } from './diff-section-types'
 import { appStoreActions } from '@/store/actions'
+import { useDiffHunkStaging } from '../hunk-staging/use-diff-hunk-staging'
+import { isPartialStagingEncodingSafe } from '../hunk-staging/diff-content-staging-encoding'
 
 export const DiffSectionItem = memo(function DiffSectionItem({
   section,
@@ -58,7 +60,8 @@ export const DiffSectionItem = memo(function DiffSectionItem({
   setSectionHeights,
   setSections,
   modifiedEditorsRef,
-  handleSectionSaveRef
+  handleSectionSaveRef,
+  hunkIndexWriter
 }: DiffSectionItemProps): React.JSX.Element {
   const diffTypography = useEditorTypography('diff')
   const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap)
@@ -177,6 +180,42 @@ export const DiffSectionItem = memo(function DiffSectionItem({
       lineNumberOptionsSubRef.current = null
     }
   }, [sideBySide])
+
+  const saveRevertedRanges = useCallback(
+    () => void handleSectionSaveRef.current(index),
+    [handleSectionSaveRef, index]
+  )
+  const originalMissing =
+    section.diffResult?.kind === 'text' ? section.diffResult.originalMissing : undefined
+  const originalConversionFailed =
+    section.diffResult?.kind === 'text' && section.diffResult.originalConversionFailed === true
+  const sectionTextDiff = section.diffResult?.kind === 'text' ? section.diffResult : null
+  const canStageContent = isPartialStagingEncodingSafe(sectionTextDiff)
+  const hunkMode =
+    canStageContent && section.area === 'staged'
+      ? 'staged'
+      : canStageContent && (section.area === 'unstaged' || section.area === 'untracked')
+        ? 'unstaged'
+        : null
+  useDiffHunkStaging(diffEditorRef, modifiedEditor, {
+    mode: hunkMode,
+    relativePath: section.path,
+    write: hunkIndexWriter ?? null,
+    canRevert: isEditable && !originalConversionFailed,
+    isRename: Boolean(section.oldPath),
+    oldPath:
+      section.area === 'staged' && section.status === 'renamed' ? section.oldPath : undefined,
+    originalMissing,
+    originalConversionFailed,
+    indexContent: sectionTextDiff
+      ? hunkMode === 'staged'
+        ? sectionTextDiff.modifiedContent
+        : sectionTextDiff.originalContent
+      : undefined,
+    headContent:
+      sectionTextDiff && hunkMode === 'staged' ? sectionTextDiff.originalContent : undefined,
+    save: saveRevertedRanges
+  })
 
   useDiffSectionFallbackCleanup({
     disposeDiffModels,

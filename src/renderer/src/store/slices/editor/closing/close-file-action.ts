@@ -33,9 +33,8 @@ export function createCloseFileAction(
       // Why: capture untitled+dirty state before set() mutates the store, so cleanup of throwaway untitled files can decide after removal.
       const preClose = get().openFiles.find((f) => f.id === fileId)
       const state = get()
-      const owners = editorPlacementIndex(state.unifiedTabsByWorktree).workspacesByEntityId.get(
-        fileId
-      )
+      const ownersByFile = editorPlacementIndex(state.unifiedTabsByWorktree).workspacesByEntityId
+      const owners = ownersByFile.get(fileId)
       const placementId =
         opts?.placementWorkspaceId ??
         (preClose && owners?.has(preClose.worktreeId)
@@ -65,19 +64,17 @@ export function createCloseFileAction(
               .openFiles.filter(
                 (file) =>
                   file.id === fileId ||
+                  file.comparisonView?.comparisonId === fileId ||
                   (preClose.mode === 'edit' &&
                     file.mode === 'edit' &&
+                    !file.comparisonView &&
                     preClose.readOnly !== true &&
                     file.readOnly !== true &&
                     isSameOwnedDocument(file, preClose) &&
                     !get().unifiedTabsByWorktree[file.worktreeId]?.some(
                       (tab) => tab.entityId === file.id && tab.isPinned
                     ) &&
-                    ![
-                      ...(editorPlacementIndex(
-                        get().unifiedTabsByWorktree
-                      ).workspacesByEntityId.get(file.id) ?? [])
-                    ].some((id) => id !== placementId) &&
+                    ![...(ownersByFile.get(file.id) ?? [])].some((id) => id !== placementId) &&
                     !file.isDirty &&
                     !(file.id in get().editorDrafts))
               )
@@ -228,13 +225,14 @@ export function createCloseFileAction(
           let nextRecentlyClosed = s.recentlyClosedEditorTabsByWorktree
           let nextRecentlyClosedKinds = s.recentlyClosedTabKindsByWorktree
           const wtRecent = placementId ?? closedFile?.worktreeId
-          // Exclude deleted empty placeholders, ephemeral previews and chat visuals from undo; they have no useful reopen target.
+          // Exclude deleted empty placeholders, ephemeral previews, chat visuals and revision copies from undo; they have no useful reopen target.
           if (
             closedFile &&
             wtRecent &&
             opts?.captureRecentlyClosed !== false &&
             !shouldDeleteFromDisk &&
-            closedFile.mode !== 'markdown-preview'
+            closedFile.mode !== 'markdown-preview' &&
+            !closedFile.gitRevision
           ) {
             const snap = closedEditorFileSnapshot(closedFile)
             const stack = s.recentlyClosedEditorTabsByWorktree[wtRecent] ?? []

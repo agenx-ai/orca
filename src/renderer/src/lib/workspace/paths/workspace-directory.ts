@@ -6,6 +6,11 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { WorkspaceRecordState } from '@/store/workspaces/selection/workspace-host-target'
+import {
+  folderNestedRepoPath,
+  parseFolderNestedGitSelector
+} from '../../../../../shared/folder-workspaces/folder-nested-git'
+import { parseLinkedWorktreeGitSelector } from '../../../../../shared/git/worktrees/git-linked-worktree-selector'
 
 // Skill discovery omits detected rows, so detected-only workspaces have no directory there.
 export type WorkspaceDirectoryState = WorkspaceRecordState &
@@ -20,15 +25,30 @@ export type WorkspaceDirectories = {
 }
 
 /**
- * Where a workspace lives on disk: a catalog worktree, a folder workspace, or the floating
- * workspace, plus its multi-repo Task Folder root when present. `executionHostId` narrows the
- * lookup to one host's row.
+ * Resolve a workspace or nested repository path, with the multi-repo Task Folder root when present.
+ * `executionHostId` narrows the lookup to one host's row.
  */
 export function resolveWorkspaceDirectories(
   state: WorkspaceDirectoryState,
   worktreeId: string,
   executionHostId?: ExecutionHostId | null
 ): WorkspaceDirectories | null {
+  const linked = parseLinkedWorktreeGitSelector(worktreeId)
+  if (linked) {
+    return resolveWorkspaceDirectories(state, linked.parentSelector, executionHostId)
+      ? { worktreePath: linked.worktreePath, taskFolderRoot: null }
+      : null
+  }
+  const nested = parseFolderNestedGitSelector(worktreeId)
+  if (nested) {
+    const folder = resolveWorkspaceDirectories(state, nested.folderSelector, executionHostId)
+    return folder
+      ? {
+          worktreePath: folderNestedRepoPath(folder.worktreePath, nested.relativePath),
+          taskFolderRoot: null
+        }
+      : null
+  }
   const catalog = {
     projectGroups: state.projectGroups,
     repos: state.repos,

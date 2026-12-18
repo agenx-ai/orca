@@ -24,22 +24,31 @@ export function openWorkspaceEditorItem(
   /** Where in its group a reopened tab goes back to. */
   index?: number
 ): string {
-  // A worktree shows one graph or PR tab; another workspace (a folder's repo cards) shows one per worktree.
-  const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
+  // Graph IDs are host-specific; a PR tab remains a singleton in its worktree.
+  const isGraph = contentType === 'git-graph'
+  const isPullRequest = contentType === 'pull-request'
   const crossWorkspace =
-    isWorktreeSingleton &&
+    (isGraph || isPullRequest) &&
     state.openFiles.some((file) => file.id === fileId && file.worktreeId !== worktreeId)
-  const singletonTab = isWorktreeSingleton
-    ? state.unifiedTabsByWorktree?.[worktreeId]?.find(
-        (tab) => tab.contentType === contentType && (!crossWorkspace || tab.entityId === fileId)
-      )
-    : undefined
+  const singletonTab =
+    isGraph || isPullRequest
+      ? state.unifiedTabsByWorktree?.[worktreeId]?.find(
+          (tab) =>
+            tab.contentType === contentType &&
+            ((!isGraph && !crossWorkspace) || tab.entityId === fileId)
+        )
+      : undefined
   if (singletonTab) {
     state.activateTab?.(singletonTab.id, { worktreeId })
     return singletonTab.id
   }
-  const fixedTabId =
-    isWorktreeSingleton && !crossWorkspace ? `${worktreeId}::${contentType}` : undefined
+  const fixedTabId = crossWorkspace
+    ? undefined
+    : isGraph
+      ? fileId
+      : isPullRequest
+        ? `${worktreeId}::${contentType}`
+        : undefined
   const resolvedGroupId = resolveEditorOpenTargetGroupId(state, worktreeId, targetGroupId)
   if (resolvedGroupId) {
     const existing = state.findTabForEntityInGroup?.(

@@ -2,6 +2,7 @@ import { editorOpenTabBarOrder } from '../tabs/workspace-editor-files'
 import { toast } from 'sonner'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { editorSshBufferGeneration } from '@/lib/editor/file-operations/editor-file-child-owner'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import type { AppState } from '../../../types'
@@ -12,6 +13,7 @@ import {
 } from '../types/open-file'
 import {
   canReuseLocalWslAlias,
+  fileComparisonId,
   getReusableOpenFileModes,
   isSameEditorOwner,
   matchesEditorMode,
@@ -32,6 +34,7 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions'
 import { translate } from '@/i18n/i18n'
+import { createComparisonViews } from '../buffers/editor-comparison-views'
 import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
 
 export type OpenFileApplyScratch = {
@@ -84,16 +87,29 @@ export function applyOpenFileToState(
           ? null
           : (s.settings?.activeRuntimeEnvironmentId?.trim() ?? undefined)))
   const reusableOpenFileModes = getReusableOpenFileModes(file.mode)
-  const existing = s.openFiles.find(
-    (f) =>
-      matchesEditorMode(f, reusableOpenFileModes) &&
-      isSameEditorOwner(f, worktreeId, runtimeEnvironmentId) &&
-      (f.filePath === file.filePath || canReuseLocalWslAlias(s, f, file, runtimeEnvironmentId))
+  const comparisonId = file.fileComparison && fileComparisonId(s, file.fileComparison)
+  const sshGeneration = editorSshBufferGeneration(operationProvenance)
+  const existing = s.openFiles.find((f) =>
+    comparisonId
+      ? f.fileComparison !== undefined &&
+        fileComparisonId(s, f.fileComparison) === comparisonId &&
+        !s.openFiles.some(
+          (view) => view.comparisonView?.comparisonId === f.id && view.comparisonSourceLost
+        )
+      : !f.comparisonView &&
+        !f.comparisonSourceLost &&
+        !f.gitRevision &&
+        !f.fileComparison &&
+        matchesEditorMode(f, reusableOpenFileModes) &&
+        isSameEditorOwner(f, worktreeId, runtimeEnvironmentId) &&
+        (sshGeneration === null ||
+          editorSshBufferGeneration(f.operationProvenance) === sshGeneration) &&
+        (f.filePath === file.filePath || canReuseLocalWslAlias(s, f, file, runtimeEnvironmentId))
   )
-  // Already-open owner tabs outrank stale reopenId shapes; bare/namespaced drift otherwise points selection at no OpenFile.
-  const id = existing
-    ? existing.id
-    : options?.reopenId && !s.openFiles.some((candidate) => candidate.id === options.reopenId)
+  const candidateId =
+    existing?.id ??
+    comparisonId ??
+    (options?.reopenId && !s.openFiles.some((candidate) => candidate.id === options.reopenId)
       ? options.reopenId
       : resolveEditorFileIdForOwner(
           s,
@@ -101,7 +117,17 @@ export function applyOpenFileToState(
           worktreeId,
           runtimeEnvironmentId,
           reusableOpenFileModes
-        )
+        ))
+  // A lost source or replaced SSH target can still have a tab with the usual path-derived ID.
+  const priorSource = !existing && s.openFiles.find((f) => f.id === candidateId)
+  const id =
+    priorSource &&
+    (comparisonId ||
+      priorSource.comparisonSourceLost ||
+      (sshGeneration !== null &&
+        editorSshBufferGeneration(priorSource.operationProvenance) !== sshGeneration))
+      ? `${candidateId}:${createBrowserUuid()}`
+      : candidateId
   const linkPlacement =
     linkIntent && resolveEditorLinkOpenPlacement(s, worktreeId, linkIntent, id, file.mode)
   if (linkPlacement?.kind === 'refused') {
@@ -109,7 +135,7 @@ export function applyOpenFileToState(
     return s
   }
   scratch.editorItemFileId = id
-  const isPreview = resolveEditorPreviewIntent(s, options?.preview)
+  const isPreview = !file.fileComparison && resolveEditorPreviewIntent(s, options?.preview)
   scratch.editorItemIsPreview = isPreview
   const recordReplacedPreview = options?.recordReplacedPreview ?? false
   const splitGroup =
@@ -245,7 +271,8 @@ export function applyOpenFileToState(
         isPreview: isPreview || undefined,
         runtimeEnvironmentId,
         operationProvenance
-      }
+      },
+      ...createComparisonViews(id, file.fileComparison)
     ],
     ...editorOpenTabBarOrder(s, placementId, id),
     ...activeResult

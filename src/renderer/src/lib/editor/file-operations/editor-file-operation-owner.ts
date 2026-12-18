@@ -10,6 +10,10 @@ import {
   toSshExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import {
+  folderNestedRepoPath,
+  parseFolderNestedGitSelector
+} from '../../../../../shared/folder-workspaces/folder-nested-git'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
@@ -181,12 +185,19 @@ export function acquireEditorFileOperation(
     ownerProvenance
   )
   const resolveOwnerDirectory = (current: AppState): string | null => {
-    const scope = parseWorkspaceKey(captured.worktreeId)
+    const nested = parseFolderNestedGitSelector(captured.worktreeId)
+    const scope = parseWorkspaceKey(nested?.folderSelector ?? captured.worktreeId)
     if (provenance.childRepo && scope?.type === 'folder') {
       const folders = selectFolderWorkspaces(current).filter(
         (folder) => folder.id === scope.folderWorkspaceId
       )
-      return folders.length === 1 ? folders[0].folderPath : null
+      if (folders.length !== 1) {
+        return null
+      }
+      // The directory stays the nested repo's, as its tab's relative paths are.
+      return nested
+        ? folderNestedRepoPath(folders[0].folderPath, nested.relativePath)
+        : folders[0].folderPath
     }
     const qualified = resolveWorkspaceDirectory(
       current,

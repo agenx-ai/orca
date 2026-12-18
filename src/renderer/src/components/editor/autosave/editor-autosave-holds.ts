@@ -29,7 +29,13 @@ function physicalFileKey(owner: EditorModelOwner, filePath: string): string | nu
 
 /** Share physical host/path holds across edit and unstaged-diff views; unresolved or non-writing tabs keep private IDs. */
 export function editorFileHoldKey(state: AppState, file: OpenFile): string {
-  if (file.mode !== 'edit' && !(file.mode === 'diff' && file.diffSource === 'unstaged')) {
+  if (
+    file.mode !== 'edit' &&
+    !(
+      file.mode === 'diff' &&
+      (file.diffSource === 'unstaged' || file.diffSource === 'ref-worktree')
+    )
+  ) {
     return file.id
   }
   return editorPathHoldKey(state, file, file.filePath) ?? file.id

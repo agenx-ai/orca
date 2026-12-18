@@ -49,7 +49,8 @@ export function getMarkdownViewModes(target: MarkdownPreviewTarget): readonly Ma
       target.diffSource !== 'combined-all' &&
       target.diffSource !== 'combined-uncommitted' &&
       target.diffSource !== 'combined-branch' &&
-      target.diffSource !== 'combined-commit'
+      target.diffSource !== 'combined-commit' &&
+      target.diffSource !== 'combined-ref-worktree'
     ) {
       return MARKDOWN_DIFF_VIEW_MODES
     }

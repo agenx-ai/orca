@@ -9,8 +9,13 @@ import {
 import { getRepoExecutionHostId } from '../../shared/execution-host/execution-host'
 import {
   isPathInsideOrEqual,
-  normalizeRelativePath
+  normalizeRelativePath,
+  normalizeRuntimePathForComparison
 } from '../../shared/file-access/cross-platform-path'
+import {
+  getFolderWorkspaceWorktreeHostId,
+  projectGroupIdFromRepoId
+} from '../../shared/folder-workspaces/folder-workspace-worktree'
 import { pathEnvRelativeTo } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import type { RuntimeFileExplorerPath } from '../runtime/files/file-target'
@@ -94,22 +99,61 @@ async function formatterFilePath(filePath: string): Promise<string> {
   }
 }
 
+type FormatterRepoStore = Pick<RuntimeStore, 'getRepos'> &
+  Partial<Pick<RuntimeStore, 'getFolderWorkspaces' | 'getProjectGroups'>>
+
+type FormatterTarget = Pick<RuntimeFileExplorerPath, 'path' | 'executionHostId'> & {
+  worktree: Pick<RuntimeFileExplorerPath['worktree'], 'path' | 'repoId'>
+}
+
+/** A folder workspace borrows its project group's folder repository for formatter settings. */
+function findFormatterRepo(store: FormatterRepoStore, target: FormatterTarget) {
+  const repos = store.getRepos()
+  const direct = repos.find(
+    (row) =>
+      row.id === target.worktree.repoId && getRepoExecutionHostId(row) === target.executionHostId
+  )
+  if (direct) {
+    return direct
+  }
+  const groupId = projectGroupIdFromRepoId(target.worktree.repoId)
+  if (!groupId) {
+    return undefined
+  }
+  const targetPath = normalizeRuntimePathForComparison(target.worktree.path)
+  const folder = store
+    .getFolderWorkspaces?.()
+    .find(
+      (row) =>
+        row.projectGroupId === groupId &&
+        getFolderWorkspaceWorktreeHostId(row) === target.executionHostId &&
+        normalizeRuntimePathForComparison(row.folderPath) === targetPath
+    )
+  const group = store
+    .getProjectGroups?.()
+    .find((row) => row.id === groupId && getRepoExecutionHostId(row) === target.executionHostId)
+  const folderPath = folder?.folderPath ?? group?.parentPath
+  if (!folderPath) {
+    return undefined
+  }
+  const normalizedFolderPath = normalizeRuntimePathForComparison(folderPath)
+  return repos.find(
+    (row) =>
+      row.kind === 'folder' &&
+      getRepoExecutionHostId(row) === target.executionHostId &&
+      normalizeRuntimePathForComparison(row.path) === normalizedFolderPath
+  )
+}
+
 export async function formatEditorText(
-  store: Pick<RuntimeStore, 'getRepos'>,
-  target: Pick<RuntimeFileExplorerPath, 'path' | 'executionHostId'> & {
-    worktree: Pick<RuntimeFileExplorerPath['worktree'], 'path' | 'repoId'>
-  },
+  store: FormatterRepoStore,
+  target: FormatterTarget,
   text: string,
   // Why: runs only once a formatter applies, so unconfigured or excluded
   // files on hosts that cannot run formatters still save silently.
   assertCanRunFormatter: () => void = () => {}
 ): Promise<EditorFormatResult> {
-  const repo = store
-    .getRepos()
-    .find(
-      (row) =>
-        row.id === target.worktree.repoId && getRepoExecutionHostId(row) === target.executionHostId
-    )
+  const repo = findFormatterRepo(store, target)
   if (!repo?.editorFormatter?.command.trim()) {
     return { kind: 'skipped' }
   }

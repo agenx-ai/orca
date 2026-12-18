@@ -1,4 +1,9 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createFolderNestedGitSelector } from '../../../../../../shared/folder-workspaces/folder-nested-git'
+import {
+  readFolderRepoRefsRevision,
+  subscribeFolderRepoRefs
+} from '@/components/right-sidebar/source-control/folder/folder-repo-refs-invalidation'
 import type {
   GitStatusResult,
   GitUpstreamStatus
@@ -9,6 +14,10 @@ import { createEditorStore, flushAsyncRemoteRefresh } from '../editor-slice-test
 const getStatus = vi.fn()
 const getUpstream = vi.fn()
 const push = vi.fn()
+const pull = vi.fn()
+const fetchGit = vi.fn()
+const fastForward = vi.fn()
+const rebase = vi.fn()
 vi.mock('@/runtime/source-control/git/runtime-git-status-client', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getRuntimeGitStatus: (...args: unknown[]) => getStatus(...args)
@@ -16,10 +25,30 @@ vi.mock('@/runtime/source-control/git/runtime-git-status-client', async (importO
 vi.mock('@/runtime/source-control/git/runtime-git-sync-client', async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getRuntimeGitUpstreamStatus: (...args: unknown[]) => getUpstream(...args),
-  pushRuntimeGit: (...args: unknown[]) => push(...args)
+  pushRuntimeGit: (...args: unknown[]) => push(...args),
+  pullRuntimeGit: (...args: unknown[]) => pull(...args),
+  fetchRuntimeGit: (...args: unknown[]) => fetchGit(...args),
+  fastForwardRuntimeGit: (...args: unknown[]) => fastForward(...args),
+  rebaseRuntimeGitFromBase: (...args: unknown[]) => rebase(...args)
 }))
 
 const target = { kind: 'local' } as const
+
+beforeEach(() => {
+  getStatus.mockReset()
+  getUpstream.mockReset()
+  push.mockReset()
+  pull.mockReset()
+  fetchGit.mockReset()
+  fastForward.mockReset()
+  rebase.mockReset()
+  push.mockResolvedValue(undefined)
+  pull.mockResolvedValue(undefined)
+  fetchGit.mockResolvedValue(undefined)
+  fastForward.mockResolvedValue(undefined)
+  rebase.mockResolvedValue({})
+  getUpstream.mockResolvedValue(upstream(0))
+})
 
 function upstream(ahead: number): GitUpstreamStatus {
   return { hasUpstream: true, upstreamName: 'origin/x', ahead, behind: 0 }
@@ -67,6 +96,101 @@ describe('upstream refresh after a remote mutation', () => {
 
     expect(store.getState().remoteStatusesByWorktree['wt-1']).toEqual(upstream(0))
     // The push moved no files, so the poll's file status still lands.
-    expect(setGitStatus).toHaveBeenCalledWith('wt-1', statusWithAhead(1))
+    expect(setGitStatus).toHaveBeenCalledWith('wt-1', statusWithAhead(1), {
+      target,
+      connectionId: null
+    })
+  })
+
+  const nestedTarget = createFolderNestedGitSelector('folder:multi-actions', 'target')
+  const nestedOther = createFolderNestedGitSelector('folder:multi-actions', 'other')
+  const actions = [
+    [
+      'push',
+      (store: ReturnType<typeof createEditorStore>) =>
+        store.getState().pushBranch(nestedTarget, '/repo/target', false, undefined, undefined, {
+          runtimeTarget: target
+        })
+    ],
+    [
+      'pull',
+      (store: ReturnType<typeof createEditorStore>) =>
+        store.getState().pullBranch(nestedTarget, '/repo/target', undefined, undefined, {
+          runtimeTarget: target
+        })
+    ],
+    [
+      'fast-forward',
+      (store: ReturnType<typeof createEditorStore>) =>
+        store.getState().fastForwardBranch(nestedTarget, '/repo/target', undefined, undefined, {
+          runtimeTarget: target
+        })
+    ],
+    [
+      'fetch',
+      (store: ReturnType<typeof createEditorStore>) =>
+        store.getState().fetchBranch(nestedTarget, '/repo/target', undefined, undefined, {
+          runtimeTarget: target
+        })
+    ],
+    [
+      'sync',
+      (store: ReturnType<typeof createEditorStore>) =>
+        store.getState().syncBranch(nestedTarget, '/repo/target', undefined, undefined, {
+          runtimeTarget: target
+        })
+    ],
+    [
+      'rebase',
+      (store: ReturnType<typeof createEditorStore>) =>
+        store
+          .getState()
+          .rebaseFromBase(nestedTarget, '/repo/target', 'main', undefined, undefined, {
+            runtimeTarget: target
+          })
+    ]
+  ] as const
+
+  it.each(actions)(
+    'notifies only the target nested repo once after a successful %s',
+    async (_name, run) => {
+      const store = createEditorStore()
+      const targetBefore = readFolderRepoRefsRevision(nestedTarget)
+      const otherBefore = readFolderRepoRefsRevision(nestedOther)
+      const notifications = vi.fn()
+      const unsubscribe = subscribeFolderRepoRefs(notifications)
+      try {
+        await run(store)
+        await flushAsyncRemoteRefresh()
+      } finally {
+        unsubscribe()
+      }
+      expect(readFolderRepoRefsRevision(nestedTarget)).toBe(targetBefore + 1)
+      expect(readFolderRepoRefsRevision(nestedOther)).toBe(otherBefore)
+      expect(notifications).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each(actions)('does not notify any repo when %s fails', async (_name, run) => {
+    const failure = new Error('remote rejected')
+    push.mockRejectedValue(failure)
+    pull.mockRejectedValue(failure)
+    fetchGit.mockRejectedValue(failure)
+    fastForward.mockRejectedValue(failure)
+    rebase.mockRejectedValue(failure)
+    const store = createEditorStore()
+    const targetBefore = readFolderRepoRefsRevision(nestedTarget)
+    const otherBefore = readFolderRepoRefsRevision(nestedOther)
+    const notifications = vi.fn()
+    const unsubscribe = subscribeFolderRepoRefs(notifications)
+    try {
+      await expect(run(store)).rejects.toThrow('remote rejected')
+      await flushAsyncRemoteRefresh()
+    } finally {
+      unsubscribe()
+    }
+    expect(readFolderRepoRefsRevision(nestedTarget)).toBe(targetBefore)
+    expect(readFolderRepoRefsRevision(nestedOther)).toBe(otherBefore)
+    expect(notifications).not.toHaveBeenCalled()
   })
 })
