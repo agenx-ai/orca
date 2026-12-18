@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  isIgnoredNestedRepoDirectory,
-  readNestedRepoGitignoreRules
-} from './nested-repo-scan-rules'
+import { nestedRepoDirectoryIgnore, readNestedRepoGitignoreRules } from './nested-repo-scan-rules'
 
 async function isIgnoredByGitignore(gitignore: string, path: string): Promise<boolean> {
   const rules = await readNestedRepoGitignoreRules({
@@ -19,7 +16,7 @@ async function isIgnoredByGitignore(gitignore: string, path: string): Promise<bo
     baseSegments: []
   })
   const segments = path.split('/')
-  return isIgnoredNestedRepoDirectory(segments.at(-1) ?? path, segments, rules)
+  return nestedRepoDirectoryIgnore(segments.at(-1) ?? path, segments, rules) !== null
 }
 
 // Expected values come from `git check-ignore` with the same .gitignore line.
