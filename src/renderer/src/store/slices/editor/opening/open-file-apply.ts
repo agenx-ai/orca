@@ -2,6 +2,7 @@ import { editorOpenTabBarOrder } from '../tabs/workspace-editor-files'
 import { toast } from 'sonner'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { captureEditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { editorSshBufferGeneration } from '@/lib/editor/file-operations/editor-file-child-owner'
 import { getRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
 import { pushRecentlyClosedTabKind } from '../../tabs/recently-closed-tabs'
 import type { AppState } from '../../../types'
@@ -11,6 +12,7 @@ import {
   type OpenFile
 } from '../types/open-file'
 import {
+  fileComparisonId,
   findReusableEditorFile,
   getReusableOpenFileModes,
   resolveEditorFileIdForOwner
@@ -30,6 +32,7 @@ import {
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { emptySplitGroup, insertSplitGroup } from '../../tabs/tabs-group-actions'
 import { translate } from '@/i18n/i18n'
+import { createComparisonViews } from '../buffers/editor-comparison-views'
 import { refreshExistingOpenFile } from './open-file-existing-tab-refresh'
 import { isLocalEditorFile } from './local-editor-file-alias'
 
@@ -85,32 +88,46 @@ export function applyOpenFileToState(
           ? null
           : (s.settings?.activeRuntimeEnvironmentId?.trim() ?? undefined)))
   const reusableOpenFileModes = getReusableOpenFileModes(file.mode)
+  const comparisonId = file.fileComparison && fileComparisonId(s, file.fileComparison)
+  const sshGeneration = editorSshBufferGeneration(operationProvenance)
   const fileWithProvenance = operationProvenance ? { ...file, operationProvenance } : file
   let aliasInState: OpenFile | undefined
-  const matched = findReusableEditorFile(
-    s,
-    fileWithProvenance,
-    runtimeEnvironmentId,
-    reusableOpenFileModes,
-    {
-      executionHostId: options?.executionHostId,
-      alias,
-      onAliasInState: (open) => {
-        aliasInState = open
-      }
-    }
-  )
-  const existing =
-    matched ??
-    (aliasInState &&
-    isLocalEditorFile(s, aliasInState) &&
-    isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
-      ? aliasInState
-      : undefined)
+  const matched = comparisonId
+    ? undefined
+    : findReusableEditorFile(s, fileWithProvenance, runtimeEnvironmentId, reusableOpenFileModes, {
+        executionHostId: options?.executionHostId,
+        alias,
+        onAliasInState: (open) => {
+          aliasInState = open
+        },
+        accept: (open) =>
+          !open.comparisonView &&
+          !open.comparisonSourceLost &&
+          !open.gitRevision &&
+          !open.fileComparison &&
+          (sshGeneration === null ||
+            editorSshBufferGeneration(open.operationProvenance) === sshGeneration)
+      })
+  const existing = comparisonId
+    ? s.openFiles.find(
+        (f) =>
+          f.fileComparison !== undefined &&
+          fileComparisonId(s, f.fileComparison) === comparisonId &&
+          !s.openFiles.some(
+            (view) => view.comparisonView?.comparisonId === f.id && view.comparisonSourceLost
+          )
+      )
+    : (matched ??
+      (aliasInState &&
+      isLocalEditorFile(s, aliasInState) &&
+      isLocalEditorFile(s, { ...file, runtimeEnvironmentId, operationProvenance })
+        ? aliasInState
+        : undefined))
   // Already-open owner tabs outrank stale reopenId shapes; bare/namespaced drift otherwise points selection at no OpenFile.
-  const id = existing
-    ? existing.id
-    : options?.reopenId && !s.openFiles.some((candidate) => candidate.id === options.reopenId)
+  const candidateId =
+    existing?.id ??
+    comparisonId ??
+    (options?.reopenId && !s.openFiles.some((candidate) => candidate.id === options.reopenId)
       ? options.reopenId
       : resolveEditorFileIdForOwner(
           s,
@@ -118,7 +135,17 @@ export function applyOpenFileToState(
           worktreeId,
           runtimeEnvironmentId,
           reusableOpenFileModes
-        )
+        ))
+  // A lost source or replaced SSH target can still have a tab with the usual path-derived ID.
+  const priorSource = !existing && s.openFiles.find((f) => f.id === candidateId)
+  const id =
+    priorSource &&
+    (comparisonId ||
+      priorSource.comparisonSourceLost ||
+      (sshGeneration !== null &&
+        editorSshBufferGeneration(priorSource.operationProvenance) !== sshGeneration))
+      ? `${candidateId}:${createBrowserUuid()}`
+      : candidateId
   const linkPlacement =
     linkIntent && resolveEditorLinkOpenPlacement(s, worktreeId, linkIntent, id, file.mode)
   if (linkPlacement?.kind === 'refused') {
@@ -128,7 +155,7 @@ export function applyOpenFileToState(
   scratch.editorItemFileId = id
   scratch.editorItemRelativePath =
     existing && existing.filePath !== file.filePath ? existing.relativePath : undefined
-  const isPreview = resolveEditorPreviewIntent(s, options?.preview)
+  const isPreview = !file.fileComparison && resolveEditorPreviewIntent(s, options?.preview)
   scratch.editorItemIsPreview = isPreview
   const recordReplacedPreview = options?.recordReplacedPreview ?? false
   const splitGroup =
@@ -267,7 +294,8 @@ export function applyOpenFileToState(
         isPreview: isPreview || undefined,
         runtimeEnvironmentId,
         operationProvenance
-      }
+      },
+      ...createComparisonViews(id, file.fileComparison)
     ],
     ...editorOpenTabBarOrder(s, placementId, id),
     ...activeResult

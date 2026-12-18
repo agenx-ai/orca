@@ -20,3 +20,28 @@ export function getInitialCombinedDiffSectionLoadIndices({
 
   return indices
 }
+
+export function queueInitialCombinedDiffSectionLoads({
+  sections,
+  loadedIndices,
+  loadSection
+}: {
+  sections: readonly { collapsed?: boolean; loading?: boolean }[]
+  loadedIndices: Set<number>
+  loadSection: (index: number, options: { viewportOnly: boolean }) => void
+}): void {
+  for (let index = 0; index < sections.length; index += 1) {
+    if (sections[index]?.loading && loadedIndices.has(index)) {
+      loadedIndices.delete(index)
+    }
+  }
+  const initialIndices = getInitialCombinedDiffSectionLoadIndices({
+    sectionCount: sections.length,
+    loadedIndices
+  })
+  for (const index of initialIndices) {
+    if (!sections[index]?.collapsed) {
+      loadSection(index, { viewportOnly: false })
+    }
+  }
+}

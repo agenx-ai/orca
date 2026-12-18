@@ -2,7 +2,6 @@ import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
-import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
 import type { GitStatusEntry } from '../../../../../shared/git/status/git-status-types'
 import { ChangesModeView } from './ChangesModeView'
 import { ConflictBanner, ConflictPlaceholderView } from '../conflict-review/ConflictComponents'
@@ -21,6 +20,7 @@ import { RecoverableRenderErrorBoundary } from '../../error-boundaries/Recoverab
 import {
   HOST_STARTED,
   USER_RETRY,
+  type DiffContent,
   type FileContent,
   type ReloadContentOptions
 } from '../loading/editor-panel-content-types'
@@ -36,6 +36,7 @@ import PluginCustomEditorFrame from '../plugin-editors/PluginCustomEditorFrame'
 import PluginBytesCustomEditorSurface from '../plugin-editors/PluginBytesCustomEditorSurface'
 import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
 import { isEditorWritableView } from '../save/queue/editor-save-writer-view'
+import { matchesPendingEditorReveal } from './editor-pending-reveal'
 
 // Retry is a user act: it may start a stopped WSL distro.
 
@@ -86,7 +87,7 @@ export function EditorEditFileSurface({
   pdfViewStateKey: string
   pdfPreferenceKey: string
   fileContent: FileContent | undefined
-  diffContent: GitDiffResult | undefined
+  diffContent: DiffContent | undefined
   editBuffer: string | undefined
   activeConflictEntry: GitStatusEntry | null
   monacoLanguage: string
@@ -243,6 +244,7 @@ export function EditorEditFileSurface({
         diffViewStateKey={diffViewStateKey}
         onContentChange={handleContentChange}
         onSave={isMarkdown ? markdownDocuments.mdSave : handleSave}
+        reloadContent={reloadContent}
       />
     )
     // ChangesModeView sizes itself with flex-1, which a block parent ignores.
@@ -402,13 +404,4 @@ export function EditorEditFileSurface({
       <div className="min-h-0 flex-1 relative">{editorSurface}</div>
     </div>
   )
-}
-
-function matchesPendingEditorReveal(
-  reveal: PendingEditorReveal | null,
-  file: Pick<OpenFile, 'id' | 'filePath'>,
-  viewStateId: string
-): reveal is PendingEditorReveal {
-  const sameView = reveal !== null && (!reveal.viewStateId || reveal.viewStateId === viewStateId)
-  return sameView && (reveal.fileId ? reveal.fileId === file.id : reveal.filePath === file.filePath)
 }

@@ -5,7 +5,7 @@ import {
   getRelativePathInsideWorktree,
   withSshMutationExpectation
 } from '@/runtime/files/runtime-file-routing'
-import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
+import { runtimeFolderFileAddress } from '@/runtime/files/addressing/runtime-nested-file-address'
 import { assertRemoteWriteFitsOneRequest } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -37,6 +37,7 @@ export function editorFormatOnSave(
   if (relativePath === null) {
     return null
   }
+  const address = runtimeFolderFileAddress(worktreeId, relativePath)
   const recordId = editorBufferIdOfView(store.getState(), file.id)
   return (async () => {
     let result: EditorFormatResult
@@ -48,8 +49,8 @@ export function editorFormatOnSave(
         context.target,
         'files.formatText',
         withSshMutationExpectation(context, {
-          worktree: toRuntimeWorktreeSelector(worktreeId),
-          relativePath,
+          worktree: address.worktreeSelector,
+          relativePath: address.relativePath,
           content: text
         }),
         {

@@ -8,6 +8,8 @@ export type DiffSection = {
   path: string
   status: string
   area?: GitStatusEntry['area']
+  /** Its modified side is the working-tree file, editable like an unstaged section. */
+  editsWorkingTree?: true
   oldPath?: string
   added?: number
   removed?: number
@@ -30,7 +32,8 @@ export type DiffSection = {
   contentGeneration?: number
 }
 
-/** Only unstaged sections can be edited and saved back to their file. */
-export function isEditableDiffSection(section: Pick<DiffSection, 'area'>): boolean {
-  return section.area === 'unstaged'
+export function isEditableDiffSection(
+  section: Pick<DiffSection, 'area' | 'editsWorkingTree'>
+): boolean {
+  return section.area === 'unstaged' || section.editsWorkingTree === true
 }

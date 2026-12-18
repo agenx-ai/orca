@@ -11,70 +11,71 @@ import { useDiffCommentDecorator } from '../../../diff-comments/useDiffCommentDe
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { applyDiffEditorLineNumberOptions } from './diff-editor-line-number-options'
 import { isDiffComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
-  installEditorSaveShortcut,
   installMonacoDiffHistoryBindings,
-  installMonacoEditorFindShortcut,
   registerDiffNavigationContexts
 } from '../../commands/editor-shortcuts'
 import { LargeDiffFallback } from '../large-files/LargeDiffFallback'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import { useDiffViewerLargeDiffLifecycle } from '../large-files/useDiffViewerLargeDiffLifecycle'
 import { useDiffViewerFirstChangeAutoScroll } from './useDiffViewerFirstChangeAutoScroll'
-import { getDiffViewerLargeDiffSaveAction } from '../large-files/diff-viewer-large-diff-save-action'
+import { getDiffViewerLargeDiffSaveActions } from '../large-files/diff-viewer-large-diff-save-action'
 import type { DiffViewerProps } from './diff-viewer-props'
-import { syncDiffEditorOriginalWordWrap } from './diff-editor-word-wrap-options'
-import { restoreAndFocusMountedDiffEditor, snapshotDiffViewState } from './diff-view-state-restore'
+import {
+  restoreDiffViewStateWhileLayoutSettles,
+  snapshotDiffViewState
+} from './diff-view-state-restore'
+import { diffViewStateCache } from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { resolveMountedEditorAutoFocus } from '../../monaco/monaco-view-state-persistence'
 import { useDiffEditorRegistration } from '../review/diff-navigation-context'
 import { preserveDiffViewStateAcrossModelSwaps } from './diff-model-swap-view-state'
 import { MONACO_CARD_INSET_CLASS } from '../../monaco/monaco-surface-insets'
 import { VimStatusBar } from '../../monaco/VimStatusBar'
-import { usePluginSyntaxLanguage } from '../../monaco/use-plugin-syntax-language'
 import { applyModelLanguage } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
-import { syncKeptDiffModelsOnMount } from './diff-kept-model-content-sync'
-import {
-  onDiffModelEdit,
-  useDiffModelDiskLineEnding,
-  useDiffModelLineEnding
-} from './diff-model-line-ending'
+import { useDiffModelDiskLineEnding, useDiffModelLineEnding } from './diff-model-line-ending'
 import { useOpenFileNewModelLineEnding } from '../../model-lifetime/buffer-text/editor-new-model-line-ending'
-import { useDiffViewerEditorOptions } from './use-diff-viewer-editor-options'
-import { useDiffViewerOptionSync } from './use-diff-viewer-option-sync'
+import { useTransientDiffModelCleanup } from './use-diff-viewer-option-sync'
 import { diffModifiedFileText } from './diff-model-file-text'
 import { withoutByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
 import { appStoreActions } from '@/store/actions'
 import { useEditorAutoFocusOwnerRef } from '../../commands/editor-command-owner-context'
 import { useMountedEditorPendingFocus } from '../../commands/pending-editor-focus-request'
+import { useDiffFileResources } from './diff-kept-model-content-sync'
+import { useDiffEditorOptions, useDiffPaneLayoutOptions } from './useDiffEditorOptions'
+import { useDiffHunkStaging } from '../hunk-staging/use-diff-hunk-staging'
+import { focusDiffEditor } from './diff-viewer-focus'
 
-export default function DiffViewer({
-  modelKey,
-  modelOwnerKey,
-  viewStateId,
-  originalModelKey,
-  modifiedModelKey,
-  originalContent,
-  modifiedContent,
-  language: coreLanguage,
-  filePath,
-  relativePath,
-  sideBySide,
-  editable,
-  worktreeId,
-  noteSource = NO_RESOURCE_EVIDENCE,
-  onAddLineComment,
-  commentableLineNumbers,
-  addLineCommentLabel,
-  addLineCommentPlaceholder,
-  onContentChange,
-  onSave,
-  largeDiffRenderLimit,
-  largeDiffSaveContentAvailable,
-  disposeModelsOnUnmount = false
-}: DiffViewerProps): React.JSX.Element {
+export default function DiffViewer(props: DiffViewerProps): React.JSX.Element {
+  const {
+    modelKey,
+    modelOwnerKey,
+    viewStateId,
+    originalModelKey,
+    modifiedModelKey,
+    originalContent,
+    modifiedContent,
+    filePath,
+    relativePath,
+    sideBySide,
+    allowInlineFallback,
+    editable,
+    worktreeId,
+    noteSource = NO_RESOURCE_EVIDENCE,
+    onAddLineComment,
+    commentableLineNumbers,
+    addLineCommentLabel,
+    addLineCommentPlaceholder,
+    onSave,
+    largeDiffRenderLimit,
+    originalConversionFailed,
+    disableRevert,
+    hunkStaging,
+    fileComparisonEditing,
+    disposeModelsOnUnmount = false
+  } = props
   const t = useTranslate()
   const autoFocusOwnerRef = useEditorAutoFocusOwnerRef()
   const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap)
@@ -86,7 +87,6 @@ export default function DiffViewer({
   )
   const { addDiffComment, deleteDiffComment, updateDiffComment, setScrollToDiffCommentId } =
     appStoreActions
-  const language = usePluginSyntaxLanguage(filePath, coreLanguage)
   const scrollToDiffCommentId = useAppStoreKey('scrollToDiffCommentId')
   const diffComments = useMemo(() => {
     const matchesPath = pathSpellingMatcher(
@@ -98,34 +98,45 @@ export default function DiffViewer({
 
   const diffEditorRef = useRef<editor.IStandaloneDiffEditor | null>(null)
   const { registerDiffEditor, unregisterDiffEditor } = useDiffEditorRegistration()
-  const lineNumberOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
-  const wordWrapOptionsSubRef = useRef<{ dispose: () => void } | null>(null)
   const diffHistoryCleanupRef = useRef<(() => void) | null>(null)
-  const wordWrapMountFrameRef = useRef(0)
-  const diffWordWrapRef = useRef(diffWordWrap)
-  useLayoutEffect(() => {
-    diffWordWrapRef.current = diffWordWrap
-  }, [diffWordWrap])
-  const [modifiedEditor, setModifiedEditor] = useState<editor.IStandaloneCodeEditor | null>(null)
-  const editableFileId = editable ? modelOwnerKey : undefined
+  const [mountedDiff, setMountedDiff] = useState<editor.IStandaloneDiffEditor | null>(null)
+  useDiffPaneLayoutOptions(mountedDiff, sideBySide, diffWordWrap)
+  const modifiedEditor = mountedDiff?.getModifiedEditor() ?? null
+  const {
+    language,
+    originalLanguage,
+    originalFilePath,
+    originalPropsRef,
+    propsRef,
+    syncModelsOnMount
+  } = useDiffFileResources(props, mountedDiff)
+  const editableFileId = editable && !fileComparisonEditing ? modelOwnerKey : undefined
   const newModelLineEnding = useOpenFileNewModelLineEnding(editableFileId)
-  useDiffModelLineEnding(editable ? modifiedEditor : null, newModelLineEnding, language)
+  useDiffModelLineEnding(editableFileId ? modifiedEditor : null, newModelLineEnding, language)
   useDiffModelDiskLineEnding(modifiedEditor, editableFileId, modifiedContent)
   useEffect(() => {
-    const models = diffEditorRef.current?.getModel()
-    applyModelLanguage([models?.original, models?.modified], language, filePath)
-  }, [modifiedEditor, language, filePath])
+    const models = mountedDiff?.getModel()
+    applyModelLanguage([models?.original], originalLanguage ?? language, originalFilePath)
+    applyModelLanguage([models?.modified], language, filePath)
+  }, [mountedDiff, language, originalLanguage, originalFilePath, filePath])
   useEffect(() => {
-    const diffEditor = diffEditorRef.current
-    if (!diffEditor || !modifiedEditor || !worktreeId) {
-      return
-    }
-    return registerDiffNavigationContexts(diffEditor, { worktreeId, filePath, relativePath })
-  }, [modifiedEditor, worktreeId, filePath, relativePath, modelKey, modelOwnerKey])
+    return mountedDiff && worktreeId
+      ? registerDiffNavigationContexts(mountedDiff, { worktreeId, filePath, relativePath })
+      : undefined
+  }, [mountedDiff, worktreeId, filePath, relativePath, modelKey, modelOwnerKey])
 
+  // Growing an open comparison must not dispose the panes and their undo history mid-edit.
+  const [comparisonRenderLimit] = useState(() =>
+    fileComparisonEditing
+      ? getLargeDiffRenderLimit({ originalContent, modifiedContent })
+      : undefined
+  )
   const renderLimit = useMemo(
-    () => largeDiffRenderLimit ?? getLargeDiffRenderLimit({ originalContent, modifiedContent }),
-    [largeDiffRenderLimit, originalContent, modifiedContent]
+    () =>
+      comparisonRenderLimit ??
+      largeDiffRenderLimit ??
+      getLargeDiffRenderLimit({ originalContent, modifiedContent }),
+    [comparisonRenderLimit, largeDiffRenderLimit, originalContent, modifiedContent]
   )
   const hasLineCommentAction = Boolean(worktreeId || onAddLineComment)
 
@@ -137,11 +148,6 @@ export default function DiffViewer({
     return diffComments.some((c) => c.id === scrollToDiffCommentId) ? scrollToDiffCommentId : null
   }, [scrollToDiffCommentId, diffComments, worktreeId])
 
-  // A draft keeps its captured owner across a same-tab rename but saves under the file's current path.
-  const propsRef = useRef({ relativePath, language, onSave, originalContent, modifiedContent })
-  useLayoutEffect(() => {
-    propsRef.current = { relativePath, language, onSave, originalContent, modifiedContent }
-  }, [relativePath, language, onSave, originalContent, modifiedContent])
   const handleCreateComment = useCallback(
     async ({
       lineNumber,
@@ -176,7 +182,7 @@ export default function DiffViewer({
       }
       return Boolean(result)
     },
-    [commentOwner, addDiffComment, onAddLineComment, worktreeId]
+    [commentOwner, addDiffComment, onAddLineComment, propsRef, worktreeId]
   )
 
   // Only local diffs can edit notes; gate the decorator on a valid comment target.
@@ -221,16 +227,12 @@ export default function DiffViewer({
     diffEditorRef,
     modifiedEditor,
     modelKey,
+    revealView: { fileId: modelOwnerKey, viewStateId },
     pendingScrollCommentId: pendingScrollForThisViewer
   })
 
   const handleEnterLargeDiffFallback = useCallback(() => {
     // Fallback disposes Monaco; clear refs before decorators or save handlers can use them.
-    lineNumberOptionsSubRef.current?.dispose()
-    lineNumberOptionsSubRef.current = null
-    cancelAnimationFrame(wordWrapMountFrameRef.current)
-    wordWrapOptionsSubRef.current?.dispose()
-    wordWrapOptionsSubRef.current = null
     diffHistoryCleanupRef.current?.()
     diffHistoryCleanupRef.current = null
     viewStateRestoreRef.current = null
@@ -240,14 +242,34 @@ export default function DiffViewer({
     if (fallenBackEditor) {
       unregisterDiffEditor(fallenBackEditor)
     }
-    setModifiedEditor(null)
+    setMountedDiff(null)
   }, [unregisterDiffEditor])
 
   const onSaveRef = useRef(onSave)
-  const onContentChangeRef = useRef(onContentChange)
   useLayoutEffect(() => {
     onSaveRef.current = onSave
-    onContentChangeRef.current = onContentChange
+  })
+
+  const revertDisabled = Boolean(originalConversionFailed) || Boolean(disableRevert)
+  const saveRevertedRanges = useCallback(() => {
+    const modified = diffEditorRef.current?.getModifiedEditor()
+    if (modified) {
+      onSaveRef.current?.(diffModifiedFileText(modified, propsRef))
+    }
+  }, [propsRef])
+  useDiffHunkStaging(diffEditorRef, modifiedEditor, {
+    mode: hunkStaging?.mode ?? null,
+    relativePath,
+    write: hunkStaging?.write ?? null,
+    canRevert: Boolean(editable) && !revertDisabled,
+    isRename: hunkStaging?.isRename,
+    oldPath: hunkStaging?.oldPath,
+    originalMissing: hunkStaging?.originalMissing,
+    originalConversionFailed,
+    disableRevert,
+    indexContent: hunkStaging?.mode === 'staged' ? modifiedContent : originalContent,
+    headContent: hunkStaging?.mode === 'staged' ? originalContent : undefined,
+    save: saveRevertedRanges
   })
 
   const { setupCopy, toastNode } = useContextualCopySetup()
@@ -266,96 +288,74 @@ export default function DiffViewer({
     (diffEditor, monaco) => {
       diffEditorRef.current = diffEditor
       registerDiffEditor(diffEditor)
-      // Monaco applies its inline wrap override after mount when width is known.
-      wordWrapMountFrameRef.current = requestAnimationFrame(() => {
-        if (diffEditorRef.current !== diffEditor) {
-          return
-        }
-        wordWrapOptionsSubRef.current?.dispose()
-        wordWrapOptionsSubRef.current = syncDiffEditorOriginalWordWrap(
-          diffEditor,
-          diffWordWrapRef.current
-        )
-      })
-      lineNumberOptionsSubRef.current?.dispose()
-      lineNumberOptionsSubRef.current = applyDiffEditorLineNumberOptions(diffEditor, sideBySide)
-
+      // The editor was created in a hidden wrapper that is shown by now. Its resize observer reports
+      // only on a later frame, and one that ran while hidden leaves the panes 5px wide until then.
+      diffEditor.layout()
       const originalEditor = diffEditor.getOriginalEditor()
       const modifiedEditor = diffEditor.getModifiedEditor()
       modifiedEditor.onDidDispose(() => {
         if (diffEditorRef.current !== diffEditor) {
           return
         }
-        cancelAnimationFrame(wordWrapMountFrameRef.current)
-        lineNumberOptionsSubRef.current?.dispose()
-        lineNumberOptionsSubRef.current = null
-        wordWrapOptionsSubRef.current?.dispose()
-        wordWrapOptionsSubRef.current = null
         diffHistoryCleanupRef.current?.()
         diffHistoryCleanupRef.current = null
         viewStateRestoreRef.current = null
         unregisterDiffEditor(diffEditor)
         diffEditorRef.current = null
-        setModifiedEditor(null)
+        setMountedDiff(null)
       })
       diffEditor.onDidDispose(preserveDiffViewStateAcrossModelSwaps(diffEditor).dispose)
       // Before the content listener attaches, so reconciling never reads as a user edit.
-      syncKeptDiffModelsOnMount(diffEditor, propsRef)
+      syncModelsOnMount(diffEditor)
 
-      setupCopy(originalEditor, monaco, filePath, propsRef)
+      setupCopy(originalEditor, monaco, originalFilePath, originalPropsRef)
       setupCopy(modifiedEditor, monaco, filePath, propsRef)
       diffHistoryCleanupRef.current?.()
       diffHistoryCleanupRef.current = installMonacoDiffHistoryBindings(diffEditor)
-      setModifiedEditor(modifiedEditor)
+      setMountedDiff(diffEditor)
 
-      if (editable) {
-        const cleanupSaveShortcut = installEditorSaveShortcut(
-          modifiedEditor.getContainerDomNode(),
-          () => onSaveRef.current?.(diffModifiedFileText(modifiedEditor, propsRef))
-        )
-        const cleanupOriginalFindShortcut = installMonacoEditorFindShortcut(originalEditor)
-        const cleanupModifiedFindShortcut = installMonacoEditorFindShortcut(modifiedEditor)
-        const modelContentSub = onDiffModelEdit(modifiedEditor, () =>
-          onContentChangeRef.current?.(diffModifiedFileText(modifiedEditor, propsRef))
-        )
-        modifiedEditor.onDidDispose(() => {
-          // Shortcut bridges and model subscriptions belong to this diff instance.
-          cleanupSaveShortcut()
-          cleanupOriginalFindShortcut()
-          cleanupModifiedFindShortcut()
-          modelContentSub.dispose()
-        })
-      }
-      // Restore cursor/selection alongside scroll and focus only when this mount owns focus.
-      viewStateRestoreRef.current = restoreAndFocusMountedDiffEditor({
-        diffEditor,
-        editable: Boolean(editable),
-        modelKey,
-        modelOwnerKey,
-        viewStateId,
+      // Restore cursor and selection across both panes alongside scroll.
+      const savedViewState = diffViewStateCache.get(modelKey)
+      const canFocus = resolveMountedEditorAutoFocus({
+        fileId: modelOwnerKey ?? modelKey,
         worktreeId,
+        viewStateId: viewStateId ?? modelKey,
+        suppressedBySiblingReveal: false,
         autoFocusOwnerRef
       })
+      const focusIfOwned = (): void => {
+        if (!canFocus()) {
+          return
+        }
+        focusDiffEditor(diffEditor, editable, propsRef.current.fileComparisonEditing)
+      }
+      viewStateRestoreRef.current = savedViewState
+        ? restoreDiffViewStateWhileLayoutSettles(diffEditor, savedViewState, focusIfOwned)
+        : (focusIfOwned(), null)
     },
     [
       autoFocusOwnerRef,
       editable,
+      syncModelsOnMount,
       setupCopy,
       modelKey,
       modelOwnerKey,
       viewStateId,
       worktreeId,
+      originalFilePath,
+      originalPropsRef,
+      propsRef,
       filePath,
-      sideBySide,
       registerDiffEditor,
       unregisterDiffEditor
     ]
   )
 
-  const focusMountedDiffEditor = useCallback(
-    () => (editable ? diffEditorRef.current?.getModifiedEditor() : diffEditorRef.current)?.focus(),
-    [editable]
-  )
+  const focusMountedDiffEditor = useCallback(() => {
+    if (diffEditorRef.current) {
+      focusDiffEditor(diffEditorRef.current, editable, fileComparisonEditing)
+    }
+  }, [editable, fileComparisonEditing])
   useMountedEditorPendingFocus({
     mounted: modifiedEditor !== null && !renderLimit.limited,
     fileId: modelOwnerKey ?? modelKey,
@@ -368,16 +368,16 @@ export default function DiffViewer({
     () => () => snapshotDiffViewState(diffEditorRef.current, modelKey, modelOwnerKey, viewStateId),
     [modelKey, modelOwnerKey, viewStateId]
   )
-  useDiffViewerOptionSync({
-    diffEditorRef,
-    wordWrapMountFrameRef,
-    lineNumberOptionsSubRef,
-    wordWrapOptionsSubRef,
+  useTransientDiffModelCleanup(disposeModelsOnUnmount ? modelKey : '', disposeModelsOnUnmount)
+  const editorOptions = useDiffEditorOptions({
+    language,
+    editable: editable && !fileComparisonEditing?.modified.readOnly,
+    originalEditable: fileComparisonEditing && !fileComparisonEditing.original.readOnly,
     sideBySide,
+    allowInlineFallback,
     diffWordWrap,
-    transientModelKey: disposeModelsOnUnmount ? modelKey : null
+    disableRevert: revertDisabled
   })
-  const editorOptions = useDiffViewerEditorOptions(language, editable, sideBySide, diffWordWrap)
 
   return (
     // Why: the overview ruler column is unpainted; it shows this editor surface, not the app's.
@@ -390,23 +390,17 @@ export default function DiffViewer({
           <LargeDiffFallback
             filePath={relativePath}
             renderLimit={renderLimit}
-            action={getDiffViewerLargeDiffSaveAction(
-              {
-                editable,
-                modifiedContent,
-                onSave,
-                saveContentAvailable: largeDiffSaveContentAvailable
-              },
-              t
-            )}
+            actions={getDiffViewerLargeDiffSaveActions(props, t)}
           />
         ) : (
           <DiffEditor
             height="100%"
             className={wholeFileDiffTintClass(originalContent, modifiedContent)}
             language={language}
-            original={withoutByteOrderMark(originalContent)}
-            modified={withoutByteOrderMark(modifiedContent)}
+            originalLanguage={originalLanguage}
+            // The wrapper resets original undo history on every prop change.
+            original={fileComparisonEditing ? '' : withoutByteOrderMark(originalContent)}
+            modified={fileComparisonEditing ? '' : withoutByteOrderMark(modifiedContent)}
             theme={monacoTheme}
             loading={t('auto.components.editor.EditorContent.b2735221f5', 'Loading...')}
             onMount={handleMount}
@@ -419,7 +413,7 @@ export default function DiffViewer({
           />
         )}
       </div>
-      {editable && !renderLimit.limited && modifiedEditor && onSave && (
+      {editable && !fileComparisonEditing && !renderLimit.limited && modifiedEditor && onSave && (
         <VimStatusBar
           editor={modifiedEditor}
           onSave={onSave}

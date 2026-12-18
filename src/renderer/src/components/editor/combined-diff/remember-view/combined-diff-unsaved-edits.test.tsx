@@ -272,6 +272,53 @@ it('keeps a stale old side marked, without reloading again, when typing resumes 
   })
 })
 
+it('marks the old side stale when typing starts during a clean reload and refreshes it after the draft ends', async () => {
+  const { result } = await openReview()
+  let settle!: () => void
+  let calls = 0
+  const gitDiff = vi.fn(() => {
+    calls += 1
+    if (calls === 1) {
+      return new Promise((resolve) => {
+        settle = () => resolve({ ...savedDiff, originalContent: 'on disk\n' })
+      })
+    }
+    return Promise.resolve({ ...savedDiff, originalContent: 'on disk\n' })
+  })
+  vi.stubGlobal('api', { git: { diff: gitDiff } })
+  act(() => result.current.requestSectionReload(0))
+  await waitFor(() => expect(gitDiff).toHaveBeenCalledTimes(1))
+  typeInEditedSection(result)
+  await act(async () => settle())
+  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+
+  expect(gitDiff).toHaveBeenCalledTimes(1)
+  expect(result.current.sections[0]).toMatchObject({
+    ...draft,
+    originalContent: 'base\n',
+    baselineStale: true
+  })
+
+  act(() =>
+    result.current.setSections((sections) =>
+      sections.map((section) =>
+        section.path === edited.path
+          ? { ...section, modifiedContent: 'on disk\n', dirty: false }
+          : section
+      )
+    )
+  )
+  await waitFor(() =>
+    expect(result.current.sections[0]).toMatchObject({
+      path: edited.path,
+      originalContent: 'on disk\n',
+      dirty: false
+    })
+  )
+  expect(result.current.sections[0]?.baselineStale).toBeUndefined()
+  expect(gitDiff).toHaveBeenCalledTimes(2)
+})
+
 it('does not reload a file whose save conflict is still open', async () => {
   const { result } = await openReview()
   act(() =>

@@ -3,6 +3,7 @@ import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
 import { beginRemoteMutationUpstreamRefresh } from '@/components/right-sidebar/source-control/sync/git-status-refresh-ordering'
+import { invalidateFolderRepoRefs } from '@/components/right-sidebar/source-control/folder/folder-repo-refs-invalidation'
 
 /** The ahead/behind refresh after a remote operation lands; polls that read Git before it cannot overwrite it. */
 export function refreshUpstreamAfterRemoteMutation(
@@ -22,6 +23,9 @@ export function refreshUpstreamAfterRemoteMutation(
   }
 ): Promise<GitUpstreamStatus | null> {
   beginRemoteMutationUpstreamRefresh(worktreeId)
+  if (invalidateFolderRepoRefs(worktreeId)) {
+    return Promise.resolve(null)
+  }
   return get().fetchUpstreamStatus(worktreeId, worktreePath, connectionId, pushTarget, {
     runtimeTarget
   })

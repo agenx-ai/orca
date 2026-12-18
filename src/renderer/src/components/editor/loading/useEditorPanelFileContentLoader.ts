@@ -9,9 +9,9 @@ import {
 import { useAppStore } from '@/store/index'
 import { getRuntimeFileReadScope } from '@/runtime/files/runtime-file-routing'
 import { keepShownCsvPreview, readEditorCsvFileContent } from '../csv/preview/csv-file-content'
+import { readGitRevisionFileContent } from './git-revision-file-content'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
-import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
@@ -22,10 +22,7 @@ import {
   type EditorPanelFileContentLoader,
   type UseEditorPanelFileContentLoaderParams
 } from './editor-panel-content-types'
-import {
-  migrateRestoredEditorFileOwner,
-  restoredOwnerMigrationErrorMessage
-} from '../file-ownership/migrate-restored-editor-file-owner'
+import { createRestoredFileReowner } from './editor-panel-restored-file-reown'
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../file-ownership/restored-editor-workspace-runtime-owner'
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import { placeAbsoluteTab } from '../file-ownership/absolute-tab-placement'
@@ -91,6 +88,10 @@ export function useEditorPanelFileContentLoader({
         if (restoredOpenFile && restoredOpenFile.filePath !== filePath) {
           return
         }
+        if (restoredOpenFile?.gitRevision) {
+          const loaded = await readGitRevisionFileContent(restoredOpenFile.gitRevision)
+          return setFileContents((prev) => (requestCurrent() ? { ...prev, [id]: loaded } : prev))
+        }
         const isLiveTailLogTab =
           restoredOpenFile?.readOnly === true && restoredOpenFile.liveTail === true
         // Client-local tabs must not inherit workspace SSH/runtime ownership; explicit stamps still route.
@@ -111,24 +112,13 @@ export function useEditorPanelFileContentLoader({
         let readGrantId = restoredOpenFile?.terminalArtifactGrantId
         let readGrantPairing: number | undefined
         // Re-owning re-keys the tab, which starts a fresh load under the new owner.
-        const reownRestoredFile = async (
-          route: RuntimeWorkspaceFileRoute,
-          runtimeEnvironmentId: string | null
-        ): Promise<void> => {
-          const migration = await migrateRestoredEditorFileOwner(id, route, runtimeEnvironmentId)
-          if (!migration.ok) {
-            throw new Error(restoredOwnerMigrationErrorMessage(migration.reason))
-          }
-          if (fileReadGenerationRef.current[id] !== generation) {
-            return
-          }
-          fileReadGenerationRef.current[id] = ++fileReadGenerationCounterRef.current
-          setFileContents((prev) => {
-            const next = { ...prev }
-            delete next[id]
-            return next
-          })
-        }
+        const reownRestoredFile = createRestoredFileReowner({
+          fileId: id,
+          generation,
+          fileReadGenerationRef,
+          fileReadGenerationCounterRef,
+          setFileContents
+        })
         const workspaceRuntimeOwner =
           restoredOpenFile && !isClientLocalTab
             ? findRestoredEditorWorkspaceRuntimeOwner(

@@ -15,6 +15,7 @@ import {
   normalizeRuntimePathForComparison
 } from '../../../../../shared/file-access/cross-platform-path'
 import { getFolderWorkspaceConnectionId } from './folder-workspace-connection'
+import { folderNestedGitOwnerSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import { findFolderWorkspaceCandidateRepos } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import {
   selectFolderWorkspaces,
@@ -111,9 +112,11 @@ export function getConnectionIdForFileFromState(
 
 export function getFileConnectionOwnerFromState(
   state: ConnectionOwnerState,
-  worktreeId: string | null,
+  fileWorktreeId: string | null,
   filePath: string
 ): { connectionId: string | null; repo?: Repo } | undefined {
+  // A nested repo's files belong to the folder that holds it.
+  const worktreeId = fileWorktreeId && folderNestedGitOwnerSelector(fileWorktreeId)
   const connectionId = getConnectionIdFromState(state, worktreeId)
   if (connectionId !== undefined || !worktreeId) {
     return connectionId === undefined ? undefined : { connectionId }

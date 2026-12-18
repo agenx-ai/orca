@@ -66,9 +66,16 @@ export function useCombinedDiffViewRestore({
         file.diffSource,
         file.combinedAreaFilter,
         file.branchCompare,
-        file.commitCompare
+        file.commitCompare,
+        file.refWorktreeCompare
       ]),
-    [file.diffSource, file.combinedAreaFilter, file.branchCompare, file.commitCompare]
+    [
+      file.diffSource,
+      file.combinedAreaFilter,
+      file.branchCompare,
+      file.commitCompare,
+      file.refWorktreeCompare
+    ]
   )
   const {
     entries,

@@ -6,6 +6,11 @@ import {
   type EditorPathMutationTarget
 } from '../../autosave/editor-autosave'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
+import {
+  ORCA_EDITOR_GIT_INDEX_CHANGE_EVENT,
+  diffTabGitIndexEntry,
+  sameGitIndexEntry
+} from '../../diff/hunk-staging/git-index-change-event'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { buildCombinedGitStatusSnapshot } from '../resolve-changes/combined-diff-git-status-signature'
 import {
@@ -14,7 +19,10 @@ import {
   type CombinedDiffFileTreeEntry,
   type CombinedDiffFileTreeMode
 } from '../resolve-changes/combined-diff-section-identity'
-import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
+import type {
+  CombinedDiffSectionLoadRegistry,
+  CombinedDiffSectionReload
+} from './combined-diff-section-load-registry'
 
 function loadedOrLoadingIndices(
   loadedIndicesRef: CombinedDiffSectionLoadRegistry['loadedIndicesRef'],
@@ -42,7 +50,7 @@ export function useCombinedDiffSectionRevalidation({
     CombinedDiffSectionLoadRegistry,
     'loadedIndicesRef' | 'loadingIndicesRef' | 'pendingIndexOidReloadsRef'
   >
-  requestSectionReload: (index: number, pinnedIndexOid?: string) => void
+  requestSectionReload: CombinedDiffSectionReload
   sectionIndexByKeyRef: React.RefObject<ReadonlyMap<string, number>>
   // Use stable entry paths for status signatures so progressive content loads cannot trigger full rescans.
   sectionEntries: readonly CombinedDiffFileTreeEntry[]
@@ -120,7 +128,7 @@ export function useCombinedDiffSectionRevalidation({
       // Staging (including `git add -p`) rewrites the index without changing the file or status
       // letters. A missing row, such as after a commit, must not replace the review with an empty diff.
       if (previousOid !== undefined && nextOid !== undefined && previousOid !== nextOid) {
-        requestSectionReload(index, nextOid)
+        requestSectionReload(index, { keepDraft: true, pinnedIndexOid: nextOid })
       }
     }
   }, [
@@ -133,7 +141,7 @@ export function useCombinedDiffSectionRevalidation({
   ])
 
   useEffect(() => {
-    if (treeMode !== 'all' && treeMode !== 'uncommitted') {
+    if (treeMode !== 'all' && treeMode !== 'uncommitted' && treeMode !== 'ref-worktree') {
       return
     }
     const handler = (event: Event): void => {
@@ -147,12 +155,22 @@ export function useCombinedDiffSectionRevalidation({
       if (hasRuntimeOwnerFilter && targetRuntimeOwner !== fileRuntimeOwner) {
         return
       }
-      for (const area of ['unstaged', 'staged', 'untracked'] as const) {
-        const key = getCombinedDiffFileTreeSectionKey('uncommitted', {
-          path: detail.relativePath,
-          status: 'modified',
-          area
-        })
+      const keys =
+        treeMode === 'ref-worktree'
+          ? [
+              getCombinedDiffFileTreeSectionKey(treeMode, {
+                path: detail.relativePath,
+                status: 'modified'
+              })
+            ]
+          : (['unstaged', 'staged', 'untracked'] as const).map((area) =>
+              getCombinedDiffFileTreeSectionKey('uncommitted', {
+                path: detail.relativePath,
+                status: 'modified',
+                area
+              })
+            )
+      for (const key of keys) {
         const index = sectionIndexByKeyRef.current.get(key)
         if (index !== undefined) {
           requestSectionReload(index)
@@ -172,6 +190,34 @@ export function useCombinedDiffSectionRevalidation({
 
   useEffect(() => {
     if (treeMode !== 'all' && treeMode !== 'uncommitted') {
+      return
+    }
+    // Partial staging moved only the index; reread this path's sections, dirty ones keep their draft.
+    const handler = (event: WindowEventMap[typeof ORCA_EDITOR_GIT_INDEX_CHANGE_EVENT]): void => {
+      const change = event.detail
+      const entry = diffTabGitIndexEntry(file, change.relativePath)
+      if (!entry || !sameGitIndexEntry(entry, change)) {
+        return
+      }
+      for (const area of ['unstaged', 'staged', 'untracked'] as const) {
+        const index = sectionIndexByKeyRef.current.get(
+          getCombinedDiffFileTreeSectionKey('uncommitted', {
+            path: change.relativePath,
+            status: 'modified',
+            area
+          })
+        )
+        if (index !== undefined) {
+          requestSectionReload(index, { keepDraft: true })
+        }
+      }
+    }
+    window.addEventListener(ORCA_EDITOR_GIT_INDEX_CHANGE_EVENT, handler)
+    return () => window.removeEventListener(ORCA_EDITOR_GIT_INDEX_CHANGE_EVENT, handler)
+  }, [file, requestSectionReload, sectionIndexByKeyRef, treeMode])
+
+  useEffect(() => {
+    if (treeMode !== 'all' && treeMode !== 'uncommitted' && treeMode !== 'ref-worktree') {
       return
     }
     // Watch-gap resync has no paths and must refresh loaded snapshot-backed sections too; storm overflow only refreshes status.

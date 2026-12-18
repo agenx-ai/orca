@@ -7,6 +7,8 @@ export type OpenFilePathRekey = {
   newRelativePath: string
   newLanguage?: string
   newMarkdownPreviewSourceFileId?: string
+  /** A ref ↔ working tree diff keeps reading its left side at the path the commit has. */
+  newBranchOldPath?: string
   /** Explicit rename of an untitled file consumes its untitled status. */
   consumeUntitled?: boolean
 }

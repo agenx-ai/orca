@@ -1,12 +1,19 @@
 import { DiffTooLargeNotice } from '../diff/large-files/DiffTooLargeNotice'
 import { useTranslate } from '@/i18n/use-translate'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { GitDiffResult } from '../../../../../shared/git/diff/git-diff-compare-types'
+import { isRefWorkingTreeDiffEditable } from '@/lib/source-control/ref-working-tree/ref-working-tree-editability'
+import { isLinkedWorktreeGitSelector } from '../../../../../shared/git/worktrees/git-linked-worktree-selector'
+import type { DiffContent } from '../loading/editor-panel-content-types'
 import { getDiffContentSignature } from '../diff/sections/diff-content-signature'
 import { DiffViewer, ImageDiffViewer, MarkdownPreview } from '../editor-lazy-views'
 import { ExternalFileChangeBanner } from '../external-changes/ExternalFileChangeBanner'
 import { MarkdownPreviewSizeGate } from '../markdown-preview/render-tree/MarkdownPreviewSizeGate'
 import type { useMarkdownDocuments } from '../markdown/documents/useMarkdownDocuments'
+import {
+  useDiffHunkIndexWriter,
+  useDiffTabLiveStatusEntry
+} from '../diff/hunk-staging/use-diff-hunk-staging'
+import { isPartialStagingEncodingSafe } from '../diff/hunk-staging/diff-content-staging-encoding'
 
 type MarkdownDocumentsController = ReturnType<typeof useMarkdownDocuments>
 
@@ -29,7 +36,7 @@ export function EditorDiffFileSurface({
   reloadContent
 }: {
   activeFile: OpenFile
-  diffContent: GitDiffResult | undefined
+  diffContent: DiffContent | undefined
   editBuffer: string | undefined
   resolvedLanguage: string
   sideBySide: boolean
@@ -46,6 +53,23 @@ export function EditorDiffFileSurface({
   reloadContent: (file: OpenFile) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const isLinkedWorktreeDiff = isLinkedWorktreeGitSelector(activeFile.worktreeId)
+  const isLoadError = Boolean(diffContent?.loadError)
+  const canStageContent = isPartialStagingEncodingSafe(
+    diffContent?.kind === 'text' ? diffContent : null
+  )
+  const hunkStageMode =
+    !isLinkedWorktreeDiff &&
+    !isLoadError &&
+    canStageContent &&
+    (activeFile.diffSource === 'unstaged' || activeFile.diffSource === 'staged')
+      ? activeFile.diffSource
+      : null
+  const hunkIndexWriter = useDiffHunkIndexWriter(activeFile, hunkStageMode !== null)
+  const hasLiveStatusEntry = useDiffTabLiveStatusEntry(
+    activeFile,
+    !isLinkedWorktreeDiff && !isLoadError && activeFile.diffSource === 'unstaged'
+  )
   if (!diffContent) {
     return (
       <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
@@ -54,7 +78,11 @@ export function EditorDiffFileSurface({
     )
   }
 
-  const isEditable = activeFile.diffSource === 'unstaged'
+  const isEditable =
+    !isLinkedWorktreeDiff &&
+    !isLoadError &&
+    (activeFile.diffSource === 'unstaged' ||
+      (activeFile.diffSource === 'ref-worktree' && isRefWorkingTreeDiffEditable(diffContent)))
   if (diffContent.kind === 'binary') {
     if (diffContent.tooLarge) {
       return <DiffTooLargeNotice forConnection={diffContent.tooLargeForConnection} />
@@ -169,6 +197,21 @@ export function EditorDiffFileSurface({
       noteSource={activeFile}
       onContentChange={isEditable ? onContentChange : undefined}
       onSave={isEditable ? (isMarkdown ? markdownDocuments.mdSave : onSave) : undefined}
+      originalConversionFailed={diffContent.originalConversionFailed}
+      disableRevert={
+        !canStageContent || (activeFile.diffSource === 'unstaged' && !hasLiveStatusEntry)
+      }
+      hunkStaging={
+        hunkStageMode && hunkIndexWriter
+          ? {
+              mode: hunkStageMode,
+              write: hunkIndexWriter,
+              isRename: Boolean(activeFile.branchOldPath),
+              oldPath: activeFile.branchOldPath,
+              originalMissing: diffContent.originalMissing
+            }
+          : null
+      }
     />
   )
   if (activeFile.externalMutation !== 'changed') {
