@@ -29,6 +29,11 @@ import {
   sourceControlFileOpenActions,
   sourceControlRouting
 } from './source-control-file-open-actions'
+import { useScmWriteGate } from '../scm/repos/scm-write-gate'
+import {
+  SourceControlEntryMenuItems,
+  type SourceControlEntryMenuTarget
+} from './entry-batch-menu-items'
 
 type SourceControlEntryContextMenuProps = {
   currentWorktreeId: string
@@ -42,6 +47,8 @@ type SourceControlEntryContextMenuProps = {
   onResolveConflict?: (resolution: ConflictResolution) => void
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
   onOpenChange?: (open: boolean) => void
+  /** An uncommitted row: VS Code's open, stage, discard and ignore items replace View. */
+  menuTarget?: SourceControlEntryMenuTarget
   children: React.ReactNode
 }
 
@@ -56,10 +63,12 @@ export function SourceControlEntryContextMenu({
   onResolveConflict,
   onRevealInExplorer,
   onOpenChange,
+  menuTarget,
   children
 }: SourceControlEntryContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const scope = useSourceControlScope()
+  const { writable } = useScmWriteGate()
   // Resolve the repo owner; OS reveal cannot distinguish another host's path from an identically named local path.
   const runtimeEnvironmentId = useSourceControlState((s) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(s, currentWorktreeId)
@@ -121,10 +130,14 @@ export function SourceControlEntryContextMenu({
     <ContextMenu onOpenChange={onOpenChange}>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-52">
-        <ContextMenuItem onSelect={onView} disabled={!onView}>
-          <Eye className="size-3.5" />
-          {t('auto.components.right.sidebar.SourceControlEntryContextMenu.a1f2c8d901', 'View')}
-        </ContextMenuItem>
+        {menuTarget ? (
+          <SourceControlEntryMenuItems target={menuTarget} />
+        ) : (
+          <ContextMenuItem onSelect={onView} disabled={!onView}>
+            <Eye className="size-3.5" />
+            {t('auto.components.right.sidebar.SourceControlEntryContextMenu.a1f2c8d901', 'View')}
+          </ContextMenuItem>
+        )}
         {view === 'page' && absolutePath ? (
           <OpenPageMenuItem
             worktreeId={currentWorktreeId}
@@ -145,7 +158,11 @@ export function SourceControlEntryContextMenu({
             {conflictResolutions.map((resolution) => {
               const Icon = CONFLICT_RESOLUTION_ICONS[resolution]
               return (
-                <ContextMenuItem key={resolution} onSelect={() => onResolveConflict(resolution)}>
+                <ContextMenuItem
+                  key={resolution}
+                  disabled={!writable}
+                  onSelect={() => onResolveConflict(resolution)}
+                >
                   <Icon className="size-3.5" />
                   {getLocalizedConflictResolutionLabel(resolution, t)}
                 </ContextMenuItem>

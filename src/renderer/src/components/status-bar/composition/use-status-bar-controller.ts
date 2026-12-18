@@ -23,7 +23,7 @@ import {
   usageRowSignInOpensSettings
 } from '../usage/usage-provider-settings-target'
 import { useStatusBarMenuFocusHandoff } from '../usage/status-bar-menu-handoff'
-import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
+import { useStatusBarContextMenu } from './use-status-bar-context-menu'
 import {
   getUsageOwnerHostScope,
   useOwnerUsageRateLimits
@@ -73,22 +73,13 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageEmptyStateDismissed = useAppStoreKey('usageEmptyStateDismissed')
   const mountedRef = useRef(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [menuPoint, setMenuPoint] = useState({ x: 0, y: 0 })
+  const { menuOpen, menuPoint, setMenuOpen, setMenuPoint } = useStatusBarContextMenu()
   useEffect(() => {
     mountedRef.current = true
     return () => {
       mountedRef.current = false
     }
   }, [])
-  useEffect(() => {
-    if (!menuOpen) {
-      return
-    }
-    const closeMenu = (): void => setMenuOpen(false)
-    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-    return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [menuOpen])
   useEffect(() => {
     void ensureDetectedAgents()
   }, [ensureDetectedAgents])
@@ -173,6 +164,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const showResourceUsage = statusBarItems.includes('resource-usage')
   const showPorts = statusBarItems.includes('ports')
   const showGitBlame = statusBarItems.includes('git-blame')
+  const showSourceControl = statusBarItems.includes('source-control')
+  const showEditorStatus = statusBarItems.includes('editor-status')
   const showFloatingTerminalToggle =
     floatingTerminalEnabled && floatingTerminalTriggerLocation === 'status-bar'
   // Respect per-item visibility and match the Usage popover's order so non-readings clip first.
@@ -300,6 +293,8 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     showFloatingTerminalToggle,
     showFloatingWorkspaceAttentionDot,
     showGitBlame,
+    showSourceControl,
+    showEditorStatus,
     showPorts,
     showResourceUsage,
     showSsh,

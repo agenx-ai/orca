@@ -1,3 +1,6 @@
+import { isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
+import { diskSignatureOfUtf8 } from '../../../filesystem/local-file-io/utf8-disk-signature'
+import { isImageOrPdfPreviewPath } from './diff-result'
 import { isUtf8 } from 'node:buffer'
 import { setImmediate } from 'node:timers/promises'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
@@ -208,4 +211,45 @@ function expandLoneGbkEuros(
     }
   }
   return { chunk, end }
+}
+
+export async function decodeGitDiffBlob(
+  buffer: Buffer,
+  filePath: string,
+  options: GitDiffEncodingOptions | undefined,
+  retainUtf8DiskSignature = false
+) {
+  const isBinary = isBinaryBuffer(buffer)
+  // Encode previewable binaries for the renderer.
+  const isPreviewableBinary = isImageOrPdfPreviewPath(filePath)
+  const inspectLegacy =
+    options &&
+    (options.guessFileEncoding !== false ||
+      (options.fileEncoding && options.fileEncoding !== 'utf8'))
+  const decoded = options
+    ? ((await decodeGitDiffUtf16Text(
+        buffer,
+        options.fileEncoding,
+        isBinary && !isPreviewableBinary
+      )) ??
+      (!isBinary && inspectLegacy ? await decodeLegacyGitDiffText(buffer, options) : undefined))
+    : undefined
+  if (decoded !== undefined) {
+    return {
+      content: decoded,
+      isBinary: false,
+      exists: true,
+      // Saves compare original disk bytes, and oversized diffs won't need a signature.
+      ...(retainUtf8DiskSignature ? { utf8DiskSignature: () => diskSignatureOfUtf8(buffer) } : {})
+    }
+  }
+  return {
+    content: isBinary
+      ? isPreviewableBinary
+        ? buffer.toString('base64')
+        : ''
+      : buffer.toString('utf-8'),
+    isBinary,
+    exists: true
+  }
 }

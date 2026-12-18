@@ -1,11 +1,56 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { RefreshCw, Sparkles, Square } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { readCommitMessageHistory } from '../scm/changes/commit-message-history'
+
+type HistoryNavigation = { key: string | null; index: number; draft: string; entries: string[] }
+
+/** VS Code's scm.viewPreviousCommit/viewNextCommit: caret at the very start/end, or forced with Alt. */
+function navigateCommitHistory(
+  event: React.KeyboardEvent<HTMLTextAreaElement>,
+  historyKey: string,
+  nav: HistoryNavigation,
+  onCommitMessageChange: (message: string) => void
+): void {
+  const el = event.currentTarget
+  const up = event.key === 'ArrowUp'
+  if (
+    (!up && event.key !== 'ArrowDown') ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.nativeEvent.isComposing ||
+    el.selectionStart !== el.selectionEnd
+  ) {
+    return
+  }
+  const atEdge = up ? el.selectionStart === 0 : el.selectionEnd === el.value.length
+  if (!atEdge && !event.altKey) {
+    return
+  }
+  if (nav.key !== historyKey) {
+    nav.key = historyKey
+    nav.index = -1
+  }
+  if (nav.index === -1) {
+    nav.entries = readCommitMessageHistory(historyKey)
+    nav.draft = el.value
+  }
+  const nextIndex = up ? nav.index + 1 : nav.index - 1
+  if (nextIndex < -1 || nextIndex >= nav.entries.length) {
+    return
+  }
+  event.preventDefault()
+  nav.index = nextIndex
+  const value = nextIndex === -1 ? nav.draft : nav.entries[nextIndex]
+  onCommitMessageChange(value)
+  const caret = up ? 0 : value.length
+  requestAnimationFrame(() => el.setSelectionRange(caret, caret))
+}
 
 export function CommitMessageComposer({
-  rows,
   commitMessage,
   disabled,
   onCommitMessageChange,
@@ -15,9 +60,10 @@ export function CommitMessageComposer({
   onCancelGenerate,
   isGenerateDisabled,
   onGenerate,
-  generateTooltip
+  generateTooltip,
+  placeholder,
+  historyKey
 }: {
-  rows: number
   commitMessage: string
   disabled: boolean
   onCommitMessageChange: (message: string) => void
@@ -28,20 +74,34 @@ export function CommitMessageComposer({
   isGenerateDisabled: boolean
   onGenerate: () => void
   generateTooltip?: string
+  placeholder?: string
+  historyKey?: string | null
 }): React.JSX.Element {
   const t = useTranslate()
+  const historyNav = useRef<HistoryNavigation>({ key: null, index: -1, draft: '', entries: [] })
   return (
     <div className="relative">
+      {/* Sized by its laid-out text, soft wraps included, between one and ten lines. */}
       <textarea
-        rows={rows}
+        rows={1}
         value={commitMessage}
         disabled={disabled}
-        onChange={(e) => onCommitMessageChange(e.target.value)}
-        placeholder={t('auto.components.right.sidebar.SourceControl.0d0a8359d3', 'Message')}
+        onChange={(e) => {
+          historyNav.current.index = -1
+          onCommitMessageChange(e.target.value)
+        }}
+        onKeyDown={(event) => {
+          if (historyKey) {
+            navigateCommitHistory(event, historyKey, historyNav.current, onCommitMessageChange)
+          }
+        }}
+        placeholder={
+          placeholder ?? t('auto.components.right.sidebar.SourceControl.0d0a8359d3', 'Message')
+        }
         aria-label={t('auto.components.right.sidebar.SourceControl.b94112eb9e', 'Commit message')}
         aria-describedby={describedBy || undefined}
         // Reserve Generate icon space and pin disabled borders so Chromium cannot wash out the field outline.
-        className={`mt-0.5 min-h-14 w-full resize-none appearance-none rounded-md border border-input bg-background shadow-xs px-2 py-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:border-input disabled:bg-background disabled:text-foreground disabled:shadow-xs dark:bg-input/30 dark:disabled:bg-input/30 ${
+        className={`mt-0.5 max-h-[calc(10lh+0.75rem+2px)] min-h-[calc(1lh+0.75rem+2px)] w-full resize-none [field-sizing:content] appearance-none rounded-md border border-input bg-background shadow-xs px-2 py-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:border-input disabled:bg-background disabled:text-foreground disabled:shadow-xs dark:bg-input/30 dark:disabled:bg-input/30 ${
           showGenerate ? 'pr-8' : ''
         }`}
       />

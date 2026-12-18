@@ -111,6 +111,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
                   error: null,
                   loading: false,
                   collapsedFiles: new Set<string>(),
+                  activeRow: null,
                   seedRequestId: undefined,
                   seedKind: undefined,
                   focusRequestId: undefined,
@@ -143,7 +144,12 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
 
         const query = payload?.query?.trim() ? payload.query : null
         const includePattern = payload?.includePattern?.trim() ? payload.includePattern : null
-        const current = s.fileSearchStateByWorktree[s.activeWorktreeId] || defaultFileSearchState()
+        const current =
+          s.fileSearchStateByWorktree[s.activeWorktreeId] ||
+          defaultFileSearchState({
+            profileId: s.activeOrcaProfileId,
+            worktreeId: s.activeWorktreeId
+          })
         // Why: any folder glob seeds; the live draft, not the committed store query, decides the rerun.
         const shouldSeed = Boolean(query || includePattern)
         const shouldFocus = !shouldSeed
@@ -159,6 +165,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
                 loading: false,
                 searchRevision: ++lastFileSearchRevision,
                 collapsedFiles: new Set<string>(),
+                activeRow: null,
                 seedRequestId: (current.seedRequestId ?? 0) + 1,
                 // A filters-only seed must not demote a still-pending query seed.
                 seedKind:

@@ -28,7 +28,7 @@ function clampGitHubAvatarUrl(rawUrl: string): string {
   return rawUrl
 }
 
-function initialsFor(login: string, name?: string | null): string {
+export function initialsFor(login: string, name?: string | null): string {
   const source = (name?.trim() || login).trim()
   if (!source) {
     return '?'

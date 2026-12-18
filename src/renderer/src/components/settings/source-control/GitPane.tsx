@@ -21,12 +21,17 @@ import {
   getBranchPrefixSearchEntry,
   getJiraIssueKeyCasingSearchEntry,
   getKeepLocalMainUpToDateSearchEntry,
-  getSourceControlGroupOrderSearchEntry
+  getSourceControlGroupOrderSearchEntry,
+  gitAvatarSearchEntry
 } from './git-search'
 import { KeepLocalMainUpToDateSetting } from './KeepLocalMainUpToDateSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
+import {
+  SettingsRow,
+  SettingsSegmentedControl,
+  SettingsSwitchRow
+} from '../form-controls/SettingsFormControls'
 
 export function shouldShowAutoRenameBranchSetting(
   searchQuery: string,
@@ -116,8 +121,11 @@ export function GitPane({
   settingsSearchQuery
 }: GitPaneProps): React.JSX.Element | null {
   useUiLanguageRevision()
+  const t = useTranslate()
   const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
+
+  const avatarSetting = gitAvatarSearchEntry(t)
 
   const visibleSections = [
     matchesSettingsSearch(searchQuery, getBranchPrefixSearchEntry()) ? (
@@ -151,6 +159,18 @@ export function GitPane({
         settings={settings}
         updateSettings={updateSettings}
       />
+    ) : null,
+    matchesSettingsSearch(searchQuery, avatarSetting) ? (
+      <SearchableSetting key="show-avatars" {...avatarSetting}>
+        <SettingsSwitchRow
+          label={avatarSetting.title}
+          description={avatarSetting.description}
+          checked={settings.sourceControlShowAvatars}
+          onChange={() =>
+            void updateSettings({ sourceControlShowAvatars: !settings.sourceControlShowAvatars })
+          }
+        />
+      </SearchableSetting>
     ) : null,
     compareAgainstUpstreamMatchesSearch(searchQuery) ? (
       <CompareAgainstUpstreamSetting

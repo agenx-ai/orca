@@ -5,6 +5,7 @@ import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git
 import {
   listRuntimeGitBranches,
   searchRuntimeRemoteBranches,
+  searchRuntimeWorktreeRemoteBranches,
   switchRuntimeGitBranch,
   branchSwitchExistingBranch
 } from '@/runtime/source-control/git/runtime-git-branch-client'
@@ -13,6 +14,7 @@ import type {
   RuntimeRepoSearchRefs
 } from '../../../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isFolderNestedRepoId } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 import {
   branchPickerRows,
   indexBranchWorkspaces,
@@ -21,8 +23,10 @@ import {
   type BranchPickerRow
 } from './branch-picker-rows'
 import { branchPickerReadError } from './branch-picker-read-error'
+import { invalidateFolderRepoRefs } from '../folder/folder-repo-refs-invalidation'
 
 const EMPTY_LOCAL: RuntimeGitLocalBranches = { current: null, branches: [] }
+const NO_REMOTE: RuntimeRepoSearchRefs = { namespace: 'remote', refs: [], truncated: false }
 export type BranchPickerOptions = {
   branch: string
   context: RuntimeGitContext
@@ -108,10 +112,14 @@ export function useBranchPicker(options: BranchPickerOptions) {
     let stale = false
     setDiscoveryError(null)
     const timer = setTimeout(() => {
-      void searchRuntimeRemoteBranches(route, repoId, query)
+      void (
+        isFolderNestedRepoId(repoId)
+          ? searchRuntimeWorktreeRemoteBranches(route, query)
+          : searchRuntimeRemoteBranches(route, repoId, query)
+      )
         .then((page) => {
           if (!stale) {
-            setRemote({ query, page })
+            setRemote({ query, page: page ?? NO_REMOTE })
           }
         })
         .catch((err: unknown) => {
@@ -170,6 +178,10 @@ export function useBranchPicker(options: BranchPickerOptions) {
       setPending(true)
       try {
         const result = await switchRuntimeGitBranch(route, row.target, hostLabel)
+        if (route.worktreeId) {
+          // A nested folder repo's branch lists and history follow HEAD; ordinary worktrees refresh on their own.
+          invalidateFolderRepoRefs(route.worktreeId)
+        }
         onSwitched(result.warning)
         if (generation.current === ownGeneration) {
           setOpen(false)

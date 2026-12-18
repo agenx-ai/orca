@@ -1,8 +1,22 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
+
+export function gitAvatarSearchEntry(t: Translate = translate): {
+  title: string
+  description: string
+} {
+  return {
+    title: t('sourceControl.avatars.setting', 'Show avatars'),
+    description: t(
+      'sourceControl.avatars.description',
+      'Show Git author avatars. Sends email hashes to Gravatar or looks up GitHub noreply accounts on GitHub.'
+    )
+  }
+}
 
 export const getBranchPrefixSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate('auto.components.settings.git.search.25eac7e904', 'Branch prefix'),
@@ -138,5 +152,6 @@ export const getGitPaneSearchEntries = createLocalizedCatalog((): SettingsSearch
   getKeepLocalMainUpToDateSearchEntry(),
   getSourceControlGroupOrderSearchEntry(),
   getDefaultCompareBaseSearchEntry(),
+  gitAvatarSearchEntry(),
   ...getAutoRenameBranchSearchEntries()
 ])

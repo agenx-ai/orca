@@ -1,14 +1,16 @@
 import { useCallback, useState } from 'react'
+import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { EmptyFileExplorer } from './file-explorer/panel/EmptyFileExplorer'
 import { lazyWithPreload as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
+import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { FileExplorer, rightSidebarPanelLoaders } from './right-sidebar-panel-loaders'
 import { RightSidebarPanelLoadingState } from './RightSidebarPanelLoadingState'
 
-const FolderWorkspaceSourceControl = lazy(rightSidebarPanelLoaders.folderSourceControl)
-const SourceControl = lazy(rightSidebarPanelLoaders.sourceControl)
+const ScmPanel = lazy(() => import('./source-control/scm/scm-panel'))
 const ChecksPanel = lazy(rightSidebarPanelLoaders.checks)
 const PortsPanel = lazy(rightSidebarPanelLoaders.ports)
 const AiVaultSidebarPanel = lazy(rightSidebarPanelLoaders.vault)
@@ -59,6 +61,11 @@ export function RightSidebarPanelContent({
   const isFolderWorkspace = useAppStoreKey('activeWorkspaceKey', (activeWorkspaceKey) =>
     activeWorkspaceKey ? physicalWorkspaceOf(activeWorkspaceKey).startsWith('folder:') : false
   )
+  const activeWorktree = useAppStore((state) =>
+    state.activeWorktreeId ? (state.getKnownWorktreeById(state.activeWorktreeId) ?? null) : null
+  )
+  const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
+  const isFolder = isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) : false)
   const loading = {
     fallback: <RightSidebarPanelLoadingState tab={effectiveTab} title={tabTitle} />,
     recoveryEnabled: rightSidebarOpen
@@ -70,12 +77,10 @@ export function RightSidebarPanelContent({
       data-right-sidebar-panel=""
     >
       {effectiveTab === 'explorer' && <ExplorerPanel {...loading} />}
-      {effectiveTab === 'source-control' &&
-        (isFolderWorkspace ? (
-          rightSidebarOpen && <FolderWorkspaceSourceControl.WithFallback {...loading} />
-        ) : (
-          <SourceControl.WithFallback {...loading} />
-        ))}
+      {/* Folder scans and per-repo polling stop while the sidebar is closed. */}
+      {effectiveTab === 'source-control' && (rightSidebarOpen || !isFolder) && (
+        <ScmPanel.WithFallback {...loading} />
+      )}
       {effectiveTab === 'checks' && <ChecksPanel.WithFallback {...loading} />}
       {/* SSH forwarding needs raw ports.detect data absent from the workspace-scoped status popover. */}
       {effectiveTab === 'ports' && (

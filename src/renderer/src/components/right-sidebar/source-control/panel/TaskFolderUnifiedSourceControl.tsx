@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useStore } from 'zustand'
-import { AlertTriangle, GitCommitHorizontal, GitPullRequest, Loader2 } from 'lucide-react'
+import { AlertTriangle, GitPullRequest, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { MultiRepoRepositoryStatus } from '../../../../../../shared/project/source-control/multi-repo-source-control-types'
@@ -9,6 +9,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { TaskFolderCommitButton } from './TaskFolderCommitButton'
 import { TaskFolderSelectionSummary } from './TaskFolderSelectionSummary'
 import { TaskFolderRecoveryNotice } from './TaskFolderRecoveryNotice'
 import { TaskFolderPrStatusBadge } from './TaskFolderPrStatusBadge'
@@ -105,6 +106,17 @@ export function TaskFolderUnifiedSourceControl({
   const pushDisabled =
     blocked || !!warning || !pushTargets.length || pushTargets.length !== targets.length
   const commitPlaceholder = t('sourceControl.multiRepo.commitPlaceholder', 'Commit message')
+  const commitTooltip = stagedOnly
+    ? batch
+      ? t('sourceControl.multiRepo.batchCommitStaged', 'Commit staged ({{count}})', {
+          count: plan.length
+        })
+      : t('sourceControl.multiRepo.commitStaged', 'Commit staged')
+    : batch
+      ? t('sourceControl.multiRepo.batchStageAllAndCommit', 'Stage all & commit ({{count}})', {
+          count: plan.length
+        })
+      : t('sourceControl.multiRepo.stageAllAndCommit', 'Stage all & commit')
   const reviewedDraft = message ? draft.reviewed : fingerprint
   const updateMessage = (value: string, reviewed = reviewedDraft): void =>
     session.setState((prev) => ({
@@ -278,27 +290,14 @@ export function TaskFolderUnifiedSourceControl({
               disabled={!!running || !!failure || !snapshot}
             />
             <div className="grid grid-cols-2 gap-1.5">
-              <Button
-                type="button"
-                variant="composer-primary"
-                size="xs-tight"
-                className="min-w-0 w-full"
+              <TaskFolderCommitButton
+                tooltip={commitTooltip}
                 disabled={commitDisabled}
+                committing={running === 'commit'}
+                batch={batch}
+                count={plan.length}
                 onClick={() => void run('commit')}
-              >
-                {running === 'commit' ? (
-                  <Loader2 className="size-3 motion-safe:animate-spin" />
-                ) : (
-                  <GitCommitHorizontal className="hidden size-3.5 @min-[280px]:block" />
-                )}
-                <span className="truncate">
-                  {batch
-                    ? t('sourceControl.multiRepo.batchCommit', 'Commit ({{count}})', {
-                        count: plan.length
-                      })
-                    : t('sourceControl.multiRepo.commit', 'Commit')}
-                </span>
-              </Button>
+              />
               <Button
                 type="button"
                 variant="outline"

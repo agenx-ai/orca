@@ -44,7 +44,7 @@ export function getVisibleRightSidebarActivityItems(
         ? hasChatWorkers
         : (!item.gitOnly ||
             !isFolder ||
-            ((isFolderWorkspace || hasProjectOverview) && item.id === 'source-control')) &&
+            ((hasProjectOverview || !isGroupHome) && item.id === 'source-control')) &&
           (!item.folderOnly || (isFolderWorkspace && !isGroupHome)) &&
           (!item.remoteHostOnly || hasRemoteHost))
   )

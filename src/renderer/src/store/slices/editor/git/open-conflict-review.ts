@@ -174,7 +174,8 @@ export function createOpenConflictReview(
                     language: 'plaintext',
                     conflictReview,
                     conflict: undefined,
-                    skippedConflicts: undefined
+                    skippedConflicts: undefined,
+                    ...contentOwner
                   }
                 : f
             ),

@@ -7,6 +7,7 @@ import {
 import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useWorktreeGitSshStatus } from './use-worktree-git-ssh-status'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
@@ -50,12 +51,16 @@ export const SLOW_GIT_POLL_BACKOFF = {
   maxIntervalMs: 5 * 60_000
 }
 
-/** Returns a coalesced refresh that runs through this observer's scheduler, tier and apply guards. */
+/**
+ * Returns a coalesced refresh that runs through this observer's scheduler, tier and apply guards;
+ * it resolves after the run it queued, or right away while the observer cannot read.
+ */
 export function useWorktreeGitStatusObservation(
   owner: SourceControlScope | null,
-  options: { enabled?: boolean } = {}
-): () => void {
+  options: { enabled?: boolean; autorefresh?: boolean } = {}
+): () => Promise<void> {
   const enabled = options.enabled ?? true
+  const autorefresh = options.autorefresh ?? true
   const activeWorktreeId = useAppStoreKey(
     'activeWorktreeId',
     (activeWorktreeId) => owner?.worktreeId ?? activeWorktreeId
@@ -105,26 +110,24 @@ export function useWorktreeGitStatusObservation(
   const activeRepoId = activeWorktree?.repoId ?? null
   const selectedRepo = useRepoById(owner ? null : activeRepoId)
   const activeRepo = owner?.repo ?? selectedRepo
+  const ownerGitCopy = owner?.gitCopy
   const activeRepoSupportsGit = activeRepo ? isGitRepoKind(activeRepo) : false
-  const activeConnectionId = activeRepo?.connectionId ?? null
-  const isActiveConnectionReady = useAppStoreKey(
-    'sshConnectionStates',
-    (sshConnectionStates) =>
-      !activeConnectionId || sshConnectionStates.get(activeConnectionId)?.status === 'connected'
-  )
+  const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId, activeExecutionHostId)
+  const transport = ownerGitCopy?.transport ?? ownerTarget
+  const ssh = useWorktreeGitSshStatus(activeWorktree, activeRepo, activeExecutionHostId, transport)
+  const activeConnectionId = ssh.connectionId
   const canFetchActiveWorktreeGitStatus =
     enabled &&
     !!activeWorktreeId &&
     !!worktreePath &&
     activeRepoSupportsGit &&
     pollingAllowed &&
-    isActiveConnectionReady
+    (ssh.ready || ssh.probe)
   // Pause only evidence-free polling: gating signal refreshes too would prevent a fresh result from clearing huge status.
-  const shouldPollActiveWorktreeGitStatus =
-    canFetchActiveWorktreeGitStatus && !!activeWorktreeId && !huge
-  const activeStatusPollScope = shouldPollActiveWorktreeGitStatus
-    ? `${activeExecutionHostId}\0${activeWorktreeId}\0${worktreePath}`
-    : null
+  const activeStatusPollScope =
+    canFetchActiveWorktreeGitStatus && autorefresh && !huge && !ssh.probe
+      ? `${activeExecutionHostId}\0${activeWorktreeId}\0${worktreePath}`
+      : null
   // Main binds one upstream ref (the selected worktree's); sections must not add per-tick resolutions.
   const publishUpstreamRefWatch = useGitStatusUpstreamRefWatch({
     enabled: canFetchActiveWorktreeGitStatus && !owner,
@@ -151,7 +154,8 @@ export function useWorktreeGitStatusObservation(
       }
       try {
         // Why one resolution: a same-path twin must not get this copy's transport, SSH target or answer.
-        const copy = resolveWorktreeGitCopyNow(activeWorktreeId, activeExecutionHostId)
+        const copy =
+          ownerGitCopy ?? resolveWorktreeGitCopyNow(activeWorktreeId, activeExecutionHostId)
         if (!copy) {
           return
         }
@@ -163,7 +167,7 @@ export function useWorktreeGitStatusObservation(
           ownerHostId: copy.hostId,
           worktreeId: activeWorktreeId,
           worktreePath,
-          connectionId: copy.connectionId,
+          connectionId: activeConnectionId ?? copy.connectionId,
           pushTarget: activePushTarget,
           deps: { setGitStatus, updateWorktreeGitIdentity, setUpstreamStatus, fetchUpstreamStatus },
           request: {
@@ -178,11 +182,13 @@ export function useWorktreeGitStatusObservation(
       } catch {}
     },
     [
+      activeConnectionId,
       activeExecutionHostId,
       activePushTarget,
       activeWorktreeId,
       fetchUpstreamStatus,
       canFetchActiveWorktreeGitStatus,
+      ownerGitCopy,
       publishUpstreamRefWatch,
       worktreePath,
       setGitStatus,
@@ -251,17 +257,18 @@ export function useWorktreeGitStatusObservation(
   useGitStatusWindowPresence(
     statusSchedulerRef,
     canFetchActiveWorktreeGitStatus,
-    activeStatusPollScope
+    activeStatusPollScope,
+    ssh,
+    autorefresh
   )
 
-  useRefreshOnHostContact(activeExecutionHostId, statusSchedulerRef, canApplyScheduledStatusRef)
+  useRefreshOnHostContact(transport, statusSchedulerRef, canApplyScheduledStatusRef)
   useWslStatusRecovery(activeWorktreeId, statusSchedulerRef, canApplyScheduledStatusRef)
-  const ownerTarget = useWorktreeGitOwnerTarget(activeWorktreeId, activeExecutionHostId)
   useGitStatusTurnCompletion(
     ownerTarget,
     activeExecutionHostId,
     activeWorktreeId,
-    canFetchActiveWorktreeGitStatus,
+    canFetchActiveWorktreeGitStatus && autorefresh,
     statusSchedulerRef
   )
 
@@ -273,6 +280,7 @@ export function useWorktreeGitStatusObservation(
   useEffect(() => {
     const previous = previousConsumerVisibilityRef.current
     if (
+      autorefresh &&
       interactiveConsumerVisible &&
       previous.worktreeId === activeWorktreeId &&
       !previous.visible &&
@@ -287,7 +295,7 @@ export function useWorktreeGitStatusObservation(
       visible: interactiveConsumerVisible,
       canFetch: canFetchActiveWorktreeGitStatus
     }
-  }, [activeWorktreeId, canFetchActiveWorktreeGitStatus, interactiveConsumerVisible])
+  }, [activeWorktreeId, autorefresh, canFetchActiveWorktreeGitStatus, interactiveConsumerVisible])
 
   // Coalesce file/terminal/metadata evidence so one Git operation cannot fan out status subprocesses.
   const fetchStatusOnChangeSignal = useCallback(() => {
@@ -298,12 +306,12 @@ export function useWorktreeGitStatusObservation(
     activeConnectionId,
     activeRepoSupportsGit,
     activeWorktreeId,
-    enabled: canFetchActiveWorktreeGitStatus,
+    enabled: canFetchActiveWorktreeGitStatus && autorefresh,
     runtimeEnvironmentId: fileWatchRuntimeEnvironmentId,
     fetchStatus: fetchStatusOnChangeSignal,
     gitStatusHugeByWorktree: activeWorktreeId ? { [activeWorktreeId]: huge } : {},
     interactiveConsumerVisible,
-    isConnectionReady: () => isActiveConnectionReady,
+    isConnectionReady: () => ssh.ready,
     ownerScoped: owner !== null,
     worktreePath
   })
@@ -312,11 +320,9 @@ export function useWorktreeGitStatusObservation(
     activeRepoId,
     activeWorktreeId,
     activeWorktreePath: worktreePath,
-    enabled: canFetchActiveWorktreeGitStatus,
+    enabled: canFetchActiveWorktreeGitStatus && autorefresh,
     fetchStatus: fetchStatusOnChangeSignal
   })
 
-  return useCallback(() => {
-    statusSchedulerRef.current?.refreshNow()
-  }, [])
+  return useCallback(() => statusSchedulerRef.current?.refreshAndWait() ?? Promise.resolve(), [])
 }
