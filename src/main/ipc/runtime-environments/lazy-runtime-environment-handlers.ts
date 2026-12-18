@@ -144,6 +144,9 @@ export function registerLazyRuntimeEnvironmentHandlers(
   registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:updateOrcad',
+      'runtimeEnvironments:listOrcadUpdateBlockingTerminals',
+      'runtimeEnvironments:endTerminalsAndUpdateOrcad',
+      'runtimeEnvironments:setOrcadUpdateWhenIdle',
       'runtimeEnvironments:rollbackOrcad',
       'runtimeEnvironments:recoverOrcad',
       'runtimeEnvironments:restartOrcad',

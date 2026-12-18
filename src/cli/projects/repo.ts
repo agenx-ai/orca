@@ -10,12 +10,14 @@ import {
   getOptionalPositiveIntegerFlag,
   getOptionalRepoKind,
   getOptionalStringFlag,
+  getPresentStringFlag,
   getRequiredStringFlag
 } from '../arguments/flags'
 import { resolveRepoPathArgument } from './repo-path-arguments'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachCliErrorData } from '../workspaces/worktree-setup-decision-recovery'
 import { resolveHostFlagTarget } from '../hosts/execution-host-flag'
+import { formatRepoAddGroup, moveAddedRepoToGroup } from './repo-add-group'
 
 /** `inherit` clears the pick; anything else must name a profile on the repo's Orca host. */
 async function resolveBrowserProfileFlag(
@@ -56,6 +58,10 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
   'repo add': async ({ flags, client, cwd, json }) => {
     const repoPath = getRequiredStringFlag(flags, 'path')
     const kind = getOptionalRepoKind(flags)
+    const groupFlag = getPresentStringFlag(flags, 'group')
+    if (groupFlag !== undefined && groupFlag.trim().length === 0) {
+      throw new RuntimeClientError('invalid_argument', 'Missing value for --group')
+    }
     const result = await client
       .call<{ repo: Record<string, unknown> }>('repo.add', {
         path: resolveRepoPathArgument(repoPath, cwd, client.isRemote, 'Remote repo add'),
@@ -76,7 +82,16 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
         }
         throw error
       })
-    printResult(result, json, formatRepoShow)
+    if (groupFlag === undefined) {
+      printResult(result, json, formatRepoShow)
+      return
+    }
+    const placed = await moveAddedRepoToGroup(client, result.result.repo, groupFlag)
+    printResult(
+      { ...result, result: placed },
+      json,
+      (value) => `${formatRepoShow(value)}\n${formatRepoAddGroup(value.group)}`
+    )
   },
   'repo show': async ({ flags, client, json }) => {
     const result = await client.call<{ repo: Record<string, unknown> }>('repo.show', {

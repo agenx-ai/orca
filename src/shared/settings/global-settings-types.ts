@@ -30,7 +30,7 @@ import type { CtrlTabOrderMode } from '../workspace-layout/tab-groups/tab-types'
 import type { TerminalQuickCommand } from '../terminal/quick-commands/terminal-quick-command-types'
 import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type { ZcodePlanSite } from '../agent-accounts/usage-credentials/zcode-plan-sites'
-import type { GitDiffEncoding } from '../git/diff/git-diff-encoding'
+import type { GlobalDiffSettings } from './global-diff-settings-types'
 import type {
   AgentDashboardMode,
   BranchPrefixStrategy,
@@ -47,7 +47,9 @@ import type { WorktreeVisibilityDefaults } from '../repository/repo-types'
 /** MiniMax account region used to select the quota endpoint. */
 export type MiniMaxEndpoint = 'overseas' | 'cn'
 
-export type GlobalSettings = GlobalSettingsBase & {
+export type GlobalSettings = GlobalSettingsBase & GlobalDiffSettings & GlobalSettingsFields
+
+type GlobalSettingsFields = {
   workspaceDir: string
   /** Host-owned defaults used when a repository has no explicit visibility override. */
   worktreeVisibilityDefaults?: WorktreeVisibilityDefaults
@@ -232,6 +234,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   showGitIgnoredFiles?: boolean
   /** Preferred Source Control changes layout. Per-user, not per-workspace. */
   sourceControlViewMode: SourceControlViewMode
+  /** Show author avatars in Source Control Views. Per-user, not per-workspace. */
+  sourceControlShowAvatars: boolean
   /** Preferred Source Control group order. Per-user, not per-workspace. */
   sourceControlGroupOrder: SourceControlGroupOrder
   /** Compare base defaults to the branch upstream instead of the repo default; affects only the compare/diff view, not the PR/rebase target. Per-user. */
@@ -291,14 +295,6 @@ export type GlobalSettings = GlobalSettingsBase & {
   floatingTerminalCwdMigratedToAppWorkspace?: boolean
   /** Where the Floating Workspace toggle is shown; defaults to the floating button for discoverability. */
   floatingTerminalTriggerLocation: FloatingTerminalTriggerLocation
-  diffDefaultView: 'inline' | 'side-by-side'
-  diffGuessFileEncoding?: boolean
-  diffFileEncoding?: GitDiffEncoding
-  diffWordWrap: boolean
-  diffShowWhitespace: boolean
-  /** Opt-in: single-file diffs collapse unchanged regions, as the combined diff view already does; optional for legacy settings. */
-  diffCollapseUnchangedRegions?: boolean
-  combinedDiffFileTreeVisibleByDefault: boolean
   /** Bot-marked comment-author logins (stored lowercased); escape hatch for review bots on regular accounts that defeat provider metadata/heuristics. */
   prBotAuthorOverrides: string[]
   notifications: NotificationSettings

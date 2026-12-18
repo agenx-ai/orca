@@ -175,7 +175,7 @@ export abstract class SshConnectionBase {
       claimGeneration: () => ++this.connectGeneration,
       currentGeneration: () => this.connectGeneration,
       isCurrentAttempt: (connectGeneration) => this.isCurrentConnectAttempt(connectGeneration),
-      attemptConnect: (connectGeneration) => this.attemptConnect(connectGeneration),
+      attemptConnect: (connectGeneration) => this.attemptConnect(connectGeneration, true),
       closeTransportsForReconnect: () => this.closeTransportsForReconnect(),
       setReconnectAttempt: (attempt) => {
         this.state.reconnectAttempt = attempt
@@ -209,19 +209,28 @@ export abstract class SshConnectionBase {
     return options
   }
 
-  protected setState(status: SshConnectionStatus, error?: string): void {
+  protected setState(
+    status: SshConnectionStatus,
+    error?: string,
+    backgroundReconnect?: true
+  ): void {
     if (status === 'auth-failed' || status === 'connected') {
       this.signInVerified = status === 'connected'
     }
+    const { backgroundReconnect: _previousReconnect, ...state } = this.state
     this.state = {
-      ...this.state,
+      ...state,
       status,
       error: error ?? null,
+      ...(backgroundReconnect ? { backgroundReconnect } : {}),
       supportsFolderDownload: status === 'connected' && !this.useSystemSshTransport
     }
     this.callbacks.onStateChange(this.target.id, { ...this.state })
   }
 
-  protected abstract attemptConnect(connectGeneration?: number): Promise<void>
+  protected abstract attemptConnect(
+    connectGeneration?: number,
+    backgroundReconnect?: true
+  ): Promise<void>
   protected abstract closeTransportsForReconnect(): void
 }

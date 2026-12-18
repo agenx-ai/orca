@@ -8,18 +8,26 @@ import {
 } from './orcad-managed-runtime-context'
 import { currentManagedOrcadUpdateDeferral } from './orcad-managed-update-deferrals'
 import { findIncompleteManagedOrcadMigration } from './orcad-managed-migration-status'
-import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
+import {
+  collectManagedTerminalCensus,
+  type OrcadTerminalCensusRequestOptions
+} from './orcad-terminal-census-client'
 import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { bundledManagedOrcadVersion } from './orcad-managed-auto-update'
 import { availableManagedOrcadUpdate } from './orcad-managed-update-decision'
+import {
+  isOrcadUpdateWhenIdleArmed,
+  orcadUpdateWhenIdleFailure
+} from './orcad-managed-update-when-idle'
 
 /** Read host records without repairing them. */
 export async function getManagedOrcadRuntimeStatus(
   userDataPath: string,
   selector: string,
   signal?: AbortSignal,
-  options: { terminalCensus?: boolean } = {}
+  /** `terminalCensus: false` skips the count; the rest says how it is asked, such as releasing finished automation shells first. */
+  options: { terminalCensus?: boolean } & OrcadTerminalCensusRequestOptions = {}
 ): Promise<OrcadManagedRuntimeStatus> {
   const { environment, deployment } = await requireManagedOrcadEnvironment(userDataPath, selector)
   const { status, record, serverTarget } = await runTargetLifecycle(
@@ -45,7 +53,13 @@ export async function getManagedOrcadRuntimeStatus(
         terminals:
           options.terminalCensus === false
             ? UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
-            : await collectManagedTerminalCensus(userDataPath, environment, record),
+            : await collectManagedTerminalCensus(
+                userDataPath,
+                environment,
+                record,
+                undefined,
+                options
+              ),
         migration: migrationStatus(userDataPath, environment.id),
         deferredUpdate: currentManagedOrcadUpdateDeferral(environment.id, record)
       }
@@ -55,14 +69,22 @@ export async function getManagedOrcadRuntimeStatus(
   // Outside the host queue: hashing the local template must not hold up host actions.
   // A local template fault hides only the offer, never the host's status.
   const candidateVersion = await bundledManagedOrcadVersion(serverTarget).catch(() => null)
+  const availableUpdate = availableManagedOrcadUpdate({
+    record,
+    candidateVersion,
+    appVersion: getAppEnvironment().getVersion(),
+    deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
+  })
+  // A wait with no update left to install is over, whatever the watcher has yet to notice.
+  const waiting =
+    isOrcadUpdateWhenIdleArmed(environment.id) &&
+    (Boolean(availableUpdate) || status.deferredUpdate !== null)
+  const waitFailure = orcadUpdateWhenIdleFailure(environment.id)
   return {
     ...status,
-    availableUpdate: availableManagedOrcadUpdate({
-      record,
-      candidateVersion,
-      appVersion: getAppEnvironment().getVersion(),
-      deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
-    })
+    availableUpdate,
+    ...(waiting ? { updateWhenIdle: true as const } : {}),
+    ...(waitFailure ? { updateWhenIdleFailure: waitFailure } : {})
   }
 }
 
