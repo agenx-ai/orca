@@ -1,4 +1,5 @@
 import type React from 'react'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getExplorerDisplayDepth } from '../navigation/file-explorer-display-root'
 import { Button } from '@/components/ui/button'
 import { dirname } from '@/lib/path'
@@ -10,6 +11,7 @@ import type { RightSidebarExplorerView } from '../../../../../../shared/ui-chrom
 import { FileExplorerStartingWslDistro, FileExplorerTreeStatus } from './FileExplorerTreeStatus'
 import { fileExplorerStartingWslDistro } from './file-explorer-wake-reads'
 import { FileExplorerVirtualRows } from '../panel/FileExplorerVirtualRows'
+import { useFileExplorerHoverStat } from '../panel/use-file-explorer-hover-stat'
 import { canShowAddAsProjectAction } from '../navigation/file-explorer-add-project-action'
 import type { FileExplorerRowProjection } from './file-explorer-row-projection'
 import type { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
@@ -57,9 +59,23 @@ export function FileExplorerFilesTreePane({
   stoppedWslHost = null
 }: FileExplorerFilesTreePaneProps): React.JSX.Element {
   const t = useTranslate()
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const { loadingDirPaths, rootError } = tree
   const rootCache = displayRootPath ? tree.dirCache[displayRootPath] : undefined
-  const { selectedPaths, preserveSelectionForContextMenu, copyPathsForNode } = selection
+  const hoverStat = useFileExplorerHoverStat({
+    activeWorktreeId,
+    worktreePath,
+    operationOwner: tree.rootCache?.operationOwner,
+    rootCache: tree.rootCache
+  })
+  const {
+    selectedPaths,
+    comparisonPair,
+    selectedPath,
+    setSingleSelectedPath,
+    preserveSelectionForContextMenu,
+    copyPathsForNode
+  } = selection
   const {
     scrollRef,
     runtimeDownloadContext,
@@ -77,7 +93,7 @@ export function FileExplorerFilesTreePane({
   const { inlineInput, inlineInputIndex, startNew, dismissInlineInput, handleInlineSubmit } =
     inlineInputState
   const { virtualizer, flashingPath } = rowScrolling
-  const { handleClick, handleDoubleClick, handleWheelCapture } = handlers
+  const { handleClick, handleDoubleClick, handleCompareSelected, handleWheelCapture } = handlers
   const {
     handleMoveDrop,
     handleDragExpandDir,
@@ -101,7 +117,8 @@ export function FileExplorerFilesTreePane({
     handleCollapseFolderSubtree,
     handleFindInFolder,
     handleAddFolderAsProject,
-    handleOpenInTerminal
+    handleOpenInTerminal,
+    clipboard
   } = nodeCommands
 
   // Keep the root mounted in loading/error/empty states so it can always own OS file drops.
@@ -199,6 +216,8 @@ export function FileExplorerFilesTreePane({
           canCollapseFolderSubtree
           loadingDirPaths={loadingDirPaths}
           selectedPaths={selectedPaths}
+          activePath={selectedPath}
+          cutPaths={clipboard.cutPaths}
           activeFileId={activeFileId}
           flashingPath={flashingPath}
           deleteShortcutLabel={deletion.deleteShortcutLabel}
@@ -206,12 +225,19 @@ export function FileExplorerFilesTreePane({
           sourceWorkspaceId={tree.sourceWorkspaceId}
           dirCache={tree.dirCache}
           runtimeDownloadContext={runtimeDownloadContext}
+          hoverStat={hoverStat}
           canOpenInOrcaBrowser={canOpenWorkspaceFileBrowserForPath}
           onClick={handleRowClick}
           onDoubleClick={handleDoubleClick}
           onViewFile={handleClick}
+          compareSelected={comparisonPair ? () => handleCompareSelected(comparisonPair) : undefined}
           onContextMenuSelect={preserveSelectionForContextMenu}
+          onSelectPath={setSingleSelectedPath}
           onCopyPaths={copyPathsForNode}
+          onCut={clipboard.cut}
+          onCopy={clipboard.copy}
+          onPaste={clipboard.paste}
+          canPaste={clipboard.canPaste}
           onStartNew={startNew}
           onStartRename={handleStartRename}
           onDuplicate={handleDuplicate}

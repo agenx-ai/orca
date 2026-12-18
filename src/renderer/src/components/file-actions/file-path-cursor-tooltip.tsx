@@ -43,37 +43,74 @@ export function FilenameFirstPath({ path }: { path: string }): React.JSX.Element
 
 export function FilePathCursorTooltip({
   children,
-  path
+  path,
+  content,
+  disabled = false,
+  openOnFocus = true,
+  onOpenChange
 }: {
   children: React.ReactNode
   path: string
+  content?: React.ReactNode
+  disabled?: boolean
+  openOnFocus?: boolean
+  onOpenChange?: (open: boolean) => void
 }): React.JSX.Element {
   const triggerRef = React.useRef<HTMLElement>(null)
   const pointerRef = React.useRef<{ x: number; y: number } | null>(null)
+  const onOpenChangeRef = React.useRef(onOpenChange)
   const [open, setOpen] = React.useState(false)
   const [offset, setOffset] = React.useState({ align: 0, side: 0 })
+  const isOpen = !disabled && open
+
+  React.useLayoutEffect(() => {
+    onOpenChangeRef.current = onOpenChange
+  }, [onOpenChange])
+
+  React.useEffect(() => {
+    if (disabled && open) {
+      setOpen(false)
+      onOpenChangeRef.current?.(false)
+    }
+  }, [disabled, open])
+
+  const handleOpenChange = (nextOpen: boolean): void => {
+    const resolvedOpen = disabled ? false : nextOpen
+    setOpen(resolvedOpen)
+    onOpenChangeRef.current?.(resolvedOpen)
+  }
 
   // Streaming results can move rows during the open delay; remeasure before positioning.
   React.useLayoutEffect(() => {
     const rect = triggerRef.current?.getBoundingClientRect()
     const pointer = pointerRef.current
-    if (!open || !rect || !pointer) {
+    if (!isOpen || !rect || !pointer) {
       return
     }
     const next = cursorTooltipOffsets(pointer, rect)
     setOffset((current) =>
       current.align === next.align && current.side === next.side ? current : next
     )
-  }, [open])
+  }, [isOpen])
 
   return (
-    <Tooltip open={open} onOpenChange={setOpen}>
-      <TooltipTrigger asChild>
+    <Tooltip open={isOpen} onOpenChange={handleOpenChange}>
+      <TooltipTrigger
+        asChild
+        onFocus={
+          openOnFocus
+            ? undefined
+            : (event) => {
+                // Pointer-only rows skip Radix's open-on-focus without changing global TooltipTrigger behavior.
+                event.preventDefault()
+              }
+        }
+      >
         <Slot.Root
           ref={triggerRef}
           // Use a ref to avoid per-move renders; pointermove matches Radix and Slot updates it before instant open.
           onPointerMove={(event: React.PointerEvent) => {
-            if (open) {
+            if (isOpen) {
               return
             }
             pointerRef.current = { x: event.clientX, y: event.clientY }
@@ -92,7 +129,7 @@ export function FilePathCursorTooltip({
         showArrow={false}
         className="max-w-[min(90vw,800px)] rounded-md border border-border/80 bg-popover px-2 py-1 text-[11px] leading-[15px] break-words text-popover-foreground shadow-[0_10px_24px_rgba(0,0,0,0.18)]"
       >
-        {path}
+        {content ?? path}
       </TooltipContent>
     </Tooltip>
   )

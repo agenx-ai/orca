@@ -10,11 +10,13 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { getFileExplorerOperationExecutionHostId } from '../navigation/file-explorer-operation-owner'
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
 import type { TreeNode } from '../tree/file-explorer-types'
+import type { FileExplorerClipboardCommands } from '../mutations/use-file-explorer-clipboard-commands'
 import { appStoreActions } from '@/store/actions'
 
 export type NameMatchRowActions = {
   open: (node: TreeNode, permanent: boolean) => void
   copyPaths: (node: TreeNode, pathKind: 'absolute' | 'relative') => void
+  clipboard?: FileExplorerClipboardCommands
   startNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   startRename: (node: TreeNode) => void
   duplicate: (node: TreeNode) => void
@@ -51,6 +53,7 @@ export function useNameMatchRowActions({
   startNewInTree,
   startRenameInTree,
   duplicate,
+  clipboard,
   requestDelete
 }: {
   activeWorktreeId: string | null
@@ -67,6 +70,7 @@ export function useNameMatchRowActions({
   startNewInTree: (type: 'file' | 'folder', dir: string, depth: number) => void
   startRenameInTree: (node: TreeNode) => void
   duplicate: (node: TreeNode) => void
+  clipboard?: FileExplorerClipboardCommands
   requestDelete: (node: TreeNode) => void
 }): NameMatchRowActions {
   const revealInExplorer = appStoreActions.revealInExplorer
@@ -152,6 +156,7 @@ export function useNameMatchRowActions({
     () => ({
       open,
       copyPaths,
+      clipboard,
       startNew,
       startRename,
       duplicate,
@@ -166,6 +171,7 @@ export function useNameMatchRowActions({
       canOpenInOrcaBrowser,
       connectionId,
       copyPaths,
+      clipboard,
       deleteShortcutLabel,
       dragStart,
       duplicate,

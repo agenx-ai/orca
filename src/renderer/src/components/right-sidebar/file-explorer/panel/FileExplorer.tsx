@@ -34,6 +34,7 @@ import {
 import { useNameMatchRowActions } from '../combined-search/use-name-match-row-actions'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
 import { useFileExplorerTree } from '../tree/useFileExplorerTree'
+import { useFileExplorerExpandedPersistence } from '../tree/use-file-explorer-expanded-persistence'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
@@ -155,6 +156,14 @@ function FileExplorerFiles(): React.JSX.Element {
     visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
   const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot)
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
+  useFileExplorerExpandedPersistence({
+    activeWorktreeId,
+    visibleWorktreePath: visibleFilesWorktreePath,
+    displayRootPath,
+    expanded,
+    dirCache: tree.dirCache,
+    loadingDirPaths: tree.loadingDirPaths
+  })
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
   const openSearch = useCallback(
@@ -276,6 +285,7 @@ function FileExplorerFiles(): React.JSX.Element {
     startNewInTree: inlineInputState.startNew,
     startRenameInTree: inlineInputState.startRename,
     duplicate: paneState.nodeCommands.handleDuplicate,
+    clipboard: paneState.nodeCommands.clipboard,
     requestDelete: paneState.deletion.requestDelete
   })
 
@@ -388,6 +398,8 @@ function FileExplorerFiles(): React.JSX.Element {
           worktreePath={displayRootPath ?? worktreePath}
           displayDepth={displayDepth}
           onStartNew={inlineInputState.startNew}
+          canPaste={paneState.nodeCommands.clipboard.canPaste}
+          onPaste={() => paneState.nodeCommands.clipboard.paste(null)}
         />
       )}
     </>

@@ -136,9 +136,22 @@ export function useCombinedSearchTextIntent({
       if (textLatchRef.current) {
         retireLatch()
         cancelPendingSearch()
+        updateActiveSearchState({
+          results: null,
+          resultOwner: null,
+          resultInputs: null,
+          activeRow: null
+        })
       }
     },
-    [cancelPendingSearch, clearQuery, forcedShortQuery, retireLatch, setQuery]
+    [
+      cancelPendingSearch,
+      clearQuery,
+      forcedShortQuery,
+      retireLatch,
+      setQuery,
+      updateActiveSearchState
+    ]
   )
 
   // Shared by the Search text row and Cmd/Ctrl+Enter.

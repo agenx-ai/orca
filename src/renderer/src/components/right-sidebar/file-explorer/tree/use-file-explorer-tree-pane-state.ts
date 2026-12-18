@@ -22,12 +22,13 @@ import { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineIn
 import { useFileExplorerNodeCommands } from '../mutations/use-file-explorer-node-commands'
 import { useFileExplorerRowScrolling } from '../selection/use-file-explorer-row-scrolling'
 import { useFileExplorerLoadMore } from './use-file-explorer-load-more'
+import { useFileExplorerCompactExpansion } from './use-file-explorer-compact-expansion'
 import { useFileExplorerTreeLoadEffects } from './use-file-explorer-tree-load-effects'
 import { useFileExplorerWatch } from '../watching/useFileExplorerWatch'
 import type { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { useFileExplorerTree } from './useFileExplorerTree'
-import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import { useFileExplorerTreeRuntimeValues } from './use-file-explorer-tree-runtime-values'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import { appStoreActions } from '@/store/actions'
 
@@ -138,19 +139,12 @@ export function useFileExplorerTreePaneState({
   )
   const closeFile = appStoreActions.closeFile
 
-  const runtimeDownloadContext = useMemo(
-    () =>
-      ownerRuntimeEnvironmentId && activeWorktreeId && worktreePath
-        ? {
-            target: runtimeTargetForOwnerEnvironment(ownerRuntimeEnvironmentId),
-            worktreeId: activeWorktreeId,
-            worktreePath,
-            connectionId: activeRepo?.connectionId ?? undefined
-          }
-        : null,
-    [activeRepo?.connectionId, ownerRuntimeEnvironmentId, activeWorktreeId, worktreePath]
-  )
-  const isWindows = useMemo(() => navigator.userAgent.includes('Windows'), [])
+  const { runtimeDownloadContext, isWindows } = useFileExplorerTreeRuntimeValues({
+    ownerRuntimeEnvironmentId,
+    activeWorktreeId,
+    worktreePath,
+    connectionId: activeRepo?.connectionId ?? undefined
+  })
 
   const statusByRelativePath = useMemo(() => buildStatusMap(entries), [entries])
   const folderStatusByRelativePath = useMemo(() => buildFolderStatusMap(entries), [entries])
@@ -263,12 +257,19 @@ export function useFileExplorerTreePaneState({
     loadMoreDir
   })
 
+  const rowToggleDir = useFileExplorerCompactExpansion(
+    activeWorktreeId,
+    rowProjection,
+    expanded,
+    null
+  )
+
   const handlers = useFileExplorerHandlers({
     activeWorktreeId,
     runtimeEnvironmentId: ownerRuntimeEnvironmentId,
     openFile,
     makePreviewFilePermanent,
-    toggleDir,
+    toggleDir: rowToggleDir,
     loadDir,
     statPath,
     markPathAsDirectory,
@@ -280,7 +281,7 @@ export function useFileExplorerTreePaneState({
     activeWorktreeId,
     worktreePath,
     activeRepo,
-    containerRef: rowScrolling.explorerShellRef,
+    refs: { shell: rowScrolling.explorerShellRef, tree: scrollRef },
     rowProjection,
     rowExpandedPaths,
     selectedPaths,
@@ -293,10 +294,16 @@ export function useFileExplorerTreePaneState({
     requestDeleteAll: deletion.requestDeleteAll,
     refreshDir,
     handleClick: handlers.handleClick,
-    toggleDir,
+    toggleDir: rowToggleDir,
     scrollToIndex: rowScrolling.scrollToIndex,
     onOpenSearch,
-    pathOwner
+    pathOwner,
+    paste: {
+      displayRootPath,
+      moveDrop: dragDrop.handleMoveDrop,
+      operationOwner: rootCache?.operationOwner,
+      setSelectedPath: setSingleSelectedPath
+    }
   })
 
   return {

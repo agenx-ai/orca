@@ -1,7 +1,10 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { TreeNode } from '../tree/file-explorer-types'
-import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
+import {
+  getFileExplorerVisualRowPath,
+  type FileExplorerRowProjection
+} from '../tree/file-explorer-row-projection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import {
   createEmptyFileExplorerSelection,
@@ -17,6 +20,7 @@ import {
 type UseFileExplorerSelectionResult = {
   selectedPath: string | null
   selectedPaths: Set<string>
+  comparisonPair: readonly [TreeNode, TreeNode] | null
   setSingleSelectedPath: React.Dispatch<React.SetStateAction<string | null>>
   setSelectedPaths: (paths: Set<string>) => void
   resetSelection: () => void
@@ -72,8 +76,13 @@ export function useFileExplorerSelection(
   }, [])
 
   const moveSelection = useCallback((targetPath: string, mode: FileExplorerSelectionMode) => {
-    const orderedPaths = mode === 'replace' ? [] : rowProjectionRef.current.getOrderedPaths()
-    setSelectionState((prev) => updateFileExplorerSelection(prev, orderedPaths, targetPath, mode))
+    const rows = rowProjectionRef.current
+    const orderedPaths = mode === 'replace' ? [] : rows.getOrderedPaths()
+    setSelectionState((prev) =>
+      updateFileExplorerSelection(prev, orderedPaths, targetPath, mode, (path) =>
+        getFileExplorerVisualRowPath(rows, path)
+      )
+    )
   }, [])
 
   const selectRowWithModifiers = useCallback(
@@ -100,9 +109,12 @@ export function useFileExplorerSelection(
       }
 
       // Build order only for modifier selection; frequent large-repo refreshes do not need it.
-      const orderedPaths = rowProjectionRef.current.getOrderedPaths()
+      const rows = rowProjectionRef.current
+      const orderedPaths = rows.getOrderedPaths()
       setSelectionState((prev) =>
-        updateFileExplorerSelection(prev, orderedPaths, node.path, selectionMode)
+        updateFileExplorerSelection(prev, orderedPaths, node.path, selectionMode, (path) =>
+          getFileExplorerVisualRowPath(rows, path)
+        )
       )
     },
     [isMac]
@@ -126,7 +138,17 @@ export function useFileExplorerSelection(
     )
   }, [])
 
+  const { selectedPaths } = selectionState
+  const comparisonPair = useMemo((): UseFileExplorerSelectionResult['comparisonPair'] => {
+    if (selectedPaths.size !== 2) {
+      return null
+    }
+    const [left, right] = rowProjection.getRowsByPaths(selectedPaths)
+    return left && right && !left.isDirectory && !right.isDirectory ? [left, right] : null
+  }, [rowProjection, selectedPaths])
+
   return {
+    comparisonPair,
     selectedPath: selectionState.activePath,
     selectedPaths: selectionState.selectedPaths,
     setSingleSelectedPath,

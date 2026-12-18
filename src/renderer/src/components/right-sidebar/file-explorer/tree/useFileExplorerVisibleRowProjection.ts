@@ -12,6 +12,7 @@ import {
 } from '../../../../../../shared/git/status/git-path-decoration'
 import { useFileExplorerIgnoredPaths } from './use-file-explorer-ignored-paths'
 import { appStoreActions } from '@/store/actions'
+import { collectFileExplorerRows } from './file-explorer-compact-rows'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
 
@@ -66,10 +67,8 @@ export function createVisibleFileExplorerRowProjection(
   options: VisibleFileExplorerRowProjectionOptions
 ): FileExplorerRowProjection {
   const { dirCache, expanded, worktreePath, displayRootPath = worktreePath } = input
-  const visibleFlatRows: TreeNode[] = []
-  const rowsByPath = new Map<string, TreeNode>()
   if (!worktreePath) {
-    return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
+    return createFileExplorerRowProjectionFromParts([], new Map<string, TreeNode>())
   }
   const shouldHideRow = (row: TreeNode): boolean => {
     if (!options.showDotfiles && isDotfileRelativePath(row.relativePath, worktreePath)) {
@@ -78,27 +77,10 @@ export function createVisibleFileExplorerRowProjection(
     return !options.showGitIgnoredFiles && isPathIgnored(options.ignoredSet, row.relativePath)
   }
 
-  const visitChildren = (parentPath: string): void => {
-    const cached = dirCache[parentPath]
-    if (!cached?.children) {
-      return
-    }
-    for (const row of cached.children) {
-      if (shouldHideRow(row)) {
-        continue
-      }
-      visibleFlatRows.push(row)
-      rowsByPath.set(row.path, row)
-      if (row.isDirectory && expanded.has(row.path)) {
-        visitChildren(row.path)
-      }
-    }
-  }
-  if (displayRootPath) {
-    visitChildren(displayRootPath)
-  }
-
-  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
+  const { rows, rowsByPath } = displayRootPath
+    ? collectFileExplorerRows({ dirCache, expanded, rootPath: displayRootPath, shouldHideRow })
+    : { rows: [], rowsByPath: new Map<string, TreeNode>() }
+  return createFileExplorerRowProjectionFromParts(rows, rowsByPath)
 }
 
 function relativePathListsEqual(a: readonly string[], b: readonly string[]): boolean {

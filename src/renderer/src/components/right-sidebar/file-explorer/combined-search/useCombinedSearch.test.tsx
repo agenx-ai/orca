@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, renderHook } from '@testing-library/react'
+import { act, cleanup, render as renderReact, renderHook } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
@@ -7,6 +7,11 @@ import { buildWorktreeRenameState } from '@/store/slices/worktrees/session/workt
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
+
+function render(node: React.ReactElement): ReturnType<typeof renderReact> {
+  return renderReact(node, { wrapper: ConfirmationDialogProvider })
+}
 
 const initial = useAppStore.getState()
 const pending: {
@@ -57,22 +62,25 @@ afterEach(() => {
 
 /** The search field as the Files pane mounts it: keyed per worktree, opening on its initial draft. */
 function renderField(worktreeId: string) {
-  return renderHook(() => {
-    const [start] = useState(() => getInitialSearchDraft(worktreeId))
-    const [query, setQuery] = useState(start.text)
-    return useCombinedSearch({
-      activeWorktreeId: worktreeId,
-      worktreePath: '/repo',
-      query,
-      setQuery,
-      nameMatches: query.trim() ? { total: 0, matches: [] } : null,
-      namesLoading: false,
-      namesError: null,
-      onOpenName: noop,
-      onShowAllNames: noop,
-      initial: start
-    })
-  })
+  return renderHook(
+    () => {
+      const [start] = useState(() => getInitialSearchDraft(worktreeId))
+      const [query, setQuery] = useState(start.text)
+      return useCombinedSearch({
+        activeWorktreeId: worktreeId,
+        worktreePath: '/repo',
+        query,
+        setQuery,
+        nameMatches: query.trim() ? { total: 0, matches: [] } : null,
+        namesLoading: false,
+        namesError: null,
+        onOpenName: noop,
+        onShowAllNames: noop,
+        initial: start
+      })
+    },
+    { wrapper: ConfirmationDialogProvider }
+  )
 }
 
 type Field = ReturnType<typeof renderField>['result']

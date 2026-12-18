@@ -8,6 +8,9 @@ import React, {
 } from 'react'
 import { Collapsible, CollapsibleContent } from '@/components/ui/collapsible'
 import { joinPath } from '@/lib/path'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { readPersistedFileSearchFields } from '@/store/slices/editor/search/file-search-persistence'
 import { useFileExplorerNameFilter } from '../panel/use-file-explorer-name-filter'
 import { useClearNameFilterForReveal } from '../navigation/use-clear-name-filter-for-reveal'
 import { useFileExplorerIgnoredPaths } from '../tree/use-file-explorer-ignored-paths'
@@ -84,6 +87,24 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
   const [initial] = useState(() => getInitialSearchDraft(activeWorktreeId))
   const [query, setQuery] = useState(initial.text)
   const hasQuery = query.trim().length > 0
+  const firstOpenRef = useRef(true)
+  useLayoutEffect(() => {
+    if (!searchOpen || !firstOpenRef.current || !activeWorktreeId) {
+      return
+    }
+    firstOpenRef.current = false
+    if (hasQuery || initial.seeded) {
+      return
+    }
+    const profileId = useAppStore.getState().activeOrcaProfileId
+    const restored = readPersistedFileSearchFields({
+      profileId,
+      worktreeId: activeWorktreeId
+    }).query
+    if (restored?.trim()) {
+      appStoreActions.showRightSidebarSearch({ query: restored })
+    }
+  }, [activeWorktreeId, hasQuery, initial.seeded, searchOpen])
 
   const { nameFilterFiles, nameMatches, nameQuerySkipped, showingAllNames, showAllNameMatches } =
     useFileExplorerNameFilter({
@@ -247,6 +268,8 @@ export const FileExplorerSearchPane = React.memo(function FileExplorerSearchPane
             inputRef={search.inputRef}
             field={search.field}
             filters={search.filters}
+            replaceRow={search.replaceRow}
+            onToggleReplace={search.toggleReplace}
             worktreeId={activeWorktreeId}
             onClose={dismissSearch}
           />

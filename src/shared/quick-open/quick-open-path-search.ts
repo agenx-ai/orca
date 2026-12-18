@@ -14,6 +14,17 @@ import {
   type QuickOpenRankedResult,
   type QuickOpenSearchResult
 } from './quick-open-result-heap'
+import { composeQuickOpenText, lowerQuickOpenText, NON_ASCII } from './quick-open-text-folding'
+
+export {
+  composeQuickOpenText,
+  includesComposedSearchText,
+  lowerQuickOpenText,
+  matchComposedSearchText,
+  toComposedSearchQuery,
+  NON_ASCII,
+  type ComposedSearchQuery
+} from './quick-open-text-folding'
 
 export const QUICK_OPEN_RESULT_LIMIT = 50
 export const QUICK_OPEN_QUERY_MAX_BYTES = 2 * 1024
@@ -32,6 +43,11 @@ export function prepareQuickOpenFiles(files: readonly string[]): QuickOpenIndexe
 }
 
 const identifierBoundaries = new WeakMap<QuickOpenIndexedFile, ReadonlySet<number>>()
+
+/** Number of cached CamelCase boundary indices retained for `file` in `identifierBoundaries`. */
+export function quickOpenIdentifierBoundaryCount(file: QuickOpenIndexedFile): number {
+  return identifierBoundaries.get(file)?.size ?? 0
+}
 
 const preparedQuickOpenFiles = new WeakMap<readonly string[], QuickOpenIndexedFile[]>()
 
@@ -102,6 +118,15 @@ export function rankQuickOpenFilesWithTotalCount(
   return { results: finalizeResults(results), totalCount: matches.length }
 }
 
+/** The runtime file inventory's name for the same ranking. */
+export function rankQuickOpenFilesWithCount(
+  query: string,
+  files: readonly QuickOpenIndexedFile[],
+  limit = QUICK_OPEN_RESULT_LIMIT
+): { results: QuickOpenSearchResult[]; totalCount: number } {
+  return rankQuickOpenFilesWithTotalCount(query, files, limit)
+}
+
 /** True when every earlier term is a prefix of some new term, so new matches are a subset. */
 function narrowsQuickOpenQuery(
   previous: readonly QuickOpenQueryTerm[],
@@ -150,53 +175,6 @@ export class QuickOpenPathRanker {
 }
 
 type QuickOpenQueryTerm = { text: string; withoutSeparators: string | undefined }
-
-export const NON_ASCII = /[\u0080-\u{10ffff}]/u
-
-// Why: macOS often stores names decomposed (NFD) while keyboards type composed (NFC); recompose after
-// lowercasing too, since case mapping can leave a sequence decomposed (J\u030c → j\u030c, not ǰ).
-export function composeQuickOpenText(text: string): string {
-  return NON_ASCII.test(text) ? text.normalize('NFC') : text
-}
-
-// Why: toLowerCase picks ς or σ by position in the word; fold both to σ so the two sides agree.
-export function lowerQuickOpenText(text: string): string {
-  return composeQuickOpenText(text.toLowerCase()).replaceAll('\u03c2', '\u03c3')
-}
-
-export type ComposedSearchQuery = { lower: string; composed: string | null }
-
-// Compose after lowercasing; NFC first can leave J + U+030C split. ASCII
-// queries skip the composed fallback, which only helps non-ASCII queries.
-export function toComposedSearchQuery(query: string): ComposedSearchQuery {
-  const lower = query.toLowerCase()
-  return { lower, composed: NON_ASCII.test(lower) ? lower.normalize('NFC') : null }
-}
-
-// Plain match first keeps hits like 'cafe' in a decomposed 'Café'; the composed
-// fallback lets typed text find names macOS stored decomposed (NFD).
-export function matchComposedSearchText<T>(
-  lowerText: string,
-  query: ComposedSearchQuery,
-  match: (text: string, query: string) => T | null
-): T | null {
-  const plain = match(lowerText, query.lower)
-  if (plain !== null || query.composed === null) {
-    return plain
-  }
-  const composedText = composeQuickOpenText(lowerText)
-  // Already composed on both sides: the retry would repeat the plain miss.
-  return composedText === lowerText && query.composed === query.lower
-    ? null
-    : match(composedText, query.composed)
-}
-
-const includesOrNull = (text: string, query: string): true | null =>
-  text.includes(query) ? true : null
-
-export function includesComposedSearchText(lowerText: string, query: ComposedSearchQuery): boolean {
-  return matchComposedSearchText(lowerText, query, includesOrNull) !== null
-}
 
 function normalizeQuickOpenQuery(query: string): readonly QuickOpenQueryTerm[] {
   const lowerQuery = lowerQuickOpenText(query.trim().replace(/\\/g, '/'))

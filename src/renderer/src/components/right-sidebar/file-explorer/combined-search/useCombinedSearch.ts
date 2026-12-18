@@ -1,11 +1,11 @@
 import type React from 'react'
 import { useCallback, useMemo, useRef } from 'react'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   COMBINED_SEARCH_LISTBOX_ID,
   createCombinedSearchRows,
   findSelectableCombinedSearchIndex,
   getCombinedSearchOptionId,
+  getCombinedSearchRowKey,
   type CombinedSearchRow
 } from './combined-search-rows'
 import type {
@@ -14,17 +14,17 @@ import type {
   CombinedSearchResultsState
 } from './combined-search-types'
 import { useCombinedSearchNavigation } from './use-combined-search-navigation'
-import { useCombinedSearchTextIntent } from './use-combined-search-text-intent'
+import { useCombinedSearchContent } from './use-combined-search-content'
 import type { InitialSearchDraft } from './use-search-draft-lifecycle'
-import { isEligibleTextQuery, useCombinedTextResults } from './use-combined-text-results'
 import { getCombinedSearchAnnouncement } from './combined-search-announcement'
 import { useOpenSearchMatch } from './use-open-search-match'
 import type { NameMatch, NameMatchResults } from './name-match-results'
 import { appStoreActions } from '@/store/actions'
+import type { SearchReplaceRowProps } from '../content-search/SearchReplaceRow'
+import { useFileSearchQueryKeys } from '../content-search/use-file-search-query-keys'
 
-const EMPTY_COLLAPSED_FILES = new Set<string>()
 // Results computed under the previous options must not stay clickable while the rerun debounces.
-const STALE_RESULTS = { results: null, resultOwner: null, error: null } as const
+const STALE_RESULTS = { results: null, resultOwner: null, resultInputs: null, error: null } as const
 
 /**
  * Drives one query into the name rows (immediate) and, once the user asks for file contents, the
@@ -63,85 +63,60 @@ export function useCombinedSearch({
   inputRef: React.RefObject<HTMLInputElement | null>
   field: CombinedSearchFieldState
   filters: CombinedSearchFilters
+  replaceRow: SearchReplaceRowProps
+  toggleReplace: () => void
   results: CombinedSearchResultsState
 } {
-  const searchState = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
-    activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : null
-  )
-  const caseSensitive = searchState?.caseSensitive ?? false
-  const wholeWord = searchState?.wholeWord ?? false
-  const useRegex = searchState?.useRegex ?? false
-  const includePattern = searchState?.includePattern ?? ''
-  const excludePattern = searchState?.excludePattern ?? ''
-  const collapsedFiles = searchState?.collapsedFiles ?? EMPTY_COLLAPSED_FILES
-  const seedRequestId = searchState?.seedRequestId
-  const focusRequestId = searchState?.focusRequestId
-  const searchRevision = searchState?.searchRevision
-
-  const updateFileSearchState = appStoreActions.updateFileSearchState
-  const toggleFileSearchCollapsedFile = appStoreActions.toggleFileSearchCollapsedFile
-
   const inputRef = useRef<HTMLInputElement>(null)
   const includeInputRef = useRef<HTMLInputElement>(null)
   const excludeInputRef = useRef<HTMLInputElement>(null)
-  const updateActiveSearchState = useCallback(
-    (updates: Partial<NonNullable<typeof searchState>>) => {
-      if (activeWorktreeId) {
-        updateFileSearchState(activeWorktreeId, updates)
-      }
-    },
-    [activeWorktreeId, updateFileSearchState]
-  )
-
   const {
-    clearQuery,
-    editGeneration,
-    forcedShortQuery,
-    handleLeave,
-    handleQueryChange,
-    isCurrentOwner,
-    liveQueryRef,
-    onSearchText,
-    pendingQuery,
-    rerunAfterOptionWrite,
-    retireLatch,
-    settledGeneration,
-    textLatch
-  } = useCombinedSearchTextIntent({
+    intent: {
+      clearQuery,
+      editGeneration,
+      handleLeave,
+      handleQueryChange,
+      isCurrentOwner,
+      liveQueryRef,
+      onSearchText,
+      rerunAfterOptionWrite,
+      retireLatch,
+      settledGeneration
+    },
+    textResults: {
+      deferredResults,
+      deferredIsLive,
+      deferredLagging,
+      textQueryActive,
+      textRows,
+      textError,
+      textNotice,
+      textPending
+    },
+    options: { caseSensitive, wholeWord, useRegex, includePattern, excludePattern },
+    canSearchText,
+    liveTextResult,
+    activeRow,
+    searchRevision,
+    updateActiveSearchState,
+    replace,
+    replaceRow,
+    toggleReplace
+  } = useCombinedSearchContent({
     activeWorktreeId,
     worktreePath,
     query,
     setQuery,
     inputRef,
-    seedRequestId,
-    focusRequestId,
-    clearDraftRequestId: searchState?.clearDraftRequestId,
-    initial,
-    updateActiveSearchState
-  })
-
-  const {
-    deferredResults,
-    deferredIsLive,
-    deferredLagging,
-    textQueryActive,
-    textRows,
-    textError,
-    textNotice,
-    textPending
-  } = useCombinedTextResults({
-    query,
-    forcedShortQuery,
-    textIntent: textLatch,
-    pendingQuery,
-    searchState,
-    collapsedFiles,
-    isCurrentOwner
+    initial
   })
   const hasQuery = query.trim().length > 0
-  // A seeded one-character query stays retryable; typed one-character text never offers a scan.
-  const canSearchText = isEligibleTextQuery(query, forcedShortQuery)
-  const liveTextResult = deferredIsLive ? deferredResults.results : null
+  const toggleFileSearchCollapsedFile = appStoreActions.toggleFileSearchCollapsedFile
+  const history = useFileSearchQueryKeys({
+    worktreeId: activeWorktreeId,
+    query,
+    onHistoryValue: handleQueryChange
+  })
 
   const model = useMemo(
     () =>
@@ -207,6 +182,7 @@ export function useCombinedSearch({
     isCurrentOwner
   })
 
+  const { openPreview, previewOnOpen } = replace
   const openRow = useCallback(
     (row: CombinedSearchRow, permanent: boolean) => {
       if (row.type === 'name') {
@@ -220,7 +196,14 @@ export function useCombinedSearch({
           toggleFileSearchCollapsedFile(activeWorktreeId, row.fileResult.filePath)
         }
       } else if (row.type === 'match') {
-        openMatch(row.fileResult, row.match)
+        updateActiveSearchState({
+          activeRow: { filePath: row.fileResult.filePath, matchIndex: row.matchIndex }
+        })
+        if (previewOnOpen && !permanent) {
+          openPreview(row.fileResult, row.match)
+        } else {
+          openMatch(row.fileResult, row.match)
+        }
       }
     },
     [
@@ -229,13 +212,29 @@ export function useCombinedSearch({
       onSearchText,
       onShowAllNames,
       openMatch,
-      toggleFileSearchCollapsedFile
+      openPreview,
+      previewOnOpen,
+      toggleFileSearchCollapsedFile,
+      updateActiveSearchState
     ]
   )
+  const steppedKey = useMemo(() => {
+    if (!activeRow || !liveTextResult) {
+      return null
+    }
+    const row = textRows.find(
+      (item) =>
+        item.type === 'match' &&
+        item.fileResult.filePath === activeRow.filePath &&
+        item.matchIndex === activeRow.matchIndex
+    )
+    return row ? getCombinedSearchRowKey(row) : null
+  }, [activeRow, liveTextResult, textRows])
   const { activeIndex, activateRow, handleKeyDown } = useCombinedSearchNavigation({
     query,
     canSearchText,
     editGeneration,
+    steppedKey,
     model,
     namesLoading: nameMatches === null && !nameQuerySkipped && !namesError,
     inputRef,
@@ -259,8 +258,16 @@ export function useCombinedSearch({
       activeDescendantId:
         hasQuery && activeIndex !== -1 ? getCombinedSearchOptionId(activeIndex) : undefined,
       expanded: hasQuery && hasOptions,
-      onQueryChange: handleQueryChange,
-      onKeyDown: handleKeyDown,
+      onQueryChange: (value) => {
+        history.resetHistoryCursor()
+        handleQueryChange(value)
+      },
+      onKeyDown: (event) => {
+        history.onKeyDown(event)
+        if (!event.defaultPrevented) {
+          handleKeyDown(event)
+        }
+      },
       onClear: clearQuery,
       onLeave: handleLeave,
       onSearchText,
@@ -291,7 +298,10 @@ export function useCombinedSearch({
         rerunAfterOptionWrite()
       }
     },
+    replaceRow,
+    toggleReplace,
     results: {
+      replace,
       model,
       activeIndex,
       listboxId: hasOptions ? COMBINED_SEARCH_LISTBOX_ID : undefined,

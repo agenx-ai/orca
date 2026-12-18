@@ -1,6 +1,6 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useQuickOpenInteraction } from './use-quick-open-interaction'
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useDeferredValue, useEffect, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
@@ -15,16 +15,11 @@ import {
   FilePathCursorTooltip,
   splitTrailingSegment
 } from '@/components/file-actions/file-path-cursor-tooltip'
-import {
-  parseQuickOpenQueryTarget,
-  isQuickOpenAbsolutePath
-} from '../../../../../shared/quick-open/quick-open-query-target'
 import { openQuickOpenFile } from './quick-open-file-navigation'
-import { rankQuickOpenFilesWithHistory } from './quick-open-history-ranking'
-import { useQuickOpenHistory } from '@/lib/files/search/quick-open-file-history'
-import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
-import { useRuntimeFileListForWorktree } from '@/components/file-actions/quick-open/quick-open-file-list'
+import { resolveQuickOpenSubmitTarget } from './use-quick-open-direct-path'
+import { useQuickOpenFileResults } from './use-quick-open-file-results'
 import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
+import { registerQuickOpenCommandPaletteSwitch } from '@/components/command-palette/use-command-palette-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   parseQuickOpenInstallRgGuidance,
@@ -73,10 +68,12 @@ export default function QuickOpen(): React.JSX.Element | null {
 function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element {
   const t = useTranslate()
   const closeModal = appStoreActions.closeModal
+  const openModal = appStoreActions.openModal
   const modalData = useAppStoreKey('modalData')
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const activeWorktree = useActiveWorktree()
 
+  const worktreePath = workspaceFileRoot(activeWorktree)
   const inputRef = useRef<HTMLInputElement>(null)
   const initialModalQuery =
     typeof modalData?.initialQuery === 'string' ? modalData.initialQuery : ''
@@ -85,19 +82,30 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   const isSymbolMode = query.trimStart().startsWith('#')
   const isDeferredSymbolMode = deferredQuery.trimStart().startsWith('#')
   const symbolQuery = isSymbolMode ? query.trimStart().slice(1) : ''
-  const parsedTarget = useMemo(() => parseQuickOpenQueryTarget(deferredQuery), [deferredQuery])
-  const absoluteQuery = isQuickOpenAbsolutePath(parsedTarget.pathQuery)
   const [openError, setOpenError] = useState<string | null>(null)
   const { opening, invalidate, begin } = useQuickOpenInteraction(activeWorktreeId)
   const [selectedPath, setSelectedPath] = useState('')
-  const worktreePath = workspaceFileRoot(activeWorktree)
-  const history = useQuickOpenHistory(activeWorktreeId, worktreePath)
-  const { files, loading, loadError, truncated, recentError } = useRuntimeFileListForWorktree({
-    enabled: visible && !absoluteQuery && !isSymbolMode && !isDeferredSymbolMode,
-    worktreeId: activeWorktreeId,
-    query: parsedTarget.pathQuery,
-    recentPaths: history
+  const {
+    parsedTarget,
+    effectiveTarget,
+    directPath,
+    absoluteQuery,
+    display,
+    isSelectionStale,
+    loading,
+    loadError,
+    truncated,
+    recentError
+  } = useQuickOpenFileResults({
+    visible,
+    activeWorktreeId,
+    worktreePath,
+    query,
+    deferredQuery,
+    isSymbolMode,
+    isDeferredSymbolMode
   })
+  const filtered = display.items
   const workspaceSymbols = useQuickOpenWorkspaceSymbols({
     enabled: visible && isSymbolMode,
     worktreeId: activeWorktreeId,
@@ -106,7 +114,8 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
   })
 
   // Restore the opening surface because Radix trigger restoration is suppressed.
-  const { captureReturnFocus, skipReturnFocus } = useModalReturnFocus(visible)
+  const { captureReturnFocus, capturedReturnElement, skipReturnFocus } =
+    useModalReturnFocus(visible)
 
   // Reset only on open; file-load/exclusion identity changes must not erase a typed query.
   const [previousVisible, setPreviousVisible] = useState(visible)
@@ -121,49 +130,33 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
     }
   }
 
-  const effectiveTarget = useMemo(() => {
-    const trimmed = deferredQuery.trim()
-    if (parsedTarget.pathQuery === trimmed) {
-      return parsedTarget
-    }
-    return files.includes(trimmed) ? { pathQuery: trimmed } : parsedTarget
-  }, [files, deferredQuery, parsedTarget])
-  const filtered = useMemo(() => {
-    if (isSymbolMode) {
-      return []
-    }
-    if (absoluteQuery) {
-      return [{ path: parsedTarget.pathQuery, score: 0 }]
-    }
-    return rankQuickOpenFilesWithHistory(effectiveTarget.pathQuery, files, history, () =>
-      worktreeHostFoldsUnicodeSpellings(activeWorktreeId, worktreePath)
-    )
-  }, [
-    isSymbolMode,
-    absoluteQuery,
-    parsedTarget.pathQuery,
-    effectiveTarget.pathQuery,
-    files,
-    history,
-    activeWorktreeId,
-    worktreePath
-  ])
-
   const handleSelect = useCallback(
-    async (selectedPath: string) => {
-      if (!activeWorktreeId || !worktreePath || opening) {
+    async (itemPath: string) => {
+      if (!activeWorktreeId || !worktreePath || opening || isSelectionStale) {
         return
       }
       const interaction = begin()
       setOpenError(null)
       try {
-        await openQuickOpenFile(
+        const { pathToOpen, targetToOpen } = await resolveQuickOpenSubmitTarget({
+          itemPath,
           selectedPath,
+          firstFilteredPath: filtered[0]?.path,
+          absoluteQuery,
+          rawQuery: deferredQuery,
+          parsedTarget,
+          effectiveTarget,
+          directPath
+        })
+        interaction.assertCurrent()
+        await openQuickOpenFile(
+          pathToOpen,
           activeWorktreeId,
           worktreePath,
-          effectiveTarget,
+          targetToOpen,
           deferredQuery,
-          interaction.assertCurrent
+          interaction.assertCurrent,
+          { allowDirectAbsolute: absoluteQuery }
         )
         interaction.assertCurrent()
         skipReturnFocus()
@@ -181,7 +174,13 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       worktreePath,
       effectiveTarget,
       deferredQuery,
+      parsedTarget,
+      absoluteQuery,
+      directPath,
+      selectedPath,
+      filtered,
       opening,
+      isSelectionStale,
       begin,
       closeModal,
       skipReturnFocus
@@ -208,6 +207,22 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
       }
     },
     [closeModal, invalidate]
+  )
+
+  // VS Code's `>` prefix and Show All Commands both switch Go to File to the command palette,
+  // which acts on and returns to the surface Go to File opened from.
+  const switchToCommandPalette = useCallback(
+    (query: string) => {
+      const returnFocusElement = capturedReturnElement()
+      skipReturnFocus()
+      openModal('command-palette', { query, returnFocusElement })
+    },
+    [capturedReturnElement, skipReturnFocus, openModal]
+  )
+  useEffect(
+    () =>
+      visible ? registerQuickOpenCommandPaletteSwitch(() => switchToCommandPalette('')) : undefined,
+    [visible, switchToCommandPalette]
   )
 
   const handleCloseAutoFocus = useCallback((e: Event) => {
@@ -243,10 +258,16 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
             : workspaceSymbols.symbols[0]
               ? workspaceSymbolItemValue(workspaceSymbols.symbols[0])
               : ''
-          : filtered.some((item) => item.path === selectedPath)
-            ? selectedPath
-            : (filtered[0]?.path ?? ''),
-        onValueChange: setSelectedPath
+          : isSelectionStale
+            ? ''
+            : filtered.some((item) => item.path === selectedPath)
+              ? selectedPath
+              : (filtered[0]?.path ?? ''),
+        onValueChange: (value) => {
+          if (isSymbolMode || !isSelectionStale) {
+            setSelectedPath(value)
+          }
+        }
       }}
       onOpenAutoFocus={handleOpenAutoFocus}
       onCloseAutoFocus={handleCloseAutoFocus}
@@ -260,6 +281,10 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
         value={query}
         onValueChange={(value) => {
           invalidate()
+          if (value.startsWith('>')) {
+            switchToCommandPalette(value)
+            return
+          }
           setQuery(value)
           setSelectedPath('')
           setOpenError(null)
@@ -286,11 +311,11 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
             disabled={opening}
             onSelectSymbol={handleSelectSymbol}
           />
-        ) : loading && !absoluteQuery ? (
+        ) : display.showLoading ? (
           <div className="py-6 text-center text-sm text-muted-foreground">
             {t('auto.components.QuickOpen.722a21e1a8', 'Loading files...')}
           </div>
-        ) : loadError && !absoluteQuery ? (
+        ) : loadError && !absoluteQuery && filtered.length === 0 ? (
           (() => {
             const guidance = parseQuickOpenInstallRgGuidance(loadError)
             return guidance ? (
@@ -320,7 +345,7 @@ function QuickOpenContent({ visible }: { visible: boolean }): React.JSX.Element 
                 onSelect={() => {
                   void handleSelect(item.path)
                 }}
-                disabled={opening}
+                disabled={opening || isSelectionStale}
                 // Why: CommandDialog's descendant rule otherwise adds 24px of vertical padding.
                 className="min-w-0 !p-0"
               >

@@ -2,17 +2,20 @@ import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { preventSecondaryMenuSelection } from '@/components/ui/prevent-secondary-menu-selection'
 import React, { useCallback } from 'react'
 import {
+  ClipboardPaste,
   Copy,
   Download,
   ExternalLink,
   Eye,
   File,
+  FileDiff,
   FilePlus,
   Files,
   FolderPlus,
   Globe,
   ListCollapse,
   Pencil,
+  Scissors,
   Search,
   SquareTerminal,
   Trash2
@@ -26,7 +29,7 @@ import {
 } from '@/components/ui/context-menu'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useOptionalShortcutLabel, useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { openFileInBrowserTab } from '@/lib/browser/documents/file-preview'
 import { useTranslate } from '@/i18n/use-translate'
@@ -42,20 +45,21 @@ import { OpenInContextSubmenu } from '../../../file-actions/OpenInContextSubmenu
 import type { FileExplorerRowProps } from './FileExplorerRow'
 import {
   shouldShowCollapseFolderAction,
-  shouldShowCopyFileAction,
   shouldShowFindInFolderAction,
   shouldShowOpenInTerminalAction,
   shouldShowRemoteDownloadAction,
   shouldShowViewFileAction
 } from './file-explorer-row-action-visibility'
-import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
+import { downloadRemoteFile } from './file-explorer-row-file-transfer'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
 import { appStoreActions } from '@/store/actions'
 
-const isMac = navigator.userAgent.includes('Mac')
+// Row callbacks arrive already bound to the menu's target node.
+type MenuAction = () => void
 
 type FileExplorerRowContextMenuProps = Pick<
   FileExplorerRowProps,
+  | 'canPaste'
   | 'node'
   | 'isExpanded'
   | 'deleteShortcutLabel'
@@ -67,17 +71,22 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'targetDepth'
   | 'selectionSize'
   | 'onViewFile'
-  | 'onCopyPaths'
+  | 'onCompareSelected'
   | 'onStartNew'
   | 'onStartRename'
   | 'onDuplicate'
-  | 'onAddFolderAsProject'
-  | 'canAddAsProject'
-  | 'onOpenInTerminal'
-  | 'onRequestDelete'
-  | 'onCollapseFolderSubtree'
-  | 'onFindInFolder'
->
+> & {
+  canAddAsProject: boolean
+  onCopyPaths: (pathKind: 'absolute' | 'relative') => void
+  onCut?: MenuAction
+  onCopy?: MenuAction
+  onPaste?: MenuAction
+  onAddFolderAsProject: MenuAction
+  onOpenInTerminal: MenuAction
+  onRequestDelete: MenuAction
+  onCollapseFolderSubtree: MenuAction
+  onFindInFolder: MenuAction
+}
 
 export function FileExplorerRowContextMenu({
   node,
@@ -91,7 +100,12 @@ export function FileExplorerRowContextMenu({
   targetDepth,
   selectionSize,
   onViewFile,
+  onCompareSelected,
   onCopyPaths,
+  onCut,
+  onCopy,
+  onPaste,
+  canPaste,
   onStartNew,
   onStartRename,
   onDuplicate,
@@ -107,13 +121,16 @@ export function FileExplorerRowContextMenu({
   const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
+  const cutShortcutLabel = useShortcutLabel('fileExplorer.cut')
+  const copyShortcutLabel = useShortcutLabel('fileExplorer.copy')
+  const pasteShortcutLabel = useShortcutLabel('fileExplorer.paste')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
+  const renameShortcutLabel = useOptionalShortcutLabel('fileExplorer.rename')
   const showRemoteDownloadAction = shouldShowRemoteDownloadAction(
     node,
     connectionId,
     runtimeDownloadContext
   )
-  const showCopyFileAction = shouldShowCopyFileAction(node, connectionId, selectionSize)
   const revealOwner = useAppStore((s) =>
     getWorkspaceFileRevealOwner(s, s.activeWorktreeId, {
       connectionId,
@@ -141,9 +158,6 @@ export function FileExplorerRowContextMenu({
     }
     void downloadRemoteFile(node, downloadTarget)
   }, [connectionId, node, runtimeDownloadContext])
-  const handleCopyFile = useCallback(() => {
-    void copyFileToOsClipboard(node, connectionId)
-  }, [connectionId, node])
 
   return (
     <ContextMenuContent
@@ -166,12 +180,28 @@ export function FileExplorerRowContextMenu({
         {t('auto.components.right.sidebar.FileExplorerRow.f61af83316', 'New Folder')}
       </ContextMenuItem>
       <ContextMenuSeparator />
-      {showCopyFileAction && (
-        <ContextMenuItem onSelect={handleCopyFile}>
-          <Copy />
-          {t('auto.components.right.sidebar.FileExplorerRow.98a79948b3', 'Copy')}
-        </ContextMenuItem>
-      )}
+      <ContextMenuItem disabled={writesBlocked || !onCut} onSelect={onCut}>
+        <Scissors />
+        {t('fileExplorer.clipboard.cut', 'Cut')}
+        {cutShortcutLabel !== 'Unassigned' ? (
+          <ContextMenuShortcut>{cutShortcutLabel}</ContextMenuShortcut>
+        ) : null}
+      </ContextMenuItem>
+      <ContextMenuItem disabled={writesBlocked || !onCopy} onSelect={onCopy}>
+        <Copy />
+        {t('auto.components.right.sidebar.FileExplorerRow.98a79948b3', 'Copy')}
+        {copyShortcutLabel !== 'Unassigned' ? (
+          <ContextMenuShortcut>{copyShortcutLabel}</ContextMenuShortcut>
+        ) : null}
+      </ContextMenuItem>
+      <ContextMenuItem disabled={writesBlocked || !canPaste || !onPaste} onSelect={onPaste}>
+        <ClipboardPaste />
+        {t('fileExplorer.clipboard.paste', 'Paste')}
+        {pasteShortcutLabel !== 'Unassigned' ? (
+          <ContextMenuShortcut>{pasteShortcutLabel}</ContextMenuShortcut>
+        ) : null}
+      </ContextMenuItem>
+      <ContextMenuSeparator />
       <ContextMenuItem onSelect={() => onCopyPaths('absolute')}>
         <Copy />
         {selectionSize > 1
@@ -212,6 +242,12 @@ export function FileExplorerRowContextMenu({
         <ContextMenuItem onSelect={onViewFile}>
           <File />
           {t('auto.components.right.sidebar.FileExplorerRow.1d8e182c32', 'View File')}
+        </ContextMenuItem>
+      )}
+      {!node.isDirectory && onCompareSelected && (
+        <ContextMenuItem onSelect={onCompareSelected}>
+          <FileDiff />
+          {t('fileExplorer.compareSelected', 'Compare Selected')}
         </ContextMenuItem>
       )}
       {!node.isDirectory && activeWorktreeId && canOpenInOrcaBrowser && (
@@ -271,9 +307,9 @@ export function FileExplorerRowContextMenu({
       <ContextMenuItem disabled={writesBlocked} onSelect={() => onStartRename(node)}>
         <Pencil />
         {t('auto.components.right.sidebar.FileExplorerRow.fc747429bf', 'Rename')}
-        <ContextMenuShortcut>
-          {isMac ? '↩' : t('auto.components.right.sidebar.FileExplorerRow.a06551beee', 'Enter')}
-        </ContextMenuShortcut>
+        {renameShortcutLabel ? (
+          <ContextMenuShortcut>{renameShortcutLabel}</ContextMenuShortcut>
+        ) : null}
       </ContextMenuItem>
       <ContextMenuItem variant="destructive" disabled={writesBlocked} onSelect={onRequestDelete}>
         <Trash2 />
