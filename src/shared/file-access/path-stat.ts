@@ -5,4 +5,6 @@ export type PathStat = {
   mtime: number
   /** Permission bits (`mode & 0o777`); hosts that predate it omit it. */
   mode?: number
+  /** Absolute spelling for an explicitly requested host path, if resolved. */
+  resolvedPath?: string
 }

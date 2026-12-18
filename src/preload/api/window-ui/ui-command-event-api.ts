@@ -1,4 +1,5 @@
 import type { ActivityMarkPatch } from '../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { UiBrowserPageCommandEventApi } from './ui-browser-page-command-event-api'
 import type { SleepingMailUiApi } from './ui-sleeping-mail-api'
 import type {
   RuntimeEditorTabReveal,
@@ -41,13 +42,6 @@ import type {
 import type { TerminalSurfaceCloseTarget } from '../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import type { FeatureInteractionId } from '../../../shared/feature-education/interactions/feature-interaction-catalog'
 import type { KeybindingActionId } from '../../../shared/keybindings/types'
-import type { BrowserFindSource } from '../../../shared/browser/guest-lifecycle/browser-find-source'
-import type {
-  BrowserHistoryNavigateCommand,
-  BrowserPageCommandTarget,
-  BrowserPageTabShortcut
-} from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
-import type { BrowserPageZoomCommand } from '../../../shared/browser/site-settings/browser-page-zoom'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -75,7 +69,7 @@ import type {
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { OpenInMainWindowRequest } from '../../../shared/window-ownership/main-window-view-request'
 
-export type CloseActiveTabPayload = { sourceId: string }
+export type { CloseActiveTabPayload } from './ui-browser-page-command-event-api'
 
 export type UiCommandEventApi = {
   getJiraQuickFilters?: () => Promise<JiraQuickFilterState>
@@ -125,6 +119,10 @@ export type UiCommandEventApi = {
     callback: (data: { actionId: KeybindingActionId }) => void
   ) => () => void
   onToggleQuickOpen: (callback: () => void) => () => void
+  /** Runs a main-owned window chord's action (Go to File, zoom...) without its key. */
+  runWindowShortcutAction: (actionId: string) => void
+  /** Main matched Show All Commands while the window or the browser page `browserPageId` had the key. */
+  onOpenCommandPalette: (callback: (source: { browserPageId?: string }) => void) => () => void
   onToggleQuickCommandsMenu: (callback: () => void) => () => void
   onOpenNewWorkspace: (callback: () => void) => () => void
   onOpenWorkspaceBoard: (callback: () => void) => () => void
@@ -164,22 +162,6 @@ export type UiCommandEventApi = {
     error?: string
     code?: 'browser_tab_not_found'
   }) => void
-  onBrowserPageTabShortcut: (callback: (input: BrowserPageTabShortcut) => void) => () => void
-  onToggleProjectsCollapse: (callback: () => void) => () => void
-  onFocusBrowserAddressBar: (callback: (target: BrowserPageCommandTarget) => void) => () => void
-  onShowBrowserHistory: (callback: (target: BrowserPageCommandTarget) => void) => () => void
-  onFindInBrowserPage: (source: BrowserFindSource, callback: () => void) => () => void
-  onReloadBrowserPage: (callback: (target: BrowserPageCommandTarget) => void) => () => void
-  onBrowserHistoryNavigate: (
-    callback: (command: BrowserHistoryNavigateCommand) => void
-  ) => () => void
-  onBrowserPagePointerDown: (callback: (target: BrowserPageCommandTarget) => void) => () => void
-  onZoomBrowserPage: (callback: (command: BrowserPageZoomCommand) => void) => () => void
-  onScrollBrowserPage?: (
-    callback: (event: { browserPageId: string; deltaX: number; deltaY: number }) => void
-  ) => () => void
-  onHardReloadBrowserPage: (callback: (target: BrowserPageCommandTarget) => void) => () => void
-  onCloseActiveTab: (callback: (payload?: CloseActiveTabPayload) => void) => () => void
   onSelectFloatingIndex: (callback: (payload: { index: number }) => void) => () => void
   onSwitchRecentTab: (callback: () => void) => () => void
   onCtrlTabKeyDown: (callback: (data: { shiftKey: boolean }) => void) => () => void
@@ -305,4 +287,5 @@ export type UiCommandEventApi = {
   respondProjectMovePause?: (response: ProjectMovePauseResponse) => void
   onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void) => () => void
   onSystemResumed: (callback: () => void) => () => void
-} & SleepingMailUiApi
+} & UiBrowserPageCommandEventApi &
+  SleepingMailUiApi

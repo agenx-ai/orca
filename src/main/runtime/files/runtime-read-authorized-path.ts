@@ -12,6 +12,16 @@ import { resolveRuntimeAuthorizedPath } from './chat-scratch-file-root'
 
 export type ProjectAncestorAuthCache = Map<string, Promise<string | undefined>>
 
+export function authorizeRuntimeReadPath(
+  filePath: string,
+  store: RuntimeStore,
+  options: { allowProjectFolderLinks?: boolean }
+): Promise<string> {
+  return options.allowProjectFolderLinks === true
+    ? resolveRuntimeReadAuthorizedPath(filePath, store)
+    : resolveRuntimeAuthorizedPath(filePath, store)
+}
+
 /**
  * Authorizes a runtime read: tries normal workspace authorization first, then falls back to a
  * symlink whose own link sits inside a registered project/folder root (matching desktop's

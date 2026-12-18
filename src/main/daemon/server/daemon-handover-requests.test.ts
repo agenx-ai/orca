@@ -438,7 +438,8 @@ it
               router = restarted
             }
             const relay = await checkRetainedRelay('after', 'before\nafter')
-            expect(relay['eventListeners']['listeners']).toHaveLength(0)
+            // providerRelayInstanceClient keeps one tool-relay front watcher on the client.
+            expect(relay['eventListeners']['listeners']).toHaveLength(1)
             expect(relay['disconnectedListeners']['listeners']).toHaveLength(1)
             expect(relay.legacyReleaseListeners.size).toBe(0)
             await closeRelay(relay, idle.relayId)

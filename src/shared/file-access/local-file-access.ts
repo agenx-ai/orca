@@ -8,6 +8,8 @@ export type LocalFileAccess =
   | { kind: 'chat-image' }
   /** A document the user opened: renaming it to any path, or adding files in its own folder. */
   | { kind: 'document-folder'; documentPath: string }
+  /** A folder the user navigates to by absolute path (breadcrumbs): listing only. */
+  | { kind: 'user-directory' }
   /** A folder listed through a symlink inside a project that leads out of it; listing only. */
   | { kind: 'project-folder-link' }
 

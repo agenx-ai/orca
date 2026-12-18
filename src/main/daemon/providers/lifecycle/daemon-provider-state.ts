@@ -3,6 +3,7 @@ import { bindDeferredDaemonPreview } from './daemon-deferred-preview'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { hasInProcessTerminalSessions } from '../../../ipc/pty/provider/kill-all'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import type { PtyProcessInfo } from '../../../providers/pty/process-info'
 import {
   setKnownLocalDaemonPidReader,
   setLocalDaemonPidReader
@@ -27,17 +28,16 @@ import {
   type DaemonProvider
 } from './daemon-provider-routing'
 import {
-  getDaemonPidPath,
   getDaemonSocketPath,
   getDaemonTokenPath,
   type DaemonSpawner
 } from '../../launch/daemon-spawner'
+import { daemonEndpointFactsFor } from './daemon-endpoint-facts'
 
 import {
   getMacDaemonTccAttributionHealth,
   type MacDaemonTccAttributionHealth
 } from '../../permissions/daemon-tcc-attribution'
-import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import type { DaemonSessionInfo, SessionInfo } from '../../protocol/daemon-session-info'
 import type { DaemonIdleRetirementResult } from '../adapter/daemon-pty-runtime-state'
 import {
@@ -137,19 +137,7 @@ export const canRecoverPersistentLocalPtys = (): boolean =>
   adapter !== null || isDeferredDaemonInitPending()
 
 /** Endpoint coordinates of the daemon this process installed, for out-of-band health probes. */
-export function getDaemonEndpointFacts() {
-  if (!adapter) {
-    return null
-  }
-  const runtimeDir = getDaemonRuntimeDirPath()
-  return {
-    runtimeDir,
-    socketPath: getDaemonSocketPath(runtimeDir),
-    tokenPath: getDaemonTokenPath(runtimeDir),
-    pidPath: getDaemonPidPath(runtimeDir),
-    protocolVersion: PROTOCOL_VERSION
-  }
-}
+export const getDaemonEndpointFacts = () => daemonEndpointFactsFor(adapter !== null)
 
 export type DaemonEndpointFacts = NonNullable<ReturnType<typeof getDaemonEndpointFacts>>
 
@@ -271,15 +259,31 @@ export async function countInProcessFallbackTerminals(): Promise<number> {
 
 /** Every terminal that ends with this process: degraded fallback ones, or all of them when no daemon is installed. */
 export async function countInProcessTerminals(): Promise<number> {
+  return (await listInProcessTerminals()).length
+}
+
+/** The terminals countInProcessTerminals counts, with what their provider last observed. */
+export async function listInProcessTerminals(): Promise<PtyProcessInfo[]> {
   if (adapter) {
-    return countInProcessFallbackTerminals()
+    return adapter instanceof DegradedDaemonPtyProvider ? adapter.fallback.listProcesses() : []
   }
   const local = getLocalPtyProvider()
   // A disconnected daemon provider stays installed as the local provider; it cannot be counted here.
   if (!(local instanceof LocalPtyProvider)) {
     throw new Error('No daemon is installed, and terminals do not run on the in-process provider')
   }
-  return (await local.listProcesses()).length
+  return local.listProcesses()
+}
+
+/** Every daemon generation's terminals with the generation's protocol; [] with no daemon, null unless each generation answered. */
+export async function listLiveDaemonTerminals(): Promise<
+  (PtyProcessInfo & { protocolVersion: number })[] | null
+> {
+  return adapter
+    ? listEveryDaemonGeneration(adapter, async (a) =>
+        (await a.listProcesses()).map((info) => ({ ...info, protocolVersion: a.protocolVersion }))
+      )
+    : []
 }
 
 /** Atomically fence new daemon terminals and retire only an idle, single-generation daemon. */

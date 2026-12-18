@@ -29,7 +29,7 @@ import {
   FilePathSearch,
   FileReadChunk,
   FileDirRead,
-  FileTreePath,
+  FileStat,
   FileUnwatch,
   ResolveTerminalPath,
   ServerDirectoryBrowse
@@ -278,14 +278,15 @@ export const FILE_METHODS = [
   defineMethod({
     name: 'files.stat',
     ...BOT_FOLDER_READ,
-    params: FileTreePath,
-    handler: confinedFolderRead(async (params: z.infer<typeof FileTreePath>, context) =>
-      context.runtime.statRuntimeFile(
-        params.worktree,
-        params.relativePath,
-        projectFolderLinkOptions(context)
-      )
-    )
+    params: FileStat,
+    handler: confinedFolderRead(async (params: z.infer<typeof FileStat>, context) => {
+      return context.runtime.statRuntimeFile(params.worktree, params.relativePath, {
+        ...projectFolderLinkOptions(context),
+        ...(params.allowOutsideWorkspace && context.callerScope?.kind !== 'bot-share'
+          ? { allowOutsideWorkspace: true }
+          : {})
+      })
+    })
   }),
   FILE_WATCH_METHOD,
   defineMethod({
