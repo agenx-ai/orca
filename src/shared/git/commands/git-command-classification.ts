@@ -23,6 +23,7 @@ const ALWAYS_READ_SUBCOMMANDS = new Set([
   'rev-parse',
   'show',
   'show-ref',
+  'shortlog',
   'status',
   'var'
 ])
@@ -153,6 +154,10 @@ export function isWslDirectGitReadCommand(args: readonly string[]): boolean {
     return false
   }
 
+  if (subcommand === 'stash') {
+    return rest[0] === 'list'
+  }
+
   const readActions = READ_ACTION_SUBCOMMANDS[subcommand]
   if (readActions) {
     const action = rest.find((arg) => !arg.startsWith('-'))
@@ -192,7 +197,7 @@ export function classifyGitCommand(args: readonly string[]): GitCommandClass {
   const action = positionalAction(args, subcommandIndex)
   if (
     (subcommand === 'submodule' && action === 'update') ||
-    (subcommand === 'remote' && action === 'update')
+    (subcommand === 'remote' && (action === 'update' || action === 'prune'))
   ) {
     return 'network'
   }

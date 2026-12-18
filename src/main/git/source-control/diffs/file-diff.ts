@@ -13,8 +13,7 @@ import {
   readWorktreePathsDiffStamp,
   type WorktreeDiffStamp
 } from '../input-stamps/worktree-diff-stamp'
-import { buildBlobDiffResult } from './diff-result'
-import { isImageOrPdfPreviewPath } from './textconv-driver'
+import { buildBlobDiffResult, isImageOrPdfPreviewPath } from './diff-result'
 import {
   blobConversion,
   type GitBlobReadResult,
@@ -104,7 +103,7 @@ async function readFileDiffStamp(
   const [baseStamp, textconvStamp] = await Promise.all([
     // A staged diff compares HEAD to the index, so the working tree is not one of its inputs.
     readWorktreePathsDiffStamp(worktreePath, staged ? [] : [filePath], options),
-    readTextconvInputsStamp(worktreePath, filePath, staged, options, revalidateAgedConfigByStat)
+    readConversionInputsStamp(worktreePath, filePath, staged, options, revalidateAgedConfigByStat)
   ])
   if (!baseStamp || !textconvStamp) {
     return null
@@ -116,8 +115,8 @@ async function readFileDiffStamp(
   }
 }
 
-/** Stamp the configured textconv drivers and, when any exist, the attribute files that can assign one. */
-async function readTextconvInputsStamp(
+/** Checkout filters can affect previewable files even without a textconv driver. */
+async function readConversionInputsStamp(
   worktreePath: string,
   filePath: string,
   staged: boolean,
@@ -125,8 +124,9 @@ async function readTextconvInputsStamp(
   revalidateAgedConfigByStat: boolean
 ): Promise<WorktreeDiffStamp | null> {
   if (
+    staged &&
     isImageOrPdfPreviewPath(filePath) &&
-    (!staged || options.oldPath === undefined || isImageOrPdfPreviewPath(options.oldPath))
+    (options.oldPath === undefined || isImageOrPdfPreviewPath(options.oldPath))
   ) {
     return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
   }
@@ -134,9 +134,11 @@ async function readTextconvInputsStamp(
   const config = await readStampedGitConfig(worktreePath, options, {
     revalidateAgedByStat: revalidateAgedConfigByStat
   })
-  if (!config || config.diffTextconvDrivers.size === 0) {
-    // Without a stampable driver the base stamp alone decides reuse, as for any raw diff.
+  if (staged && !config?.diffTextconvDrivers.size) {
     return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
+  }
+  if (!config) {
+    return null
   }
   const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
   if (!hostWorktreePath) {
@@ -225,7 +227,6 @@ async function loadDiff(
     }
   }
 
-  let blobs: [GitBlobReadResult, GitBlobReadResult]
   const conversion = blobConversion(
     worktreePath,
     filePath,
@@ -238,6 +239,7 @@ async function loadDiff(
       ? blobConversion(worktreePath, options.oldPath, options)
       : conversion
 
+  let blobs: [GitBlobReadResult, GitBlobReadResult]
   try {
     if (staged) {
       // HEAD and index blobs are independent; read them concurrently.
@@ -249,7 +251,7 @@ async function loadDiff(
           options,
           leftConversion
         ),
-        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion)
+        readGitBlobAtIndexPath(worktreePath, filePath, options, conversion, true)
       ])
     } else {
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
@@ -288,8 +290,16 @@ async function loadDiff(
     canReuseBlob(rightBlob) &&
     !(await conversion.hasDriver) &&
     !(await leftConversion.hasDriver)
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && rightBlob.utf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await rightBlob.utf8DiskSignature()
+  if (result.kind === 'text') {
+    if (!result.largeDiffRenderLimit && rightBlob.utf8DiskSignature) {
+      result.modifiedUtf8DiskSignature = await rightBlob.utf8DiskSignature()
+    }
+    if (!leftBlob.exists && !leftBlob.failed) {
+      result.originalMissing = true
+    }
+    if (leftBlob.conversionFailed) {
+      result.originalConversionFailed = true
+    }
   }
   return { result, reusable }
 }

@@ -14,6 +14,9 @@ import { routeLocalGitOptions } from '../../command-runner/host-routing/local-gi
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
 import { iterateNulDelimitedFields } from '../../../../shared/git/commands/nul-delimited-fields'
 import { bulkPathspecCommands, gitReportedPath } from '../git-pathspec'
+import { listIndexedGitlinks } from './submodule-gitlink-oid'
+
+export { listIndexedGitlinks } from './submodule-gitlink-oid'
 
 const SUBMODULE_PATHS_CACHE_TTL_MS = 5_000
 export const MAX_SUBMODULE_PATHS_CACHE_ENTRIES = 512
@@ -271,6 +274,21 @@ function hasAncestorInSet(gitPath: string, directories: ReadonlySet<string>): bo
     }
   }
   return false
+}
+
+/** `.gitmodules` paths the index records as gitlinks, in declaration order; all of them if the index is unreadable. */
+export async function listGitlinkSubmodulePaths(
+  worktreePath: string,
+  options: GitRuntimeOptions = {}
+): Promise<string[]> {
+  const submodulePaths = await listSubmodulePaths(worktreePath, options)
+  const gitlinks = await listIndexedGitlinks(worktreePath, submodulePaths, options).then(
+    (paths) => new Set(paths),
+    () => null
+  )
+  return gitlinks
+    ? submodulePaths.filter((submodulePath) => gitlinks.has(submodulePath))
+    : submodulePaths
 }
 
 export function findContainingSubmodule(submodulePaths: string[], gitPath: string): string | null {

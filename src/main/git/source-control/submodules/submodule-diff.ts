@@ -24,7 +24,9 @@ export async function buildSubmodulePointerDiff(
   compareAgainstHead: boolean,
   options: GitRuntimeOptions,
   // Default to the validated resolver to prevent submodule path escape.
-  submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, submodulePath)
+  submoduleWorktreePath = resolveSubmoduleWorktreePath(worktreePath, submodulePath),
+  /** The tree a `compareAgainstHead` diff starts from. */
+  baseTree = 'HEAD'
 ): Promise<GitDiffResult> {
   let leftOid = ''
   let rightOid = ''
@@ -32,7 +34,7 @@ export async function buildSubmodulePointerDiff(
     leftOid = await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
     rightOid = await readGitlinkOidFromIndex(worktreePath, submodulePath, options)
   } else if (compareAgainstHead) {
-    leftOid = await readGitlinkOidFromTree(worktreePath, 'HEAD', submodulePath, options)
+    leftOid = await readGitlinkOidFromTree(worktreePath, baseTree, submodulePath, options)
     rightOid = await readWorkingSubmoduleHead(submoduleWorktreePath, options)
   } else {
     leftOid =
@@ -72,9 +74,14 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     right = await readGitBlobAtOidPath(submoduleWorktreePath, toOid, innerPath, options, conversion)
   } catch {}
   const result = buildBlobDiffResult(left, right, innerPath, options.maxContentBytes)
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && right?.utf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await right.utf8DiskSignature()
-    result.modifiedFromCommit = true
+  if (result.kind === 'text') {
+    if (!result.largeDiffRenderLimit && right?.utf8DiskSignature) {
+      result.modifiedUtf8DiskSignature = await right.utf8DiskSignature()
+      result.modifiedFromCommit = true
+    }
+    if (left?.conversionFailed) {
+      return { ...result, originalConversionFailed: true }
+    }
   }
   return result
 }

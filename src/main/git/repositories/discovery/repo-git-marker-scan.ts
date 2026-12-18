@@ -1,4 +1,5 @@
-import { readFileSync, realpathSync, statSync } from 'node:fs'
+import { readFileSync, realpathSync, statSync, type Stats } from 'node:fs'
+import { readFile, realpath, stat } from 'node:fs/promises'
 import { resolveRealPathSync } from '../../../../shared/file-access/real-path-sync'
 import { dirname, isAbsolute, join, relative } from 'node:path'
 import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
@@ -9,34 +10,90 @@ export type GitMarkerScanResult =
   | { status: 'valid'; rootPath: string }
   | { status: 'absent' | 'invalid' }
 
-/** Filesystem fallback for genuine Git metadata when git cannot answer cleanly. */
+type MarkerRead = { kind: 'stat' | 'text' | 'realpath' | 'resolve'; path: string }
+type MarkerReadResult = { stat?: Stats; text?: string | null }
+type MarkerReads<T> = Generator<MarkerRead, T, MarkerReadResult>
+
+/** Keep both entry points on the same fallback rules when Git cannot answer cleanly. */
 export function scanGitMarkerSync(path: string): GitMarkerScanResult {
-  const realPath = resolveRealPathSync(path)
+  const reads = scanGitMarker(path)
+  let step = reads.next()
+  while (!step.done) {
+    try {
+      step = reads.next(readMarkerSync(step.value))
+    } catch (error) {
+      step = reads.throw(error)
+    }
+  }
+  return step.value
+}
+
+export async function scanGitMarkerAsync(path: string): Promise<GitMarkerScanResult> {
+  const reads = scanGitMarker(path)
+  let step = reads.next()
+  while (!step.done) {
+    try {
+      step = reads.next(await readMarker(step.value))
+    } catch (error) {
+      step = reads.throw(error)
+    }
+  }
+  return step.value
+}
+
+function readMarkerSync({ kind, path }: MarkerRead): MarkerReadResult {
+  switch (kind) {
+    case 'stat':
+      return { stat: statSync(path) }
+    case 'text':
+      return { text: readFileSync(path, 'utf8') }
+    case 'realpath':
+      return { text: realpathSync.native(path) }
+    case 'resolve':
+      return { text: resolveRealPathSync(path) }
+  }
+}
+
+async function readMarker({ kind, path }: MarkerRead): Promise<MarkerReadResult> {
+  switch (kind) {
+    case 'stat':
+      return { stat: await stat(path) }
+    case 'text':
+      return { text: await readFile(path, 'utf8') }
+    case 'realpath':
+      return { text: await realpath(path) }
+    case 'resolve':
+      return { text: await realpath(path).catch(() => null) }
+  }
+}
+
+function* scanGitMarker(path: string): MarkerReads<GitMarkerScanResult> {
+  const realPath = (yield { kind: 'resolve', path }).text
   if (realPath && realPath !== path) {
-    const lexicalScan = scanGitMarkerAncestorsSync(path)
-    const realPathScan = scanGitMarkerAncestorsSync(realPath)
+    const lexicalScan = yield* scanGitMarkerAncestors(path)
+    const realPathScan = yield* scanGitMarkerAncestors(realPath)
     if (
       lexicalScan.status === 'valid' &&
       realPathScan.status === 'valid' &&
-      pathsReferToSameEntry(lexicalScan.rootPath, realPathScan.rootPath)
+      (yield* pathsReferToSameEntry(lexicalScan.rootPath, realPathScan.rootPath))
     ) {
       // Why: preserve lexical spellings, but let a cross-repo symlink bind to its real target.
       return lexicalScan
     }
     return realPathScan
   }
-  return scanGitMarkerAncestorsSync(path)
+  return yield* scanGitMarkerAncestors(path)
 }
 
-function scanGitMarkerAncestorsSync(path: string): GitMarkerScanResult {
+function* scanGitMarkerAncestors(path: string): MarkerReads<GitMarkerScanResult> {
   for (const candidate of ancestorDirectories(path)) {
-    if (!isInsideDotGitMarker(candidate, path)) {
-      const worktreeMarker = scanWorktreeMarkerSync(candidate)
+    if (!(yield* isInsideDotGitMarker(candidate, path))) {
+      const worktreeMarker = yield* scanWorktreeMarker(candidate)
       if (worktreeMarker.status !== 'absent') {
         return worktreeMarker
       }
     }
-    if (hasValidBareRepoMarkerSync(candidate)) {
+    if (yield* hasValidBareRepoMarker(candidate)) {
       return { status: 'valid', rootPath: candidate }
     }
   }
@@ -56,7 +113,7 @@ function ancestorDirectories(path: string): string[] {
   }
 }
 
-function isInsideDotGitMarker(rootPath: string, targetPath: string): boolean {
+function* isInsideDotGitMarker(rootPath: string, targetPath: string): MarkerReads<boolean> {
   const relativePath = relative(rootPath, targetPath)
   if (!relativePath || relativePath.startsWith('..') || isAbsolute(relativePath)) {
     return false
@@ -68,18 +125,22 @@ function isInsideDotGitMarker(rootPath: string, targetPath: string): boolean {
   if (firstSegment.toLowerCase() !== '.git') {
     return false
   }
-  return pathsReferToSameEntry(join(rootPath, firstSegment), join(rootPath, '.git'))
+  return yield* pathsReferToSameEntry(join(rootPath, firstSegment), join(rootPath, '.git'))
 }
 
-function pathsReferToSameEntry(leftPath: string, rightPath: string): boolean {
+function* pathsReferToSameEntry(leftPath: string, rightPath: string): MarkerReads<boolean> {
   try {
-    const leftStat = statSync(leftPath)
-    const rightStat = statSync(rightPath)
+    const leftStat = (yield { kind: 'stat', path: leftPath }).stat!
+    const rightStat = (yield { kind: 'stat', path: rightPath }).stat!
     if (leftStat.ino !== 0 && leftStat.dev === rightStat.dev && leftStat.ino === rightStat.ino) {
       return true
     }
-    const leftRealPath = normalizeRuntimePathSeparators(realpathSync.native(leftPath))
-    const rightRealPath = normalizeRuntimePathSeparators(realpathSync.native(rightPath))
+    const leftRealPath = normalizeRuntimePathSeparators(
+      (yield { kind: 'realpath', path: leftPath }).text!
+    )
+    const rightRealPath = normalizeRuntimePathSeparators(
+      (yield { kind: 'realpath', path: rightPath }).text!
+    )
     return process.platform === 'win32'
       ? leftRealPath.toLowerCase() === rightRealPath.toLowerCase()
       : leftRealPath === rightRealPath
@@ -88,28 +149,28 @@ function pathsReferToSameEntry(leftPath: string, rightPath: string): boolean {
   }
 }
 
-function scanWorktreeMarkerSync(worktreePath: string): GitMarkerScanResult {
+function* scanWorktreeMarker(worktreePath: string): MarkerReads<GitMarkerScanResult> {
   const dotGit = join(worktreePath, '.git')
-  let marker: ReturnType<typeof statSync>
+  let marker: Stats
   try {
-    marker = statSync(dotGit)
+    marker = (yield { kind: 'stat', path: dotGit }).stat!
   } catch {
     return { status: 'absent' }
   }
 
   if (marker.isDirectory()) {
-    return hasValidGitDirectorySync(dotGit)
+    return (yield* hasValidGitDirectory(dotGit))
       ? { status: 'valid', rootPath: worktreePath }
       : { status: 'invalid' }
   }
   if (marker.isFile()) {
     let gitDir: string | null
     try {
-      gitDir = parseGitdirFile(worktreePath, readFileSync(dotGit, 'utf8'))
+      gitDir = parseGitdirFile(worktreePath, (yield { kind: 'text', path: dotGit }).text!)
     } catch {
       return { status: 'invalid' }
     }
-    return gitDir !== null && hasValidGitDirectorySync(gitDir)
+    return gitDir !== null && (yield* hasValidGitDirectory(gitDir))
       ? { status: 'valid', rootPath: worktreePath }
       : { status: 'invalid' }
   }
@@ -121,44 +182,50 @@ function parseGitdirFile(basePath: string, content: string): string | null {
   return payload === null ? null : resolveGitMetadataPath(basePath, payload)
 }
 
-function hasValidGitDirectorySync(gitDir: string): boolean {
-  return hasValidCommonGitDirectorySync(gitDir) || hasValidLinkedWorktreeGitDirectorySync(gitDir)
+function* hasValidGitDirectory(gitDir: string): MarkerReads<boolean> {
+  return (
+    (yield* hasValidCommonGitDirectory(gitDir)) ||
+    (yield* hasValidLinkedWorktreeGitDirectory(gitDir))
+  )
 }
 
-function hasValidCommonGitDirectorySync(gitDir: string): boolean {
+function* hasValidCommonGitDirectory(gitDir: string): MarkerReads<boolean> {
   try {
     return (
-      statSync(join(gitDir, 'HEAD')).isFile() &&
-      statSync(join(gitDir, 'objects')).isDirectory() &&
-      statSync(join(gitDir, 'refs')).isDirectory()
+      (yield { kind: 'stat', path: join(gitDir, 'HEAD') }).stat!.isFile() &&
+      (yield { kind: 'stat', path: join(gitDir, 'objects') }).stat!.isDirectory() &&
+      (yield { kind: 'stat', path: join(gitDir, 'refs') }).stat!.isDirectory()
     )
   } catch {
     return false
   }
 }
 
-function hasValidLinkedWorktreeGitDirectorySync(gitDir: string): boolean {
+function* hasValidLinkedWorktreeGitDirectory(gitDir: string): MarkerReads<boolean> {
   try {
-    if (!statSync(join(gitDir, 'HEAD')).isFile() || !statSync(join(gitDir, 'commondir')).isFile()) {
+    if (
+      !(yield { kind: 'stat', path: join(gitDir, 'HEAD') }).stat!.isFile() ||
+      !(yield { kind: 'stat', path: join(gitDir, 'commondir') }).stat!.isFile()
+    ) {
       return false
     }
     const commonDir = resolveGitMetadataPath(
       gitDir,
-      readFileSync(join(gitDir, 'commondir'), 'utf8')
+      (yield { kind: 'text', path: join(gitDir, 'commondir') }).text!
     )
-    return commonDir !== null && hasValidCommonGitDirectorySync(commonDir)
+    return commonDir !== null && (yield* hasValidCommonGitDirectory(commonDir))
   } catch {
     return false
   }
 }
 
-function hasValidBareRepoMarkerSync(path: string): boolean {
-  return hasValidCommonGitDirectorySync(path) && !gitConfigDeclaresNonBare(path)
+function* hasValidBareRepoMarker(path: string): MarkerReads<boolean> {
+  return (yield* hasValidCommonGitDirectory(path)) && !(yield* gitConfigDeclaresNonBare(path))
 }
 
-function gitConfigDeclaresNonBare(gitDir: string): boolean {
+function* gitConfigDeclaresNonBare(gitDir: string): MarkerReads<boolean> {
   try {
-    const config = readFileSync(join(gitDir, 'config'), 'utf8')
+    const config = (yield { kind: 'text', path: join(gitDir, 'config') }).text!
     let inCoreSection = false
     for (const line of config.split(/\r?\n/)) {
       const section = line.match(/^\s*\[([^\]]+)\]/)

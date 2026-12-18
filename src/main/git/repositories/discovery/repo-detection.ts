@@ -1,4 +1,5 @@
 import { existsSync, statSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import { basename, dirname, resolve } from 'node:path'
 import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
 import {
@@ -6,7 +7,11 @@ import {
   parseWslUncPath,
   toWindowsWslPath
 } from '../../../../shared/file-access/wsl-paths'
-import { scanGitMarkerSync } from './repo-git-marker-scan'
+import {
+  scanGitMarkerAsync,
+  scanGitMarkerSync,
+  type GitMarkerScanResult
+} from './repo-git-marker-scan'
 import { resolveRealPathSync } from '../../../../shared/file-access/real-path-sync'
 import { extractExecError } from '../../command-runner/process-capture/exec-error'
 import { localGitRuntimeDistro } from '../../command-runner/host-routing/local-git-runtime-route'
@@ -41,19 +46,6 @@ export type GitRepoRegistrationInfo = GitRepoAccess & {
 
 let warnedMarkerFallbackThisSession = false
 
-function* inspectGitRepoAccessCommands(path: string): GitRepoCommands<GitRepoAccess> {
-  try {
-    if (!statSync(path, { throwIfNoEntry: false })?.isDirectory()) {
-      return { isRepo: false }
-    }
-  } catch {
-    return { isRepo: false }
-  }
-
-  const probe = yield* probeGitRepo(path)
-  return { isRepo: isGitRepoFromProbe(path, probe), ownershipError: probe.ownershipError }
-}
-
 function isGitRepoFromProbe(path: string, { result, ownershipError }: GitRepoProbe): boolean {
   if (result === 'repo') {
     return true
@@ -63,7 +55,10 @@ function isGitRepoFromProbe(path: string, { result, ownershipError }: GitRepoPro
     return false
   }
 
-  const markerScan = scanGitMarkerSync(path)
+  return isGitRepoFromMarker(path, scanGitMarkerSync(path))
+}
+
+function isGitRepoFromMarker(path: string, markerScan: GitMarkerScanResult): boolean {
   if (markerScan.status === 'valid' && !warnedMarkerFallbackThisSession) {
     warnedMarkerFallbackThisSession = true
     console.warn('[isGitRepo] git rev-parse could not confirm repo; accepted via .git marker', {
@@ -239,8 +234,16 @@ export function normalizeGitRepoRootForInputPath(inputPath: string, rootPath: st
   return process.platform === 'win32' ? normalizeRuntimePathSeparators(rootPath) : rootPath
 }
 
-export function inspectGitRepoAccessAsync(path: string): Promise<GitRepoAccess> {
-  return runGitRepoCommands(inspectGitRepoAccessCommands(path))
+export async function inspectGitRepoAccessAsync(path: string): Promise<GitRepoAccess> {
+  if (!(await stat(path).catch(() => null))?.isDirectory()) {
+    return { isRepo: false }
+  }
+  const probe = await runGitRepoCommands(probeGitRepo(path))
+  const isRepo =
+    probe.result === 'indeterminate' && !probe.ownershipError
+      ? isGitRepoFromMarker(path, await scanGitMarkerAsync(path))
+      : probe.result === 'repo'
+  return { isRepo, ownershipError: probe.ownershipError }
 }
 
 export function inspectGitRepoForRegistrationAsync(path: string): Promise<GitRepoRegistrationInfo> {
