@@ -15,6 +15,7 @@ import { sharedMcpProcesses } from '../../mcp-servers/shared-process/shared-mcp-
 import { installPluginResidentWorkerWarmer } from '../workers/worker-admission/plugin-resident-worker'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { pluginRuntimeRpc } from './plugin-runtime-rpc'
+import { pluginRuntimeFileWatch } from './plugin-runtime-file-watch'
 import type { DispatcherOptions } from '../../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../../runtime/rpc/methods/eager-rpc-method-registry'
 import type { PluginRuntimeRpc } from '../workers/host-api/plugin-host-runtime-call'
@@ -80,10 +81,14 @@ const WORKSPACE_CHANGE_DEBOUNCE_MS = 150
 export function pluginRuntimeDelegate(
   runtime: RuntimeDelegateSource,
   agentStatuses: () => readonly PluginAgentStatusRow[],
-  callRuntime?: PluginRuntimeRpc
+  callRuntime?: PluginRuntimeRpc,
+  callRuntimeEnvironment?: PluginRuntimeDelegate['callRuntimeEnvironment'],
+  listRuntimeEnvironments?: PluginRuntimeDelegate['listRuntimeEnvironments']
 ): PluginRuntimeDelegate {
   return {
     ...(callRuntime ? { callRuntime } : {}),
+    ...(callRuntimeEnvironment ? { callRuntimeEnvironment } : {}),
+    ...(listRuntimeEnvironments ? { listRuntimeEnvironments } : {}),
     resolveActiveWorktreeContext: () => runtime.resolveActiveWorktreeContext(),
     listTerminals: (...args) => runtime.listTerminals(...args),
     sendTerminal: (...args) => runtime.sendTerminal(...args),
@@ -122,7 +127,41 @@ export function bindPluginRuntime(
   const delegate = pluginRuntimeDelegate(
     runtime,
     statuses,
-    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups)
+    pluginRuntimeRpc(runtime, resolved.methods, resolved.lazyGroups),
+    // Loaded per call so headless serve, which pairs no desktop runtime, never imports the transport.
+    async (environmentId, method, params, options) => {
+      const { callRuntimeEnvironment } =
+        await import('../../ipc/runtime-environments/requests/runtime-environment-transport-routing')
+      return callRuntimeEnvironment(
+        service.options.userDataPath,
+        environmentId,
+        method,
+        params,
+        options?.timeoutMs,
+        undefined,
+        undefined,
+        {
+          ...(options?.signal ? { signal: options.signal } : {}),
+          ...(options?.background ? { background: true, preparation: { wslStart: 'never' } } : {}),
+          ...(options?.expectedEnvironmentRuntimeId
+            ? { expectedEnvironmentRuntimeId: options.expectedEnvironmentRuntimeId }
+            : {})
+        }
+      )
+    },
+    // Loaded per call so headless serve, which has no desktop environment store, never imports it.
+    async () => {
+      const { listEnvironments } =
+        await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
+      return (await listEnvironments(service.options.userDataPath)).map((environment) => ({
+        id: environment.id
+      }))
+    }
+  )
+  delegate.watchRuntimeFiles = pluginRuntimeFileWatch(
+    runtime,
+    service.options.userDataPath,
+    delegate.callRuntimeEnvironment!
   )
   service.setRuntimeDelegate(delegate)
   installPluginHookRunner(service, runtime)

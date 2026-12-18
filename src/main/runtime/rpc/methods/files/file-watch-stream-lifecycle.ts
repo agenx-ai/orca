@@ -3,11 +3,22 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { createFileWatchEventBatcher } from './file-watch-event-batcher'
 import { dirListingPageCache } from './files-read-dir-page'
 import type { FileWatchBatchCadence } from '../../../../../shared/rpc-contract/filesystem/files-target-params'
+import { isFolderNestedGitSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
+
+export type FileWatchStreamRuntime = Pick<
+  OrcaRuntimeService,
+  | 'watchFileExplorer'
+  | 'registerSubscriptionCleanup'
+  | 'retrySubscriptionCleanupAfter'
+  | 'cleanupSubscription'
+  | 'cleanupSubscriptionAndWait'
+>
 
 export async function runFileWatchStream(args: {
-  runtime: OrcaRuntimeService
+  runtime: FileWatchStreamRuntime
   worktree: string
   batchCadence?: FileWatchBatchCadence
+  desktopPluginWatch?: boolean
   connectionId?: string
   signal?: AbortSignal
   subscriptionId: string
@@ -27,7 +38,12 @@ export async function runFileWatchStream(args: {
     let logicalCleanupStarted = false
     let endEmitted = false
     const setupAbortController = new AbortController()
-    const eventBatcher = createFileWatchEventBatcher(args.worktree, args.emit, args.batchCadence)
+    // Nested selectors answer with the repo's worktree id, as files.read does.
+    const eventWorktree =
+      isFolderNestedGitSelector(args.worktree) && args.worktree.startsWith('id:')
+        ? args.worktree.slice(3)
+        : args.worktree
+    const eventBatcher = createFileWatchEventBatcher(eventWorktree, args.emit, args.batchCadence)
     const settle = (callback: () => void): void => {
       if (settled) {
         return
@@ -120,7 +136,18 @@ export async function runFileWatchStream(args: {
         eventBatcher.push(events)
       },
       handleTerminalError,
-      setupAbortController.signal
+      setupAbortController.signal,
+      args.desktopPluginWatch
+        ? {
+            onRootPath: (rootPath) => args.emit({ type: 'root', rootPath }),
+            onRemoved: () => {
+              if (!settled) {
+                args.emit({ type: 'removed' })
+                args.runtime.cleanupSubscription(args.subscriptionId)
+              }
+            }
+          }
+        : undefined
     )
     void setupPromise
       .then((nextUnwatch) => {

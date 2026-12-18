@@ -1,8 +1,10 @@
 import {
+  normalizePluginErrorCode,
   pluginCancel,
   pluginRequest,
   type PluginEnvelope,
-  type PluginErrorCode
+  type PluginErrorCode,
+  type PluginResponse
 } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginWorkerRequestError } from './plugin-host-process-types'
 
@@ -12,8 +14,37 @@ export type PendingCall = {
   timer: ReturnType<typeof setTimeout>
 }
 
-export function requestError(code: PluginErrorCode, message: string): PluginWorkerRequestError {
+function requestError(code: PluginErrorCode, message: string): PluginWorkerRequestError {
   return Object.assign(new Error(message), { code })
+}
+
+export function settlePluginWorkerRequest(
+  pending: Map<number, PendingCall>,
+  message: PluginResponse
+): void {
+  const entry = pending.get(message.id)
+  if (!entry) {
+    return
+  }
+  clearTimeout(entry.timer)
+  pending.delete(message.id)
+  if (message.error) {
+    const code = normalizePluginErrorCode(message.error.code)
+    entry.reject(requestError(code, message.error.message || 'plugin command failed'))
+  } else {
+    entry.resolve(message.result)
+  }
+}
+
+export function rejectPluginWorkerRequests(
+  pending: Map<number, PendingCall>,
+  reason: string
+): void {
+  for (const [callId, entry] of pending) {
+    clearTimeout(entry.timer)
+    pending.delete(callId)
+    entry.reject(requestError('unavailable', reason))
+  }
 }
 
 export type PluginWorkerRequestChannel = {
