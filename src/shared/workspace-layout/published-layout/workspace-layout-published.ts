@@ -29,6 +29,7 @@ import {
 import { editorFileKey } from '../editor-tabs/workspace-layout-editor-tab-file'
 import { tabExecutionHostId } from '../editor-tabs/workspace-layout-tab-host'
 import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
+import type { FileComparisonTransfer } from '../../editor/views/editor-tab-view-types'
 
 export type PublishedPane = {
   leafId: string
@@ -94,6 +95,12 @@ export type PublishedTab = {
   terminal?: PublishedTerminal
   /** What a non-plain editor tab shows, so a window lacking its open file can rebuild it. */
   editorView?: LayoutEditorView
+  /** Attached only to the receiving desktop window's layout frames. */
+  fileComparisonTransfer?: {
+    sequence: number
+    sourceWindowKey: string
+    sides: FileComparisonTransfer
+  }
 }
 
 export type PublishedEditorFile = Pick<

@@ -1,5 +1,6 @@
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import type { FileComparisonTransfer } from '../editor/views/editor-tab-view-types'
 import type { TerminalInputKind } from '../terminal/input/terminal-input-kind'
 import type { TabContentType } from '../workspace-layout/tab-groups/tab-types'
 import type {
@@ -120,9 +121,16 @@ export type OwnershipHeldInputSettledNotice = {
   readonly accepted: boolean
 }
 
+export type OwnershipComparisonTransfer = {
+  readonly workspace: WorkspaceIdentity
+  readonly tabId: string
+  readonly sides: FileComparisonTransfer
+}
+
 export type OwnershipReleaseResponse = {
   readonly transferId: string
   readonly heldInput: Readonly<Record<string, readonly HeldPtyInputSegment[]>>
+  readonly comparisons?: readonly OwnershipComparisonTransfer[]
   /** Set when the source renderer could not finish flushing drafts within budget or a flush failed. */
   readonly flushIncomplete?: boolean
 }

@@ -1,3 +1,5 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { useTranslate } from '@/i18n/use-translate'
 import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { INACTIVE_TAB_CLOSE_BUTTON_CLASSES } from '../strip/drop-indicator'
@@ -41,16 +43,23 @@ export function EditorFileTabCloseButton({
 
 /** The dirty dot and close button share one slot so autosave cannot change tab width. */
 export function EditorFileTabStatusSlot({
-  isDirty,
+  file,
   isPinned,
   showsSelectionChrome,
   onClose
 }: {
-  isDirty: boolean
+  file: OpenFile
   isPinned: boolean
   showsSelectionChrome: boolean
   onClose: () => void
 }): React.JSX.Element {
+  const isDirty = useAppStoreKey(
+    'openFiles',
+    (openFiles) =>
+      file.isDirty ||
+      (file.fileComparison !== undefined &&
+        openFiles.some((view) => view.comparisonView?.comparisonId === file.id && view.isDirty))
+  )
   return (
     <div className="relative flex items-center justify-center w-4 h-4 shrink-0">
       {isDirty && (

@@ -18,6 +18,7 @@ import {
   parseOwnershipReleaseResponse,
   settleAllHeldInput
 } from './ownership-release-response-parser'
+import { windowComparisonTransfers } from '../../../shared/window-ownership/window-comparison-transfers'
 import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
 import { resolveWindowDropTarget } from './window-drop-target'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
@@ -31,7 +32,7 @@ type PendingRelease = {
   readonly webContentsId: number
   readonly workspaces: ReadonlySet<WorkspaceIdentity>
   readonly resolve: (response: MainOwnershipReleaseResponse | null) => void
-  readonly cleanup: () => void
+  readonly stageComparisons: (raw: unknown) => void
 }
 
 type FollowUpRelease = {
@@ -47,6 +48,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 export type DesktopWindowOwnershipIpcCore = Pick<
   DesktopWindowOwnershipCore,
   | 'ownerOf'
+  | 'ownerOfTab'
   | 'isWindowClosing'
   | 'waitForOwnershipSettled'
   | 'waitUntilWindowReady'
@@ -155,7 +157,9 @@ export function installDesktopWindowOwnershipIpc(deps: {
         webContentsId: entry.webContentsId,
         workspaces: allowedWorkspaces,
         resolve: settle,
-        cleanup
+        stageComparisons: windowComparisonTransfers.prepare(request, windowKey, {
+          ownerOfTab: (ws, tabId) => core.ownerOfTab(ws, tabId)
+        })
       })
       win.once('closed', onGone)
       contents.once('destroyed', onGone)
@@ -257,6 +261,9 @@ export function installDesktopWindowOwnershipIpc(deps: {
       if (pending.webContentsId === event.sender.id) {
         // Keep transferId briefly so post-reply keys drained on detach/moved still deliver (R1).
         rememberFollowUpRelease(response.transferId, pending.webContentsId, pending.workspaces)
+        if (!response.flushIncomplete && isPlainObject(raw)) {
+          pending.stageComparisons(raw.comparisons)
+        }
         pending.resolve(response)
       } else {
         settleAllHeldInput(response.heldInput, false)
@@ -288,6 +295,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
         clearTimeout(entry.timer)
       }
       followUpReleases.clear()
+      windowComparisonTransfers.clear()
       for (const ch of registeredHandlers) {
         ipcMain.removeHandler(ch)
       }

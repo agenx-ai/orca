@@ -46,6 +46,9 @@ export function isCodeViewTab(
   state: Pick<AppState, 'editorViewMode' | 'markdownViewMode' | 'settings'>,
   file: OpenFile
 ): boolean {
+  if (file.comparisonView) {
+    return true
+  }
   // Changes uses a separate diff model.
   if (file.mode !== 'edit' || state.editorViewMode?.[file.id] === 'changes') {
     return false
@@ -125,7 +128,7 @@ export function editorSavePrecondition(
   return {
     kind: 'guarded',
     signature: baseline,
-    allowMissing: trigger !== 'autosave',
+    allowMissing: trigger !== 'autosave' && !file.comparisonView,
     // Only confirmed conversion may replace bytes that failed UTF-8 decoding.
     requireLosslessUtf8: trigger !== 'convert'
   }

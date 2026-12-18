@@ -10,6 +10,7 @@ import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layou
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
+import { frameComparisonFiles } from './frame-comparison-transfers'
 import type { AppState } from '../../types'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import {
@@ -178,7 +179,7 @@ export function buildLayoutFrameStorePatch(
   const pendingEntities = pendingEditorEntityIds()
   const editorEntityElsewhere = shownEditorEntityOutside(state.unifiedTabsByWorktree, keys)
   const keeps = (file: AppState['openFiles'][number]): boolean => {
-    const entity = file.id
+    const entity = file.comparisonView?.comparisonId ?? file.id
     return (
       builtFileIds.has(entity) ||
       stillShown.has(entity) ||
@@ -205,12 +206,10 @@ export function buildLayoutFrameStorePatch(
       droppedFileIds.push(file.id)
     }
   }
-  const addedFiles = built.openFiles.filter((file) => !heldFileIds.has(file.id))
   const { files, patch: editorPatch } = buildLayoutFrameEditorDraftPatch({
     state,
     built,
-    keptFiles,
-    addedFiles,
+    ...frameComparisonFiles(built, keptFiles, heldFileIds, droppedFileIds, state.editorDrafts),
     droppedFileIds
   })
   if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {

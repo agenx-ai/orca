@@ -35,23 +35,16 @@ import {
   settleTabsBelowChangedFolder,
   supersedeOverflowProbesForBatch
 } from './editor-external-watch-overflow'
-import { hasRenameCorrelatedCreate } from './editor-external-watch-rename-correlation'
+import {
+  cancelRecreatedEditorDeletes,
+  hasRenameCorrelatedCreate,
+  loseComparisonSources,
+  type PendingDelete
+} from './editor-external-watch-rename-correlation'
 import { WATCH_BATCH_INTERVAL_MS } from '../../../../../../shared/file-watch/filesystem-watch-batch-window'
-
-function isTargetList(
-  found: EditorExternalWatchTarget | readonly EditorExternalWatchTarget[] | undefined
-): found is readonly EditorExternalWatchTarget[] {
-  return Array.isArray(found)
-}
 
 // Debounce macOS atomic delete/create halves for two batch intervals plus stat jitter, allowing recreation to cancel the tombstone.
 export const EXTERNAL_MUTATION_DEBOUNCE_MS = WATCH_BATCH_INTERVAL_MS * 2 + 50
-
-type PendingDelete = {
-  fileId: string
-  /** Absent below a deleted folder: that batch's shared timer settles the tab from disk. */
-  timer?: ReturnType<typeof setTimeout>
-}
 
 export function buildEditorExternalWatchEventHandler(
   // Why: several workspaces can share one root (two folder workspaces on a directory); each reconciles its own tabs.
@@ -82,7 +75,7 @@ export function buildEditorExternalWatchEventHandler(
     // Why: a re-watch resync is about one workspace; fanning it out would clear another's marks and reload its tabs.
     const found =
       onlyTarget ?? findTargets(payload.worktreePath, runtimeEnvironmentId, payload.connectionId)
-    const targets = isTargetList(found) ? found : found ? [found] : []
+    const targets = !found ? [] : 'worktreeId' in found ? [found] : found
     if (targets.length === 0) {
       return
     }
@@ -134,9 +127,7 @@ export function buildEditorExternalWatchEventHandler(
         }
       }
       const files = useAppStore.getState().openFiles.filter((file) => fileIds.has(file.id))
-      if (files.length > 0) {
-        settleTabsBelowChangedFolder(target, files)
-      }
+      settleTabsBelowChangedFolder(target, files)
     }, EXTERNAL_MUTATION_DEBOUNCE_MS)
     folderDeleteTimers.add(timer)
   }
@@ -152,14 +143,9 @@ export function buildEditorExternalWatchEventHandler(
     })
     supersedeOverflowProbesForBatch(batchPaths, openFilesAtStart)
     const createOrUpdatePaths = batchPaths.createOrUpdatePaths
-    for (const createdPath of createOrUpdatePaths.keys()) {
-      const key = pendingKey(target, createdPath)
-      const existing = pendingDeletes.get(key)
-      if (existing) {
-        clearTimeout(existing.timer)
-        pendingDeletes.delete(key)
-      }
-    }
+    cancelRecreatedEditorDeletes(payload, createOrUpdatePaths, pendingDeletes, (path) =>
+      pendingKey(target, path)
+    )
 
     const deletedOpenEditorsRaw = batchPaths.deletedOpenEditors
     // Only pay the per-id lookup to suppress a move's own source-delete while a move is live; otherwise the batch stays O(deletes).
@@ -175,6 +161,7 @@ export function buildEditorExternalWatchEventHandler(
       hasRenameCorrelatedCreate(payload, target.worktreeId, deletedOpenEditorIds, openFilesAtStart)
     if (deletedOpenEditorIds.length > 0) {
       if (hasPairedCreate) {
+        loseComparisonSources(deletedOpenEditorIds)
         const setExternalMutation = useAppStore.getState().setExternalMutation
         for (const fileId of deletedOpenEditorIds) {
           setExternalMutation(fileId, 'renamed')
@@ -199,6 +186,7 @@ export function buildEditorExternalWatchEventHandler(
               (candidate) => candidate.id === file.id && candidate.mode === 'edit'
             )
             if (stillEditing) {
+              loseComparisonSources([file.id])
               state.setExternalMutation(file.id, 'deleted')
             }
           }, EXTERNAL_MUTATION_DEBOUNCE_MS)
@@ -219,6 +207,7 @@ export function buildEditorExternalWatchEventHandler(
       const belowCreatedFolder: OpenFile[] = []
       for (const file of state.openFiles) {
         if (
+          file.comparisonSourceLost ||
           file.worktreeId !== target.worktreeId ||
           getOpenFileRuntimeOwner(file) !== target.runtimeEnvironmentId ||
           (file.mode !== 'edit' && file.mode !== 'markdown-preview')
@@ -252,7 +241,7 @@ export function buildEditorExternalWatchEventHandler(
     }
 
     for (const change of batchPaths.changes) {
-      const matching = batchPaths.matchingOpenFiles(change)
+      const matching = batchPaths.matchingOpenFiles(change, useAppStore.getState().openFiles)
       // Allocate notifications only after matching an open file; most watched paths have none.
       if (matching.length === 0 && !batchPaths.hasCombinedDiffConsumer) {
         continue

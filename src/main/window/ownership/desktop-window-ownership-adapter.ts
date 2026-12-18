@@ -12,6 +12,7 @@ import { appWindowByKey } from '../app-window-registry'
 import { ownerWindow } from '../app-window-routing'
 import { setWorkspaceOwnerWindowResolver } from '../workspace-window-owner'
 import { installWindowTitleStatusSync } from '../window-title-status'
+import { windowComparisonTransfers } from '../../../shared/window-ownership/window-comparison-transfers'
 import { createDesktopWindowHost } from './desktop-window-host'
 import { createInProcessDesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { installDesktopWindowRehydrationLifecycle } from './desktop-window-rehydration-lifecycle'
@@ -62,7 +63,13 @@ export function installDesktopWindowOwnershipAdapter(
   })
 
   runtime.windowOwnership.setPorts({
-    windows: host.windows,
+    windows: {
+      ...host.windows,
+      notifyReleaseAborted: (windowKey, transferId) => {
+        windowComparisonTransfers.forget(transferId)
+        host.windows.notifyReleaseAborted(windowKey, transferId)
+      }
+    },
     persistence: host.persistence,
     ptys: {
       movePtyToWindow: (ptyId, targetWindowKey, heldInput) =>
