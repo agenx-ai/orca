@@ -1,3 +1,6 @@
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useTranslate } from '@/i18n/use-translate'
+import { getTranslatedExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { CloneStep } from './AddRepoCloneStep'
 import { RemoteStep } from './AddRepoRemoteStep'
@@ -6,7 +9,11 @@ import { CreateStep } from './AddRepoCreateStep'
 import { AddRepoLocalStartStep } from './AddRepoStartSteps'
 import { AddRepoServerPathStartStep } from './AddRepoServerStartStep'
 import { AddRepoNestedImportStep } from '../nested-import/AddRepoNestedImportStep'
-import type { AddRepoDialogStep } from './add-repo-dialog-types'
+import type {
+  AddRepoDialogStep,
+  AddRepoDirectoryEntry,
+  AddRepoProjectGroupChoice
+} from './add-repo-dialog-types'
 import type { NestedRepoScanResult } from '../../../../../../shared/project/groups/project-group-types'
 import type {
   SshConnectionState,
@@ -25,6 +32,7 @@ type AddRepoDialogStepContentProps = {
   nestedScanInProgress: boolean
   nestedScanId: string | null
   serverPath: string
+  directoryEntry?: AddRepoDirectoryEntry
   /** The path came from Windows' picker or an Explorer drop, so the host's browser is skipped. */
   serverPathPrefilled?: boolean
   directEntry?: boolean
@@ -45,6 +53,7 @@ type AddRepoDialogStepContentProps = {
   nestedIsSsh?: boolean
   nestedSelectedPaths: Set<string>
   nestedGroupName: string
+  nestedProjectGroup: AddRepoProjectGroupChoice | null
   createName: string
   createParent: string
   createKind: 'git' | 'folder'
@@ -66,7 +75,7 @@ type AddRepoDialogStepContentProps = {
   onOpenRemoteStep: (targetId?: string | null) => void
   onStopNestedScan: () => void
   onServerPathChange: (path: string) => void
-  onAddServerPath: (kind: 'git' | 'folder') => void
+  onAddServerPath: (kind: 'git' | 'folder', projectGroup: AddRepoProjectGroupChoice | null) => void
   onSelectTarget: (id: string) => void
   onRemotePathChange: (path: string) => void
   onAddRemoteRepo: () => void
@@ -97,6 +106,7 @@ export function AddRepoDialogStepContent({
   nestedScanInProgress,
   nestedScanId,
   serverPath,
+  directoryEntry,
   serverPathPrefilled = false,
   directEntry = false,
   isAddingServerPath,
@@ -116,6 +126,7 @@ export function AddRepoDialogStepContent({
   nestedIsSsh,
   nestedSelectedPaths,
   nestedGroupName,
+  nestedProjectGroup,
   createName,
   createParent,
   createKind,
@@ -188,13 +199,15 @@ export function AddRepoDialogStepContent({
   if (step === 'server-path') {
     return (
       <AddRepoServerPathStartStep
-        notice={windowsDriveNotice}
+        key={directoryEntry?.id}
+        directoryEntry={directoryEntry}
+        notice={directoryEntry ? undefined : windowsDriveNotice}
         serverPath={serverPath}
         runtimeEnvironmentId={activeRuntimeEnvironmentId}
         isAddingServerPath={isAddingServerPath}
         addProjectBusyLabel={addProjectBusyLabel}
-        hostSelector={hostSelector}
-        initialBrowsing={!(serverPathPrefilled && serverPath.trim())}
+        hostSelector={directoryEntry ? <DirectoryEntryHost entry={directoryEntry} /> : hostSelector}
+        initialBrowsing={!directoryEntry && !(serverPathPrefilled && serverPath.trim())}
         directEntry={directEntry}
         onServerPathChange={onServerPathChange}
         onAddServerPath={onAddServerPath}
@@ -248,6 +261,7 @@ export function AddRepoDialogStepContent({
       <AddRepoNestedImportStep
         scan={nestedScan}
         groupName={nestedGroupName}
+        existingGroupLabel={nestedProjectGroup?.label}
         selectedPaths={nestedSelectedPaths}
         isAdding={isAdding}
         scanInProgress={nestedScanInProgress}
@@ -287,4 +301,23 @@ export function AddRepoDialogStepContent({
   }
 
   return null
+}
+
+function DirectoryEntryHost({ entry }: { entry: AddRepoDirectoryEntry }) {
+  const t = useTranslate()
+  const environmentId = entry.runtimeEnvironmentId
+  const serverName = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => runtimeEnvironments.find(({ id }) => id === environmentId)?.name
+  )
+  return (
+    <div className="space-y-1">
+      <p className="text-2xs font-medium text-muted-foreground">
+        {t('auto.components.sidebar.AddRepoHostSelector.host', 'Host')}
+      </p>
+      <p className="break-words text-sm">
+        {serverName || environmentId || getTranslatedExecutionHostLabel(entry.hostId, t)}
+      </p>
+    </div>
+  )
 }

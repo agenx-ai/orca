@@ -75,6 +75,8 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
   const runtimeEnvironmentId =
     typeof modalData.runtimeEnvironmentId === 'string' ? modalData.runtimeEnvironmentId : ''
   const displayName = typeof modalData.displayName === 'string' ? modalData.displayName.trim() : ''
+  const projectGroupId =
+    typeof modalData.projectGroupId === 'string' ? modalData.projectGroupId : undefined
   const runtimeEnvironmentName =
     runtimeEnvironmentId &&
     (runtimeEnvironments.find((environment) => environment.id === runtimeEnvironmentId)?.name ||
@@ -144,7 +146,8 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
         modalData,
         addNonGitFolder(folderPath, {
           runtimeEnvironmentId: runtimeEnvironmentId || null,
-          ...(displayName ? { displayName } : {})
+          ...(displayName ? { displayName } : {}),
+          ...(projectGroupId ? { projectGroupId } : {})
         })
       )
     }
@@ -154,6 +157,7 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
     closeModal,
     displayName,
     folderPath,
+    projectGroupId,
     connectionId,
     runtimeEnvironmentId,
     modalData
