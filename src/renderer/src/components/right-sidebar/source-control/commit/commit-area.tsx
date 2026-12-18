@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useId, useMemo } from 'react'
 import { ArrowDownUp, ArrowUp, Check, CloudUpload, GitPullRequestArrow, Plus } from 'lucide-react'
 import {
   DropdownMenuContent,
@@ -16,7 +16,6 @@ import { CommitActionMenu } from './commit-action-menu'
 import type { CommitAreaProps } from './commit-area-types'
 import { CommitMessageComposer } from './commit-message-composer'
 import { CommitNotices } from './commit-notices'
-import { getCommitMessageTextareaRows } from './commit-message-rows'
 import type { PrimaryAction } from '../review/source-control-primary-action-types'
 import { getSourceControlRecoveryFailureKindLabel } from '../sync/push-recovery'
 
@@ -46,6 +45,9 @@ export function CommitArea({
   repoId,
   launchPlatform,
   commitMessage,
+  commitMessagePlaceholder,
+  commitHistoryKey,
+  commitMessageAlwaysEditable = false,
   commitError,
   commitFailureRecoveryPrompt,
   pushRecovery,
@@ -81,8 +83,7 @@ export function CommitArea({
   onDropdownAction
 }: CommitAreaProps): React.JSX.Element {
   const t = useTranslate()
-  // Cap rows so long messages scroll internally instead of pushing Commit offscreen.
-  const rows = getCommitMessageTextareaRows(commitMessage)
+  const idPrefix = useId()
   // Spin the primary only for its matching operation; Fetch uses the chevron and commits use isCommitting.
   const primaryHostsRemoteOperation =
     primaryAction.kind === inFlightRemoteOpKind ||
@@ -118,21 +119,23 @@ export function CommitArea({
   )
   const PrimaryIcon = PRIMARY_ICONS[primaryAction.kind]
   const hasMessage = commitMessage.trim().length > 0
-  const isCommitMessageDisabled = isCommitMessageFieldDisabled({
-    stagedCount,
-    hasPartiallyStagedChanges,
-    hasMessage,
-    hasUnresolvedConflicts,
-    isCommitting,
-    isRemoteOperationActive,
-    isPullRequestOperationActive: isCreatingPr
-  })
+  const isCommitMessageDisabled = commitMessageAlwaysEditable
+    ? isCommitting || isRemoteOperationActive || isCreatingPr
+    : isCommitMessageFieldDisabled({
+        stagedCount,
+        hasPartiallyStagedChanges,
+        hasMessage,
+        hasUnresolvedConflicts,
+        isCommitting,
+        isRemoteOperationActive,
+        isPullRequestOperationActive: isCreatingPr
+      })
   const describedBy = [
-    commitError ? 'commit-area-error' : null,
-    pushRecovery ? 'commit-area-push-error' : null,
-    remoteActionError ? 'commit-area-remote-error' : null,
-    createPrIntentNotice ? 'commit-area-create-pr-intent' : null,
-    generateError ? 'commit-area-generate-error' : null
+    commitError ? `${idPrefix}-error` : null,
+    pushRecovery ? `${idPrefix}-push-error` : null,
+    remoteActionError ? `${idPrefix}-remote-error` : null,
+    createPrIntentNotice ? `${idPrefix}-create-pr-intent` : null,
+    generateError ? `${idPrefix}-generate-error` : null
   ]
     .filter(Boolean)
     .join(' ')
@@ -220,7 +223,6 @@ export function CommitArea({
     <div className="px-3 pb-2">
       {showComposer ? (
         <CommitMessageComposer
-          rows={rows}
           commitMessage={commitMessage}
           disabled={isCommitMessageDisabled}
           onCommitMessageChange={onCommitMessageChange}
@@ -231,6 +233,8 @@ export function CommitArea({
           isGenerateDisabled={isGenerateDisabled}
           onGenerate={onGenerate}
           generateTooltip={generateTooltip}
+          placeholder={commitMessagePlaceholder}
+          historyKey={commitHistoryKey}
         />
       ) : null}
       <CommitActionMenu
@@ -244,6 +248,7 @@ export function CommitArea({
         onPrimaryAction={onPrimaryAction}
       />
       <CommitNotices
+        idPrefix={idPrefix}
         worktreeId={worktreeId}
         groupId={groupId}
         connectionId={connectionId}

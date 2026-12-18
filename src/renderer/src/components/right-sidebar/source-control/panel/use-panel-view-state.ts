@@ -16,6 +16,7 @@ import {
   type SourceControlChangeScope,
   type SourceControlCommitScopeFiles
 } from './change-scope'
+import { useScmChangesExpansion, useScmChangesPaneState } from '../scm/changes/scm-changes-context'
 
 function createDefaultCollapsedSections(): Set<string> {
   return new Set()
@@ -52,6 +53,9 @@ export function useSourceControlPanelViewState({
     getChangeScopeSessionRevision
   )
   const sourceControlRef = useRef<HTMLDivElement | null>(null)
+  // The Changes pane shares one filter and scroller across repos and persists disclosure per repo.
+  const pane = useScmChangesPaneState()
+  const expansion = useScmChangesExpansion()
   // Use state so virtual lists start observing the shared scroller when its element attaches.
   const [fileListScrollElement, setFileListScrollElement] = useState<HTMLDivElement | null>(null)
   const isMac = useMemo(() => navigator.userAgent.includes('Mac'), [])
@@ -144,12 +148,12 @@ export function useSourceControlPanelViewState({
     baseRefDialogOpen,
     changeScope,
     changeScopeMenuOpen,
-    collapsedSections,
+    collapsedSections: expansion?.collapsedSections ?? collapsedSections,
     commitScopeFiles,
-    collapsedTreeDirs,
-    fileListScrollElement,
+    collapsedTreeDirs: expansion?.collapsedDirs ?? collapsedTreeDirs,
+    fileListScrollElement: pane ? pane.scroller : fileListScrollElement,
     filterExpanded,
-    filterQuery,
+    filterQuery: pane ? pane.filterQuery : filterQuery,
     handleToggleSourceControlViewMode,
     isMac,
     setBaseRefDialogOpen,
@@ -158,12 +162,12 @@ export function useSourceControlPanelViewState({
     setCommitScopeFiles,
     setFileListScrollElement,
     setFilterExpanded,
-    setFilterQuery,
+    setFilterQuery: pane ? pane.setFilterQuery : setFilterQuery,
     sourceControlGroupOrder,
     sourceControlRef,
     sourceControlViewMode,
-    toggleSection,
-    toggleTreeDir
+    toggleSection: expansion?.toggleSection ?? toggleSection,
+    toggleTreeDir: expansion?.toggleDir ?? toggleTreeDir
   }
 }
 

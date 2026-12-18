@@ -4,7 +4,8 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitOptionalLocksDisabledEnv } from '../../command-runner/git-environment/git-process-env'
-import { literalPathspec } from '../git-pathspec'
+import { bulkPathspecCommands, literalPathspec } from '../git-pathspec'
+import { iterateNulDelimitedFields } from '../../../../shared/git/commands/nul-delimited-fields'
 
 /** The text `git diff` shows for a gitlink side. */
 export function subprojectCommitText(oid: string): string {
@@ -63,4 +64,33 @@ export async function readWorkingSubmoduleHead(
   } catch {
     return ''
   }
+}
+
+/** Which of `submodulePaths` (Git paths, e.g. from .gitmodules) are gitlinks in the index. */
+export async function listIndexedGitlinks(
+  worktreePath: string,
+  submodulePaths: readonly string[],
+  options: GitRuntimeOptions = {}
+): Promise<string[]> {
+  const wanted = new Set(submodulePaths)
+  const gitlinks: string[] = []
+  for (const args of bulkPathspecCommands(
+    ['ls-files', '--stage', '-z', '--'],
+    submodulePaths,
+    worktreePath,
+    options,
+    'git'
+  )) {
+    const { stdout } = await gitExecFileAsync(args, {
+      ...gitOptionsForWorktree(worktreePath, options),
+      env: gitOptionalLocksDisabledEnv()
+    })
+    for (const record of iterateNulDelimitedFields(stdout)) {
+      const entryPath = record.slice(record.indexOf('\t') + 1)
+      if (record.startsWith('160000 ') && wanted.has(entryPath)) {
+        gitlinks.push(entryPath)
+      }
+    }
+  }
+  return gitlinks
 }

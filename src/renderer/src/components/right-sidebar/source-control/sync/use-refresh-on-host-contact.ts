@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { wslStatusRefusals, type WslReadRefusals } from './wsl-status-refusals'
 
@@ -9,12 +9,11 @@ type StatusScheduler = { readonly current: { refreshNow: () => void } | null }
 
 /** A status read before the runtime host answered (a relaunch) came back empty; read again once it does. */
 export function useRefreshOnHostContact(
-  executionHostId: string | null | undefined,
+  target: RuntimeClientTarget | null,
   scheduler: StatusScheduler,
   canFetch: { readonly current: boolean }
 ): void {
-  const host = parseExecutionHostId(executionHostId)
-  const environmentId = host?.kind === 'runtime' ? host.environmentId : null
+  const environmentId = target?.kind === 'environment' ? target.environmentId : null
   useEffect(() => {
     if (!environmentId) {
       return
