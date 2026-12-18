@@ -1,6 +1,6 @@
 import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
-import React from 'react'
-import { ChevronRight, CircleAlert, CircleSlash, Link, Loader2 } from 'lucide-react'
+import React, { useRef, useState } from 'react'
+import { ChevronRight, CircleAlert, Link, Loader2 } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { cn } from '@/lib/class-names'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
@@ -10,15 +10,16 @@ import {
   type WorkspaceFileDragSource
 } from '@/lib/files/drop/workspace-file-drag'
 import type { GitFileStatus } from '../../../../../../shared/git/status/git-status-types'
-import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { useFileExplorerRowDrag } from '../mutations/useFileExplorerRowDrag'
-import { useTranslate } from '@/i18n/use-translate'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { createMultiSelectDragGhost } from '../mutations/file-explorer-multi-drag-image'
 import { isFileExplorerSecondaryClick } from '../selection/file-explorer-selection'
 import { FileExplorerRowContextMenu } from './file-explorer-row-context-menu'
+import { FileExplorerIndentGuides, FileExplorerRowName } from './FileExplorerRowName'
+import { FileExplorerRowTooltip } from './FileExplorerRowTooltip'
+import type { FileExplorerHoverStatLoader } from './use-file-explorer-hover-stat'
 
 export type FileExplorerRowProps = {
   node: TreeNode
@@ -28,6 +29,12 @@ export type FileExplorerRowProps = {
   /** Distinguish failed reads from empty folders. */
   loadError?: string | null
   isSelected: boolean
+  /** The compact segment the selection points at, if any. */
+  selectedSegmentPath?: string | null
+  /** Display level of the always-shown indent guide (selection's parent), if in this row. */
+  indentGuideActiveLevel?: number | null
+  /** Marked by Cut and waiting for Paste. */
+  isCut?: boolean
   isFlashing: boolean
   selectedPaths: Set<string>
   nodeStatus: GitFileStatus | null
@@ -41,6 +48,7 @@ export type FileExplorerRowProps = {
     paths: readonly string[]
   ) => Omit<WorkspaceFileDragSource, 'workspaceId'> | null
   runtimeDownloadContext?: RuntimeFileOperationArgs | null
+  hoverStat?: FileExplorerHoverStatLoader
   canOpenInOrcaBrowser: boolean
   canCollapseFolderSubtree: boolean
   targetDir: string
@@ -49,17 +57,23 @@ export type FileExplorerRowProps = {
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void
   onDoubleClick: () => void
   onViewFile: () => void
-  onContextMenuSelect: () => void
-  onCopyPaths: (pathKind: 'absolute' | 'relative') => void
+  onCompareSelected?: () => void
+  onContextMenuSelect: (target?: TreeNode) => void
+  onSelectSegment?: (segment: TreeNode) => void
+  onCopyPaths: (pathKind: 'absolute' | 'relative', target?: TreeNode) => void
+  onCut: (target?: TreeNode) => void
+  onCopy: (target?: TreeNode) => void
+  onPaste: (target?: TreeNode) => void
+  canPaste: boolean
   onStartNew: (type: 'file' | 'folder', dir: string, depth: number) => void
   onStartRename: (node: TreeNode) => void
   onDuplicate: (node: TreeNode) => void
-  onAddFolderAsProject: () => void
-  canAddAsProject: boolean
-  onOpenInTerminal: () => void
-  onRequestDelete: () => void
-  onCollapseFolderSubtree: () => void
-  onFindInFolder: () => void
+  onAddFolderAsProject: (target?: TreeNode) => void
+  canAddAsProject: (node: TreeNode) => boolean
+  onOpenInTerminal: (target?: TreeNode) => void
+  onRequestDelete: (target?: TreeNode) => void
+  onCollapseFolderSubtree: (target?: TreeNode) => void
+  onFindInFolder: (target?: TreeNode) => void
   onMoveDrop: (sourcePath: string, destDir: string) => void
   onDragTargetChange: (dir: string | null) => void
   onDragSourceChange: (path: string | null) => void
@@ -76,6 +90,9 @@ export function FileExplorerRow({
   isLoading,
   loadError = null,
   isSelected,
+  selectedSegmentPath = null,
+  indentGuideActiveLevel = null,
+  isCut = false,
   isFlashing,
   selectedPaths,
   nodeStatus,
@@ -86,6 +103,7 @@ export function FileExplorerRow({
   sourceWorkspaceId,
   resolveDragSourceOwner,
   runtimeDownloadContext,
+  hoverStat,
   canOpenInOrcaBrowser,
   canCollapseFolderSubtree,
   targetDir,
@@ -94,8 +112,14 @@ export function FileExplorerRow({
   onClick,
   onDoubleClick,
   onViewFile,
+  onCompareSelected,
   onContextMenuSelect,
+  onSelectSegment,
   onCopyPaths,
+  onCut,
+  onCopy,
+  onPaste,
+  canPaste,
   onStartNew,
   onStartRename,
   onDuplicate,
@@ -112,9 +136,16 @@ export function FileExplorerRow({
   onNativeDragTargetChange,
   onNativeDragExpandDir
 }: FileExplorerRowProps): React.JSX.Element {
-  const t = useTranslate()
-  const [menuOpen, setMenuOpen] = React.useState(false)
+  // A right-clicked compact segment is the menu's target; the ref serves Radix's same-event open callback.
+  const [menuSegment, setMenuSegment] = useState<TreeNode | null>(null)
+  const [menuOpen, setMenuOpen] = useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
+  const [hoveredSegment, setHoveredSegment] = useState<TreeNode | null>(null)
+  const menuSegmentRef = useRef<TreeNode | null>(null)
+  const clickedSegmentRef = useRef<TreeNode | null>(null)
+  // The compact segment a drag starts from is what moves, not the row's last folder.
+  const pressedSegmentRef = useRef<TreeNode | null>(null)
+  const menuNode = menuSegment ?? node
   const showLoadError = node.isDirectory && isExpanded && !isLoading && loadError !== null
   const rowDropDir = node.isDirectory ? node.path : targetDir
   const { setRowDragNode, handleDragOver, handleDragEnter, handleDragLeave, handleDrop } =
@@ -139,165 +170,179 @@ export function FileExplorerRow({
           return
         }
         window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
-        onContextMenuSelect()
+        onContextMenuSelect(menuSegmentRef.current ?? node)
       }}
     >
-      <ContextMenuTrigger asChild>
-        <button
-          data-file-explorer-row=""
-          data-selected={isSelected ? 'true' : undefined}
-          className={cn(
-            'flex w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors',
-            !isSelected && 'hover:bg-accent hover:text-foreground',
-            isSelected && 'text-accent-foreground',
-            isFlashing && 'bg-amber-400/20 ring-1 ring-inset ring-amber-400/70'
-          )}
-          style={{ paddingLeft: `${(node.depth - displayDepthOffset) * 16 + 8}px` }}
-          ref={setRowDragNode}
-          // The OS-drop owner reads the target folder here at drop time.
-          data-file-explorer-drop-dir={rowDropDir}
-          // Let wheel capture rescue scrolling Chromium swallows over draggable rows (file-explorer-drag-scroll-marker).
-          data-explorer-draggable="true"
-          draggable
-          onDragStart={(event) => {
-            const paths =
-              selectedPaths.has(node.path) && selectedPaths.size > 1
-                ? [...selectedPaths]
-                : [node.path]
-            writeWorkspaceFileDragPaths(event.dataTransfer, paths, node.path)
-            const sourceOwner = resolveDragSourceOwner?.(paths)
-            writeWorkspaceFileDragSourceIfResolved(
-              event.dataTransfer,
-              sourceWorkspaceId,
-              sourceOwner?.executionHostId,
-              sourceOwner?.runtimeEnvironmentId
-            )
-            event.dataTransfer.effectAllowed = 'copyMove'
-            onDragSourceChange(node.path)
-
-            if (paths.length > 1) {
-              const btn = event.currentTarget
-              const rowW = btn.getBoundingClientRect().width
-              const ghost = createMultiSelectDragGhost(paths, rowW)
-
-              document.body.appendChild(ghost)
-              event.dataTransfer.setDragImage(ghost, 12, 12)
-              setTimeout(() => document.body.removeChild(ghost), 0)
-            }
-          }}
-          onDragEnd={() => onDragSourceChange(null)}
-          onDragOver={handleDragOver}
-          onDragEnter={handleDragEnter}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-          onClick={(e) => {
-            if (!menuOpen) {
-              onClick(e)
-            }
-          }}
-          onDoubleClick={(e) => {
-            if (!menuOpen && !isFileExplorerSecondaryClick(e)) {
-              onDoubleClick()
-            }
-          }}
-        >
-          {node.isDirectory ? (
-            <>
-              <ChevronRight
-                className={cn(
-                  'size-3 shrink-0 text-muted-foreground transition-transform',
-                  isExpanded && 'rotate-90'
-                )}
-              />
-              {isLoading ? (
-                <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
-              ) : showLoadError ? (
-                <CircleAlert className="size-3 shrink-0 text-destructive" />
-              ) : (
-                <FolderIcon
-                  folderPath={node.name}
-                  open={isExpanded}
-                  className="size-3 shrink-0 text-muted-foreground"
-                />
-              )}
-            </>
-          ) : (
-            <>
-              <span className="size-3 shrink-0" />
-              {node.isSymlink ? (
-                <Link className="size-3 shrink-0 text-muted-foreground" />
-              ) : (
-                React.createElement(FileTypeIcon, {
-                  filePath: node.relativePath || node.name,
-                  className: 'size-3 shrink-0 text-muted-foreground'
-                })
-              )}
-            </>
-          )}
-          <span
+      <FileExplorerRowTooltip
+        node={node}
+        hoveredSegment={hoveredSegment}
+        hoverStat={hoverStat}
+        disabled={menuOpen}
+      >
+        <ContextMenuTrigger asChild>
+          <button
+            data-file-explorer-row=""
+            data-selected={isSelected ? 'true' : undefined}
             className={cn(
-              'truncate',
-              isSelected && !nodeStatus && !isIgnored && 'text-accent-foreground',
-              // Reserve space for italic overhang so truncation does not clip the final letter.
-              isIgnored && 'italic pr-0.5'
+              'relative flex w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors',
+              isCut && 'opacity-50',
+              !isSelected && 'hover:bg-accent hover:text-foreground',
+              isSelected && 'text-accent-foreground',
+              isFlashing && 'bg-amber-400/20 ring-1 ring-inset ring-amber-400/70'
             )}
-            style={
-              nodeStatus
-                ? { color: statusColor ?? undefined }
-                : isIgnored
-                  ? { color: 'var(--git-decoration-ignored)' }
-                  : undefined
-            }
+            style={{ paddingLeft: `${(node.depth - displayDepthOffset) * 16 + 8}px` }}
+            ref={setRowDragNode}
+            // The OS-drop owner reads the target folder here at drop time.
+            data-file-explorer-drop-dir={rowDropDir}
+            // Let wheel capture rescue scrolling Chromium swallows over draggable rows (file-explorer-drag-scroll-marker).
+            data-explorer-draggable="true"
+            draggable
+            onMouseDownCapture={() => {
+              pressedSegmentRef.current = null
+            }}
+            onDragStart={(event) => {
+              const dragNode = pressedSegmentRef.current ?? node
+              const paths =
+                selectedPaths.has(dragNode.path) && selectedPaths.size > 1
+                  ? [...selectedPaths]
+                  : [dragNode.path]
+              writeWorkspaceFileDragPaths(event.dataTransfer, paths, dragNode.path)
+              const sourceOwner = resolveDragSourceOwner?.(paths)
+              writeWorkspaceFileDragSourceIfResolved(
+                event.dataTransfer,
+                sourceWorkspaceId,
+                sourceOwner?.executionHostId,
+                sourceOwner?.runtimeEnvironmentId
+              )
+              event.dataTransfer.effectAllowed = 'copyMove'
+              onDragSourceChange(dragNode.path)
+
+              if (paths.length > 1) {
+                const btn = event.currentTarget
+                const rowW = btn.getBoundingClientRect().width
+                const ghost = createMultiSelectDragGhost(paths, rowW)
+
+                document.body.appendChild(ghost)
+                event.dataTransfer.setDragImage(ghost, 12, 12)
+                setTimeout(() => document.body.removeChild(ghost), 0)
+              }
+            }}
+            onDragEnd={() => onDragSourceChange(null)}
+            onDragOver={handleDragOver}
+            onDragEnter={handleDragEnter}
+            onDragLeave={handleDragLeave}
+            onDrop={handleDrop}
+            onClick={(e) => {
+              const segment = clickedSegmentRef.current
+              clickedSegmentRef.current = null
+              if (menuOpen || isFileExplorerSecondaryClick(e)) {
+                return
+              }
+              onClick(e)
+              // A plain click on a compact segment selects that folder; the row still toggles as one.
+              if (segment && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+                onSelectSegment?.(segment)
+              }
+            }}
+            onContextMenuCapture={() => {
+              menuSegmentRef.current = null
+              setMenuSegment(null)
+            }}
+            onDoubleClick={(event) => {
+              if (!menuOpen && !isFileExplorerSecondaryClick(event)) {
+                onDoubleClick()
+              }
+            }}
           >
-            {node.name}
-          </span>
-          {showLoadError ? (
-            <span className="w-0 flex-1 truncate text-destructive" title={loadError}>
-              {loadError}
-            </span>
-          ) : null}
-          {nodeStatus ? (
-            <span
-              className="ml-auto shrink-0 text-[10px] font-semibold tracking-wide mr-2"
-              style={{ color: statusColor ?? undefined }}
-            >
-              {STATUS_LABELS[nodeStatus]}
-            </span>
-          ) : isIgnored ? (
-            <CircleSlash
-              aria-label={t(
-                'auto.components.right.sidebar.FileExplorerRow.e26010014a',
-                'Ignored by .gitignore'
-              )}
-              className="ml-auto size-3 shrink-0 mr-2"
-              style={{ color: 'var(--git-decoration-ignored)' }}
+            <FileExplorerIndentGuides
+              levels={node.depth - displayDepthOffset}
+              activeLevel={indentGuideActiveLevel}
             />
-          ) : null}
-        </button>
-      </ContextMenuTrigger>
+            {node.isDirectory ? (
+              <>
+                <ChevronRight
+                  className={cn(
+                    'size-3 shrink-0 text-muted-foreground transition-transform',
+                    isExpanded && 'rotate-90'
+                  )}
+                />
+                {isLoading ? (
+                  <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
+                ) : showLoadError ? (
+                  <CircleAlert className="size-3 shrink-0 text-destructive" />
+                ) : (
+                  <FolderIcon
+                    folderPath={node.name}
+                    open={isExpanded}
+                    className="size-3 shrink-0 text-muted-foreground"
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                <span className="size-3 shrink-0" />
+                {node.isSymlink ? (
+                  <Link className="size-3 shrink-0 text-muted-foreground" />
+                ) : (
+                  React.createElement(FileTypeIcon, {
+                    filePath: node.relativePath || node.name,
+                    className: 'size-3 shrink-0 text-muted-foreground'
+                  })
+                )}
+              </>
+            )}
+            <FileExplorerRowName
+              node={node}
+              isSelected={isSelected}
+              selectedSegmentPath={selectedSegmentPath}
+              nodeStatus={nodeStatus}
+              statusColor={statusColor}
+              isIgnored={isIgnored}
+              loadError={showLoadError ? loadError : null}
+              onSegmentClick={(segment) => {
+                clickedSegmentRef.current = segment
+              }}
+              onSegmentPress={(segment) => {
+                pressedSegmentRef.current = segment
+              }}
+              onSegmentContextMenu={(segment) => {
+                menuSegmentRef.current = segment
+                setMenuSegment(segment)
+              }}
+              onSegmentHover={setHoveredSegment}
+            />
+          </button>
+        </ContextMenuTrigger>
+      </FileExplorerRowTooltip>
       {hasOpenedMenu ? (
         <FileExplorerRowContextMenu
-          node={node}
+          node={menuNode}
           isExpanded={isExpanded}
           deleteShortcutLabel={deleteShortcutLabel}
           connectionId={connectionId}
           runtimeDownloadContext={runtimeDownloadContext}
           canOpenInOrcaBrowser={canOpenInOrcaBrowser}
           canCollapseFolderSubtree={canCollapseFolderSubtree}
-          targetDir={targetDir}
-          targetDepth={targetDepth}
+          targetDir={menuSegment ? menuSegment.path : targetDir}
+          // A segment's own depth is its listed one; its children show one level under the row.
+          targetDepth={menuSegment ? node.depth + 1 : targetDepth}
           selectionSize={selectionSize}
+          onCompareSelected={onCompareSelected}
           onViewFile={onViewFile}
-          onCopyPaths={onCopyPaths}
+          onCopyPaths={(pathKind) => onCopyPaths(pathKind, menuNode)}
+          onCut={() => onCut(menuNode)}
+          onCopy={() => onCopy(menuNode)}
+          onPaste={() => onPaste(menuNode)}
+          canPaste={canPaste}
           onStartNew={onStartNew}
           onStartRename={onStartRename}
           onDuplicate={onDuplicate}
-          onAddFolderAsProject={onAddFolderAsProject}
-          canAddAsProject={canAddAsProject}
-          onOpenInTerminal={onOpenInTerminal}
-          onRequestDelete={onRequestDelete}
-          onCollapseFolderSubtree={onCollapseFolderSubtree}
-          onFindInFolder={onFindInFolder}
+          onAddFolderAsProject={() => onAddFolderAsProject(menuNode)}
+          canAddAsProject={canAddAsProject(menuNode)}
+          onOpenInTerminal={() => onOpenInTerminal(menuNode)}
+          onRequestDelete={() => onRequestDelete(menuNode)}
+          onCollapseFolderSubtree={() => onCollapseFolderSubtree(menuNode)}
+          onFindInFolder={() => onFindInFolder(menuNode)}
         />
       ) : null}
     </ContextMenu>

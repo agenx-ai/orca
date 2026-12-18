@@ -56,7 +56,8 @@ export function createFileSearchActions(
     updateFileSearchState: (worktreeId, updates) =>
       set((s) => {
         const existing = s.fileSearchStateByWorktree[worktreeId]
-        const base = existing || defaultFileSearchState()
+        const base =
+          existing || defaultFileSearchState({ profileId: s.activeOrcaProfileId, worktreeId })
         const next = { ...base, ...updates }
         // Switching workspaces cancels the outgoing idle search; a no-op write would re-notify every subscriber.
         // Why: a cancel after a workspace is purged must not recreate its entry.
@@ -149,7 +150,8 @@ export function createFileSearchActions(
               resultOwner: null,
               loading: false,
               error: null,
-              collapsedFiles: new Set()
+              collapsedFiles: new Set(),
+              activeRow: null
             }
           }
         }

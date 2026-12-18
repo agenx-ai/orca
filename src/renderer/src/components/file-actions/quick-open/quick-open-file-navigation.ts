@@ -10,9 +10,13 @@ import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import type { RuntimeTerminalPathResolution } from '../../../../../shared/terminal/runtime-terminal-file-path'
-import { resolveWslRepoWorktreeBasePath } from '../../../../../shared/file-access/wsl-paths'
 import {
-  isQuickOpenAbsolutePath,
+  isWslUncPath,
+  resolveWslRepoWorktreeBasePath
+} from '../../../../../shared/file-access/wsl-paths'
+import {
+  isQuickOpenDirectAbsolutePath,
+  isQuickOpenHomePath,
   type QuickOpenQueryTarget
 } from '../../../../../shared/quick-open/quick-open-query-target'
 import { hostAbsentRefusal } from '../../terminal-pane/host-files/host-file-refusal'
@@ -22,7 +26,18 @@ import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
 } from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+import type { OpenFileOptions } from '@/store/slices/editor/types/editor-files-slice'
 import { translate } from '@/i18n/i18n'
+
+type QuickOpenFileOpenOptions = Pick<
+  OpenFileOptions,
+  | 'placementWorkspaceId'
+  | 'targetGroupId'
+  | 'executionHostId'
+  | 'preview'
+  | 'focusEditor'
+  | 'suppressActiveRuntimeFallback'
+>
 
 export async function openQuickOpenFile(
   selectedPath: string,
@@ -30,7 +45,8 @@ export async function openQuickOpenFile(
   root: string,
   navigation: QuickOpenQueryTarget,
   rawQuery?: string,
-  assertInteractionCurrent: () => void = () => {}
+  assertInteractionCurrent: () => void = () => {},
+  options: { allowDirectAbsolute?: boolean; openOptions?: QuickOpenFileOpenOptions } = {}
 ): Promise<void> {
   const guard = captureFileExplorerOperationGuard(
     worktreeId,
@@ -43,13 +59,17 @@ export async function openQuickOpenFile(
   assertCurrent()
   const route = guard.route
   const target = route.target
+  const isWslWorktree = isWslUncPath(root)
   const resolvePastedPath = (path: string): string =>
     target.kind !== 'environment' &&
     !route.connectionId &&
     window.api.platform?.get().platform === 'win32'
       ? resolveWslRepoWorktreeBasePath(root, path)
       : path
-  const isAbsolute = isQuickOpenAbsolutePath(selectedPath)
+  const isAbsolute =
+    options.allowDirectAbsolute !== false &&
+    isQuickOpenDirectAbsolutePath(selectedPath) &&
+    !(isWslWorktree && isQuickOpenHomePath(selectedPath))
   let filePath = isAbsolute ? resolvePastedPath(selectedPath) : joinPath(root, selectedPath)
   let relativePath = getRelativePathInsideRoot(filePath, root) ?? filePath
   const context = { ...route, worktreeId, worktreePath: root }
@@ -72,7 +92,7 @@ export async function openQuickOpenFile(
       if (literalStats.isDirectory) {
         throw new Error(chooseFileNotDirectoryMessage())
       }
-      filePath = literalPath
+      filePath = literalStats.resolvedPath ?? literalPath
       relativePath = literalStats.escapesWorktree
         ? filePath
         : (getRelativePathInsideRoot(filePath, root) ?? filePath)
@@ -139,7 +159,12 @@ export async function openQuickOpenFile(
   } else {
     const stats = await statUserOpenedPath(context, filePath)
     assertCurrent()
-    if (stats.escapesWorktree) {
+    if (stats.resolvedPath) {
+      filePath = stats.resolvedPath
+      relativePath = stats.escapesWorktree
+        ? filePath
+        : (getRelativePathInsideRoot(filePath, root) ?? filePath)
+    } else if (stats.escapesWorktree) {
       relativePath = filePath
     }
     if (stats.isDirectory) {
@@ -148,7 +173,7 @@ export async function openQuickOpenFile(
   }
   assertCurrent()
   const store = useAppStore.getState()
-  const fileId = store.openFile({
+  const file = {
     filePath,
     relativePath,
     worktreeId,
@@ -160,8 +185,11 @@ export async function openQuickOpenFile(
       ? { terminalArtifactGrantId, ...(grantReadOnly ? { readOnly: true } : {}) }
       : {}),
     language: detectLanguage(filePath),
-    mode: 'edit'
-  })
+    mode: 'edit' as const
+  }
+  const fileId = options.openOptions
+    ? store.openFile(file, options.openOptions)
+    : store.openFile(file)
   if (!literalSelected && navigation.line !== undefined) {
     if (detectLanguage(filePath) === 'markdown') {
       useAppStore.getState().setMarkdownViewMode(fileId, 'source')

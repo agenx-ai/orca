@@ -3,6 +3,18 @@ import { serializedQuickOpenPathBytes } from '../quick-open/quick-open-transport
 export const FILE_INVENTORY_MAX_BYTES = 64 * 1024 * 1024
 export const FILE_INVENTORY_MAX_PATH_BYTES = 64 * 1024
 
+export function estimateFileInventoryPathBytes(path: string): number {
+  return path.length * 2 + 64
+}
+
+export function estimateFileInventoryPathsBytes(paths: readonly string[]): number {
+  let bytes = 0
+  for (const path of paths) {
+    bytes += estimateFileInventoryPathBytes(path)
+  }
+  return bytes
+}
+
 export class FileInventoryCapacityError extends Error {
   readonly code = 'file_inventory_capacity'
   constructor() {
@@ -17,7 +29,7 @@ export class FileInventoryBudget {
   constructor(private readonly maxBytes = FILE_INVENTORY_MAX_BYTES) {}
 
   record(path: string): void {
-    const retained = path.length * 2 + 64
+    const retained = estimateFileInventoryPathBytes(path)
     const serialized = serializedQuickOpenPathBytes(path) + 1
     if (
       Buffer.byteLength(path) > FILE_INVENTORY_MAX_PATH_BYTES ||

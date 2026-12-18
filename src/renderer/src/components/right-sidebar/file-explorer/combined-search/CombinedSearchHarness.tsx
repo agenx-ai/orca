@@ -6,7 +6,7 @@ import type { SearchResult } from '../../../../../../shared/file-search/code-sea
 import {
   getTextSearchTimeoutMessage,
   getTextSearchTooLongMessage
-} from '../content-search/useFileSearchRunner'
+} from '../content-search/file-search-runtime-request'
 import { buildSearchRows } from '../content-search/search-rows'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { CombinedSearchResults } from './CombinedSearchResults'

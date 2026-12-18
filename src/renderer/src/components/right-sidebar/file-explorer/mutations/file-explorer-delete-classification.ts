@@ -75,7 +75,7 @@ export function fileDeleteFailedMessage(
       )
 }
 
-export function mixedBatchDeleteDescription(isWindows: boolean): string {
+function mixedBatchDeleteDescription(isWindows: boolean): string {
   return isWindows
     ? translate(
         'auto.components.right.sidebar.useFileDeletion.mixedRecycleBin',
@@ -85,4 +85,40 @@ export function mixedBatchDeleteDescription(isWindows: boolean): string {
         'auto.components.right.sidebar.useFileDeletion.mixedTrash',
         'Remote items are permanently deleted and cannot be undone. Local items move to the Trash.'
       )
+}
+
+export function confirmRemoteBatchDelete(
+  confirm: ConfirmationDialogContextValue,
+  count: number,
+  hasLocalDelete: boolean,
+  isWindows: boolean
+): Promise<boolean> {
+  return confirm({
+    title: translate('common.delete', 'Delete'),
+    // Count selected children even when ancestor roots subsume their deletes.
+    description: [
+      hasLocalDelete
+        ? translate(
+            'auto.components.right.sidebar.useFileDeletion.deleteItems',
+            'Delete {{count}} items?',
+            { count: count, defaultValue_one: 'Delete {{count}} item?' }
+          )
+        : translate(
+            'auto.components.right.sidebar.useFileDeletion.permanentlyDeleteItems',
+            'Permanently delete {{count}} items?',
+            {
+              count: count,
+              defaultValue_one: 'Permanently delete {{count}} item?'
+            }
+          ),
+      !hasLocalDelete
+        ? translate(
+            'auto.components.right.sidebar.useFileDeletion.dd029aa5cd',
+            'This permanently deletes the selected items and any directory contents on the remote host. This cannot be undone.'
+          )
+        : mixedBatchDeleteDescription(isWindows)
+    ].join('\n'),
+    confirmLabel: translate('auto.components.right.sidebar.useFileDeletion.92276aceb7', 'Delete'),
+    confirmVariant: 'destructive'
+  })
 }

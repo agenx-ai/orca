@@ -1,63 +1,31 @@
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
-import { RuntimeRpcDeadlineError } from '@/runtime/rpc/calls/abortable-runtime-environment-call'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
-import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import {
-  createFileSearchResultOwner,
-  type FileSearchResultOwner
-} from '@/lib/files/search/file-search-result-owner'
-import {
-  getRuntimeFileSearchRejectedField,
-  type RuntimeFileSearchRejectedField
-} from '@/runtime/files/search/runtime-file-search-bounds'
-import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
+import { createFileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
+import { getRuntimeFileSearchRejectedField } from '@/runtime/files/search/runtime-file-search-bounds'
 import { useAppStore } from '@/store/index'
-import type { FileSearchError } from '@/store/slices/editor/types/file-search-worktree-state'
 import {
   getExecutionHostIdForWorktree,
   runtimeEnvironmentIdOrLocalUnlessTwin
 } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
-import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import {
   isFileSearchRequestSnapshotCurrent,
   takeFileSearchRequestSnapshot
 } from './file-search-request-snapshot'
-import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { runWithFinally } from '@/lib/run-with-finally'
+import {
+  getTextSearchTooLongMessage,
+  runFileSearchRuntimeRequest,
+  type UpdateSearchState
+} from './file-search-runtime-request'
 
 const SEARCH_DEBOUNCE_MS = 300
 export const TEXT_SEARCH_MIN_QUERY_LENGTH = 2
-const SEARCH_MAX_RESULTS = 2000
 
 /** One-character text scans of a large repo cost the most and fill the result cap with noise. */
 export function isTextSearchQuery(query: string): boolean {
   return query.trim().length >= TEXT_SEARCH_MIN_QUERY_LENGTH
 }
-
-export function getTextSearchTimeoutMessage(): string {
-  return translate('fileSearch.textTimedOut', 'Search timed out')
-}
-
-export function getTextSearchTooLongMessage(field: RuntimeFileSearchRejectedField): string {
-  switch (field) {
-    case 'includePattern':
-      return translate('fileSearch.includePatternTooLong', 'Include pattern is too long')
-    case 'excludePattern':
-      return translate('fileSearch.excludePatternTooLong', 'Exclude pattern is too long')
-    case 'query':
-      return translate('fileSearch.textTooLong', 'Search text is too long')
-  }
-}
-
-type UpdateSearchState = (updates: {
-  query?: string
-  error?: FileSearchError | null
-  loading?: boolean
-  results?: SearchResult | null
-  resultOwner?: FileSearchResultOwner | null
-}) => void
 
 type ExecuteSearchOptions = {
   /** Seeded searches (search selection, Find in Folder) are explicit, so they run at any length. */
@@ -233,69 +201,17 @@ export function useFileSearchRunner({
           getExecutionHostIdForWorktree(useAppStore.getState(), activeWorktreeId) ===
             executionHostId
         await runWithFinally(
-          async () => {
-            try {
-              const connectionId = getConnectionId(activeWorktreeId) ?? undefined
-              const dispatchRejectedField = getRuntimeFileSearchRejectedField({
-                query,
-                includePattern: activeSearchState?.includePattern || undefined,
-                excludePattern: activeSearchState?.excludePattern || undefined
-              })
-              if (dispatchRejectedField) {
-                if (canPublish()) {
-                  updateActiveSearchState({
-                    error: {
-                      kind: 'input-limit',
-                      message: getTextSearchTooLongMessage(dispatchRejectedField)
-                    },
-                    results: null,
-                    resultOwner: null
-                  })
-                }
-                return
-              }
-              const results = await searchRuntimeFiles(
-                {
-                  target: runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
-                  worktreeId: activeWorktreeId,
-                  worktreePath,
-                  connectionId
-                },
-                {
-                  query,
-                  rootPath: worktreePath,
-                  caseSensitive: activeSearchState?.caseSensitive ?? false,
-                  wholeWord: activeSearchState?.wholeWord ?? false,
-                  useRegex: activeSearchState?.useRegex ?? false,
-                  includePattern: activeSearchState?.includePattern || undefined,
-                  excludePattern: activeSearchState?.excludePattern || undefined,
-                  maxResults: SEARCH_MAX_RESULTS
-                },
-                controller.signal
-              )
-              if (canPublish()) {
-                updateActiveSearchState({ results, resultOwner })
-              }
-            } catch (err) {
-              if (controller.signal.aborted) {
-                return
-              }
-              const timedOut = err instanceof RuntimeRpcDeadlineError
-              if (!timedOut) {
-                console.error('Search failed:', err)
-              }
-              if (canPublish()) {
-                updateActiveSearchState({
-                  results: null,
-                  error: timedOut
-                    ? { kind: 'deadline', message: getTextSearchTimeoutMessage() }
-                    : (readIpcErrorDetail(err) ??
-                      translate('fileSearch.failed', 'Search failed. Try again.')),
-                  resultOwner
-                })
-              }
-            }
-          },
+          () =>
+            runFileSearchRuntimeRequest({
+              activeWorktreeId,
+              worktreePath,
+              runtimeEnvironmentId,
+              resultOwner,
+              snapshot,
+              signal: controller.signal,
+              canPublish,
+              updateActiveSearchState
+            }),
           () => {
             if (searchControllerRef.current === controller) {
               searchControllerRef.current = null

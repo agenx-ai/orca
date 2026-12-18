@@ -40,14 +40,14 @@ export async function downloadRemoteFile(
 export async function copyFileToOsClipboard(
   node: TreeNode,
   connectionId?: string | null
-): Promise<void> {
+): Promise<{ ok: boolean; sequenceNumber?: number }> {
   const failureMessage = translate(
     'auto.components.right.sidebar.FileExplorerRow.b234ab25b4',
     'Could not copy the file to the clipboard'
   )
   if (!shouldShowCopyFileAction(node, connectionId)) {
     toast.error(failureMessage)
-    return
+    return { ok: false }
   }
   const stagingFailureMessage = translate(
     'auto.components.right.sidebar.FileExplorerRow.clipboardStagingUnavailable',
@@ -59,8 +59,13 @@ export async function copyFileToOsClipboard(
     )
     if (!result.ok) {
       toast.error(result.reason === 'staging-unavailable' ? stagingFailureMessage : failureMessage)
+      return { ok: false }
     }
+    return result.sequenceNumber !== undefined
+      ? { ok: true, sequenceNumber: result.sequenceNumber }
+      : { ok: true }
   } catch (error) {
     toast.error(extractIpcErrorMessage(error, failureMessage))
+    return { ok: false }
   }
 }

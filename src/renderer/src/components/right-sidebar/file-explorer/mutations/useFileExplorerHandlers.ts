@@ -2,17 +2,23 @@ import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { useCallback } from 'react'
 import type React from 'react'
 import type { RefObject } from 'react'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { toast } from 'sonner'
+import type { EditorOpenTargetOptions } from '@/store/slices/editor/types/open-file'
 import type { TreeNode } from '../tree/file-explorer-types'
 import { FILE_EXPLORER_DRAGGABLE_SELECTOR } from './file-explorer-drag-scroll-marker'
+import { compareFileExplorerNodes } from './file-explorer-file-comparison'
 import { translate } from '@/i18n/i18n'
 import {
   getFileExplorerOwnerUnresolvedMessage,
   requireMatchingFileExplorerOperationRoute
 } from '../navigation/file-explorer-operation-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+import {
+  fileExplorerNodeTabRelativePath,
+  probeFileExplorerSymlinkTarget
+} from '../tree/file-explorer-directory-listing'
 
 type UseFileExplorerHandlersParams = {
   activeWorktreeId: string | null
@@ -31,6 +37,9 @@ type UseFileExplorerHandlersParams = {
       preview?: boolean
       suppressActiveRuntimeFallback?: boolean
       focusEditor?: boolean
+      placementWorkspaceId?: string
+      targetGroupId?: string
+      executionHostId?: ExecutionHostId
     }
   ) => void
   makePreviewFilePermanent: (filePath: string) => void
@@ -50,11 +59,59 @@ type UseFileExplorerHandlersParams = {
 type UseFileExplorerHandlersReturn = {
   handleClick: (node: TreeNode) => void
   handleDoubleClick: (node: TreeNode) => void
+  handleCompareSelected: (files: readonly [TreeNode, TreeNode]) => void
   handleWheelCapture: (e: React.WheelEvent<HTMLDivElement>) => void
 }
 
 type OpenFileParams = Parameters<UseFileExplorerHandlersParams['openFile']>[0]
 type OpenFileOptions = Parameters<UseFileExplorerHandlersParams['openFile']>[1]
+
+export function openFileExplorerTreeNode(args: {
+  node: TreeNode
+  worktreeId: string
+  escapesWorktree?: boolean
+  executionHostId?: ExecutionHostId
+  openFile: (params: OpenFileParams, options?: OpenFileOptions) => void
+  openOptions?: Pick<
+    EditorOpenTargetOptions,
+    'placementWorkspaceId' | 'targetGroupId' | 'executionHostId'
+  >
+}): boolean {
+  const { node, worktreeId, escapesWorktree = false, executionHostId, openFile, openOptions } = args
+  let fileRuntimeEnvironmentId: string | null
+  try {
+    const route = requireMatchingFileExplorerOperationRoute(
+      worktreeId,
+      node.operationOwner,
+      executionHostId
+    )
+    fileRuntimeEnvironmentId = runtimeTargetEnvironmentId(route.target)
+  } catch {
+    toast.error(getFileExplorerOwnerUnresolvedMessage())
+    return false
+  }
+  openFile(
+    {
+      filePath: node.path,
+      // Outside-project links use user-named absolute paths so reopening after restart preserves authorization.
+      relativePath: escapesWorktree ? node.path : fileExplorerNodeTabRelativePath(node),
+      worktreeId,
+      runtimeEnvironmentId: fileRuntimeEnvironmentId ?? undefined,
+      ...(fileExplorerOwnerReadOnly(node.operationOwner) ? { readOnly: true } : {}),
+      language: detectLanguage(node.name),
+      mode: 'edit'
+    },
+    {
+      ...openOptions,
+      preview: true,
+      // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
+      focusEditor: true,
+      // Suppress runtime fallback for explicit local opens.
+      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null
+    }
+  )
+  return true
+}
 
 export async function activateFileExplorerNode(args: {
   node: TreeNode
@@ -90,66 +147,35 @@ export async function activateFileExplorerNode(args: {
     toggleDir(activeWorktreeId, node.path)
     return
   }
-  let escapesWorktree = false
-  if (node.isSymlink) {
-    // Resolve symlinks only on explicit activation because targets may be protected by macOS TCC.
-    let target: { isDirectory: boolean; escapesWorktree?: boolean } | null = null
-    try {
-      target = await statPath(node.path)
-    } catch {
-      // Let the editor report unresolved target errors instead of dead-ending the click.
-    }
-    escapesWorktree = target?.escapesWorktree === true
-    if (target?.isDirectory) {
-      // A user's expand may start a stopped WSL distro.
-      const loadedAsDirectory = await loadDir(node.path, node.depth, {
-        force: true,
-        failOnError: true,
-        wakeWslDistro: true
-      })
-      if (loadedAsDirectory) {
-        markPathAsDirectory(node.path)
-        if (canToggleDirectories) {
-          toggleDir(activeWorktreeId, node.path)
-        }
-      } else {
-        toast.error(
-          translate(
-            'auto.components.right.sidebar.useFileExplorerHandlers.32cd9fd991',
-            'Cannot open symlink target'
-          )
-        )
+  const target = node.isSymlink ? await probeFileExplorerSymlinkTarget(node.path, statPath) : null
+  if (target?.isDirectory) {
+    // A user's expand may start a stopped WSL distro.
+    const loadedAsDirectory = await loadDir(node.path, node.depth, {
+      force: true,
+      failOnError: true,
+      wakeWslDistro: true
+    })
+    if (loadedAsDirectory) {
+      markPathAsDirectory(node.path)
+      if (canToggleDirectories) {
+        toggleDir(activeWorktreeId, node.path)
       }
-      return
+    } else {
+      toast.error(
+        translate(
+          'auto.components.right.sidebar.useFileExplorerHandlers.32cd9fd991',
+          'Cannot open symlink target'
+        )
+      )
     }
-  }
-  let fileRuntimeEnvironmentId: string | null
-  try {
-    const route = requireMatchingFileExplorerOperationRoute(activeWorktreeId, node.operationOwner)
-    fileRuntimeEnvironmentId = runtimeTargetEnvironmentId(route.target)
-  } catch {
-    toast.error(getFileExplorerOwnerUnresolvedMessage())
     return
   }
-  openFile(
-    {
-      filePath: node.path,
-      // Outside-project links use user-named absolute paths so reopening after restart preserves authorization.
-      relativePath: escapesWorktree ? node.path : fileExplorerNodeTabRelativePath(node),
-      worktreeId: activeWorktreeId,
-      runtimeEnvironmentId: fileRuntimeEnvironmentId ?? undefined,
-      ...(fileExplorerOwnerReadOnly(node.operationOwner) ? { readOnly: true } : {}),
-      language: detectLanguage(node.name),
-      mode: 'edit'
-    },
-    {
-      preview: true,
-      // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
-      focusEditor: true,
-      // Suppress runtime fallback for explicit local opens.
-      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null
-    }
-  )
+  openFileExplorerTreeNode({
+    node,
+    worktreeId: activeWorktreeId,
+    escapesWorktree: target?.escapesWorktree === true,
+    openFile
+  })
 }
 
 export function useFileExplorerHandlers({
@@ -203,6 +229,20 @@ export function useFileExplorerHandlers({
     [activeWorktreeId, makePreviewFilePermanent]
   )
 
+  const handleCompareSelected = useCallback(
+    (files: readonly [TreeNode, TreeNode]) => {
+      if (activeWorktreeId) {
+        void compareFileExplorerNodes({
+          files,
+          worktreeId: activeWorktreeId,
+          statPath,
+          markPathAsDirectory
+        })
+      }
+    },
+    [activeWorktreeId, statPath, markPathAsDirectory]
+  )
+
   const handleWheelCapture = useCallback(
     (e: React.WheelEvent<HTMLDivElement>) => {
       const container = scrollRef.current
@@ -222,5 +262,5 @@ export function useFileExplorerHandlers({
     [scrollRef]
   )
 
-  return { handleClick, handleDoubleClick, handleWheelCapture }
+  return { handleClick, handleDoubleClick, handleCompareSelected, handleWheelCapture }
 }

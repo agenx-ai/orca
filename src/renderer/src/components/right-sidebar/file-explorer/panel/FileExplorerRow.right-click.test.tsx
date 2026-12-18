@@ -2,6 +2,7 @@
 import React, { useMemo } from 'react'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store/index'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { TreeNode } from '../tree/file-explorer-types'
@@ -52,49 +53,57 @@ function ExplorerRowsHarness({
   const selection = useFileExplorerSelection(rowProjection, isMac, 'local')
 
   return (
-    <div>
-      <output aria-label="Selected paths">{[...selection.selectedPaths].join(',')}</output>
-      {NODES.map((node) => (
-        <FileExplorerRow
-          key={node.path}
-          node={node}
-          isExpanded={false}
-          isLoading={false}
-          isSelected={selection.selectedPaths.has(node.path)}
-          isFlashing={false}
-          selectedPaths={selection.selectedPaths}
-          nodeStatus={null}
-          statusColor={null}
-          isIgnored={false}
-          deleteShortcutLabel=""
-          canOpenInOrcaBrowser={false}
-          canCollapseFolderSubtree={false}
-          targetDir="/repo"
-          targetDepth={0}
-          selectionSize={selection.selectedPaths.has(node.path) ? selection.selectedPaths.size : 1}
-          onClick={(event) => selection.selectRowWithModifiers(node, event, onOpenNode)}
-          onDoubleClick={() => onPinNode?.(node)}
-          onViewFile={() => onOpenNode(node)}
-          onContextMenuSelect={() => selection.preserveSelectionForContextMenu(node)}
-          onCopyPaths={(kind) => onCopyPaths?.(node, kind, [...selection.selectedPaths])}
-          onStartNew={noop}
-          onStartRename={noop}
-          onDuplicate={noop}
-          onAddFolderAsProject={noop}
-          canAddAsProject={false}
-          onOpenInTerminal={noop}
-          onRequestDelete={noop}
-          onCollapseFolderSubtree={noop}
-          onFindInFolder={noop}
-          onMoveDrop={noop}
-          onDragTargetChange={noop}
-          onDragSourceChange={noop}
-          onDragExpandDir={noop}
-          onNativeDragTargetChange={noop}
-          onNativeDragExpandDir={noop}
-        />
-      ))}
-    </div>
+    <TooltipProvider>
+      <div>
+        <output aria-label="Selected paths">{[...selection.selectedPaths].join(',')}</output>
+        {NODES.map((node) => (
+          <FileExplorerRow
+            key={node.path}
+            node={node}
+            isExpanded={false}
+            isLoading={false}
+            isSelected={selection.selectedPaths.has(node.path)}
+            isFlashing={false}
+            selectedPaths={selection.selectedPaths}
+            nodeStatus={null}
+            statusColor={null}
+            isIgnored={false}
+            deleteShortcutLabel=""
+            canOpenInOrcaBrowser={false}
+            canCollapseFolderSubtree={false}
+            targetDir="/repo"
+            targetDepth={0}
+            selectionSize={
+              selection.selectedPaths.has(node.path) ? selection.selectedPaths.size : 1
+            }
+            onClick={(event) => selection.selectRowWithModifiers(node, event, onOpenNode)}
+            onDoubleClick={() => onPinNode?.(node)}
+            onViewFile={() => onOpenNode(node)}
+            onContextMenuSelect={() => selection.preserveSelectionForContextMenu(node)}
+            onCopyPaths={(kind) => onCopyPaths?.(node, kind, [...selection.selectedPaths])}
+            onCut={noop}
+            onCopy={noop}
+            onPaste={noop}
+            canPaste={false}
+            onStartNew={noop}
+            onStartRename={noop}
+            onDuplicate={noop}
+            onAddFolderAsProject={noop}
+            canAddAsProject={() => false}
+            onOpenInTerminal={noop}
+            onRequestDelete={noop}
+            onCollapseFolderSubtree={noop}
+            onFindInFolder={noop}
+            onMoveDrop={noop}
+            onDragTargetChange={noop}
+            onDragSourceChange={noop}
+            onDragExpandDir={noop}
+            onNativeDragTargetChange={noop}
+            onNativeDragExpandDir={noop}
+          />
+        ))}
+      </div>
+    </TooltipProvider>
   )
 }
 
@@ -153,6 +162,35 @@ describe('FileExplorerRow right-click and macOS Ctrl+click', () => {
     fireEvent.click(alphaRow, { button: 0, ctrlKey: true })
     expect(onOpenNode).not.toHaveBeenCalled()
     expect(screen.getByLabelText('Selected paths').textContent).toBe('/repo/beta.ts,/repo/alpha.ts')
+  })
+
+  it('displays rebound cut, copy, and paste shortcuts in the row context menu', async () => {
+    setUserAgent('Mozilla/5.0 (X11; Linux x86_64)')
+    useAppStore.setState({
+      keybindings: {
+        'fileExplorer.cut': ['Mod+Alt+X'],
+        'fileExplorer.copy': ['Mod+Alt+C'],
+        'fileExplorer.paste': ['Mod+Alt+V']
+      }
+    })
+    render(<ExplorerRowsHarness isMac={false} onOpenNode={noop} />)
+    const betaRow = screen.getByRole('button', { name: 'beta.ts' })
+
+    fireEvent.contextMenu(betaRow, { button: 2, clientX: 16, clientY: 16 })
+    const menu = await screen.findByRole('menu')
+    const items = Array.from(menu.querySelectorAll('[role="menuitem"]'))
+    const textFor = (label: string): string => {
+      const item = items.find((entry) => (entry.textContent ?? '').includes(label))
+      if (!item) {
+        throw new Error(`missing ${label} menu item`)
+      }
+      return item.textContent ?? ''
+    }
+    expect(textFor('Cut')).toContain('Ctrl+Alt+X')
+    expect(textFor('Copy')).toContain('Ctrl+Alt+C')
+    expect(textFor('Paste')).toContain('Ctrl+Alt+V')
+    expect(textFor('Cut')).not.toContain('Ctrl+X')
+    expect(textFor('Copy')).not.toContain('Ctrl+C')
   })
 
   it('ignores the trailing click when Control is released before mouse-up on macOS', async () => {

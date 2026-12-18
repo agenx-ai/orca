@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { defaultRangeExtractor, type Range } from '@tanstack/react-virtual'
 import { useSidebarRowsVirtualizer } from '@/components/sidebar/worktree-list/viewport/use-virtualizer'
 import { useAppStore } from '@/store/index'
+import { SearchReplacePreviewDialog } from '../content-search/SearchReplacePreviewDialog'
 import type { NameMatchRowActions } from './use-name-match-row-actions'
 import type { CombinedSearchRow } from './combined-search-rows'
 import type { CombinedSearchResultsState } from './combined-search-types'
@@ -29,6 +30,7 @@ function getRowHeight(row: CombinedSearchRow | undefined, index: number): number
 
 /** One virtualized list for name and text results so ↑/↓ and scrolling cross both sections. */
 export function CombinedSearchResults({
+  replace,
   model,
   activeIndex,
   listboxId,
@@ -118,6 +120,7 @@ export function CombinedSearchResults({
               >
                 <CombinedSearchRowView
                   row={row}
+                  replace={row.type === 'name' ? undefined : replace}
                   index={item.index}
                   active={item.index === activeIndex}
                   onActivate={activate}
@@ -133,6 +136,7 @@ export function CombinedSearchResults({
           })}
         </div>
       </div>
+      {replace ? <SearchReplacePreviewDialog {...replace.preview} /> : null}
       <TextSearchAnnouncer
         announcement={announcement}
         revision={announcementRevision}
