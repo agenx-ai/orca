@@ -15925,7 +15925,8 @@
             "31b4c3195d": "更多文件管理器操作",
             "d95e30fe28": "刷新文件管理器",
             "6026b16950": "全部折叠",
-            "openInApp": "在 {{app}} 中打开"
+            "openInApp": "在 {{app}} 中打开",
+            "locateActiveFile": "定位当前文件"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "此工作区中没有文件",

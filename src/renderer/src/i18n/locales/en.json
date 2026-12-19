@@ -17123,7 +17123,8 @@
             "31b4c3195d": "More Explorer Actions",
             "d95e30fe28": "Refresh Explorer",
             "6026b16950": "Collapse All",
-            "openInApp": "Open in {{app}}"
+            "openInApp": "Open in {{app}}",
+            "locateActiveFile": "Locate Current File"
           },
           "FileExplorerTreeStatus": {
             "ce03835e1f": "No files in this workspace",

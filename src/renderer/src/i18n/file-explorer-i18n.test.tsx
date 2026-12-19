@@ -223,11 +223,14 @@ describe('file explorer, search, replace and result counts', () => {
             searchOpen={false}
             hasActiveSearchFilters={false}
             onToggleSearch={vi.fn()}
+            canLocateActiveFile
+            onLocateActiveFile={vi.fn()}
           />
         </TooltipProvider>
       </TranslationScopeProvider>
     )
     expect(screen.getByRole('button', { name: 'Search files' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Locate Current File' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Collapse All' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Refresh Explorer' })).toBeTruthy()
     const more = screen.getByRole('button', { name: 'More Explorer Actions' })
@@ -241,6 +244,7 @@ describe('file explorer, search, replace and result counts', () => {
       await setRendererUiLanguage('zh')
     })
     expect(screen.getByRole('button', { name: '搜索文件' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: '定位当前文件' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '全部折叠' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '刷新文件管理器' })).toBeTruthy()
     expect(screen.getByRole('button', { name: '更多文件管理器操作' })).toBeTruthy()

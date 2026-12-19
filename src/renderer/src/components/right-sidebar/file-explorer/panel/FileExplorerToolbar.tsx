@@ -1,5 +1,5 @@
 import React from 'react'
-import { Ellipsis, ListCollapse, Loader2, RefreshCw, Search } from 'lucide-react'
+import { Crosshair, Ellipsis, ListCollapse, Loader2, RefreshCw, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -15,6 +15,9 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { cn } from '@/lib/class-names'
+import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { resolveLocatableActiveFile } from './locate-active-file'
 
 type FileExplorerToolbarProps = {
   repoName: string
@@ -44,6 +47,35 @@ type FileExplorerToolbarProps = {
   searchRegionId?: string
   searchToggleRef?: React.Ref<HTMLButtonElement>
   onToggleSearch: () => void
+  canLocateActiveFile: boolean
+  onLocateActiveFile: () => void
+}
+
+/** Props the explorer toolbar uses to locate the active editor file in the active worktree. */
+export function useLocateActiveFileProps(
+  activeFileId: string | null,
+  activeWorktreeId: string | null,
+  worktreePath: string | null
+): { canLocateActiveFile: boolean; onLocateActiveFile: () => void } {
+  const openFiles = useAppStoreKey('openFiles')
+  const locatableActiveFile = React.useMemo(
+    () =>
+      resolveLocatableActiveFile({
+        activeFileId,
+        activeWorktreeId,
+        worktreePath,
+        openFiles
+      }),
+    [activeFileId, activeWorktreeId, worktreePath, openFiles]
+  )
+  const canLocateActiveFile = locatableActiveFile !== null
+  const onLocateActiveFile = React.useCallback(() => {
+    if (!activeWorktreeId || !locatableActiveFile) {
+      return
+    }
+    useAppStore.getState().revealInExplorer(activeWorktreeId, locatableActiveFile.filePath)
+  }, [activeWorktreeId, locatableActiveFile])
+  return { canLocateActiveFile, onLocateActiveFile }
 }
 
 function formatOpenInAppLabel(appName: string): string {
@@ -77,7 +109,9 @@ export function FileExplorerToolbar({
   hasActiveSearchFilters,
   searchRegionId,
   searchToggleRef,
-  onToggleSearch
+  onToggleSearch,
+  canLocateActiveFile,
+  onLocateActiveFile
 }: FileExplorerToolbarProps): React.JSX.Element {
   const t = useTranslate()
   const toggleDotfilesShortcut = useOptionalShortcutLabel('fileExplorer.toggleDotfiles')
@@ -87,6 +121,10 @@ export function FileExplorerToolbar({
     (label, index, all): label is string => Boolean(label) && all.indexOf(label) === index
   )
   const searchLabel = t('auto.components.right.sidebar.SearchQueryRow.queryLabel', 'Search files')
+  const locateActiveFileLabel = t(
+    'auto.components.right.sidebar.FileExplorerToolbar.locateActiveFile',
+    'Locate Current File'
+  )
   return (
     <div data-explorer-toolbar="" className="flex h-7 min-h-7 items-center gap-1.5 px-2">
       <span
@@ -119,6 +157,34 @@ export function FileExplorerToolbar({
           {searchShortcuts.length > 0
             ? `${searchLabel} (${searchShortcuts.join(' / ')})`
             : searchLabel}
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            data-explorer-locate-active-file=""
+            className={cn(
+              'text-muted-foreground hover:text-foreground',
+              !canLocateActiveFile && 'cursor-not-allowed opacity-50'
+            )}
+            aria-label={locateActiveFileLabel}
+            aria-disabled={!canLocateActiveFile}
+            onClick={(event) => {
+              if (!canLocateActiveFile) {
+                event.preventDefault()
+                return
+              }
+              onLocateActiveFile()
+            }}
+          >
+            <Crosshair className="size-3" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={4}>
+          {locateActiveFileLabel}
         </TooltipContent>
       </Tooltip>
       <Tooltip>

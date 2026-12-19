@@ -25,7 +25,7 @@ import {
 } from '../navigation/file-explorer-reset'
 import { FileExplorerBackgroundMenu } from './FileExplorerBackgroundMenu'
 import { FileExplorerFilesTreePane } from '../tree/FileExplorerFilesTreePane'
-import { FileExplorerToolbar } from './FileExplorerToolbar'
+import { FileExplorerToolbar, useLocateActiveFileProps } from './FileExplorerToolbar'
 import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
 import {
   FileExplorerSearchPane,
@@ -212,6 +212,7 @@ function FileExplorerFiles(): React.JSX.Element {
     }
     collapseAllDirs(activeWorktreeId)
   }, [activeWorktreeId, collapseAllDirs, hasNameFilter])
+  const locateProps = useLocateActiveFileProps(activeFileId, activeWorktreeId, worktreePath)
   const handleToggleDotfiles = useCallback(() => {
     if (activeWorktreeId) {
       toggleShowDotfilesForWorktree(activeWorktreeId)
@@ -326,6 +327,7 @@ function FileExplorerFiles(): React.JSX.Element {
           searchRegionId={searchRegionId}
           searchToggleRef={searchToggleRef}
           onToggleSearch={toggleSearch}
+          {...locateProps}
         />
         {activeWorktree?.isSparse && (
           <FileExplorerScopeNotice
