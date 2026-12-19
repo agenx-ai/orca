@@ -30,6 +30,7 @@ export type WslMoveUiRoutingState = Pick<
   | 'showDotfilesByWorktree'
   | 'notificationsMutedByWorktree'
   | 'gitGraphFiltersByWorktree'
+  | 'rightSidebarTabByWorktree'
   | 'explorerDisplayRootByWorktree'
   | 'workspaceCleanup'
   | 'manualRepoOrder'
@@ -80,6 +81,15 @@ export function rewriteWslMoveUiRouting(
   )
   if (graphFilters) {
     updates.gitGraphFiltersByWorktree = graphFilters
+  }
+  const sidebarTabs = withHostKeys(
+    ui.rightSidebarTabByWorktree,
+    hostWorktreeKey,
+    (value) => value,
+    scope.inScope
+  )
+  if (sidebarTabs) {
+    updates.rightSidebarTabByWorktree = sidebarTabs
   }
   const roots = withHostKeys(
     ui.explorerDisplayRootByWorktree,

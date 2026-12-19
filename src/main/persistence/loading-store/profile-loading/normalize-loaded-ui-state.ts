@@ -17,6 +17,7 @@ import {
   normalizeNotificationsMutedByWorktree,
   normalizeRightSidebarExplorerView,
   normalizeRightSidebarTab,
+  normalizeRightSidebarTabByWorktree,
   normalizeShowDotfilesByWorktree,
   normalizeSortBy
 } from '../../applying-settings/ui-selection-normalization'
@@ -227,6 +228,9 @@ export function normalizeLoadedUiState(
     // The retired Appearance setting seeds chrome only without an explicit preference.
     rightSidebarOpen,
     rightSidebarTab: normalizeRightSidebarTab(parsed.ui?.rightSidebarTab),
+    rightSidebarTabByWorktree: normalizeRightSidebarTabByWorktree(
+      parsed.ui?.rightSidebarTabByWorktree
+    ),
     rightSidebarExplorerView,
     setupGuideSidebarDismissed,
     usagePercentageDisplayChangeNoticeDismissed,

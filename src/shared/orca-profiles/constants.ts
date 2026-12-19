@@ -133,6 +133,7 @@ export function getDefaultUIState(): PersistedUIState {
     rightSidebarOpen: true,
     rightSidebarTab: 'explorer',
     rightSidebarExplorerView: 'files',
+    rightSidebarTabByWorktree: {},
     rightSidebarWidth: 350,
     activityBarPosition: 'top',
     markdownTocPanelWidth: 240,

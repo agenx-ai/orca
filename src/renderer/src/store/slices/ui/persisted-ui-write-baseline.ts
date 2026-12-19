@@ -1,5 +1,8 @@
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import type {
+  ActiveRightSidebarTab,
+  ActivityBarPosition
+} from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
 
 /** Capture hydrated baseline and persist only locally changed fields: shared desktop/web/mobile UI snapshots otherwise overwrite peers’ disjoint updates (STA-5781). */
@@ -9,6 +12,7 @@ export type PersistedUIWriteBaseline = {
   sidebarOpen: boolean
   rightSidebarOpen: boolean
   rightSidebarTab: PersistedUIState['rightSidebarTab']
+  rightSidebarTabByWorktree: Record<string, ActiveRightSidebarTab>
   rightSidebarExplorerView: PersistedUIState['rightSidebarExplorerView']
   rightSidebarWidth: number
   activityBarOrder: string[]
@@ -46,6 +50,7 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   sidebarOpen: true,
   rightSidebarOpen: true,
   rightSidebarTab: true,
+  rightSidebarTabByWorktree: true,
   rightSidebarExplorerView: true,
   rightSidebarWidth: true,
   activityBarPosition: true,
@@ -171,6 +176,7 @@ function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: u
     field === 'explorerDisplayRootByWorktree' ||
     field === 'showDotfilesByWorktree' ||
     field === 'notificationsMutedByWorktree' ||
+    field === 'rightSidebarTabByWorktree' ||
     field === 'acknowledgedAgentsByPaneKey' ||
     field === 'activityClearedAtByPaneKey' ||
     field === 'manuallyUnreadTurnsByPaneKey'

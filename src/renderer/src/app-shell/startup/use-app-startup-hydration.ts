@@ -15,6 +15,7 @@ import { sweepRestoredCodexPanesForStaleAccounts } from '../../lib/agent-session
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
 import { collectWorktreeHydrationRepoIdsFromSession } from '../../lib/workspace/persistence/workspace-session-hydration-keys'
 import { hydratePersistedUIAfterStartupRead } from './startup-ui-hydration'
+import { savedRightSidebarTabForWorktree } from '../../store/slices/right-sidebar/right-sidebar-tab-by-worktree'
 import {
   logRendererStartupDiagnostic,
   timeRendererStartupStep,
@@ -160,7 +161,11 @@ export function useAppStartupHydration(onOnboardingLoaded: (state: OnboardingSta
             primeTerminalWebglForRestoredSession(sessionRead.session)
           }
           const restoreExplorer =
-            persistedUI.rightSidebarOpen && persistedUI.rightSidebarTab === 'explorer'
+            persistedUI.rightSidebarOpen &&
+            (savedRightSidebarTabForWorktree(
+              persistedUI.rightSidebarTabByWorktree,
+              sessionRead.session.activeWorktreeId
+            ) ?? persistedUI.rightSidebarTab) === 'explorer'
           if (!cancelled && restoreExplorer && sessionRead.session.activeWorktreeId) {
             FileExplorer.preload()
           }

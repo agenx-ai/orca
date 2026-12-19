@@ -5,6 +5,7 @@ import {
   clearPendingExpandedDirs,
   prunePendingExpandedDirsSubtree
 } from '@/components/right-sidebar/file-explorer/tree/file-explorer-expanded-persistence'
+import { withWorkspaceRightSidebarTabForWorktree } from '../../right-sidebar/right-sidebar-tab-by-worktree'
 
 export type PendingExplorerReveal = {
   worktreeId: string
@@ -94,22 +95,28 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
       }),
     pendingExplorerReveal: null,
     revealInExplorer: (worktreeId, filePath, inlineAction) =>
-      set((s) => ({
-        rightSidebarOpen: true,
-        rightSidebarTab: 'explorer',
-        rightSidebarExplorerView: 'files',
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-        rightSidebarExplorerViewByWorktree: {
-          ...s.rightSidebarExplorerViewByWorktree,
-          [worktreeId]: 'files'
-        },
-        pendingExplorerReveal: {
-          worktreeId,
-          filePath,
-          requestId: Date.now(),
-          ...(inlineAction ? { inlineAction } : {})
+      set((s) => {
+        const nextTabByWorktree = withWorkspaceRightSidebarTabForWorktree(s, worktreeId, 'explorer')
+        return {
+          rightSidebarOpen: true,
+          rightSidebarTab: 'explorer',
+          rightSidebarExplorerView: 'files',
+          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          ...(nextTabByWorktree !== s.rightSidebarTabByWorktree && nextTabByWorktree
+            ? { rightSidebarTabByWorktree: nextTabByWorktree }
+            : {}),
+          rightSidebarExplorerViewByWorktree: {
+            ...s.rightSidebarExplorerViewByWorktree,
+            [worktreeId]: 'files'
+          },
+          pendingExplorerReveal: {
+            worktreeId,
+            filePath,
+            requestId: Date.now(),
+            ...(inlineAction ? { inlineAction } : {})
+          }
         }
-      })),
+      }),
     clearPendingExplorerReveal: (expected) =>
       set((state) =>
         expected && state.pendingExplorerReveal !== expected

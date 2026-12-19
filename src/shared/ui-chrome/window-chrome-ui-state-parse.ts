@@ -10,6 +10,7 @@ import { isPluginPanelTabKey } from '../plugins/frames/plugin-tab-key'
 import { clampCombinedDiffFileTreeWidth } from '../source-control/diff/combined-diff-file-tree-width'
 import {
   STATIC_RIGHT_SIDEBAR_TABS,
+  type ActiveRightSidebarTab,
   type RightSidebarExplorerView,
   type RightSidebarTab
 } from './ui-chrome-types'
@@ -40,6 +41,32 @@ export function parseRightSidebarTab(value: unknown): RightSidebarTab | undefine
   }
   // Accept valid plugin panel keys so restored tabs do not fall back to Explorer.
   return isPluginPanelTabKey(value) ? value : undefined
+}
+
+/** Normalizes a persisted per-worktree right sidebar tab map, dropping invalid and bot-only tabs. */
+export function normalizeRightSidebarTabByWorktree(
+  value: unknown
+): Record<string, ActiveRightSidebarTab> {
+  if (!isPlainRecord(value)) {
+    return {}
+  }
+  const out: Record<string, ActiveRightSidebarTab> = {}
+  for (const [worktreeId, rawTab] of Object.entries(value)) {
+    if (
+      !worktreeId ||
+      worktreeId === '__proto__' ||
+      worktreeId === 'constructor' ||
+      worktreeId === 'prototype'
+    ) {
+      continue
+    }
+    const tab = parseRightSidebarTab(rawTab === 'search' ? 'explorer' : rawTab)
+    if (tab === undefined || tab === 'search' || tab.startsWith('bot-')) {
+      continue
+    }
+    out[worktreeId] = tab
+  }
+  return out
 }
 
 export function parseRightSidebarExplorerView(
@@ -113,6 +140,11 @@ export function parseWindowChromeUIState(raw: unknown): WindowChromeUIState | un
   const rightSidebarTab = parseRightSidebarTab(raw.rightSidebarTab)
   if (rightSidebarTab !== undefined) {
     out.rightSidebarTab = rightSidebarTab
+  }
+  if (isPlainRecord(raw.rightSidebarTabByWorktree)) {
+    out.rightSidebarTabByWorktree = normalizeRightSidebarTabByWorktree(
+      raw.rightSidebarTabByWorktree
+    )
   }
   const explorerView = parseRightSidebarExplorerView(raw.rightSidebarExplorerView, rightSidebarTab)
   if (explorerView !== undefined) {

@@ -9,6 +9,7 @@ export {
   MAX_RIGHT_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
   clampSidebarWidth,
+  normalizeRightSidebarTabByWorktree,
   parseRightSidebarExplorerView,
   parseRightSidebarTab,
   parseWindowChromeUIState
@@ -19,6 +20,7 @@ export const WINDOW_CHROME_LAYOUT_KEYS = [
   'rightSidebarOpen',
   'rightSidebarWidth',
   'rightSidebarTab',
+  'rightSidebarTabByWorktree',
   'rightSidebarExplorerView',
   'activityBarPosition',
   'sidebarOpen',
@@ -97,7 +99,8 @@ export function snapshotWindowChromeUIState(ui: PersistedUIState): WindowChromeU
     // Newly seeded secondary windows start unfolded so a collapsed section in main never hides their sidebar;
     // moved bots carry over their own row and chat fold entries on open/transfer.
     collapsedGroups: [],
-    botChatFolds: {}
+    botChatFolds: {},
+    rightSidebarTabByWorktree: { ...picked.rightSidebarTabByWorktree }
   }
 }
 
@@ -121,6 +124,9 @@ export function pickWindowChromeLayoutUIState(
   }
   if (parsed.rightSidebarTab !== undefined) {
     out.rightSidebarTab = parsed.rightSidebarTab
+  }
+  if (parsed.rightSidebarTabByWorktree !== undefined) {
+    out.rightSidebarTabByWorktree = { ...parsed.rightSidebarTabByWorktree }
   }
   if (parsed.rightSidebarExplorerView !== undefined) {
     out.rightSidebarExplorerView = parsed.rightSidebarExplorerView
@@ -183,6 +189,9 @@ export function cloneWindowChromeUIState(state: WindowChromeUIState): WindowChro
   }
   if (state.botChatFolds) {
     out.botChatFolds = { ...state.botChatFolds }
+  }
+  if (state.rightSidebarTabByWorktree) {
+    out.rightSidebarTabByWorktree = { ...state.rightSidebarTabByWorktree }
   }
   return out
 }

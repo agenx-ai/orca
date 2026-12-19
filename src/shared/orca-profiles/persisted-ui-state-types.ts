@@ -55,6 +55,8 @@ export type PersistedUIState = {
   rightSidebarOpen: boolean
   rightSidebarTab: RightSidebarTab
   rightSidebarExplorerView: RightSidebarExplorerView
+  /** Per-worktree right sidebar tab memory; bot-only tabs are never stored. */
+  rightSidebarTabByWorktree?: Record<string, RightSidebarTab>
   rightSidebarWidth: number
   /** Right sidebar activity-bar edge. Missing on older profiles, which stay at the top. */
   activityBarPosition?: ActivityBarPosition

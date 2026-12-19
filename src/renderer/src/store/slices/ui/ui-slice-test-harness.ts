@@ -19,6 +19,7 @@ export function createUIStore(): StoreApi<AppState> {
     markdownTocPanelWidth: 240,
     combinedDiffFileTreeWidth: 256,
     rightSidebarTab: 'explorer',
+    rightSidebarTabByWorktree: {},
     rightSidebarExplorerView: 'files',
     // Why: acknowledgeAgents clears the agent-completion marker the terminal slice owns.
     unreadAgentCompletionPanes: {},

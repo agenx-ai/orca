@@ -28,6 +28,28 @@ it("keeps a paired browser's UI zoom in the browser", async () => {
   expect(ui.getZoomLevel()).toBe(2)
 })
 
+it("keeps a paired browser's per-worktree sidebar tabs local", async () => {
+  const ui = createWebUiApi()
+  await ui.set({
+    rightSidebarTab: 'source-control',
+    rightSidebarTabByWorktree: { 'wt-a': 'source-control', 'wt-b': 'ports' }
+  })
+  expect(callRuntimeResult).toHaveBeenCalledWith(
+    'ui.set',
+    { rightSidebarTab: 'source-control' },
+    15_000
+  )
+
+  // An older host omits the field it does not know from ui.get.
+  callRuntimeResult.mockResolvedValue({ ui: { rightSidebarTab: 'explorer' } })
+  const state = await ui.get()
+  expect(state.rightSidebarTab).toBe('explorer')
+  expect(state.rightSidebarTabByWorktree).toEqual({
+    'wt-a': 'source-control',
+    'wt-b': 'ports'
+  })
+})
+
 it("reports a paired browser tab's focus changes as window activity", async () => {
   const ui = createWebUiApi()
   const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true)

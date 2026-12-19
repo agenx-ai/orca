@@ -36,6 +36,8 @@ export const PAIRING_LOCAL_UI_FIELDS = [
   'botsVisibleHostIds',
   'botChatFolds',
   'botItemActivityMarks',
+  // Per-worktree sidebar tab memory is per client; older hosts reject the unknown key on ui.set.
+  'rightSidebarTabByWorktree',
   'activityMarkSeeds',
   'agentsShowChildAgents',
   'agentsCompactMode',

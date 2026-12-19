@@ -20,6 +20,7 @@ import { makeStructuredChatTab } from '../../tabs/tab-group.test-fixture'
 import { makePersistedUI } from '../../ui/ui-slice-test-harness'
 import { makeWorktree } from '../worktree.test-fixture'
 import { purgeHydratedWorktrees } from './hydrated-worktree-purge'
+import { createWorktreePurgeOmitters } from '../teardown/worktree-purge-omitters'
 import type { WorktreeRefreshResult } from './worktree-refresh-result'
 
 describe('purgeHydratedWorktrees', () => {
@@ -161,6 +162,29 @@ describe('purgeHydratedWorktrees', () => {
     purgeHydratedWorktrees(setSpy, store.getState, results)
     expect(setSpy).not.toHaveBeenCalled()
   })
+})
+
+it('prunes bot-only tabs from the right sidebar tab map', () => {
+  const live = 'repoA::/a/live'
+  const doomed = 'repoA::/a/doomed'
+  const state = {
+    rightSidebarTabByWorktree: {
+      [doomed]: 'explorer',
+      [live]: 'source-control',
+      'folder:bots': 'bot-activity',
+      'folder:other': 'bot-connectors'
+    }
+  } as unknown as AppState
+  const omitters = createWorktreePurgeOmitters(state, new Set([doomed]), {
+    doomedTabIds: new Set(),
+    doomedChatPaneKeys: new Set(),
+    doomedPtyIds: new Set(),
+    doomedBrowserWorkspaceIds: new Set(),
+    doomedPageIds: new Set(),
+    removedFileIds: new Set()
+  })
+
+  expect(omitters.pruneRightSidebarTabByWorktree()).toEqual({ [live]: 'source-control' })
 })
 
 it.each([

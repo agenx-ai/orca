@@ -165,6 +165,7 @@ export function keepDestinationLineage(
     ui?.gitGraphFiltersByWorktree,
     ui?.showDotfilesByWorktree,
     ui?.notificationsMutedByWorktree,
+    ui?.rightSidebarTabByWorktree,
     ...Object.values(state.mobileClientTabSelectionsByDeviceId ?? {})
   ]
   if (newWorktreeId in state.worktreeLineageById) {

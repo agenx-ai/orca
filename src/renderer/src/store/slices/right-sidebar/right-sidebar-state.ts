@@ -5,6 +5,10 @@ import type {
   RightSidebarExplorerView
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { defaultFileSearchState } from '../editor/search/file-search-state'
+import {
+  savedRightSidebarTabForWorktree,
+  withWorkspaceRightSidebarTabForWorktree
+} from './right-sidebar-tab-by-worktree'
 
 // Why: never reset or reused, so a scan admitted before any seed can always tell it is stale,
 // even after the seed is consumed or the workspace's search state is purged and recreated.
@@ -40,6 +44,7 @@ export type RightSidebarState = {
   setRightSidebarOpen: (open: boolean) => void
   setRightSidebarWidth: (width: number) => void
   setRightSidebarTab: (tab: ActiveRightSidebarTab, options?: { focusVaultSearch?: boolean }) => void
+  restoreRightSidebarTabForActiveWorktree: () => void
   showRightSidebarFiles: () => void
   showRightSidebarSearch: (payload?: {
     query?: string | null
@@ -76,22 +81,38 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     setRightSidebarOpen: (open) => set({ rightSidebarOpen: open }),
     setRightSidebarWidth: (width) => set({ rightSidebarWidth: width }),
     setRightSidebarTab: (tab, options) =>
-      set((s) => ({
-        rightSidebarTab: tab,
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-        rightSidebarRouteFocusesVaultSearch: tab === 'vault' && options?.focusVaultSearch === true,
-        ...(tab === 'explorer' ? { rightSidebarExplorerView: 'files' as const } : {})
-      })),
+      set((s) => {
+        // On a bot page the tab is the bot panel's, not the workspace's.
+        const nextTabByWorktree = withWorkspaceRightSidebarTabForWorktree(
+          s,
+          s.activeWorktreeId,
+          tab
+        )
+        return {
+          rightSidebarTab: tab,
+          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          rightSidebarRouteFocusesVaultSearch:
+            tab === 'vault' && options?.focusVaultSearch === true,
+          ...(tab === 'explorer' ? { rightSidebarExplorerView: 'files' as const } : {}),
+          ...(nextTabByWorktree !== s.rightSidebarTabByWorktree && nextTabByWorktree
+            ? { rightSidebarTabByWorktree: nextTabByWorktree }
+            : {})
+        }
+      }),
     showRightSidebarFiles: () =>
       set((s) => {
         const id = s.activeWorktreeId
         const search = id ? s.fileSearchStateByWorktree[id] : undefined
         const revision = ++lastFileSearchRevision
+        const nextTabByWorktree = withWorkspaceRightSidebarTabForWorktree(s, id, 'explorer')
         return {
           rightSidebarOpen: true,
           rightSidebarTab: 'explorer',
           rightSidebarExplorerView: 'files',
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          ...(nextTabByWorktree !== s.rightSidebarTabByWorktree && nextTabByWorktree
+            ? { rightSidebarTabByWorktree: nextTabByWorktree }
+            : {}),
           ...(id && {
             rightSidebarExplorerViewByWorktree: {
               ...s.rightSidebarExplorerViewByWorktree,
@@ -124,11 +145,19 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
       }),
     showRightSidebarSearch: (payload) =>
       set((s) => {
+        const nextTabByWorktree = withWorkspaceRightSidebarTabForWorktree(
+          s,
+          s.activeWorktreeId,
+          'explorer'
+        )
         const next = {
           rightSidebarOpen: true,
           rightSidebarTab: 'explorer' as const,
           rightSidebarExplorerView: 'files' as const,
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          ...(nextTabByWorktree !== s.rightSidebarTabByWorktree && nextTabByWorktree
+            ? { rightSidebarTabByWorktree: nextTabByWorktree }
+            : {}),
           ...(s.activeWorktreeId
             ? {
                 rightSidebarExplorerViewByWorktree: {
@@ -190,13 +219,36 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
       }),
     // Settings sends the user here; the panel owns scope, so this asks rather than writes.
     showAiVaultSearch: () =>
-      set((s) => ({
-        rightSidebarOpen: true,
-        rightSidebarTab: 'vault' as const,
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-        aiVaultSearchFocusRequested: true
-      })),
+      set((s) => {
+        const nextTabByWorktree = withWorkspaceRightSidebarTabForWorktree(
+          s,
+          s.activeWorktreeId,
+          'vault'
+        )
+        return {
+          rightSidebarOpen: true,
+          rightSidebarTab: 'vault' as const,
+          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          aiVaultSearchFocusRequested: true,
+          ...(nextTabByWorktree !== s.rightSidebarTabByWorktree && nextTabByWorktree
+            ? { rightSidebarTabByWorktree: nextTabByWorktree }
+            : {})
+        }
+      }),
     clearAiVaultSearchFocusRequest: () => set({ aiVaultSearchFocusRequested: false }),
+    restoreRightSidebarTabForActiveWorktree: () =>
+      set((s) => {
+        if (s.rightSidebarTabBeforeBots !== null) {
+          return {}
+        }
+        const savedTab = savedRightSidebarTabForWorktree(
+          s.rightSidebarTabByWorktree,
+          s.activeWorktreeId
+        )
+        return savedTab !== undefined && savedTab !== s.rightSidebarTab
+          ? { rightSidebarTab: savedTab }
+          : {}
+      }),
     setRightSidebarEffectiveTab: (tab) =>
       set((s) => (s.rightSidebarEffectiveTab === tab ? {} : { rightSidebarEffectiveTab: tab })),
     setActivityBarPosition: (position) => set({ activityBarPosition: position })

@@ -247,6 +247,11 @@ describe('multi-window per-window UI state isolation and restore', () => {
     { key: 'rightSidebarOpen', initialValue: true, nextValue: false },
     { key: 'rightSidebarWidth', initialValue: 350, nextValue: 460 },
     { key: 'rightSidebarTab', initialValue: 'explorer', nextValue: 'source-control' },
+    {
+      key: 'rightSidebarTabByWorktree',
+      initialValue: {},
+      nextValue: { 'repo-a::/repo-a/a': 'source-control' }
+    },
     { key: 'rightSidebarExplorerView', initialValue: 'files', nextValue: 'search' },
     { key: 'activityBarPosition', initialValue: 'top', nextValue: 'side' },
     { key: 'sidebarOpen', initialValue: true, nextValue: false },
@@ -565,6 +570,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
       rightSidebarOpen: true,
       rightSidebarWidth: 480,
       rightSidebarTab: 'source-control',
+      rightSidebarTabByWorktree: { 'wt-persist': 'ports' },
       sidebarOpen: false,
       sidebarWidth: 360,
       activityBarPosition: 'side',
@@ -644,6 +650,7 @@ describe('multi-window per-window UI state isolation and restore', () => {
     expect(projAUI.rightSidebarOpen).toBe(true)
     expect(projAUI.rightSidebarWidth).toBe(480)
     expect(projAUI.rightSidebarTab).toBe('source-control')
+    expect(projAUI.rightSidebarTabByWorktree).toEqual({ 'wt-persist': 'ports' })
     expect(projAUI.sidebarOpen).toBe(false)
     expect(projAUI.sidebarWidth).toBe(360)
     expect(projAUI.activityBarPosition).toBe('side')

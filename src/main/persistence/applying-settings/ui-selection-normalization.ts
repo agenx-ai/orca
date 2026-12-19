@@ -1,6 +1,7 @@
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultUIState } from '../../../shared/orca-profiles/constants'
 import {
+  normalizeRightSidebarTabByWorktree as normalizeRightSidebarTabByWorktreeValue,
   parseRightSidebarExplorerView,
   parseRightSidebarTab
 } from '../../../shared/ui-chrome/window-chrome-ui-state'
@@ -75,6 +76,13 @@ export function normalizeProjectOrderBy(
 
 export function normalizeRightSidebarTab(tab: unknown): PersistedState['ui']['rightSidebarTab'] {
   return parseRightSidebarTab(tab) ?? getDefaultUIState().rightSidebarTab
+}
+
+/** Normalizes the persisted per-worktree right sidebar tab map. */
+export function normalizeRightSidebarTabByWorktree(
+  value: unknown
+): NonNullable<PersistedState['ui']['rightSidebarTabByWorktree']> {
+  return normalizeRightSidebarTabByWorktreeValue(value)
 }
 
 export function normalizeRightSidebarExplorerView(
