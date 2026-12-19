@@ -47,11 +47,13 @@ describe('releaseAssetPolicyDownloadUrl', () => {
 })
 
 describe('release asset channels for fork versions', () => {
-  it('maps fork prerelease versions to next and plain versions to stable', () => {
-    expect(releaseAssetPolicyChannelForAppVersion('1.4.284-folder.1')).toBe('next')
+  it('maps fork folder releases and plain versions to stable and rc prereleases to next', () => {
+    expect(releaseAssetPolicyChannelForAppVersion('1.4.284-folder.1')).toBe('stable')
     expect(releaseAssetPolicyChannelForAppVersion('1.4.284')).toBe('stable')
-    expect(agentStateRulesChannelForAppVersion('1.4.284-folder.1')).toBe('next')
+    expect(releaseAssetPolicyChannelForAppVersion('1.4.284-rc.1')).toBe('next')
+    expect(agentStateRulesChannelForAppVersion('1.4.284-folder.1')).toBe('stable')
     expect(agentStateRulesChannelForAppVersion('1.4.284')).toBe('stable')
+    expect(agentStateRulesChannelForAppVersion('1.4.284-rc.1')).toBe('next')
   })
 })
 

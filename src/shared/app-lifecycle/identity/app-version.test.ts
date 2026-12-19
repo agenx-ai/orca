@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { compareAppVersions, isValidAppVersion, parseCliVersion } from './app-version'
+import {
+  compareAppVersions,
+  isPrereleaseAppVersion,
+  isValidAppVersion,
+  parseCliVersion
+} from './app-version'
 
 it('orders prereleases by SemVer precedence without rounding legacy numeric identifiers', () => {
   expect(compareAppVersions('v4.2.0-rc.A.10', '4.2.0-rc.a.9')).toBeLessThan(0)
@@ -37,4 +42,11 @@ it('keeps the version before an ellipsis in CLI output', () => {
   expect(parseCliVersion('1.2.3...')).toBe('1.2.3')
   expect(parseCliVersion('1.2.3-beta.1...')).toBe('1.2.3-beta.1')
   expect(parseCliVersion('node v18.0.0... then 1.2.3')).toBe('18.0.0')
+})
+
+it('treats fork folder releases as stable while keeping other prereleases', () => {
+  expect(isPrereleaseAppVersion('1.4.313-folder.1')).toBe(false)
+  expect(isPrereleaseAppVersion('v1.4.313-folder.12')).toBe(false)
+  expect(isPrereleaseAppVersion('1.4.313-rc.1')).toBe(true)
+  expect(isPrereleaseAppVersion('1.4.313')).toBe(false)
 })

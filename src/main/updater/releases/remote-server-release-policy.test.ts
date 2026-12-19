@@ -191,7 +191,7 @@ describe('resolveRemoteServerReleaseTarget', () => {
     expect(fetchLatestStableTag).toHaveBeenCalledTimes(1)
   })
 
-  it('uses the actual fork /releases/latest redirect when Atom fails and excludes -folder.N', async () => {
+  it('uses the actual fork /releases/latest redirect when Atom fails and accepts -folder.N as stable', async () => {
     const redirectTo = (redirectUrl: string): void => {
       netRequestMock.mockImplementation(() => {
         const request = Object.assign(new EventEmitter(), { abort: () => {}, end: () => {} })
@@ -243,8 +243,16 @@ describe('resolveRemoteServerReleaseTarget', () => {
     redirectTo('https://github.com/agenx-ai/orca/releases/tag/v1.4.310-folder.1')
     await expect(
       resolveRemoteServerReleaseTarget(target, {}, policy, { ...baseDeps, probeTagReadiness })
-    ).resolves.toEqual({ kind: 'unavailable' })
-    expect(probeTagReadiness).not.toHaveBeenCalled()
+    ).resolves.toEqual({
+      kind: 'target',
+      targetTag: 'v1.4.310-folder.1',
+      delayedUpdate: null
+    })
+    expect(probeTagReadiness).toHaveBeenCalledWith(
+      'v1.4.310-folder.1',
+      expect.objectContaining({ hostPlatform: 'win32' }),
+      undefined
+    )
   })
 
   it('refuses immediately when disableUpdates is active unless emergency floor applies', async () => {

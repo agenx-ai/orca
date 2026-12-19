@@ -89,4 +89,10 @@ describe('release repositories', () => {
     expect(getReleaseRepoForChannel('stable')).toBe(MAIN_RELEASE_REPO)
     expect(getReleaseRepoForChannel('rc')).toBe(MAIN_RELEASE_REPO)
   })
+
+  it('classifies fork folder releases as stable', () => {
+    expect(getVersionChannel('1.4.313-folder.1')).toBe('stable')
+    expect(getVersionChannel('v1.4.313-folder.2')).toBe('stable')
+    expect(getVersionChannel('1.4.313-rc.1')).toBe('rc')
+  })
 })
