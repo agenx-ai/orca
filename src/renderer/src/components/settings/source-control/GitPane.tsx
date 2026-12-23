@@ -18,12 +18,14 @@ import {
 } from './CompareAgainstUpstreamSetting'
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
 import {
+  getAutoUpgradeFolderToGitSearchEntry,
   getBranchPrefixSearchEntry,
   getJiraIssueKeyCasingSearchEntry,
   getKeepLocalMainUpToDateSearchEntry,
   getSourceControlGroupOrderSearchEntry,
   gitAvatarSearchEntry
 } from './git-search'
+import { AutoUpgradeFolderToGitSetting } from './AutoUpgradeFolderToGitSetting'
 import { KeepLocalMainUpToDateSetting } from './KeepLocalMainUpToDateSetting'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -148,6 +150,14 @@ export function GitPane({
     matchesSettingsSearch(searchQuery, getKeepLocalMainUpToDateSearchEntry()) ? (
       <KeepLocalMainUpToDateSetting
         key={`refresh-base-ref:${runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}`}
+        hostScope={hostScope}
+        settings={settings}
+        updateSettings={updateSettings}
+      />
+    ) : null,
+    matchesSettingsSearch(searchQuery, getAutoUpgradeFolderToGitSearchEntry()) ? (
+      <AutoUpgradeFolderToGitSetting
+        key={`auto-upgrade-folder-to-git:${runtimeTargetEnvironmentId(hostScope.target) ?? 'local'}`}
         hostScope={hostScope}
         settings={settings}
         updateSettings={updateSettings}

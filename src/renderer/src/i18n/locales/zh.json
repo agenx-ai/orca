@@ -10096,7 +10096,9 @@
           "prAutoRefreshDescription": "Orca 检查 GitHub 上拉取请求和 CI 变化的频率",
           "prAutoRefreshHintOff": "在你推送或点击“刷新”时更新",
           "prAutoRefreshUnsupportedHost": "请更新 {{host}} 上的 Orca 以更改此设置",
-          "prAutoRefreshUnknownHost": "所选服务器"
+          "prAutoRefreshUnknownHost": "所选服务器",
+          "autoUpgradeFolderToGitTitle": "自动将文件夹项目升级为 Git 仓库",
+          "autoUpgradeFolderToGitDescription": "后台检测到文件夹根目录包含 .git 时，自动将其转换为 Git 仓库项目。关闭后保持文件夹多仓模式。"
         },
         "HiddenExperimentalGroup": {
           "7c4e18d2f6": "在本机启用粗体故障捕获手势：{{samplingShortcut}} 开始采样突发，{{captureShortcut}} 将窗格证据捕获到磁盘",
@@ -12340,7 +12342,13 @@
             "410e821889": "更新本地基准分支",
             "f760fc929e": "Jira 议题键大小写",
             "52d52b099d": "GitHub API 预算",
-            "25eac7e904": "分支前缀"
+            "25eac7e904": "分支前缀",
+            "folder": "文件夹",
+            "git": "git",
+            "auto": "自动",
+            "upgrade": "自动升级",
+            "convert": "转换",
+            "multiRepo": "多仓"
           }
         },
         "input": {

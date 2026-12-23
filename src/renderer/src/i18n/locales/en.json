@@ -11348,7 +11348,9 @@
           "prAutoRefreshDescription": "How often Orca checks GitHub for pull request and CI changes.",
           "prAutoRefreshHintOff": "Updates when you push or click Refresh.",
           "prAutoRefreshUnsupportedHost": "Update Orca on {{host}} to change this",
-          "prAutoRefreshUnknownHost": "the selected server"
+          "prAutoRefreshUnknownHost": "the selected server",
+          "autoUpgradeFolderToGitTitle": "Auto-upgrade folder projects to Git",
+          "autoUpgradeFolderToGitDescription": "Automatically convert a folder project to a Git repository when a .git directory is detected at its root. Turn off to keep folder multi-repo mode."
         },
         "HiddenExperimentalGroup": {
           "7c4e18d2f6": "Arms the bold-glitch capture gestures on this machine: {{samplingShortcut}} starts a sampling burst; {{captureShortcut}} captures pane evidence to disk.",
@@ -13602,7 +13604,13 @@
             "410e821889": "Update the local base branch",
             "f760fc929e": "Jira issue key case",
             "52d52b099d": "GitHub API budget",
-            "25eac7e904": "Branch prefix"
+            "25eac7e904": "Branch prefix",
+            "folder": "folder",
+            "git": "git",
+            "auto": "auto",
+            "upgrade": "upgrade",
+            "convert": "convert",
+            "multiRepo": "multi-repo"
           }
         },
         "input": {

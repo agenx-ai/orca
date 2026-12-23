@@ -97,6 +97,9 @@ export function updateSettings(
   if ('agentSkillSharingEnabled' in updates) {
     sanitizedUpdates.agentSkillSharingEnabled = updates.agentSkillSharingEnabled === true
   }
+  if ('autoUpgradeFolderToGit' in updates) {
+    sanitizedUpdates.autoUpgradeFolderToGit = updates.autoUpgradeFolderToGit === true
+  }
   if ('experimentalAppRail' in updates) {
     sanitizedUpdates.experimentalAppRail = updates.experimentalAppRail === true
     if (!sanitizedUpdates.experimentalAppRail) {

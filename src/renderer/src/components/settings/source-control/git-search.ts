@@ -76,6 +76,30 @@ export const getKeepLocalMainUpToDateSearchEntry = createLocalizedCatalog(
   })
 )
 
+export const getAutoUpgradeFolderToGitSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate(
+      'auto.components.settings.GitPane.autoUpgradeFolderToGitTitle',
+      'Auto-upgrade folder projects to Git'
+    ),
+    description: translate(
+      'auto.components.settings.GitPane.autoUpgradeFolderToGitDescription',
+      'Automatically convert a folder project to a Git repository when a .git directory is detected at its root. Turn off to keep folder multi-repo mode.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.git.search.folder', 'folder'),
+      ...translateSearchKeyword('auto.components.settings.git.search.git', 'git'),
+      ...translateSearchKeyword('auto.components.settings.git.search.auto', 'auto'),
+      ...translateSearchKeyword('auto.components.settings.git.search.upgrade', 'upgrade'),
+      ...translateSearchKeyword('auto.components.settings.git.search.convert', 'convert'),
+      ...translateSearchKeyword('auto.components.settings.git.search.multiRepo', 'multi-repo'),
+      '文件夹',
+      '自动升级',
+      '转换'
+    ]
+  })
+)
+
 export const getSourceControlGroupOrderSearchEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
     title: translate(
@@ -150,6 +174,7 @@ export const getGitPaneSearchEntries = createLocalizedCatalog((): SettingsSearch
   getBranchPrefixSearchEntry(),
   getJiraIssueKeyCasingSearchEntry(),
   getKeepLocalMainUpToDateSearchEntry(),
+  getAutoUpgradeFolderToGitSearchEntry(),
   getSourceControlGroupOrderSearchEntry(),
   getDefaultCompareBaseSearchEntry(),
   gitAvatarSearchEntry(),

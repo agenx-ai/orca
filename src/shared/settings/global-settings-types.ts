@@ -58,6 +58,8 @@ type GlobalSettingsFields = {
   nestWorkspaces: boolean
   workspaceDirHistory?: OrcaWorkspaceLayout[]
   refreshLocalBaseRefOnWorktreeCreate: boolean
+  /** Background-convert a folder project to a Git repository when a .git directory appears at its root. */
+  autoUpgradeFolderToGit: boolean
   /** Permanently dismisses the suggestion to enable local base refresh. */
   localBaseRefSuggestionDismissed: boolean
   /** Rename generated creature branches from first-prompt work; users can disable this in global Git settings. */

@@ -20,11 +20,17 @@ let pendingLoad: Promise<typeof FolderRepoGitUpgradeModule> | null = null
 let activeContext: { store: Store; mainWindow: BrowserWindow | null; headless: boolean } | null =
   null
 let probeTimer: ReturnType<typeof setTimeout> | null = null
+let unsubscribeSettings: (() => void) | null = null
+
+export function isAutoUpgradeFolderToGitEnabled(store: Store): boolean {
+  return store.getSettings?.()?.autoUpgradeFolderToGit === true
+}
 
 // Local stat cannot observe SSH roots; WSL UNC roots follow their existing runtime watch policy.
 export function isFolderRepoGitUpgradeCandidate(repo: Repo): boolean {
   return (
     isFolderRepo(repo) &&
+    !repo.hadGitWorktreeCatalog &&
     !repo.linkedFolderProjectId &&
     !getRepoRoutingConnectionId(repo) &&
     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
@@ -62,9 +68,22 @@ export function isParkedOnClosedWindow(context: {
   return !hasLiveFullWindowOrFallback(context.mainWindow)
 }
 
+function pauseActiveWatch(): void {
+  clearProbeTimer()
+  if (loadedModule) {
+    loadedModule.stopFolderRepoGitUpgradeWatch()
+  }
+  setFolderRepoGitUpgradeWakeListener(null)
+}
+
 function probeForCandidates(): void {
   clearProbeTimer()
-  if (loadedModule || pendingLoad || !activeContext) {
+  if (
+    loadedModule ||
+    pendingLoad ||
+    !activeContext ||
+    !isAutoUpgradeFolderToGitEnabled(activeContext.store)
+  ) {
     return
   }
   if (isParkedOnClosedWindow(activeContext)) {
@@ -79,7 +98,11 @@ function probeForCandidates(): void {
     .then((mod) => {
       loadedModule = mod
       pendingLoad = null
-      if (!activeContext || isParkedOnClosedWindow(activeContext)) {
+      if (
+        !activeContext ||
+        !isAutoUpgradeFolderToGitEnabled(activeContext.store) ||
+        isParkedOnClosedWindow(activeContext)
+      ) {
         return
       }
       mod.startFolderRepoGitUpgradeWatch(activeContext.store, activeContext.mainWindow, {
@@ -89,10 +112,56 @@ function probeForCandidates(): void {
     .catch((error) => {
       pendingLoad = null
       console.warn('[folder-repo-git-upgrade] failed to load watch:', error)
-      if (activeContext && !isParkedOnClosedWindow(activeContext)) {
+      if (
+        activeContext &&
+        isAutoUpgradeFolderToGitEnabled(activeContext.store) &&
+        !isParkedOnClosedWindow(activeContext)
+      ) {
         scheduleProbe(IDLE_BACKSTOP_MS)
       }
     })
+}
+
+function startWatchForActiveContext(immediateProbe: boolean): void {
+  if (
+    !activeContext ||
+    !isAutoUpgradeFolderToGitEnabled(activeContext.store) ||
+    isParkedOnClosedWindow(activeContext)
+  ) {
+    return
+  }
+  if (loadedModule) {
+    loadedModule.startFolderRepoGitUpgradeWatch(activeContext.store, activeContext.mainWindow, {
+      headless: activeContext.headless
+    })
+    return
+  }
+  setFolderRepoGitUpgradeWakeListener(() => {
+    probeForCandidates()
+  })
+  if (!pendingLoad) {
+    if (immediateProbe) {
+      probeForCandidates()
+    } else {
+      // Avoid store reads on attach; defer the initial candidate check to match the eager poller.
+      scheduleProbe(INITIAL_PROBE_DELAY_MS)
+    }
+  }
+}
+
+function bindSettingsSubscription(store: Store): void {
+  unsubscribeSettings?.()
+  unsubscribeSettings =
+    store.onSettingsChanged?.((updates) => {
+      if (!('autoUpgradeFolderToGit' in updates) || !activeContext) {
+        return
+      }
+      if (isAutoUpgradeFolderToGitEnabled(activeContext.store)) {
+        startWatchForActiveContext(true)
+      } else {
+        pauseActiveWatch()
+      }
+    }) ?? null
 }
 
 /** `mainWindow` is null on a headless serve host: the watch still upgrades and notifies paired clients. */
@@ -111,27 +180,17 @@ export function startLazyFolderRepoGitUpgradeWatch(
       (activeContext?.mainWindow?.isDestroyed() ? null : (activeContext?.mainWindow ?? null)),
     headless: mainWindow === null || activeContext?.headless === true
   }
-  if (loadedModule) {
-    loadedModule.startFolderRepoGitUpgradeWatch(store, activeContext.mainWindow, {
-      headless: activeContext.headless
-    })
+  bindSettingsSubscription(store)
+  if (!isAutoUpgradeFolderToGitEnabled(store)) {
+    pauseActiveWatch()
     return
   }
-  setFolderRepoGitUpgradeWakeListener(() => {
-    probeForCandidates()
-  })
-  if (!pendingLoad) {
-    // Avoid store reads on attach; defer the initial candidate check to match the eager poller.
-    scheduleProbe(INITIAL_PROBE_DELAY_MS)
-  }
+  startWatchForActiveContext(false)
 }
 
 export function stopLazyFolderRepoGitUpgradeWatch(): void {
   activeContext = null
-  clearProbeTimer()
-  if (loadedModule) {
-    loadedModule.stopFolderRepoGitUpgradeWatch()
-    return
-  }
-  setFolderRepoGitUpgradeWakeListener(null)
+  unsubscribeSettings?.()
+  unsubscribeSettings = null
+  pauseActiveWatch()
 }

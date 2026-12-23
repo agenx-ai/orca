@@ -10,6 +10,7 @@ import { notifyReposChanged } from '../../repos/repos-changed-notification'
 import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
 import {
+  isAutoUpgradeFolderToGitEnabled,
   isFolderRepoGitUpgradeCandidate,
   isParkedOnClosedWindow
 } from './lazy-folder-repo-git-upgrade'
@@ -80,6 +81,9 @@ async function resolveUpgrade(
 type UpgradeResult = 'upgraded' | 'blocked' | 'untrusted' | 'rejected'
 
 async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<UpgradeResult> {
+  if (!isAutoUpgradeFolderToGitEnabled(watch.store)) {
+    return 'blocked'
+  }
   const repoId = repo.id
   // Re-read after the marker stat: the repo can be removed or already upgraded mid-tick.
   const current = watch.store.getRepo(repoId)
@@ -94,6 +98,7 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<Upgra
   const latest = watch.store.getRepo(repoId)
   if (
     watch.disposed ||
+    !isAutoUpgradeFolderToGitEnabled(watch.store) ||
     !latest ||
     !isUpgradeCandidate(latest) ||
     latest.path !== inspectedPath ||
@@ -123,6 +128,9 @@ async function upgradeFolderRepo(watch: UpgradeWatch, repo: Repo): Promise<Upgra
 }
 
 async function pollOnce(watch: UpgradeWatch): Promise<void> {
+  if (watch.disposed || !isAutoUpgradeFolderToGitEnabled(watch.store)) {
+    return
+  }
   // Closed macOS windows leave the app running; keep polling while headless or any full window stays open (F6).
   const candidates = isParkedOnClosedWindow(watch)
     ? []
@@ -139,7 +147,7 @@ async function pollOnce(watch: UpgradeWatch): Promise<void> {
     throw new Error('Unexpected folder marker stat reply')
   }
   for (const [index, signature] of markers?.signatures ?? []) {
-    if (watch.disposed) {
+    if (watch.disposed || !isAutoUpgradeFolderToGitEnabled(watch.store)) {
       return
     }
     const repo = candidates[index]!
@@ -232,6 +240,10 @@ export function startFolderRepoGitUpgradeWatch(
   mainWindow: BrowserWindow | null,
   options: { pollIntervalMs?: number; idlePollIntervalMs?: number; headless?: boolean } = {}
 ): void {
+  if (!isAutoUpgradeFolderToGitEnabled(store)) {
+    stopFolderRepoGitUpgradeWatch()
+    return
+  }
   if (mainWindow !== null && !hasLiveFullWindowOrFallback(mainWindow)) {
     return
   }
