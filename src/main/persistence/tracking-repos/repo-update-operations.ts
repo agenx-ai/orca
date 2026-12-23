@@ -159,6 +159,10 @@ export class RepoUpdatePersistenceOperations {
       delete repo.folderUpgradeGitRootPath
       delete sanitizedUpdates.folderUpgradeGitRootPath
     }
+    if (updates.kind === 'folder') {
+      delete repo.folderUpgradeGitRootPath
+      delete sanitizedUpdates.folderUpgradeGitRootPath
+    }
     if (
       'agentWorktreeVisibility' in sanitizedUpdates &&
       !('worktreeVisibilitySourcePreferences' in sanitizedUpdates) &&

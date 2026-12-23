@@ -101,12 +101,13 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
   },
   'repo set': async ({ flags, client, json }) => {
     const repo = getRequiredStringFlag(flags, 'repo')
+    const kind = getOptionalRepoKind(flags)
     const visibility = getOptionalStringFlag(flags, 'external-worktree-visibility')
     const browserProfile = getOptionalStringFlag(flags, 'browser-profile')
-    if (visibility === undefined && browserProfile === undefined) {
+    if (kind === undefined && visibility === undefined && browserProfile === undefined) {
       throw new RuntimeClientError(
         'invalid_argument',
-        'Pass --external-worktree-visibility or --browser-profile.'
+        'Pass --kind, --external-worktree-visibility, or --browser-profile.'
       )
     }
     if (
@@ -127,6 +128,7 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
     const result = await client.call<{ repo: Record<string, unknown> }>('repo.update', {
       repo,
       updates: {
+        ...(kind === undefined ? {} : { kind }),
         ...(visibility === undefined
           ? {}
           : { externalWorktreeVisibility: visibility === 'inherit' ? null : visibility }),
@@ -138,11 +140,12 @@ export const REPO_HANDLERS: Record<string, CommandHandler> = {
       browserProfileId !== undefined &&
       (result.result.repo.browserProfileId ?? null) !== browserProfileId
     ) {
+      const savedOtherFields = kind !== undefined || visibility !== undefined
       throw new RuntimeClientError(
         'incompatible_runtime',
-        visibility === undefined
-          ? 'This Orca host does not support per-repo browser profiles. Update Orca on that host.'
-          : 'This Orca host does not support per-repo browser profiles, so only the worktree visibility was saved. Update Orca on that host.'
+        savedOtherFields
+          ? 'This Orca host does not support per-repo browser profiles, so only the other repo settings were saved. Update Orca on that host.'
+          : 'This Orca host does not support per-repo browser profiles. Update Orca on that host.'
       )
     }
     printResult(result, json, formatRepoShow)
