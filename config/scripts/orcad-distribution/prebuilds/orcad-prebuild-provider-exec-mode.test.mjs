@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
-  ORCAD_TERMINAL_HOST_SLOT_FILE
+  ORCAD_TERMINAL_HOST_SLOT_FILE,
+  orcadAgentHookSlotFile
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
   findSlotProblems,
@@ -26,7 +27,11 @@ describe('findSlotProblems daemon exec mode', () => {
     dirs.push(dir)
     const slot = 'linux-x64-glibc'
     const files = Object.fromEntries(
-      [ORCAD_PROVIDER_EXEC_SLOT_FILE, ORCAD_TERMINAL_HOST_SLOT_FILE].map((file) => {
+      [
+        ORCAD_PROVIDER_EXEC_SLOT_FILE,
+        ORCAD_TERMINAL_HOST_SLOT_FILE,
+        orcadAgentHookSlotFile(slot)
+      ].map((file) => {
         const path = join(dir, slot, file)
         mkdirSync(dirname(path), { recursive: true })
         writeFileSync(path, file)

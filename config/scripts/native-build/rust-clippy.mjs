@@ -30,7 +30,7 @@ function discoverRustCrates(repoRoot) {
 }
 
 function isCrateSupportedOnHost(name) {
-  if (name.startsWith('windows-') && process.platform !== 'win32') {
+  if (name === 'windows-cli-launcher' && process.platform !== 'win32') {
     return false
   }
   return true

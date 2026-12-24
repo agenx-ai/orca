@@ -3,7 +3,7 @@
 
 /** Native executable binaries across POSIX and Windows (`.exe`) for format/arch verification. */
 export function isOrcadNativeBinaryArtifact(filename: string): boolean {
-  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|journal-file-lock|orca-terminal-host|orca-sidecar)|(?:orcad|rg|orca|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
+  return /(?:^|\/)(?:(?:orcad|rg|spawn-helper|orca-provider-exec|orca-agent-hook|journal-file-lock|orca-terminal-host|orca-sidecar)|(?:orcad|rg|orca|orca-agent-hook|orca-terminal-host|orca-sidecar|journal-file-lock)\.exe)$/.test(
     filename
   )
 }
@@ -74,6 +74,7 @@ export function orcadStandaloneTargetNativeArtifacts(target: string): string[] {
     `orcad${exe}`,
     `bin/orca-terminal-host${exe}`,
     `bin/orca-sidecar${exe}`,
+    `bin/orca-agent-hook${exe}`,
     `bin/journal-file-lock${exe}`,
     ripgrepArtifactForTarget(target)
   ]

@@ -18,6 +18,7 @@ import {
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
   ORCAD_TERMINAL_HOST_SLOT_FILE,
+  orcadAgentHookSlotFile,
   orcadTemplateCommonFilenames,
   orcadTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
@@ -151,7 +152,8 @@ function buildSlotFixtureTree(parentDir, slot) {
   const requiredFiles = [
     platform === 'win32' ? 'conpty.node' : 'pty.node',
     ...(slotNeedsProviderExec(slot) ? [ORCAD_PROVIDER_EXEC_SLOT_FILE] : []),
-    ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : [])
+    ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []),
+    orcadAgentHookSlotFile(slot)
   ]
   for (const rel of requiredFiles) {
     files[rel] = writeFileWithHash(join(laneDir, slot, ...rel.split('/')), `slot:${slot}:${rel}\n`)

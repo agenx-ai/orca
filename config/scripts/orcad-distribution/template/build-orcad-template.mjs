@@ -12,6 +12,8 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
+  ORCAD_AGENT_HOOK_FILENAME,
+  ORCAD_AGENT_HOOK_SLOT_FILE,
   ORCAD_NODE_PTY_DIR,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
   ORCAD_PROVIDER_EXEC_FILENAME,
@@ -209,6 +211,10 @@ function stageCompatTarget(compat, basePackageDir) {
     [
       ORCAD_PROVIDER_EXEC_FILENAME,
       join(ORCAD_PREBUILDS_DIR, compat, ...ORCAD_PROVIDER_EXEC_SLOT_FILE.split('/'))
+    ],
+    [
+      ORCAD_AGENT_HOOK_FILENAME,
+      join(ORCAD_PREBUILDS_DIR, compat, ...ORCAD_AGENT_HOOK_SLOT_FILE.split('/'))
     ]
   ])
   // Why fatal: the base binary would pass every check here and fail only on a compat host.

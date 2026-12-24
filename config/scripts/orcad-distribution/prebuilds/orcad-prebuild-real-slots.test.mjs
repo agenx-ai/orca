@@ -16,6 +16,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
   ORCAD_TERMINAL_HOST_SLOT_FILE,
+  orcadAgentHookSlotFile,
   orcadNodePtySlotFiles
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
@@ -74,11 +75,15 @@ function makeIsolatedWorkspace() {
     'provider-exec',
     'journal-file-lock',
     'orca-terminal-host',
-    'wayland-clipboard'
+    'wayland-clipboard',
+    'windows-agent-hook'
   ]) {
     cpSync(join(REPO_ROOT, 'native', crate), join(root, 'native', crate), {
       recursive: true,
-      filter: (source) => !source.endsWith(join('orca-terminal-host', 'target'))
+      filter: (source) =>
+        !source.endsWith(join('orca-terminal-host', 'target')) &&
+        !source.endsWith(join('windows-agent-hook', 'target')) &&
+        !source.endsWith(join('windows-agent-hook', '.build'))
     })
   }
 
@@ -159,7 +164,8 @@ describe.skipIf(!canBuildRealSlots)('real Linux prebuild slots carry the daemon 
       const expectedFiles = [
         ...orcadNodePtySlotFiles(slot),
         ORCAD_PROVIDER_EXEC_SLOT_FILE,
-        ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : [])
+        ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []),
+        orcadAgentHookSlotFile(slot)
       ].sort()
       expect(Object.keys(manifest.slots[slot].files).sort()).toEqual(expectedFiles)
     }

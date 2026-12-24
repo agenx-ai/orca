@@ -236,6 +236,7 @@ const emojiShortcodeDatasetResource = {
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
 const orcaSidecarBuildDir = 'native/orca-sidecar/.build'
 const orcaTerminalHostBuildDir = 'native/orca-terminal-host/.build'
+const orcaAgentHookBuildDir = 'native/windows-agent-hook/.build'
 function createPlatformRustHelperResources(platform) {
   const exe = platform === 'win32' ? '.exe' : ''
   return [
@@ -248,7 +249,16 @@ function createPlatformRustHelperResources(platform) {
       from: `${orcaTerminalHostBuildDir}/${platform}-\${arch}`,
       to: 'bin',
       filter: [`orca-terminal-host${exe}`]
-    }
+    },
+    ...(platform === 'win32'
+      ? []
+      : [
+          {
+            from: `${orcaAgentHookBuildDir}/${platform}-\${arch}`,
+            to: 'bin',
+            filter: [`orca-agent-hook${exe}`]
+          }
+        ])
   ]
 }
 
@@ -591,7 +601,30 @@ module.exports = {
             }
           )
         }
-      )
+      ),
+      ...(context.electronPlatformName === 'win32'
+        ? []
+        : [
+            import('./scripts/native-build/build-orca-agent-hook.mjs').then(
+              ({ buildOrcaAgentHook }) => {
+                const arch = normalizeElectronArchitecture(context.arch)
+                buildOrcaAgentHook(
+                  join(
+                    __dirname,
+                    '..',
+                    orcaAgentHookBuildDir,
+                    `${context.electronPlatformName}-${arch}`,
+                    'orca-agent-hook'
+                  ),
+                  arch,
+                  {
+                    platform: context.electronPlatformName,
+                    optional: false
+                  }
+                )
+              }
+            )
+          ])
     ])
   },
   afterPack: async (context) => {
@@ -792,6 +825,14 @@ module.exports = {
     if (!existsSync(packagedTerminalHostBin)) {
       throw new Error(`Missing required packaged binary: ${packagedTerminalHostBin}`)
     }
+    const packagedAgentHookBin = join(
+      resourcesDir,
+      'bin',
+      context.electronPlatformName === 'win32' ? 'orca-agent-hook.exe' : 'orca-agent-hook'
+    )
+    if (!existsSync(packagedAgentHookBin)) {
+      throw new Error(`Missing required packaged binary: ${packagedAgentHookBin}`)
+    }
     if (context.electronPlatformName === 'darwin') {
       await signMacStandaloneHelper(
         join(resourcesDir, 'bin', 'journal-file-lock'),
@@ -801,6 +842,10 @@ module.exports = {
       const orcaSidecarBin = join(resourcesDir, 'bin', 'orca-sidecar')
       if (existsSync(orcaSidecarBin)) {
         await signMacStandaloneHelper(orcaSidecarBin, 'orca sidecar', context.packager)
+      }
+      const orcaAgentHookBin = join(resourcesDir, 'bin', 'orca-agent-hook')
+      if (existsSync(orcaAgentHookBin)) {
+        await signMacStandaloneHelper(orcaAgentHookBin, 'orca agent hook', context.packager)
       }
       await signMacStandaloneHelper(packagedTerminalHostBin, 'orca terminal host', context.packager)
       // Strip unreachable foreign CPU slices from host-macOS fat binaries before signing.

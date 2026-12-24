@@ -4,9 +4,11 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import {
+  ORCAD_AGENT_HOOK_FILENAME,
   ORCAD_PROVIDER_EXEC_FILENAME,
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
   ORCAD_TERMINAL_HOST_SLOT_FILE,
+  orcadAgentHookSlotFile,
   orcadTargetShipsTerminalHost
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 
@@ -35,7 +37,10 @@ export const COMPAT_SLOT_ADDONS = Object.freeze({
 export function findCompatAddonGaps(targetFilenames, compatSources) {
   return targetFilenames.filter(
     (file) =>
-      (file.endsWith('.node') || file === ORCAD_PROVIDER_EXEC_FILENAME) && !compatSources.has(file)
+      (file.endsWith('.node') ||
+        file === ORCAD_PROVIDER_EXEC_FILENAME ||
+        file === ORCAD_AGENT_HOOK_FILENAME) &&
+      !compatSources.has(file)
   )
 }
 
@@ -223,7 +228,8 @@ export function findSlotProblems(manifest, prebuildsDir, requiredSlots) {
     const required = [
       ...(isCompatSlot(slot) ? Object.keys(COMPAT_SLOT_ADDONS) : []),
       ...(slotNeedsProviderExec(slot) ? [ORCAD_PROVIDER_EXEC_SLOT_FILE] : []),
-      ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : [])
+      ...(slotNeedsTerminalHost(slot) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []),
+      orcadAgentHookSlotFile(slot)
     ]
     for (const file of required) {
       if (!Object.hasOwn(entry.files ?? {}, file)) {

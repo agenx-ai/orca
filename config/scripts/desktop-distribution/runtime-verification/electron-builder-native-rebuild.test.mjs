@@ -528,7 +528,7 @@ describe('electron-builder-native-rebuild.cjs & folder-git-release.yml', () => {
     const { fixtureDir, probeLogPath } = createPreparedRuntimeFixture()
     const run = runBeforeBuild(fixtureDir, reusePreparedRuntimeEnv())
     expect(run.returnValue).toBe(false)
-    expect(run.invocations).toHaveLength(process.platform === 'win32' ? 3 : 1)
+    expect(run.invocations).toHaveLength(process.platform === 'win32' ? 3 : 2)
     expect(run.rebuildInvocation?.args).not.toContain('--force')
     expect(run.rebuildResult?.status).toBe(0)
     expect(run.rebuildResult?.stdout).toContain(

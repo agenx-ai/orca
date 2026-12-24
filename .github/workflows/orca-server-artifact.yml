@@ -125,6 +125,7 @@ jobs:
         run: |
           node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
           node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-agent-hook.mjs --glibc-floor=server
           node config/scripts/native-build/build-journal-file-lock.mjs
           node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
       - name: Build this runner's template slot

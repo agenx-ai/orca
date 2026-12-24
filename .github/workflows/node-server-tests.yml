@@ -16,6 +16,7 @@ on:
       - 'config/scripts/workspace/source-exports/**'
       - 'config/scripts/runtime-verification/headless-detector/**'
       - 'config/scripts/native-build/build-orca-terminal-host.mjs'
+      - 'config/scripts/native-build/build-orca-agent-hook.mjs'
       - 'config/scripts/native-build/rust-binary-build.mjs'
       - 'config/scripts/native-build/windows/**'
       - 'config/scripts/orcad-distribution/**'
@@ -468,11 +469,13 @@ jobs:
           fi
           node config/scripts/native-build/build-orca-terminal-host.mjs
           node config/scripts/native-build/build-orca-sidecar.mjs
+          node config/scripts/native-build/build-orca-agent-hook.mjs
           target="$(node -p "\`\${process.platform}-\${process.arch}\`")"
           exe="$(node -p "process.platform === 'win32' ? '.exe' : ''")"
           mkdir -p "out/orcad-rust-bins/$target"
           cp "native/orca-terminal-host/.build/$target/orca-terminal-host$exe" "out/orcad-rust-bins/$target/"
           cp "native/orca-sidecar/.build/$target/orca-sidecar$exe" "out/orcad-rust-bins/$target/"
+          cp "native/windows-agent-hook/.build/$target/orca-agent-hook$exe" "out/orcad-rust-bins/$target/"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: inputs.build_template && inputs.standalone_bun && (runner.os == 'macOS' || matrix.os == 'windows-2022')
         with:
@@ -644,11 +647,13 @@ jobs:
           set -euo pipefail
           node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
           node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-agent-hook.mjs --glibc-floor=server
           arch="$(node -p "process.arch")"
           target="linux-${arch}-glibc"
           mkdir -p "out/orcad-rust-bins/$target"
           cp "native/orca-terminal-host/.build/linux-${arch}/orca-terminal-host" "out/orcad-rust-bins/$target/"
           cp "native/orca-sidecar/.build/linux-${arch}/orca-sidecar" "out/orcad-rust-bins/$target/"
+          cp "native/windows-agent-hook/.build/linux-${arch}/orca-agent-hook" "out/orcad-rust-bins/$target/"
           ORCAD_RUST_BIN_DIR="out/orcad-rust-bins" node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --smoke --out-dir out/orcad-bun-smoke
           rm -rf out/orcad-bun-smoke
       - name: Upload glibc 2.28 Rust helpers for standalone Bun desktop template
@@ -696,6 +701,15 @@ jobs:
       # Why docker run and not container: the runner's own Node for JS actions needs glibc 2.28,
       # so the host installs and fetches the pinned Node, and the glibc 2.17 image only builds and
       # smokes with that Node. devtoolset-10 supplies C++20; the slot links libstdc++ statically.
+      - name: Build static musl agent hook for the glibc 2.17 compat slot
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup target add x86_64-unknown-linux-musl || true
+          node config/scripts/native-build/build-orca-agent-hook.mjs --glibc-floor=compat --output native/windows-agent-hook/.build/linux-x64-glibc217/orca-agent-hook
       - name: Build and smoke the glibc 2.17 compat slot under the glibc-217 Node
         run: |
           compat_node="$(node "$(if [ -f config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs ]; then printf %s config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs; else printf %s config/scripts/build-orcad-prebuilds.mjs; fi)" --slot=linux-x64-glibc217 --print-runtime)"
@@ -771,7 +785,7 @@ jobs:
             node:24.22.1-alpine@sha256:6a1c190e17215d844926b0677f4bf87273ff7d5e54db06d3b5b5863ab0b09a3d sleep infinity
           docker exec -i orcad-alpine sh -s <<'NODE_SERVER_PREPARATION'
           set -eu
-          apk add --no-cache bash git libstdc++ python3 make g++
+          apk add --no-cache bash git libstdc++ python3 make g++ cargo rust
           git config --global --add safe.directory /work
           npm install -g "$(node -p "require('./package.json').packageManager.split('+')[0]")"
           pnpm install --frozen-lockfile --ignore-scripts
@@ -798,10 +812,12 @@ jobs:
           apk add --no-cache cargo rust
           node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
           node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-agent-hook.mjs --glibc-floor=server
           arch="$(node -p "process.arch")"
           mkdir -p "out/orcad-rust-bins/linux-${arch}-musl"
           cp "native/orca-terminal-host/.build/linux-${arch}/orca-terminal-host" "out/orcad-rust-bins/linux-${arch}-musl/"
           cp "native/orca-sidecar/.build/linux-${arch}/orca-sidecar" "out/orcad-rust-bins/linux-${arch}-musl/"
+          cp "native/windows-agent-hook/.build/linux-${arch}/orca-agent-hook" "out/orcad-rust-bins/linux-${arch}-musl/"
           MUSL_RUST_HELPERS
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: inputs.build_template && inputs.standalone_bun

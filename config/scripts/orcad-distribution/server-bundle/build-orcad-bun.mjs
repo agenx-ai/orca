@@ -183,6 +183,14 @@ function resolveRustBinary(crateName, binName) {
             : []),
           join(ROOT, 'out', 'orcad-prebuilds', serverTarget, filename)
         ]
+      : []),
+    ...(crateName === 'windows-agent-hook'
+      ? [
+          ...(serverTarget === 'linux-x64-glibc'
+            ? [join(ROOT, 'out', 'orcad-prebuilds', 'linux-x64-glibc217', 'agent-hook', filename)]
+            : []),
+          join(ROOT, 'out', 'orcad-prebuilds', serverTarget, 'agent-hook', filename)
+        ]
       : [])
   ]
   const hostFallbacks = isHostTarget
@@ -257,6 +265,7 @@ writeFileSync(join(outDir, '.aot'), enableAot ? '1\n' : '0\n')
 for (const [crateName, binName, required] of [
   ['orca-terminal-host', 'orca-terminal-host', true],
   ['orca-sidecar', 'orca-sidecar', true],
+  ['windows-agent-hook', 'orca-agent-hook', true],
   ['journal-file-lock', 'journal-file-lock', true],
   ['provider-exec', 'orca-provider-exec', !isWindowsTarget]
 ]) {

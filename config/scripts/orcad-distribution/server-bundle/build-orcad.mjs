@@ -55,6 +55,8 @@ import {
   ORCAD_TERMINAL_HOST_SLOT_FILE,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
+  orcadAgentHookFilename,
+  orcadAgentHookSlotFile,
   orcadNodePtySlotFiles,
   orcadRipgrepArtifact
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
@@ -158,7 +160,8 @@ function stagePrebuildSlot(target) {
   const expected = orcadNodePtySlotFiles(target).sort()
   const providerExec = targetIsWindows ? [] : [ORCAD_PROVIDER_EXEC_SLOT_FILE]
   const terminalHost = slotNeedsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []
-  const expectedAll = [...expected, ...providerExec, ...terminalHost].sort()
+  const agentHook = [orcadAgentHookSlotFile(target)]
+  const expectedAll = [...expected, ...providerExec, ...terminalHost, ...agentHook].sort()
   if (slotFiles.join('\0') !== expectedAll.join('\0')) {
     throw new Error(
       `[build-orcad] ${target} prebuild ships ${slotFiles.join(', ')}; orcad-artifacts.ts expects ${expectedAll.join(', ')}`
@@ -190,6 +193,17 @@ function stagePrebuildSlot(target) {
     mkdirSync(dirname(destination), { recursive: true })
     copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
     chmodSync(destination, 0o755)
+  }
+  {
+    const destination = join(OUT_DIR, ...orcadAgentHookFilename(target).split('/'))
+    mkdirSync(dirname(destination), { recursive: true })
+    copyFileSync(
+      join(PREBUILDS_DIR, target, ...orcadAgentHookSlotFile(target).split('/')),
+      destination
+    )
+    if (!targetIsWindows) {
+      chmodSync(destination, 0o755)
+    }
   }
 }
 
