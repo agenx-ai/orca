@@ -183,7 +183,7 @@ export function useScmChangesPane({
           ref={setScroller}
           data-testid="scm-changes-pane"
           // scroll-pt keeps rows scrolled into view clear of the sticky filter row.
-          className={`scrollbar-sleek h-full overflow-auto ${filterExpanded ? 'scroll-pt-8' : ''} ${SCM_CHANGES_DECORATION_COLORS}`}
+          className={`scrollbar-sleek h-full overflow-auto ${filterExpanded ? 'scroll-pt-9.25' : ''} ${SCM_CHANGES_DECORATION_COLORS}`}
         >
           {filterExpanded ? (
             // Sticky so the filter stays in reach while the repo lists scroll or collapse.
