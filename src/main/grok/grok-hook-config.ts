@@ -7,6 +7,7 @@ import {
   createManagedCommandMatcher,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 
 export const GROK_TOOL_EVENT_MATCHER = '.*'
 
@@ -33,6 +34,28 @@ export const GROK_EVENTS = [
   { eventName: 'Notification', definition: { hooks: [{ type: 'command', command: '' }] } }
 ] as const
 
+function previousGrokManagedAsync(
+  definitions: readonly HookDefinition[],
+  isManagedCommand: (command: string | undefined) => boolean
+): boolean | undefined {
+  for (const definition of definitions) {
+    if (!isPlainObject(definition)) {
+      continue
+    }
+    for (const hook of Array.isArray(definition.hooks) ? definition.hooks : []) {
+      if (
+        isPlainObject(hook) &&
+        typeof hook.command === 'string' &&
+        isManagedCommand(hook.command) &&
+        typeof hook.async === 'boolean'
+      ) {
+        return hook.async
+      }
+    }
+  }
+  return undefined
+}
+
 export function buildInstalledGrokConfig(
   config: HooksConfig,
   command: string,
@@ -56,10 +79,15 @@ export function buildInstalledGrokConfig(
 
   for (const event of GROK_EVENTS) {
     const current = Array.isArray(nextHooks[event.eventName]) ? nextHooks[event.eventName] : []
+    const asyncFlag = previousGrokManagedAsync(current, isManagedCommand)
     const cleaned = removeManagedCommands(current, isManagedCommand)
+    const hook = buildManagedCommandHook(command)
+    if (asyncFlag !== undefined) {
+      hook.async = asyncFlag
+    }
     const definition: HookDefinition = {
       ...event.definition,
-      hooks: [buildManagedCommandHook(command)]
+      hooks: [hook]
     }
     nextHooks[event.eventName] = [...cleaned, definition]
   }

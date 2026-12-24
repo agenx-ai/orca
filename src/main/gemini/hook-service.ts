@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
@@ -6,148 +7,50 @@ import type {
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import {
-  buildManagedCommandHook,
-  MANAGED_HOOK_TIMEOUT_MILLISECONDS,
-  type HookDefinition,
-  type HooksConfig
-} from '../agent-hooks/installation/configuration/hook-config-schema'
-import {
   createManagedCommandMatcher,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
-import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
-import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
-import { readHooksJson } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
+import { upgradeManagedHookEvents } from '../agent-hooks/installation/commands/managed-hook-command-upgrade'
+import {
+  readHooksJson,
+  readHooksJsonWithRaw
+} from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { anyHookPathExists } from '../agent-hooks/installation/scripts/hook-path-presence'
+import {
+  installBundledNativeHookExecutable,
+  isNativeHookExecutableAvailable,
+  publishBundledNativeHookExecutable
+} from '../agent-hooks/installation/scripts/native-hook-publish'
+import { isNativeHookCommand } from '../agent-hooks/installation/commands/native-hook-command'
 import {
   readHooksJsonRemoteWithRaw,
   writeHooksJsonRemote
 } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-  buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
-} from '../agent-hooks/installation/scripts/hook-stdin-contract'
-import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+  GEMINI_EVENTS,
+  geminiEventCommands,
+  scanManagedGeminiHooks,
+  withManagedGeminiHooks
+} from './gemini-hook-config'
+import {
+  getLegacyScriptPaths,
+  getManagedCommand,
+  getManagedScript,
+  getManagedScriptFileName,
+  getManagedScriptPath,
+  getNativeCommand,
+  getNativeExecutablePath,
+  getPosixManagedCommand
+} from './hook-script'
 
-// Gemini has no permission-prompt hook, so approvals cannot produce an Orca waiting state.
-// Gemini uses BeforeTool; remove stale Claude-style PreToolUse registrations below.
-const GEMINI_EVENTS = ['BeforeAgent', 'AfterAgent', 'AfterTool', 'BeforeTool'] as const
+export { getManagedScript }
 
 function getConfigPath(): string {
   return join(homedir(), '.gemini', 'settings.json')
-}
-
-function getManagedScriptFileName(): string {
-  return process.platform === 'win32' ? 'gemini-hook.cmd' : 'gemini-hook.sh'
-}
-
-function getManagedScriptPath(): string {
-  return getSharedManagedScriptPath(getManagedScriptFileName())
-}
-
-function getManagedCommand(scriptPath: string): string {
-  return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
-    : getPosixManagedCommand(scriptPath)
-}
-
-// The script answers {} before any guard, so the skipped-script path answers the same.
-function getPosixManagedCommand(scriptPath: string): string {
-  return wrapPosixHookCommand(scriptPath, {}, { fallbackStdout: '{}' })
-}
-
-export function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      // Delayed expansion corrupts literal ! characters in paths and hook coordinates.
-      'setlocal DisableDelayedExpansion',
-      // Reply before guards can exit so Gemini always receives valid hook JSON.
-      'echo {}',
-      // Refresh endpoint credentials for PTYs that outlive an Orca restart.
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookPostCommand('gemini'),
-      'exit /b 0',
-      ''
-    ].join('\r\n')
-  }
-
-  return [
-    '#!/bin/sh',
-    // Reply before guards can exit so Gemini always receives valid hook JSON.
-    'printf "{}\\n"',
-    ...buildPosixHookPayloadCapture(),
-    ...buildPosixHookSpoolLines('gemini'),
-    // Refresh endpoint credentials for PTYs that outlive an Orca restart.
-    'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
-    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
-    'fi',
-    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
-    '  spool_hook_event',
-    '  exit 0',
-    'fi',
-    // Form fields preserve arbitrary path text; stdin and curl -K keep payloads and tokens off argv.
-    ...buildPosixFormHookPostCommand({
-      pathname: '/hook/gemini',
-      includeLaunchToken: true,
-      dataUrlencodeFields: [
-        'paneKey=${ORCA_PANE_KEY}',
-        'tabId=${ORCA_TAB_ID}',
-        'worktreeId=${ORCA_WORKTREE_ID}',
-        'env=${ORCA_AGENT_HOOK_ENV}',
-        'version=${ORCA_AGENT_HOOK_VERSION}'
-      ],
-      suffix: ' >/dev/null 2>&1 || spool_hook_event'
-    }),
-    'exit 0',
-    ''
-  ].join('\n')
-}
-
-/** Orca's Gemini hooks replace any it wrote earlier; the user's own hooks stay. */
-function withManagedGeminiHooks(
-  config: HooksConfig,
-  command: string,
-  scriptFileName: string
-): HooksConfig['hooks'] {
-  // Match filenames so moved scripts replace stale registrations rather than duplicating them.
-  const isManagedCommand = createManagedCommandMatcher(scriptFileName)
-  const nextHooks = { ...config.hooks }
-  const managedEvents = new Set<string>(GEMINI_EVENTS)
-
-  for (const [eventName, definitions] of Object.entries(nextHooks)) {
-    if (managedEvents.has(eventName)) {
-      continue
-    }
-    if (!Array.isArray(definitions)) {
-      continue
-    }
-    const cleaned = removeManagedCommands(definitions, isManagedCommand)
-    if (cleaned.length === 0) {
-      delete nextHooks[eventName]
-    } else {
-      nextHooks[eventName] = cleaned
-    }
-  }
-
-  for (const eventName of GEMINI_EVENTS) {
-    const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
-    const cleaned = removeManagedCommands(current, isManagedCommand)
-    const definition: HookDefinition = {
-      // Gemini hook timeouts use milliseconds.
-      hooks: [buildManagedCommandHook(command, MANAGED_HOOK_TIMEOUT_MILLISECONDS)]
-    }
-    nextHooks[eventName] = [...cleaned, definition]
-  }
-  return nextHooks
 }
 
 function remoteError(configPath: string, detail: string): AgentHookInstallStatus {
@@ -156,12 +59,56 @@ function remoteError(configPath: string, detail: string): AgentHookInstallStatus
 
 export class GeminiHookService {
   async refreshManagedScripts(): Promise<void> {
-    await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
+    const configPath = getConfigPath()
+    const scriptPath = getManagedScriptPath()
+    const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
+    const readManaged = () => {
+      const { config } = readHooksJsonWithRaw(configPath)
+      const scan = config
+        ? scanManagedGeminiHooks(config, isManagedCommand)
+        : { any: false, legacy: false }
+      return { config, scan }
+    }
+    const legacyScriptsPresent = await anyHookPathExists(getLegacyScriptPaths())
+    const nativeExecutablePath = getNativeExecutablePath()
+    const bundledAvailable = await isNativeHookExecutableAvailable(nativeExecutablePath)
+    if (!bundledAvailable) {
+      await refreshManagedScriptIfPresent(scriptPath, getManagedScript())
+      return
+    }
+    const available = await publishBundledNativeHookExecutable(nativeExecutablePath, {
+      createMissing: legacyScriptsPresent || readManaged().scan.any
+    })
+    // Publishing awaits, so only a read made after it may be written back.
+    const { config, scan } = readManaged()
+    if (!available || !config) {
+      if (legacyScriptsPresent) {
+        await refreshManagedScriptIfPresent(scriptPath, getManagedScript())
+      }
+      return
+    }
+    if (!scan.any) {
+      if (legacyScriptsPresent) {
+        await refreshManagedScriptIfPresent(scriptPath, getManagedScript())
+      }
+      return
+    }
+    if (scan.legacy) {
+      writeHooksJson(configPath, {
+        ...config,
+        hooks: upgradeManagedHookEvents(
+          config.hooks ?? {},
+          () => getNativeCommand(nativeExecutablePath),
+          isManagedCommand
+        )
+      })
+    }
   }
 
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
+    const nativeExecutablePath = getNativeExecutablePath()
     const config = readHooksJson(configPath)
     if (!config) {
       return {
@@ -173,15 +120,21 @@ export class GeminiHookService {
       }
     }
 
-    const command = getManagedCommand(scriptPath)
+    const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
     const missing: string[] = []
     let presentCount = 0
+    let nativePresent = false
+    let legacyPresent = false
     for (const eventName of GEMINI_EVENTS) {
       const definitions = Array.isArray(config.hooks?.[eventName]) ? config.hooks![eventName]! : []
-      const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
-      )
-      if (hasCommand) {
+      const matched = geminiEventCommands(definitions).filter(isManagedCommand)
+      if (matched.some(isNativeHookCommand)) {
+        nativePresent = true
+      }
+      if (matched.some((command) => !isNativeHookCommand(command))) {
+        legacyPresent = true
+      }
+      if (matched.length > 0) {
         presentCount += 1
       } else {
         missing.push(eventName)
@@ -200,6 +153,13 @@ export class GeminiHookService {
       state = 'partial'
       detail = `Managed hook missing for events: ${missing.join(', ')}`
     }
+    if (state === 'installed' && nativePresent && !existsSync(nativeExecutablePath)) {
+      state = 'partial'
+      detail = 'Managed native hook executable is missing'
+    } else if (state === 'installed' && legacyPresent && !existsSync(scriptPath)) {
+      state = 'partial'
+      detail = 'Managed hook script is missing'
+    }
     return { agent: 'gemini', state, configPath, managedHooksPresent, detail }
   }
 
@@ -217,9 +177,12 @@ export class GeminiHookService {
       }
     }
 
-    const command = getManagedCommand(scriptPath)
+    const nativeExePath = installBundledNativeHookExecutable(getNativeExecutablePath())
+    const command = nativeExePath ? getNativeCommand(nativeExePath) : getManagedCommand(scriptPath)
     config.hooks = withManagedGeminiHooks(config, command, getManagedScriptFileName())
-    writeManagedScript(scriptPath, getManagedScript())
+    if (!nativeExePath) {
+      writeManagedScript(scriptPath, getManagedScript())
+    }
     writeHooksJson(configPath, config)
     return this.getStatus()
   }

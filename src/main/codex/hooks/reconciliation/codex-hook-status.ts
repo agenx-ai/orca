@@ -15,12 +15,18 @@ import {
 } from '../../trust/toml/config-toml-trust'
 import { upsertHookTrustContent as upsertHookTrustEntriesInContent } from '../../trust/toml/config-toml-hook-trust-edit'
 import {
+  adaptCodexHookHashes,
   buildCodexManagedHook,
   CODEX_EVENTS,
   CODEX_EVENT_LABEL,
   getManagedScriptPath
 } from '../definitions/codex-hook-definition'
-import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'
+import {
+  buildLegacyCodexHookCommand,
+  buildNativeCodexHookCommand
+} from '../definitions/codex-hook-command-form'
+import { getInstalledNativeHookExecutablePath } from '../../../agent-hooks/installation/commands/native-hook-executable'
+import { isNativeHookCommand } from '../../../agent-hooks/installation/commands/native-hook-command'
 import {
   approvalsAtOrcaEntries,
   findOrcaEntrySlots,
@@ -92,17 +98,51 @@ function readHomeStatus(
   answer: CodexHookAnswer | null
 ): AgentHookInstallStatus {
   const configPath = home.hooksJsonPath
-  const command = getManagedCommand(getManagedScriptPath())
+  const scriptPath = getManagedScriptPath()
+  const command = buildNativeCodexHookCommand(scriptPath)
+  const legacyCommand = buildLegacyCodexHookCommand(scriptPath)
+  const config = readHooksJson(configPath)
+  if (!config) {
+    return {
+      agent: 'codex',
+      state: 'error',
+      configPath,
+      managedHooksPresent: false,
+      detail: 'Could not parse Codex hooks.json'
+    }
+  }
+  const matched = [command, legacyCommand]
+    .filter((candidate, index, all) => all.indexOf(candidate) === index)
+    .map((candidate) => ({
+      command: candidate,
+      slots: findOrcaEntrySlots(config.hooks, candidate)
+    }))
+    .find(({ slots }) => slots.size > 0)
+  const activeCommand = matched?.command ?? command
+  const slots = matched?.slots ?? new Map()
+  const missingNativeBinary =
+    isNativeHookCommand(activeCommand) &&
+    slots.size > 0 &&
+    !existsSync(getInstalledNativeHookExecutablePath())
   const status = (
     state: AgentHookInstallState,
     managedHooksPresent: boolean,
     detail: string | null
-  ): AgentHookInstallStatus => ({ agent: 'codex', state, configPath, managedHooksPresent, detail })
-  const config = readHooksJson(configPath)
-  if (!config) {
-    return status('error', false, 'Could not parse Codex hooks.json')
+  ): AgentHookInstallStatus => {
+    if (missingNativeBinary && (state === 'installed' || state === 'partial')) {
+      return {
+        agent: 'codex',
+        state: 'partial',
+        configPath,
+        managedHooksPresent,
+        detail:
+          detail === null
+            ? 'Managed native hook executable is missing'
+            : `${detail}; Managed native hook executable is missing`
+      }
+    }
+    return { agent: 'codex', state, configPath, managedHooksPresent, detail }
   }
-  const slots = findOrcaEntrySlots(config.hooks, command)
   // Distinguish unreadable config from absence, which reads as an empty map.
   let trustStates: ReadonlyMap<string, CodexHookTrustState>
   let spelled: (key: string) => boolean = () => false
@@ -116,7 +156,7 @@ function readHomeStatus(
   }
   // Windows Codex ignores approvals kept only under the forward-slash key.
   const approvals = new Map(
-    [...approvalsAtOrcaEntries(trustStates, slots, home.keySourcePaths, command)].map(
+    [...approvalsAtOrcaEntries(trustStates, slots, home.keySourcePaths, activeCommand)].map(
       ([eventLabel, held]) => [eventLabel, held.filter((approval) => spelled(approval.key))]
     )
   )
@@ -129,7 +169,7 @@ function readHomeStatus(
       return status('partial', true, `Orca's hook entry is installed, but ${reason}`)
     }
     // Known or local approvals may stand until Codex answers.
-    const known = readKnownOrcaHashes(home, command)
+    const known = readKnownOrcaHashes(home, activeCommand)
     const approved =
       trustReadError === null &&
       [...approvals].every(([eventLabel, held]) =>
@@ -142,14 +182,15 @@ function readHomeStatus(
       ? status('installed', true, `Approved by Orca; not yet confirmed by Codex (${reason})`)
       : status('partial', true, `Orca's hook entry is not approved yet (${reason})`)
   }
+  const hashes = adaptCodexHookHashes(answer.hashes, activeCommand)
   const listedEvents = CODEX_EVENTS.filter(
-    (eventName) => answer.hashes[CODEX_EVENT_LABEL[eventName]] !== undefined
+    (eventName) => hashes[CODEX_EVENT_LABEL[eventName]] !== undefined
   )
   const missing: string[] = []
   const unapproved: string[] = []
   for (const eventName of listedEvents) {
     const label = CODEX_EVENT_LABEL[eventName]
-    const hash = answer.hashes[label]
+    const hash = hashes[label]
     if (!slots.has(eventName)) {
       missing.push(eventName)
       continue
@@ -193,9 +234,14 @@ function describeInlineApprovals(
   if (!existsSync(home.tomlPath)) {
     return null
   }
-  const command = getManagedCommand(getManagedScriptPath())
+  const scriptPath = getManagedScriptPath()
+  const currentCommand = buildNativeCodexHookCommand(scriptPath)
+  const legacyCommand = buildLegacyCodexHookCommand(scriptPath)
   const hooks = readHooksJson(home.hooksJsonPath)?.hooks
-  const slots = findOrcaEntrySlots(hooks, command)
+  const currentSlots = findOrcaEntrySlots(hooks, currentCommand)
+  const usesLegacy = currentSlots.size === 0 && legacyCommand !== currentCommand
+  const command = usesLegacy ? legacyCommand : currentCommand
+  const slots = usesLegacy ? findOrcaEntrySlots(hooks, legacyCommand) : currentSlots
   const probes: CodexTrustEntry[] = CODEX_EVENTS.flatMap((eventName) => {
     const label = CODEX_EVENT_LABEL[eventName]
     const hook = buildCodexManagedHook(command, eventName)

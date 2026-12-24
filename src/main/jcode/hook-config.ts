@@ -12,6 +12,7 @@ import {
   parseTomlTableHeaderPath
 } from '../codex/configuration/toml/config-toml-key-path'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { isNativeHookCommand } from '../agent-hooks/installation/commands/native-hook-command'
 import {
   appendJcodeHookCommand,
   removeJcodeHookCommand,
@@ -170,6 +171,31 @@ export function applyJcodeManagedHooks(
     )
   }
   return { content: applyEdits(content, edits), userOwnedEvents }
+}
+
+/** Refresh-only upgrade: swaps the Orca legacy commands already present and adds no events. */
+export function upgradeJcodeManagedHooks(
+  content: string,
+  nativeCommand: string,
+  isManaged: (command: string | undefined) => boolean
+): string {
+  const edits: Edit[] = []
+  for (const assignment of scanJcodeHookAssignments(content).assignments) {
+    const value = parseTomlSingleLineStringValue(content, assignment.valueStart)
+    const literals = value
+      ? [value]
+      : (scanJcodeHookCommandArray(content, assignment.valueStart)?.elements ?? [])
+    for (const literal of literals) {
+      if (isManaged(literal.value) && !isNativeHookCommand(literal.value)) {
+        edits.push({
+          offset: literal.start,
+          length: literal.end - literal.start,
+          content: tomlQuoteString(nativeCommand)
+        })
+      }
+    }
+  }
+  return applyEdits(content, edits)
 }
 
 export function removeJcodeManagedHooks(

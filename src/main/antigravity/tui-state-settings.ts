@@ -5,6 +5,10 @@ import type { SFTPWrapper } from 'ssh2'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import {
+  buildPosixNativeHookCommand,
+  buildWindowsNativeHookCommand
+} from '../agent-hooks/installation/commands/native-hook-command'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsGuardedBatchHookCommand } from '../agent-hooks/installation/commands/windows-guarded-cmd-hook-command'
 import {
@@ -33,6 +37,7 @@ const MAX_CAS_ATTEMPTS = 3
 const POSIX_SCRIPT = 'antigravity-tui-state.sh'
 const WINDOWS_SCRIPT = 'antigravity-tui-state.cmd'
 const getSettingsPath = (): string => join(homedir(), '.gemini', 'antigravity-cli', 'settings.json')
+export const getAntigravityTuiStateSettingsPath = getSettingsPath
 const getMarkerPath = (): string => getSharedManagedScriptPath('antigravity-tui-state.installed')
 
 export const getAntigravityTuiStateScriptPath = (): string =>
@@ -49,6 +54,15 @@ const isManagedSlot = (value: unknown): boolean =>
   isPlainObject(value) &&
   typeof value.command === 'string' &&
   isManagedAntigravityTuiStateCommand(value.command)
+
+export function hasManagedAntigravityTuiStateSlot(config: Record<string, unknown>): boolean {
+  return isManagedSlot(config.title) || isManagedSlot(config.statusLine)
+}
+
+export const getAntigravityNativeTuiStateCommand = (nativeExePath: string): string =>
+  process.platform === 'win32'
+    ? buildWindowsNativeHookCommand(nativeExePath, 'antigravity-tui-state')
+    : `/bin/sh -c ${quotePosixShell(buildPosixNativeHookCommand('antigravity-tui-state', { stdinMayStayOpen: true }))}`
 
 const matchesEntry = (value: unknown, expected: Readonly<Record<string, unknown>>): boolean =>
   isPlainObject(value) &&
@@ -130,12 +144,15 @@ async function withUnlockedCasSettings(
 export async function installLocalAntigravityTuiStateSettings(options?: {
   runtimePath?: string
   shouldContinue?: () => boolean
+  nativeExePath?: string | null
 }): Promise<void> {
   const settingsPath = getSettingsPath()
   const scriptPath = getAntigravityTuiStateScriptPath()
   const markerPath = getMarkerPath()
-  const command =
-    process.platform === 'win32'
+  const nativeExePath = options?.nativeExePath ?? null
+  const command = nativeExePath
+    ? getAntigravityNativeTuiStateCommand(nativeExePath)
+    : process.platform === 'win32'
       ? wrapWindowsGuardedBatchHookCommand(scriptPath, { stdinMayStayOpen: true })
       : getAntigravityTuiStatePosixCommand(scriptPath)
   let scriptWritten = false
@@ -151,7 +168,7 @@ export async function installLocalAntigravityTuiStateSettings(options?: {
       if (!result?.installed) {
         return
       }
-      if (!scriptWritten) {
+      if (!scriptWritten && !nativeExePath) {
         const script = getAntigravityTuiStateScript('local', options?.runtimePath)
         await restoreManagedScript(scriptPath, script)
         scriptWritten = true
@@ -164,6 +181,36 @@ export async function installLocalAntigravityTuiStateSettings(options?: {
       }
     },
     { shouldContinue }
+  )
+}
+
+/** Upgrades an existing managed TUI state slot to the native command without installing a new slot. */
+export async function refreshLocalAntigravityTuiStateSettings(options?: {
+  runtimePath?: string
+  shouldContinue?: () => boolean
+  nativeExePath?: string | null
+}): Promise<void> {
+  const nativeExePath = options?.nativeExePath ?? null
+  if (!nativeExePath) {
+    return
+  }
+  const settingsPath = getSettingsPath()
+  const command = getAntigravityNativeTuiStateCommand(nativeExePath)
+  await withUnlockedCasSettings(
+    settingsPath,
+    async ({ config, raw }) => {
+      if (config === null || raw === null || !hasManagedAntigravityTuiStateSlot(config)) {
+        return
+      }
+      const result = applyManagedAntigravityTuiState(config, command, { optedOut: true })
+      if (result.installed && result.changed) {
+        await writeHooksJsonAsync(settingsPath, result.config, {
+          expectedRaw: raw,
+          shouldContinue: options?.shouldContinue
+        })
+      }
+    },
+    { shouldContinue: options?.shouldContinue }
   )
 }
 

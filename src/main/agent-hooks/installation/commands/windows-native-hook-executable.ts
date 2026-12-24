@@ -1,17 +1,25 @@
-import { join, win32 } from 'node:path'
+import {
+  getInstalledNativeHookExecutablePath,
+  getNativeHookAgent,
+  getNativeHookExecutableName,
+  POSIX_NATIVE_HOOK_EXECUTABLE_NAME,
+  resolveBundledNativeHookExecutable,
+  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
+} from './native-hook-executable'
 
-export const WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME = 'orca-agent-hook.exe'
+export {
+  getInstalledNativeHookExecutablePath,
+  getNativeHookAgent,
+  getNativeHookExecutableName,
+  POSIX_NATIVE_HOOK_EXECUTABLE_NAME,
+  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
+}
 
 export function getWindowsNativeHookAgent(scriptPath: string): string {
-  // win32: these are Windows paths even when the code runs (or is tested) on another host.
-  return win32.basename(scriptPath).replace(/-hook(?:\.(?:cmd|ps1|sh))?$/, '')
+  return getNativeHookAgent(scriptPath)
 }
 
 /** CLI hosts have no bundled binary; dev paths may resolve without a file, so installers check existence. */
 export function resolveBundledWindowsNativeHookExecutable(): string | null {
-  // CLI builds lack the Electron Process type.
-  const resourcesPath = 'resourcesPath' in process ? process.resourcesPath : undefined
-  return process.platform === 'win32' && typeof resourcesPath === 'string' && resourcesPath
-    ? join(resourcesPath, 'bin', WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME)
-    : null
+  return process.platform === 'win32' ? resolveBundledNativeHookExecutable() : null
 }

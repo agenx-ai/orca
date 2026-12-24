@@ -12,11 +12,19 @@ import {
   MANAGED_HOOK_TIMEOUT_SECONDS,
   type HookDefinition
 } from '../agent-hooks/installation/configuration/hook-config-schema'
-import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
+import {
+  POSIX_ORCA_PANE_GUARD,
+  wrapPosixHookCommand
+} from '../agent-hooks/installation/commands/posix-hook-command'
+import { upgradeManagedHookEvents } from '../agent-hooks/installation/commands/managed-hook-command-upgrade'
 import {
   wrapWindowsBatchHookCommand,
   wrapWindowsDirectCmdHookCommand
 } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import {
+  buildNativeHookCommand,
+  isNativeHookCommand
+} from '../agent-hooks/installation/commands/native-hook-command'
 
 const KIRO_SCRIPT_BASE = 'kiro-hook'
 
@@ -71,11 +79,20 @@ export function getKiroManagedScriptPath(): string {
   return getSharedManagedScriptPath(getKiroManagedScriptFileName())
 }
 
+export function getKiroLegacyScriptPaths(): string[] {
+  return ['kiro-hook.sh', 'kiro-hook.cmd', 'kiro-hook.ps1'].map(getSharedManagedScriptPath)
+}
+
 export function getKiroManagedCommand(scriptPath: string): string {
   // Kiro uses PowerShell on Windows, sh elsewhere.
   return process.platform === 'win32'
     ? wrapWindowsBatchHookCommand(scriptPath)
     : wrapPosixHookCommand(scriptPath)
+}
+
+export function getKiroNativeCommand(exePath: string): string {
+  // Kiro injects hook stdout into model context; silent native command keeps transcripts clean.
+  return buildNativeHookCommand(exePath, 'kiro')
 }
 
 export function getKiroRemoteManagedCommand(scriptPath: string): string {
@@ -95,12 +112,32 @@ export function getKiroStandaloneManagedCommand(scriptPath: string): string {
   )
 }
 
+/** Native counterpart: outside a pane the shell exits before the binary starts or waits on stdin. */
+export function getKiroStandaloneNativeCommand(exePath: string): string {
+  const command = getKiroNativeCommand(exePath)
+  return process.platform === 'win32'
+    ? `if defined ORCA_PANE_KEY ${command}`
+    : `${POSIX_ORCA_PANE_GUARD} || exit 0; ${command}`
+}
+
 export function getKiroRemoteStandaloneManagedCommand(scriptPath: string): string {
   return wrapPosixHookCommand(scriptPath, {}, { exitOutsideOrca: true })
 }
 
 export function getKiroManagedCommandMatcher(): (command: string | undefined) => boolean {
   return createManagedCommandMatcher(getKiroManagedScriptFileName())
+}
+
+export function getKiroNativeManagedCommandMatcher(): (command: string | undefined) => boolean {
+  const isManaged = getKiroManagedCommandMatcher()
+  return (command) =>
+    typeof command === 'string' && isManaged(command) && isNativeHookCommand(command)
+}
+
+export function getKiroLegacyManagedCommandMatcher(): (command: string | undefined) => boolean {
+  const isManaged = getKiroManagedCommandMatcher()
+  return (command) =>
+    typeof command === 'string' && isManaged(command) && !isNativeHookCommand(command)
 }
 
 function buildManagedDefinition(event: string, command: string): HookDefinition {
@@ -214,6 +251,37 @@ export function applyManagedKiroHooks(
     ]
   }
   return { ...config, hooks }
+}
+
+/** Refresh-only upgrade of list-form entries: swaps Orca legacy commands and keeps every other field. */
+export function upgradeKiroListHooks(entries: unknown[], nativeCommand: string): unknown[] {
+  const isLegacy = getKiroLegacyManagedCommandMatcher()
+  return entries.map((entry) =>
+    isPlainObject(entry) &&
+    isPlainObject(entry.action) &&
+    kiroListHookRunsManagedCommand(entry, isLegacy)
+      ? { ...entry, action: { ...entry.action, command: nativeCommand } }
+      : entry
+  )
+}
+
+export function upgradeKiroAgentHooks(
+  config: Record<string, unknown>,
+  nativeCommand: string
+): Record<string, unknown> {
+  if (Array.isArray(config.hooks)) {
+    return { ...config, hooks: upgradeKiroListHooks(config.hooks, nativeCommand) }
+  }
+  return isPlainObject(config.hooks)
+    ? {
+        ...config,
+        hooks: upgradeManagedHookEvents(
+          config.hooks,
+          () => nativeCommand,
+          getKiroManagedCommandMatcher()
+        )
+      }
+    : config
 }
 
 export function removeManagedKiroHooks(

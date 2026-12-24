@@ -1,6 +1,7 @@
 import { dirname, join, win32 } from 'node:path'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
+import { buildNativeHookCommand } from '../agent-hooks/installation/commands/native-hook-command'
 import {
   buildWindowsHookPowerShellCommand,
   isSafeUnicodeWindowsBatchHookPath
@@ -67,13 +68,19 @@ export const isCursorManagedCommand: ManagedCommandPredicate = (command) =>
 
 export function hasStaleManagedCursorCommand(
   hooks: Record<string, HookDefinition[] | undefined>,
-  expectedByEvent: ReadonlyMap<string, string>
+  expectedByEvent: ReadonlyMap<string, string | readonly string[]>
 ): boolean {
   return Object.entries(hooks).some(([eventName, definitions]) => {
     if (!Array.isArray(definitions)) {
       return false
     }
-    const expected = expectedByEvent.get(eventName)
+    const expectedValue = expectedByEvent.get(eventName)
+    const accepted =
+      expectedValue === undefined
+        ? []
+        : typeof expectedValue === 'string'
+          ? [expectedValue]
+          : expectedValue
     return definitions.some((definition) => {
       if (!isPlainObject(definition)) {
         return false
@@ -86,7 +93,12 @@ export function hasStaleManagedCursorCommand(
           ? definition.hooks.map((hook) => (isPlainObject(hook) ? hook.command : undefined))
           : [])
       ]
-      return commands.some((cmd) => isCursorManagedCommand(cmd) && cmd !== expected)
+      return commands.some(
+        (cmd) =>
+          typeof cmd === 'string' &&
+          isCursorManagedCommand(cmd) &&
+          (expectedValue === undefined || !accepted.includes(cmd))
+      )
     })
   })
 }
@@ -144,6 +156,19 @@ export function getWindowsManagedCommand(scriptPath: string, eventName: CursorEv
 export function getPosixShellManagedCommand(scriptPath: string, eventName: CursorEvent): string {
   // Cursor uses the login shell; wrap the POSIX guard in sh with portable quoting.
   return `/bin/sh -c ${quoteStartupArg(getPosixManagedCommand(scriptPath, eventName), 'posix')}`
+}
+
+export function getCursorNativeCommand(exePath: string, eventName: CursorEvent): string {
+  const options =
+    eventName === 'beforeSubmitPrompt'
+      ? { args: ['beforeSubmitPrompt'] as const, fallbackStdout: '{"continue":true}' }
+      : { fallbackStdout: '{}' }
+  const command = buildNativeHookCommand(exePath, 'cursor', options)
+  if (process.platform === 'win32') {
+    return command
+  }
+  // Cursor uses the login shell; wrap the POSIX guard in /bin/sh for fish/csh compatibility.
+  return `/bin/sh -c ${quoteStartupArg(command, 'posix')}`
 }
 
 export function getManagedCommand(scriptPath: string, eventName: CursorEvent): string {

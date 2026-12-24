@@ -1,27 +1,21 @@
-import { lstatSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { mkdirSync, rmSync } from 'node:fs'
+import { dirname } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
-import type {
-  AgentHookInstallState,
-  AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import {
-  readHooksJson,
-  readHooksJsonWithRaw
-} from '../agent-hooks/installation/configuration/hooks-json-read'
+import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { readHooksJsonWithRaw } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
-import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { installBundledNativeHookExecutable } from '../agent-hooks/installation/scripts/native-hook-publish'
 import { isOrcaOwnedRemnant, removeManagedGrokHookEntries } from './grok-hook-config-cleanup'
 import { removeGrokHookBackupEntriesAsync } from './grok-hook-backup-cleanup'
-import { buildInstalledGrokConfig, GROK_EVENTS } from './grok-hook-config'
+import { buildInstalledGrokConfig } from './grok-hook-config'
 import { installRemoteGrokHook } from './grok-hook-remote-install'
 import {
   getGrokManagedCommand,
   getGrokManagedScript,
   getGrokManagedScriptFileName,
-  getGrokManagedScriptPath
+  getGrokManagedScriptPath,
+  getGrokNativeCommand
 } from './grok-hook-script'
 import {
   isGrokHookConfigSymlink,
@@ -40,98 +34,27 @@ import {
   matchesRecordedGrokSymlinkCleanup,
   recordGrokSymlinkCleanup
 } from './grok-hook-symlink-cleanup-marker'
-
-function getConfigPath(): string {
-  // Use Grok's selected home and a dedicated managed file so unrelated user hook files stay untouched.
-  return join(resolveGrokHomeDir(), 'hooks', 'orca-status.json')
-}
-
-function isSymbolicLinkSync(configPath: string): boolean {
-  try {
-    return lstatSync(configPath).isSymbolicLink()
-  } catch {
-    return false
-  }
-}
-
-function readGrokHookConfigRawSync(configPath: string): string | null {
-  try {
-    return readFileSync(configPath, 'utf8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return null
-    }
-    throw error
-  }
-}
-
-function notInstalledStatus(
-  configPath: string,
-  detail: string | null = null
-): AgentHookInstallStatus {
-  return {
-    agent: 'grok',
-    state: detail ? 'error' : 'not_installed',
-    configPath,
-    managedHooksPresent: false,
-    detail
-  }
-}
+import {
+  getGrokConfigPath,
+  getGrokHookStatus,
+  getGrokNativeExecutablePath,
+  isSymbolicLinkSync,
+  notInstalledStatus,
+  readGrokHookConfigRawSync
+} from './grok-hook-status'
+import { refreshGrokManagedScripts } from './grok-native-hook-refresh'
 
 export class GrokHookService {
   async refreshManagedScripts(): Promise<void> {
-    await refreshManagedScriptIfPresent(getGrokManagedScriptPath(), getGrokManagedScript())
+    await refreshGrokManagedScripts()
   }
 
   getStatus(): AgentHookInstallStatus {
-    const configPath = getConfigPath()
-    const scriptPath = getGrokManagedScriptPath()
-    const config = readHooksJson(configPath)
-    if (!config) {
-      return {
-        agent: 'grok',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Grok hook config'
-      }
-    }
-
-    const command = getGrokManagedCommand(scriptPath)
-    const missing: string[] = []
-    let presentCount = 0
-    for (const event of GROK_EVENTS) {
-      const definitions = Array.isArray(config.hooks?.[event.eventName])
-        ? config.hooks![event.eventName]!
-        : []
-      const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
-      )
-      if (hasCommand) {
-        presentCount += 1
-      } else {
-        missing.push(event.eventName)
-      }
-    }
-
-    const managedHooksPresent = presentCount > 0
-    let state: AgentHookInstallState
-    let detail: string | null
-    if (missing.length === 0) {
-      state = 'installed'
-      detail = null
-    } else if (presentCount === 0) {
-      state = 'not_installed'
-      detail = null
-    } else {
-      state = 'partial'
-      detail = `Managed hook missing for events: ${missing.join(', ')}`
-    }
-    return { agent: 'grok', state, configPath, managedHooksPresent, detail }
+    return getGrokHookStatus()
   }
 
   install(options?: { userInitiated?: boolean }): AgentHookInstallStatus {
-    const configPath = getConfigPath()
+    const configPath = getGrokConfigPath()
     const scriptPath = getGrokManagedScriptPath()
     const snapshot = readHooksJsonWithRaw(configPath)
     const config = snapshot.config
@@ -160,12 +83,16 @@ export class GrokHookService {
       return this.getStatus()
     }
 
+    const nativeExePath = installBundledNativeHookExecutable(getGrokNativeExecutablePath())
+    const scriptFileName = getGrokManagedScriptFileName()
     buildInstalledGrokConfig(
       config,
-      getGrokManagedCommand(scriptPath),
-      getGrokManagedScriptFileName()
+      nativeExePath ? getGrokNativeCommand(nativeExePath) : getGrokManagedCommand(scriptPath),
+      scriptFileName
     )
-    writeManagedScript(scriptPath, getGrokManagedScript())
+    if (!nativeExePath) {
+      writeManagedScript(scriptPath, getGrokManagedScript())
+    }
     mkdirSync(dirname(configPath), { recursive: true })
     if (readGrokHookConfigRawSync(configPath) !== snapshot.raw) {
       return notInstalledStatus(configPath, 'Grok hook config changed during installation')
@@ -202,7 +129,7 @@ export class GrokHookService {
   }
 
   async remove(): Promise<AgentHookInstallStatus> {
-    const configPath = getConfigPath()
+    const configPath = getGrokConfigPath()
     if (process.platform === 'win32') {
       unregisterGrokHookOwnerSync()
     }
@@ -233,7 +160,7 @@ export class GrokHookService {
   }
 
   async removeAsync(): Promise<AgentHookInstallStatus> {
-    const configPath = getConfigPath()
+    const configPath = getGrokConfigPath()
     const ownsWindowsHook = process.platform === 'win32'
     let peerOwnsWindowsHook = false
     const releaseOwner = async (): Promise<boolean> => {

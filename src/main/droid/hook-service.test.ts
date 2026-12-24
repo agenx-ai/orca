@@ -37,7 +37,10 @@ function readJson(path: string): Record<string, unknown> {
 
 function managedEvents(events: unknown): string[] {
   return Object.entries(isPlainObject(events) ? events : {})
-    .filter(([, definitions]) => JSON.stringify(definitions).includes('droid-hook.'))
+    .filter(([, definitions]) => {
+      const serialized = JSON.stringify(definitions)
+      return serialized.includes('droid-hook.') || serialized.includes('orca-agent-hook')
+    })
     .map(([event]) => event)
     .sort()
 }

@@ -1,4 +1,5 @@
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import { buildNativeHookCommand } from '../agent-hooks/installation/commands/native-hook-command'
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
@@ -24,6 +25,10 @@ export function getGrokManagedCommand(scriptPath: string): string {
   return process.platform === 'win32'
     ? wrapWindowsBatchHookCommand(scriptPath)
     : wrapPosixHookCommand(scriptPath)
+}
+
+export function getGrokNativeCommand(exePath: string): string {
+  return buildNativeHookCommand(exePath, 'grok')
 }
 
 export function getGrokManagedScript(target: 'local' | 'posix' = 'local'): string {

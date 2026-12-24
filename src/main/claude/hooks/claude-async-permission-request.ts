@@ -2,6 +2,10 @@ import {
   MANAGED_HOOK_TIMEOUT_SECONDS,
   type HookCommandConfig
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
+import {
+  appendNativeHookCommandArgument,
+  isNativeHookCommand
+} from '../../agent-hooks/installation/commands/native-hook-command'
 import { POSIX_HOOK_ASYNC_FLAG } from '../../agent-hooks/installation/commands/posix-hook-command'
 
 /** A managed PermissionRequest entry the user made async prints `{}` first, never waits for an
@@ -25,6 +29,10 @@ export function claudeManagedHookForms(
 }
 
 function asyncForm(hook: HookCommandConfig): HookCommandConfig {
+  if (isNativeHookCommand(hook.command)) {
+    const command = appendNativeHookCommandArgument(hook.command, '--async')
+    return command === null ? hook : { ...hook, command, timeout: MANAGED_HOOK_TIMEOUT_SECONDS }
+  }
   return {
     ...hook,
     command: `${POSIX_HOOK_ASYNC_FLAG}${hook.command}`,

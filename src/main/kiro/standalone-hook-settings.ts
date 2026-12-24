@@ -3,7 +3,9 @@ import { resolveKiroHomeDir } from '../../shared/agent-launch/environment/kiro-h
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import {
   buildKiroListHook,
+  getKiroLegacyManagedCommandMatcher,
   getKiroManagedCommandMatcher,
+  getKiroNativeManagedCommandMatcher,
   kiroListHookRunsManagedCommand
 } from './hook-settings'
 
@@ -47,9 +49,9 @@ function runsManagedKiroScript(entry: unknown): boolean {
   return kiroListHookRunsManagedCommand(entry, getKiroManagedCommandMatcher())
 }
 
-/** `activeOnly` drops `enabled: false` entries, which Kiro skips. */
-export function readManagedKiroStandaloneTriggers(
+function readKiroStandaloneTriggers(
   file: Record<string, unknown>,
+  runsManaged: (entry: unknown) => boolean,
   options: { activeOnly?: boolean } = {}
 ): Set<string> {
   const present = new Set<string>()
@@ -60,11 +62,43 @@ export function readManagedKiroStandaloneTriggers(
     if (options.activeOnly && entry.enabled === false) {
       continue
     }
-    if (runsManagedKiroScript(entry)) {
+    if (runsManaged(entry)) {
       present.add(entry.trigger)
     }
   }
   return present
+}
+
+/** `activeOnly` drops `enabled: false` entries, which Kiro skips. */
+export function readManagedKiroStandaloneTriggers(
+  file: Record<string, unknown>,
+  options: { activeOnly?: boolean } = {}
+): Set<string> {
+  return readKiroStandaloneTriggers(file, runsManagedKiroScript, options)
+}
+
+export function readNativeKiroStandaloneTriggers(
+  file: Record<string, unknown>,
+  options: { activeOnly?: boolean } = {}
+): Set<string> {
+  const isManaged = getKiroNativeManagedCommandMatcher()
+  return readKiroStandaloneTriggers(
+    file,
+    (entry) => kiroListHookRunsManagedCommand(entry, isManaged),
+    options
+  )
+}
+
+export function readLegacyKiroStandaloneTriggers(
+  file: Record<string, unknown>,
+  options: { activeOnly?: boolean } = {}
+): Set<string> {
+  const isManaged = getKiroLegacyManagedCommandMatcher()
+  return readKiroStandaloneTriggers(
+    file,
+    (entry) => kiroListHookRunsManagedCommand(entry, isManaged),
+    options
+  )
 }
 
 /** Why `file` is not Orca's to rewrite, or null when every field and hook is Orca's. */

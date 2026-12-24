@@ -36,6 +36,10 @@ export function getJcodeManagedScriptPath(): string {
   return getSharedJcodeScriptPath(getJcodeManagedScriptFileName())
 }
 
+export function getJcodeLegacyScriptPaths(): string[] {
+  return ['jcode-hook.sh', 'jcode-hook.cmd', 'jcode-hook.ps1'].map(getSharedJcodeScriptPath)
+}
+
 export function getSharedJcodeScriptPath(scriptFileName: string): string {
   return join(homedir(), '.orca', 'agent-hooks', scriptFileName)
 }
@@ -47,13 +51,22 @@ export function getJcodeManagedCommand(scriptPath: string): string {
     : `'${scriptPath}'`
 }
 
+export function getJcodeNativeManagedCommand(exePath: string): string {
+  return `${getJcodeManagedCommand(exePath)} jcode`
+}
+
 export function getJcodeRemoteManagedCommand(scriptPath: string): string {
   return getJcodeManagedCommand(scriptPath)
 }
 
 // Normalize Windows separators before matching the managed script.
 export function isJcodeManagedCommand(command: string | null | undefined): boolean {
+  if (typeof command !== 'string') {
+    return false
+  }
+  const normalized = command.replaceAll('\\', '/')
   return (
-    typeof command === 'string' && command.replaceAll('\\', '/').includes('agent-hooks/jcode-hook')
+    /(?:^|\/)agent-hooks\/+jcode-hook/.test(normalized) ||
+    /(?:^|\/)agent-hooks\/+orca-agent-hook(?:\.exe)?['"]?\s+jcode$/.test(normalized)
   )
 }

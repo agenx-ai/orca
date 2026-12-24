@@ -13,15 +13,18 @@ import { getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePat
 import {
   CODEX_EVENTS,
   CODEX_EVENT_LABEL,
+  adaptCodexHookHashes,
   buildCodexManagedHook,
   getCodexConfigTomlPath,
+  getCodexLegacyHookInstallMaterial,
+  getCodexManagedHookInstallMaterial,
   getConfigPath,
   getManagedScriptPath,
   writeCodexHooksJson
 } from '../definitions/codex-hook-definition'
-import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'
 import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
 import { getManagedScript } from '../definitions/codex-hook-script'
+import { installCodexNativeHookExecutable } from '../definitions/codex-hook-native-executable'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { writeCodexHookApprovalsBeforeEntries } from '../../trust/hooks/codex-hook-approval-first-write'
 import { removeStaleRuntimeHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
@@ -43,7 +46,7 @@ export type CodexHookPassEffects =
 /** An install pass's file effects, up to legacy cleanup; synchronous so it runs on the Codex trust worker. */
 export function writeCodexHookInstallEffects(
   runtimeHomePath: string,
-  hashes: CodexHookHashes
+  answeredHashes: CodexHookHashes
 ): CodexHookPassEffects {
   const configPath = getConfigPath(runtimeHomePath)
   const scriptPath = getManagedScriptPath()
@@ -65,7 +68,13 @@ export function writeCodexHookInstallEffects(
 
   // Match by filename to catch older builds' commands and relocated userData paths.
   const isManagedCommand = createManagedCommandMatcher(getCodexManagedScriptFileName())
-  const command = getManagedCommand(scriptPath)
+  let { command, usesNativeHook } = getCodexManagedHookInstallMaterial()
+  if (usesNativeHook && !installCodexNativeHookExecutable([runtimeHomePath])) {
+    ;({ command, usesNativeHook } = getCodexLegacyHookInstallMaterial())
+    // An unfinished pass is not reused, so the next launch retries the executable.
+    complete = false
+  }
+  const hashes = adaptCodexHookHashes(answeredHashes, command)
   const hookPlan = getRuntimeHooksWithSystemUserHooks(config.hooks, isManagedCommand, configPath)
   if (!hookPlan) {
     return {
@@ -151,7 +160,9 @@ export function writeCodexHookInstallEffects(
   const tomlPath = getCodexConfigTomlPath(runtimeHomePath)
 
   config.hooks = nextHooks
-  writeManagedScript(scriptPath, getManagedScript())
+  if (!usesNativeHook) {
+    writeManagedScript(scriptPath, getManagedScript())
+  }
   try {
     invalidateCodexRuntimeHookTrustProvenance(runtimeHomePath)
     // Config mirroring and approvals need the home before hooks.json creates it.

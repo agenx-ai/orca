@@ -1,5 +1,10 @@
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsHookCommand } from '../agent-hooks/installation/commands/windows-hook-command'
+import {
+  buildPosixNativeHookCommand,
+  buildWindowsNativeHookCommand
+} from '../agent-hooks/installation/commands/native-hook-command'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { HookDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
 import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { getWindowsSystem32Path } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
@@ -41,6 +46,30 @@ export function getManagedCommand(scriptPath: string, eventName: string): string
   return direct
     ? `${getWindowsSystem32Path('cmd.exe')} /d /c ${direct} ${eventName}`
     : wrapWindowsHookCommand(scriptPath, { ORCA_COPILOT_HOOK_EVENT: eventName })
+}
+
+export function getCopilotNativeCommand(exePath: string, eventName: string): string {
+  return process.platform === 'win32'
+    ? buildWindowsNativeHookCommand(exePath, 'copilot', {
+        args: [eventName],
+        fallbackStdout: '{}',
+        shell: 'powershell'
+      })
+    : buildPosixNativeHookCommand('copilot', { args: [eventName], fallbackStdout: '{}' })
+}
+
+export function copilotDefinitionCommands(definition: unknown): string[] {
+  if (!isPlainObject(definition)) {
+    return []
+  }
+  return [
+    definition.command,
+    definition.bash,
+    definition.powershell,
+    ...(Array.isArray(definition.hooks)
+      ? definition.hooks.map((hook: unknown) => (isPlainObject(hook) ? hook.command : undefined))
+      : [])
+  ].filter((command): command is string => typeof command === 'string')
 }
 
 export function getManagedHookDefinition(command: string): HookDefinition {

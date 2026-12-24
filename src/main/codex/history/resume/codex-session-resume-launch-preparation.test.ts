@@ -16,6 +16,7 @@ import {
   resolveCodexHostHomeOwner
 } from './codex-resume-account-eligibility'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import { codexHookService } from '../../hooks/installation/hook-service'
 
 const THREAD_ID = '00000000-0000-4000-8000-000000001490'
 const DAY_REL = join('2026', '12', '14', `rollout-2026-12-14T00-00-00-${THREAD_ID}.jsonl`)
@@ -36,6 +37,14 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
   const root = await mkdtemp(join(tmpdir(), 'orca-r1490-'))
   dirsToClean.push(root)
   vi.stubEnv('ORCA_USER_DATA_PATH', root)
+  // The install runs on a worker and publishes its executable into the real user home.
+  vi.spyOn(codexHookService, 'installForLaunchPrep').mockImplementation(async (home) => ({
+    agent: 'codex',
+    state: 'installed',
+    configPath: join(home, 'hooks.json'),
+    managedHooksPresent: true,
+    detail: null
+  }))
   const systemHome = join(root, 'system-codex')
   const homeA = join(root, 'account-a')
   const homeB = join(root, 'account-b')

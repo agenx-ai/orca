@@ -4,6 +4,7 @@ import type { HooksConfig } from '../../agent-hooks/installation/configuration/h
 import { getManagedStatusLineCommand, getManagedStatusLineScript } from './statusline-script'
 import {
   applyManagedStatusLine,
+  getNativeStatusLineCommand,
   getStatusLineInstallMarkerPath,
   getStatusLineScriptFileName,
   getStatusLineScriptPath,
@@ -15,7 +16,8 @@ import {
 // The marker distinguishes a user-deleted statusline from a first install.
 export function installClaudeManagedStatusLine(
   config: HooksConfig,
-  settings: ClaudeCompatibleHookSettings
+  settings: ClaudeCompatibleHookSettings,
+  options: { nativeExePath?: string | null } = {}
 ): HooksConfig {
   const scriptFileName = getStatusLineScriptFileName(settings)
   const markerPath = getStatusLineInstallMarkerPath(settings)
@@ -24,6 +26,20 @@ export function installClaudeManagedStatusLine(
     return config
   }
   const scriptPath = getStatusLineScriptPath(settings)
+  const nativeExePath = options.nativeExePath ?? null
+  if (nativeExePath) {
+    const next = applyManagedStatusLine(
+      config,
+      getNativeStatusLineCommand(settings, nativeExePath),
+      scriptFileName
+    )
+    try {
+      writeFileSync(markerPath, '')
+    } catch {
+      // Marker failure may cause a later user deletion to be reinstalled.
+    }
+    return next
+  }
   writeManagedScript(scriptPath, getManagedStatusLineScript('local'))
   const next = applyManagedStatusLine(
     config,
