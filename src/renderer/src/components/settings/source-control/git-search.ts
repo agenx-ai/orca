@@ -87,15 +87,18 @@ export const getAutoUpgradeFolderToGitSearchEntry = createLocalizedCatalog(
       'Automatically convert a folder project to a Git repository when a .git directory is detected at its root. Turn off to keep folder multi-repo mode.'
     ),
     keywords: [
-      ...translateSearchKeyword('auto.components.settings.git.search.folder', 'folder'),
+      ...translateSearchKeyword('auto.components.settings.git.search.folder', 'folder', {
+        aliases: ['文件夹']
+      }),
       ...translateSearchKeyword('auto.components.settings.git.search.git', 'git'),
       ...translateSearchKeyword('auto.components.settings.git.search.auto', 'auto'),
-      ...translateSearchKeyword('auto.components.settings.git.search.upgrade', 'upgrade'),
-      ...translateSearchKeyword('auto.components.settings.git.search.convert', 'convert'),
-      ...translateSearchKeyword('auto.components.settings.git.search.multiRepo', 'multi-repo'),
-      '文件夹',
-      '自动升级',
-      '转换'
+      ...translateSearchKeyword('auto.components.settings.git.search.upgrade', 'upgrade', {
+        aliases: ['自动升级']
+      }),
+      ...translateSearchKeyword('auto.components.settings.git.search.convert', 'convert', {
+        aliases: ['转换']
+      }),
+      ...translateSearchKeyword('auto.components.settings.git.search.multiRepo', 'multi-repo')
     ]
   })
 )

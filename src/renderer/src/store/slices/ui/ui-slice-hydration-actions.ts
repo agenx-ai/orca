@@ -1,6 +1,5 @@
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import type { AppState } from '../../types'
 import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'
 import {
   applyManualRepoOrder,
@@ -313,7 +312,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         if (hydratedFieldsAreState(s, hydrated as Partial<UISlice>)) {
           return writeBaselineMoved ? writeBaselineResult : s
         }
-        return { ...hydrated, ...writeBaselineResult } as Partial<AppState>
+        return { ...hydrated, ...writeBaselineResult }
       })
   }
 }

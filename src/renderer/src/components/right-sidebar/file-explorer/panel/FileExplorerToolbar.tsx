@@ -168,7 +168,7 @@ export function FileExplorerToolbar({
             data-explorer-locate-active-file=""
             className={cn(
               'text-muted-foreground hover:text-foreground',
-              !canLocateActiveFile && 'cursor-not-allowed opacity-50'
+              !canLocateActiveFile && 'cursor-not-allowed'
             )}
             aria-label={locateActiveFileLabel}
             aria-disabled={!canLocateActiveFile}

@@ -97,10 +97,11 @@ describe('fallback header path clipboard and context menu behavior', () => {
 
     await waitFor(() => {
       expect(writeClipboardText).toHaveBeenCalledWith('/repo/src/app.ts')
+      // The toast shows only after the clipboard write settles.
+      const toast = container.querySelector('.editor-header-copy-toast')
+      expect(toast?.classList.contains('is-visible')).toBe(true)
+      expect(toast?.textContent).toBe('File path copied')
     })
-    const toast = container.querySelector('.editor-header-copy-toast')
-    expect(toast?.classList.contains('is-visible')).toBe(true)
-    expect(toast?.textContent).toBe('File path copied')
   })
 
   it('shows a static path without breadcrumb dropdown for a virtual tab and closes another open menu when its path menu opens', async () => {

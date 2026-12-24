@@ -244,7 +244,7 @@ async function openManagedServerSettings(page: Page) {
       .updateSettings({ experimentalAppRail: false, uiLanguage: 'en' })
   })
   await page.getByRole('button', { name: 'Settings', exact: true }).click()
-  await page.getByRole('button', { name: 'Remote Orca Servers', exact: true }).click()
+  await page.getByRole('button', { name: 'Remote hosts', exact: true }).click()
   const row = page.locator(`[data-settings-section="${host.id}"]`)
   await expect(row.getByText(host.name, { exact: true })).toBeVisible()
   const menu = row.getByRole('button', { name: `More actions for ${host.name}`, exact: true })

@@ -140,6 +140,18 @@ export async function submitAndCheckCompletedPlacement(
     await probe.evaluate(({ observer }) => observer.disconnect())
     await probe.dispose()
   }
+  await waitForFirstTerminalFocus(page)
+}
+
+/** A new terminal takes focus again two frames after it opens, dismissing any menu opened by then. */
+async function waitForFirstTerminalFocus(page: Page) {
+  await expect(page.locator('.xterm-helper-textarea:focus')).toHaveCount(1, { timeout: TIMEOUT })
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      })
+  )
 }
 
 export async function expectFirstTerminalCwd(

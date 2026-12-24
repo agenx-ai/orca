@@ -486,16 +486,29 @@ test('folder editing a two-level submodule file refreshes every parent Changes w
     orcaPage.locator(
       `[data-scm-changes-repo]:has([data-testid="scm-changes-repo-row"][data-repo="${name}"])`
     )
-  for (const name of ['chain-parent', 'child', 'grand', 'tools', 'standalone']) {
-    const toggle = nodeFor(name)
-      .getByTestId('scm-changes-repo-row')
-      .locator('button[aria-expanded]')
-      .first()
-    if ((await toggle.getAttribute('aria-expanded')) === 'false') {
-      await toggle.click()
-    }
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  // Why: nodes scrolled out of the Changes pane freeze their rows, so keep every checked node in view.
+  for (const pane of ['Repositories', /^Commits main/]) {
+    const header = orcaPage.getByRole('button', { name: pane, expanded: true }).first()
+    await header.click()
+    await expect(orcaPage.getByRole('button', { name: pane, expanded: false })).toBeVisible()
   }
+  const showOnly = async (shown: readonly string[]) => {
+    for (const name of ['chain-parent', 'child', 'grand', 'tools', 'standalone']) {
+      const toggle = nodeFor(name)
+        .getByTestId('scm-changes-repo-row')
+        .locator('button[aria-expanded]')
+        .first()
+      const expanded = String(shown.includes(name))
+      if ((await toggle.getAttribute('aria-expanded')) !== expanded) {
+        await toggle.click()
+      }
+      await expect(toggle).toHaveAttribute('aria-expanded', expanded)
+    }
+    for (const name of shown) {
+      await expect(nodeFor(name)).toBeInViewport({ ratio: 1 })
+    }
+  }
+  await showOnly(['chain-parent', 'child', 'grand'])
   const entryFor = (name: string, entryPath: string) =>
     nodeFor(name).locator(
       `[data-testid="source-control-entry"][data-source-control-path="${entryPath}"]`
@@ -527,12 +540,20 @@ test('folder editing a two-level submodule file refreshes every parent Changes w
   )
   expect(advancedMs).toBeLessThan(15_000)
 
+  await showOnly(['tools', 'standalone'])
+  // Why: a fresh read of tools restarts its 15 s poll, which would list the nested repo by itself.
+  writeFileSync(path.join(toolsPath, 'marker.txt'), 'marker\n')
+  await stepUntil(250, async () => (await entryFor('tools', 'marker.txt').count()) === 1, 60_000)
+
   writeFileSync(path.join(standalonePath, 'v.txt'), 'edited in standalone\n')
+  advancedMs = 0
   await stepUntil(250, async () => (await entryFor('standalone', 'v.txt').count()) === 1, 60_000)
   for (let step = 0; step < 8; step += 1) {
     await orcaPage.clock.fastForward(250)
+    advancedMs += 250
   }
-  await expect(nodeFor('tools').getByTestId('source-control-entry')).toHaveCount(0)
+  expect(advancedMs).toBeLessThan(15_000)
+  await expect(nodeFor('tools').getByTestId('source-control-entry')).toHaveCount(1)
 
   expect(git(grandPath, 'status', '--porcelain')).toContain('deep.txt')
   expect(git(childPath, 'status', '--porcelain')).toContain('libs/grand')

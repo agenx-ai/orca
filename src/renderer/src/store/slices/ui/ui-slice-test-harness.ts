@@ -26,7 +26,7 @@ export function createUIStore(): StoreApi<AppState> {
     ...createSettingsSearchState(args[0]),
     ...createWorktreeNavHistorySlice(...(args as Parameters<typeof createWorktreeNavHistorySlice>)),
     ...createUISlice(...(args as Parameters<typeof createUISlice>))
-  })) as unknown as StoreApi<AppState>
+  }))
 }
 
 export function makePersistedUI(overrides: Partial<PersistedUIState> = {}): PersistedUIState {

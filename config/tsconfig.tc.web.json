@@ -4,7 +4,14 @@
     "../src/shared/**/*.test.ts",
     "../src/shared/**/*.test.tsx",
     "../src/shared/**/*.spec.ts",
-    "../src/shared/**/*.spec.tsx"
+    "../src/shared/**/*.spec.tsx",
+    // Checked by tsconfig.tc.renderer-main-tests.json.
+    "../src/renderer/src/components/editor/autosave/editor-autosave-nested-format.test.ts",
+    "../src/renderer/src/components/editor/blame/git-file-blame-external-stage.test.tsx",
+    "../src/renderer/src/components/editor/combined-diff/load-sections/combined-diff-index-pin.test.tsx",
+    "../src/renderer/src/components/editor/diff/hunk-staging/selected-ranges-unstage-real-git.test.ts",
+    "../src/renderer/src/components/editor/loading/useEditorPanelGitIndexChangeReload.test.tsx",
+    "../src/renderer/src/components/editor/quick-diff/quick-diff-real-git-index.test.tsx"
   ],
   "include": [
     "../src/renderer/src/env.d.ts",

@@ -12,6 +12,13 @@ import path from 'node:path'
 import { expect } from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
+import { BINARY_PROBE_BYTES } from '../../../src/shared/file-preview/binary-buffer'
+
+/** Sparse past the reader's 50 MB limit; the text prefix keeps the binary probe from claiming it first. */
+function growPastTextLimit(filePath: string): void {
+  writeFileSync(filePath, ' '.repeat(BINARY_PROBE_BYTES))
+  truncateSync(filePath, 51 * 1024 * 1024)
+}
 
 test('@golden compares selected working files in a non-Git folder', async ({
   electronApp,
@@ -239,8 +246,7 @@ test('@golden compares selected working files in a non-Git folder', async ({
   await expect(modified).toContainText('third on disk')
 
   const thirdPath = path.join(root, 'third.txt')
-  // A sparse fixture hits the reader's 50 MB limit without writing 51 MB to disk.
-  truncateSync(thirdPath, 51 * 1024 * 1024)
+  growPastTextLimit(thirdPath)
   await third.click({ button: 'right' })
   await compare.click()
   await expect(orcaPage.getByText('Right: third.txt')).toBeVisible()
@@ -280,9 +286,18 @@ test('@golden compares selected working files in a non-Git folder', async ({
   await duplicatePairTabs.filter({ hasText: 'b ↔ ./' }).click()
   await expect(modified).toContainText('keep right')
 
+  const latestClosedTabId = () =>
+    orcaPage.evaluate(
+      (id) =>
+        window.__store!.getState().recentlyClosedEditorTabsByWorktree[id]?.[0]?.reopenId ?? null,
+      workspace
+    )
   await sameNameTab.click()
+  const previousClosedTabId = await latestClosedTabId()
   await sameNameTab.getByRole('button', { name: 'Close tab' }).click()
   await expect(sameNameTab).toHaveCount(0)
+  // Why: the tab leaves the strip before the main process confirms and records it as reopenable.
+  await expect.poll(latestClosedTabId).not.toBe(previousClosedTabId)
   await orcaPage.keyboard.press('ControlOrMeta+Shift+T')
   await expect(sameNameTab).toHaveCount(1)
   await expect(original).toContainText('left on disk plus draft left edit')
@@ -350,7 +365,7 @@ test('@golden compares selected working files in a non-Git folder', async ({
   await orcaPage.keyboard.insertText(' right draft')
   await expect(retryModifiedInput).toBeFocused()
   await expect(retryModified.locator('.view-lines')).toContainText('right draft')
-  truncateSync(retryLeftPath, 51 * 1024 * 1024)
+  growPastTextLimit(retryLeftPath)
   await expect(orcaPage.getByText(/File too large:/)).toBeVisible({ timeout: 30_000 })
   await expect(retryDiff).toHaveCount(0)
   await electronApp.evaluate(({ ipcMain }) => {

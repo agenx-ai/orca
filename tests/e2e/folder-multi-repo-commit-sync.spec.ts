@@ -249,7 +249,10 @@ test('folder commit menus enter amend with an async last-message prefill, replac
   const rowActions = orcaPage.locator('[data-testid="folder-repo-actions"][data-repo="amend-repo"]')
   await expect(rowActions).toBeVisible({ timeout: 30_000 })
   await rowActions.click()
-  const commitSubmenuTrigger = orcaPage.getByRole('menuitem', { name: 'Commit', exact: true })
+  // Why: hovering can already open the submenu, whose first item is also named "Commit".
+  const commitSubmenuTrigger = orcaPage
+    .locator('[role="menuitem"][aria-haspopup="menu"]')
+    .filter({ hasText: /^Commit$/ })
   await commitSubmenuTrigger.hover()
   await commitSubmenuTrigger.press('ArrowRight')
   const submenu = orcaPage.locator('[data-slot=dropdown-menu-sub-content]')

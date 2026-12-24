@@ -6,9 +6,9 @@ import { normalizeLoadedUiState } from '../loading-store/profile-loading/normali
 import { getPersistedUI } from './ui-state-read'
 import { updatePersistedUI } from './ui-state-update'
 
-const DIRTY_MAP = JSON.parse(
+const DIRTY_MAP: NonNullable<PersistedUIState['rightSidebarTabByWorktree']> = JSON.parse(
   '{"__proto__":"explorer","constructor":"vault","prototype":"ports","":"explorer","wt-a":"source-control","wt-b":"search","wt-c":"bot-activity","wt-d":"plugin:samples.alpha/panel","wt-e":"bogus"}'
-) as NonNullable<PersistedUIState['rightSidebarTabByWorktree']>
+)
 
 const NORMALIZED_MAP = {
   'wt-a': 'source-control',

@@ -187,6 +187,7 @@ const probeRoots = new Map([
   ['config/tsconfig.tc.web.json', 'src/renderer/src'],
   ['config/tsconfig.cli.json', 'src/cli'],
   ['config/tsconfig.tc.bot-evals.json', 'src/cli/bot-orchestration-eval'],
+  ['config/tsconfig.tc.renderer-main-tests.json', 'src/renderer/src/components/editor/autosave'],
   ['src/packages/process-host/tsconfig.test.json', 'src/packages/process-host/src']
 ])
 for (const { config } of TYPECHECK_PROJECTS) {

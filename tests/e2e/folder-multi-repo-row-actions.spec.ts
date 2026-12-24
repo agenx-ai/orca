@@ -156,6 +156,9 @@ test('folder branch and commit actions switch with Alt and target the selected r
   await expect(orcaPage.getByText('Pulled topic.')).toBeVisible()
   expect(git(repo, 'rev-parse', 'topic')).toBe(topicTip)
   expect(git(repo, 'rev-parse', 'HEAD')).toBe(head)
+  // Why: the pulled branch is re-sorted by date, so its row can move away from the pointer.
+  await expect(topic).not.toContainText('↓')
+  await topic.hover()
   await expect(topic.getByTestId('scm-branch-fetch')).toBeVisible()
   await orcaPage.keyboard.down('Alt')
   await topic.getByTestId('scm-branch-compare-working').click()

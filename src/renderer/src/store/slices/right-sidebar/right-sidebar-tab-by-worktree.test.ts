@@ -165,12 +165,14 @@ describe('per-worktree right sidebar tab memory', () => {
         useAppStore.setState({ activeWorktreeId: wtA.id })
       })
       hydrateStartupSessionStores(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hydration calls only these four session actions.
         {
           hydrateWorkspaceSession,
           hydrateTabsSession: vi.fn(),
           hydrateEditorSession: vi.fn(),
           hydrateBrowserSession: vi.fn()
         } as unknown as Parameters<typeof hydrateStartupSessionStores>[0],
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: hydration tolerates the omitted host baselines.
         {
           session: { activeWorktreeId: wtA.id },
           runtimeHostIdByWorkspaceSessionKey: {},
@@ -180,7 +182,7 @@ describe('per-worktree right sidebar tab memory', () => {
         } as unknown as Parameters<typeof hydrateStartupSessionStores>[1],
         {
           startHydratedWorkspaceLayoutStreams: vi.fn()
-        } as unknown as Parameters<typeof hydrateStartupSessionStores>[2]
+        }
       )
       expect(hydrateWorkspaceSession).toHaveBeenCalled()
       expect(useAppStore.getState().rightSidebarTab).toBe('source-control')

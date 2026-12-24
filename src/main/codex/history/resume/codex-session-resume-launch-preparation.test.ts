@@ -41,7 +41,7 @@ async function setupSeededHomes(overrides: Partial<GlobalSettings> = {}) {
   vi.spyOn(codexHookService, 'installForLaunchPrep').mockImplementation(async (home) => ({
     agent: 'codex',
     state: 'installed',
-    configPath: join(home, 'hooks.json'),
+    configPath: join(home ?? root, 'hooks.json'),
     managedHooksPresent: true,
     detail: null
   }))

@@ -402,6 +402,10 @@ const TYPECHECK_INPUTS = [
     inputs: ['src/cli/', 'src/shared/', 'src/main/', 'cloud/packages/connector-contract/']
   },
   {
+    config: 'config/tsconfig.tc.renderer-main-tests.json',
+    inputs: ['src/renderer/', 'src/preload/', 'src/shared/', 'src/main/']
+  },
+  {
     config: 'src/packages/process-host/tsconfig.test.json',
     inputs: ['src/packages/process-host/']
   }

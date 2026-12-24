@@ -220,7 +220,7 @@ describe('unstaging a whole new or empty-HEAD file through the staged diff actio
       })
       expect(git(repo, ['ls-files', '--', 'new file.txt'])).toBe('')
       expect(readFileSync(join(repo, 'new file.txt'), 'utf-8')).toBe('one\ntwo\n')
-      expect(indexChanges).toEqual(['new file.txt'])
+      await vi.waitFor(() => expect(indexChanges).toEqual(['new file.txt']))
       installed.dispose()
     } finally {
       window.removeEventListener(ORCA_EDITOR_GIT_INDEX_CHANGE_EVENT, onIndexChange)

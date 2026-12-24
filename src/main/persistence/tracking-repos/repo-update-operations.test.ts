@@ -50,6 +50,7 @@ describe('repo kind update persistence and notifications', () => {
     const notifyReposChanged = vi.fn()
     const notifyWorktreesChanged = vi.fn()
 
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a kind update calls only getRepoForHost and updateRepo.
     const store = {
       getRepoForHost: () => repo,
       updateRepo: (target: Repo, updates: Parameters<typeof ops.updateRepo>[1]) =>

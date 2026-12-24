@@ -52,7 +52,13 @@ describe('resolveLocatableActiveFile', () => {
   })
 
   it('rejects a git revision file', () => {
-    const file = makeFile({ gitRevision: {} as OpenFile['gitRevision'] })
+    const file = makeFile({
+      gitRevision: {
+        oid: 'abc1234',
+        path: 'src/a.ts',
+        git: { target: { kind: 'local' }, worktreeId: 'wt-1', worktreePath: '/repo' }
+      }
+    })
     expect(resolve({ openFiles: [file] })).toBeNull()
   })
 

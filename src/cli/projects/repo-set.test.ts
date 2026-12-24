@@ -8,7 +8,7 @@ import { COMMAND_SPECS } from '../specs'
 import { formatCommandHelp } from '../discovery/help'
 
 function createClient(returnedKind: 'folder' | 'git' = 'folder') {
-  const call = vi.fn(async (method: string, params?: Record<string, unknown>) => {
+  const call = vi.fn(async (method: string, params?: { updates?: { kind?: 'folder' | 'git' } }) => {
     if (method === 'repo.update') {
       return {
         id: 'rpc',
@@ -18,7 +18,7 @@ function createClient(returnedKind: 'folder' | 'git' = 'folder') {
             id: 'repo-1',
             path: '/projects/workspace',
             displayName: 'workspace',
-            kind: (params?.updates as { kind?: 'folder' | 'git' } | undefined)?.kind ?? returnedKind
+            kind: params?.updates?.kind ?? returnedKind
           }
         },
         _meta: { runtimeId: 'r' }

@@ -167,6 +167,7 @@ describe('purgeHydratedWorktrees', () => {
 it('prunes bot-only tabs from the right sidebar tab map', () => {
   const live = 'repoA::/a/live'
   const doomed = 'repoA::/a/doomed'
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tab pruner reads only rightSidebarTabByWorktree.
   const state = {
     rightSidebarTabByWorktree: {
       [doomed]: 'explorer',
