@@ -19,6 +19,7 @@ import { EditorPanelVisibleContext } from './panel/editor-panel-visible-context'
 import { canUseChangesModeForFile } from './view-mode/editor-panel-file-mode'
 import { repoFileHasGitBaseline } from './view-mode/changes-mode-git-baseline'
 import { useFolderGitMarkerPresent } from './view-mode/folder-git-marker'
+import { useNestedGitOwner } from './view-mode/nested-git-owner'
 import { getEditorPanelRenderModel } from './panel/editor-panel-render-model'
 import { useEditorCmdSaveRequest } from './save/commands/useEditorCmdSaveRequest'
 import { useEditorPanelContentState } from './loading/useEditorPanelContentState'
@@ -111,9 +112,12 @@ function EditorPanelInner({
   const sideBySide = diffDefaultView === 'side-by-side'
 
   const folderGitMarkerPresent = useFolderGitMarkerPresent(activeFile, isVisible)
-  const activeFileHasGitBaseline =
-    useAppStore((s) => !activeFile || repoFileHasGitBaseline(s, activeFile)) &&
-    folderGitMarkerPresent !== false
+  const repoHasGitBaseline = useAppStore(
+    (s) => !activeFile || repoFileHasGitBaseline(s, activeFile)
+  )
+  const rootHasGitBaseline = repoHasGitBaseline && folderGitMarkerPresent !== false
+  const nestedGitOwner = useNestedGitOwner(activeFile, isVisible && !rootHasGitBaseline)
+  const activeFileHasGitBaseline = rootHasGitBaseline || (nestedGitOwner ?? repoHasGitBaseline)
   const requestedChangesMode =
     !!activeFile &&
     activeFile.mode === 'edit' &&
