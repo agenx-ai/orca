@@ -3,7 +3,7 @@
 // scan file contents. Only explicit content intent (Search text, Ctrl+Enter, Find, a search seed,
 // Find in Folder, or a text option) may start a text scan. Counted where a scan leaves the renderer:
 // `fs.search` for a local workspace, the `files.search` request for a paired one.
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render as renderReact } from '@testing-library/react'
 import type React from 'react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -17,6 +17,11 @@ import type { SearchResult } from '../../../../../../shared/file-search/code-sea
 import { findNameMatches, prepareNameMatchCandidates } from './name-match-results'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
+
+function render(node: React.ReactElement): ReturnType<typeof renderReact> {
+  return renderReact(node, { wrapper: ConfirmationDialogProvider })
+}
 
 type Backend = 'local' | 'paired'
 const initial = useAppStore.getState()

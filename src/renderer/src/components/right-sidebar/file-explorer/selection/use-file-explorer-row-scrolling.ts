@@ -78,7 +78,7 @@ export function useFileExplorerRowScrolling({
       }
       const rowIndex = inlineInputIndex >= 0 && index > inlineInputIndex ? index - 1 : index
       const row = rowProjection.getRowAtIndex(rowIndex)
-      return row?.segments?.[0].path ?? row?.path ?? `__fallback_${index}`
+      return row?.compactSegments?.[0].path ?? row?.path ?? `__fallback_${index}`
     },
     [inlineInputIndex, rowProjection]
   )

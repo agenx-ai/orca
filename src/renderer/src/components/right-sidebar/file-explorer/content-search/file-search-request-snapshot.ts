@@ -1,8 +1,11 @@
 import { useAppStore } from '@/store/index'
-import type { FileSearchWorktreeState } from '@/store/slices/editor/types/file-search-worktree-state'
+import type {
+  FileSearchBatchInputs,
+  FileSearchWorktreeState
+} from '@/store/slices/editor/types/file-search-worktree-state'
 
 /** What a scan ran with; a publish is dropped once the store no longer describes the same search. */
-type SearchSnapshot = {
+export type FileSearchRequestSnapshot = {
   query: string
   caseSensitive: boolean
   wholeWord: boolean
@@ -16,7 +19,7 @@ export function takeFileSearchRequestSnapshot(
   query: string,
   state: FileSearchWorktreeState | undefined,
   searchRevision: number | undefined
-): SearchSnapshot {
+): FileSearchRequestSnapshot {
   return {
     query,
     caseSensitive: state?.caseSensitive ?? false,
@@ -29,7 +32,7 @@ export function takeFileSearchRequestSnapshot(
 }
 
 export function isFileSearchRequestSnapshotCurrent(
-  snapshot: SearchSnapshot,
+  snapshot: FileSearchRequestSnapshot,
   worktreeId: string
 ): boolean {
   const state = useAppStore.getState().fileSearchStateByWorktree[worktreeId]
@@ -42,5 +45,19 @@ export function isFileSearchRequestSnapshotCurrent(
     current.includePattern === snapshot.includePattern &&
     current.excludePattern === snapshot.excludePattern &&
     current.searchRevision === snapshot.searchRevision
+  )
+}
+
+export function sameBatchInputs(
+  a: FileSearchBatchInputs | null | undefined,
+  b: FileSearchBatchInputs
+): boolean {
+  return (
+    a?.query === b.query &&
+    a.caseSensitive === b.caseSensitive &&
+    a.wholeWord === b.wholeWord &&
+    a.useRegex === b.useRegex &&
+    a.includePattern === b.includePattern &&
+    a.excludePattern === b.excludePattern
   )
 }

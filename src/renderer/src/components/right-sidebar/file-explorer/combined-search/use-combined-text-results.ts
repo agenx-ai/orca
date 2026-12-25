@@ -32,6 +32,7 @@ export function useCombinedTextResults({
   const committedQuery = searchState?.query ?? ''
   const storedResults = searchState?.results ?? null
   const storedResultOwner = searchState?.resultOwner ?? null
+  const storedInputs = searchState?.resultInputs ?? null
   // Without intent the text half never ran for this query, so nothing it holds describes it.
   const textQueryActive = textIntent && isEligibleTextQuery(query, forcedShortQuery)
   // Only results committed for the live draft are shown or activated, never a previous query's.
@@ -41,9 +42,10 @@ export function useCombinedTextResults({
     () => ({
       results: resultsAreCurrent ? storedResults : null,
       owner: resultsAreCurrent ? storedResultOwner : null,
+      inputs: resultsAreCurrent ? storedInputs : null,
       query: committedQuery
     }),
-    [committedQuery, resultsAreCurrent, storedResultOwner, storedResults]
+    [committedQuery, resultsAreCurrent, storedResultOwner, storedResults, storedInputs]
   )
   // Large result sets render at lower priority so the field and name rows stay responsive.
   const deferredResults = useDeferredValue(committedResults)

@@ -25,7 +25,7 @@ import {
 } from '../navigation/file-explorer-reset'
 import { FileExplorerBackgroundMenu } from './FileExplorerBackgroundMenu'
 import { FileExplorerFilesTreePane } from '../tree/FileExplorerFilesTreePane'
-import { FileExplorerToolbar } from './FileExplorerToolbar'
+import { FileExplorerToolbar, useLocateActiveFileProps } from './FileExplorerToolbar'
 import { folderRelativePathToIncludeGlob } from '../content-search/file-search-include-pattern'
 import {
   FileExplorerSearchPane,
@@ -34,8 +34,10 @@ import {
 import { useNameMatchRowActions } from '../combined-search/use-name-match-row-actions'
 import { useCompactFolders } from '../tree/use-compact-folders'
 import { useFileExplorerManualRefresh } from './useFileExplorerManualRefresh'
+import { useFileExplorerSearchStatus } from './use-file-explorer-search-status'
 import { useFileExplorerInlineInput } from '../mutations/useFileExplorerInlineInput'
 import { useFileExplorerTree } from '../tree/useFileExplorerTree'
+import { useFileExplorerExpandedPersistence } from '../tree/use-file-explorer-expanded-persistence'
 import { getFileExplorerOperationOwnerFromState } from '../navigation/file-explorer-operation-owner'
 import { fileExplorerOwnerReadOnly } from '../tree/file-explorer-types'
 import { useFileExplorerSelection } from '../selection/useFileExplorerSelection'
@@ -97,24 +99,8 @@ function FileExplorerFiles(): React.JSX.Element {
   const worktreePath = workspaceFileRoot(activeWorktree)
   const displayRootPath = getExplorerDisplayRootPath(worktreePath, rootChoice)
   const displayDepth = getExplorerDisplayDepth(worktreePath, displayRootPath)
-  // Search results cover the tree; treat that like the old search view so hidden tree work pauses.
-  const searchActive = useAppStoreKey('fileSearchStateByWorktree', (fileSearchStateByWorktree) =>
-    activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId]?.active === true : false
-  )
-  const hasPendingSearchTrigger = useAppStoreKey(
-    'fileSearchStateByWorktree',
-    (fileSearchStateByWorktree) => {
-      const state = activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : undefined
-      return state?.seedRequestId !== undefined || state?.focusRequestId !== undefined
-    }
-  )
-  const hasActiveSearchFilters = useAppStoreKey(
-    'fileSearchStateByWorktree',
-    (fileSearchStateByWorktree) => {
-      const state = activeWorktreeId ? fileSearchStateByWorktree[activeWorktreeId] : undefined
-      return Boolean(state?.includePattern.trim() || state?.excludePattern.trim())
-    }
-  )
+  const { searchActive, hasPendingSearchTrigger, hasActiveSearchFilters } =
+    useFileExplorerSearchStatus(activeWorktreeId)
   const [searchOpenState, setSearchOpenState] = useState<{
     worktreeId: string | null
     open: boolean
@@ -157,6 +143,14 @@ function FileExplorerFiles(): React.JSX.Element {
     visibleFilesWorktreePath && displayRootPath !== worktreePath ? displayRootPath : null
   const effectiveExpanded = useExpandedDirectories(expanded, expandedRoot)
   const tree = useFileExplorerTree(worktreePath, effectiveExpanded, activeWorktreeId)
+  useFileExplorerExpandedPersistence({
+    activeWorktreeId,
+    visibleWorktreePath: visibleFilesWorktreePath,
+    displayRootPath,
+    expanded,
+    dirCache: tree.dirCache,
+    loadingDirPaths: tree.loadingDirPaths
+  })
   const searchControlRef = useRef<FileExplorerSearchControl>(null)
   const clearSearch = useCallback(() => searchControlRef.current?.clear(), [])
   const refreshSearch = useCallback(() => searchControlRef.current?.refresh(), [])
@@ -216,6 +210,7 @@ function FileExplorerFiles(): React.JSX.Element {
     }
     collapseAllDirs(activeWorktreeId)
   }, [activeWorktreeId, collapseAllDirs, searchActive])
+  const locateProps = useLocateActiveFileProps(activeFileId, activeWorktreeId, worktreePath)
   const handleToggleDotfiles = useCallback(() => {
     if (activeWorktreeId) {
       toggleShowDotfilesForWorktree(activeWorktreeId)
@@ -288,6 +283,7 @@ function FileExplorerFiles(): React.JSX.Element {
     startNewInTree: inlineInputState.startNew,
     startRenameInTree: inlineInputState.startRename,
     duplicate: paneState.nodeCommands.handleDuplicate,
+    clipboard: paneState.nodeCommands.clipboard,
     requestDelete: paneState.deletion.requestDelete
   })
 
@@ -329,6 +325,7 @@ function FileExplorerFiles(): React.JSX.Element {
           searchRegionId={searchRegionId}
           searchToggleRef={searchToggleRef}
           onToggleSearch={toggleSearch}
+          {...locateProps}
         />
         {activeWorktree?.isSparse && (
           <FileExplorerScopeNotice
@@ -401,6 +398,8 @@ function FileExplorerFiles(): React.JSX.Element {
           worktreePath={displayRootPath ?? worktreePath}
           displayDepth={displayDepth}
           onStartNew={inlineInputState.startNew}
+          canPaste={paneState.nodeCommands.clipboard.canPaste}
+          onPaste={() => paneState.nodeCommands.clipboard.paste(null)}
         />
       )}
     </>

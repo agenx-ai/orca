@@ -4,7 +4,6 @@ import { isDotfileRelativePath } from './file-explorer-entries'
 import type { DirCache, TreeNode } from './file-explorer-types'
 import {
   createFileExplorerRowProjectionFromParts,
-  type VisibleExplorerRow,
   type FileExplorerRowProjection
 } from './file-explorer-row-projection'
 import {
@@ -13,13 +12,13 @@ import {
 } from '../../../../../../shared/git/status/git-path-decoration'
 import { useFileExplorerIgnoredPaths } from './use-file-explorer-ignored-paths'
 import { appStoreActions } from '@/store/actions'
+import { collectFileExplorerRows } from './file-explorer-compact-rows'
 
 const EMPTY_RELATIVE_PATHS: string[] = []
-const MAX_COMPACT_FOLDERS = 3
-const MAX_COMPACT_NAME_LENGTH = 18
 
 type VisibleFileExplorerRowProjectionOptions = {
   compactFolders: boolean
+  /** The folder being renamed or created in keeps a row of its own. */
   editingPath?: string
   ignoredSet: Set<string>
   showDotfiles: boolean
@@ -71,11 +70,8 @@ export function createVisibleFileExplorerRowProjection(
   options: VisibleFileExplorerRowProjectionOptions
 ): FileExplorerRowProjection {
   const { dirCache, expanded, worktreePath, displayRootPath = worktreePath } = input
-  const visibleFlatRows: VisibleExplorerRow[] = []
-  const compactedLevels = new Map<string, number>()
-  const rowsByPath = new Map<string, TreeNode>()
   if (!worktreePath) {
-    return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
+    return createFileExplorerRowProjectionFromParts([], new Map<string, TreeNode>())
   }
   const shouldHideRow = (row: TreeNode): boolean => {
     if (!options.showDotfiles && isDotfileRelativePath(row.relativePath, worktreePath)) {
@@ -84,68 +80,17 @@ export function createVisibleFileExplorerRowProjection(
     return !options.showGitIgnoredFiles && isPathIgnored(options.ignoredSet, row.relativePath)
   }
 
-  const visitChildren = (parentPath: string, levels: number): void => {
-    const cached = dirCache[parentPath]
-    if (!cached?.children) {
-      return
-    }
-    for (const row of cached.children) {
-      if (shouldHideRow(row)) {
-        continue
-      }
-      rowsByPath.set(row.path, row)
-      if (!row.isDirectory) {
-        visibleFlatRows.push(row)
-        continue
-      }
-
-      let tail = row
-      let segments: TreeNode[] | undefined
-      let nameLength = row.name.length
-      // Bound both the number of targets in a narrow row and work per virtual item.
-      while (
-        options.compactFolders &&
-        expanded.has(tail.path) &&
-        !tail.isSymlink &&
-        tail.path !== options.editingPath &&
-        (segments?.length ?? 1) < MAX_COMPACT_FOLDERS
-      ) {
-        const listing = dirCache[tail.path]
-        if (!listing || listing.more || listing.error || listing.children.length !== 1) {
-          break
-        }
-        const child = listing.children[0]
-        if (
-          !child.isDirectory ||
-          child.isSymlink ||
-          nameLength + child.name.length > MAX_COMPACT_NAME_LENGTH ||
-          child.path === options.editingPath ||
-          shouldHideRow(child)
-        ) {
-          break
-        }
-        nameLength += child.name.length
-        segments ??= [row]
-        segments.push(child)
-        rowsByPath.set(child.path, child)
-        tail = child
-      }
-
-      const hidden = levels + (segments ? segments.length - 1 : 0)
-      if (hidden) {
-        compactedLevels.set(tail.path, hidden)
-      }
-      visibleFlatRows.push(segments ? { ...tail, segments } : tail)
-      if (expanded.has(tail.path)) {
-        visitChildren(tail.path, hidden)
-      }
-    }
-  }
-  if (displayRootPath) {
-    visitChildren(displayRootPath, 0)
-  }
-
-  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath, compactedLevels)
+  const { rows, rowsByPath } = displayRootPath
+    ? collectFileExplorerRows({
+        dirCache,
+        expanded,
+        rootPath: displayRootPath,
+        shouldHideRow,
+        compactFolders: options.compactFolders,
+        editingPath: options.editingPath
+      })
+    : { rows: [], rowsByPath: new Map<string, TreeNode>() }
+  return createFileExplorerRowProjectionFromParts(rows, rowsByPath)
 }
 
 function relativePathListsEqual(a: readonly string[], b: readonly string[]): boolean {

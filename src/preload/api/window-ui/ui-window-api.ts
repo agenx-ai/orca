@@ -7,6 +7,10 @@ import type {
 } from '../../../shared/clipboard/clipboard-paste-content'
 import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
 import type {
+  ReadWindowsFileExplorerClipboardOptions,
+  WindowsFileExplorerClipboardSnapshot
+} from '../../../shared/clipboard/windows-file-explorer-clipboard'
+import type {
   RichMarkdownContextMenuCommandPayload,
   RichMarkdownContextMenuTableTarget
 } from '../../../shared/editor/markdown/rich-markdown-context-menu'
@@ -17,6 +21,10 @@ export type UiWindowApi = {
   readClipboardPasteContent: (
     options?: ReadClipboardPasteContentOptions
   ) => Promise<ClipboardPasteContent>
+  /** Windows File Explorer paste: CF_HDROP paths, clipboard sequence number, and native image probe. */
+  readWindowsFileExplorerClipboard: (
+    options?: ReadWindowsFileExplorerClipboardOptions
+  ) => Promise<WindowsFileExplorerClipboardSnapshot>
   readSelectionClipboardText: (options?: ReadClipboardTextOptions) => Promise<string>
   saveClipboardImageAsTempFile: (args?: {
     connectionId?: string | null
@@ -65,7 +73,7 @@ export type UiWindowApi = {
           connectionId?: string | null
         }
       | string
-  ) => Promise<{ ok: boolean; reason?: string }>
+  ) => Promise<{ ok: boolean; reason?: string; sequenceNumber?: number }>
   getZoomLevel: () => number
   setZoomLevel: (level: number) => void
   /** True when the window was created with Electron's native Window Controls Overlay. */

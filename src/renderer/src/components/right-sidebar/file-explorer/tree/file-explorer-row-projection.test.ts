@@ -20,7 +20,7 @@ describe('file explorer row projection ordered paths', () => {
     const app = dir('com/example/app', 2)
     const leaf: TreeNode = { ...dir('com/example/app/Main.java', 3), isDirectory: false }
     const projection = createFileExplorerRowProjectionFromParts(
-      [{ ...app, segments: [com, example, app] }, leaf],
+      [{ ...app, compactSegments: [com, example, app] }, leaf],
       new Map([com, example, app, leaf].map((node) => [node.path, node]))
     )
 

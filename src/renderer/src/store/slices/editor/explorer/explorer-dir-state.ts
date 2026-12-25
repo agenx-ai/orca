@@ -1,6 +1,11 @@
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import { isPathInsideOrEqual } from '../../../../../../shared/file-access/cross-platform-path'
 import type { TreeNode } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
+import {
+  clearPendingExpandedDirs,
+  prunePendingExpandedDirsSubtree
+} from '@/components/right-sidebar/file-explorer/tree/file-explorer-expanded-persistence'
+import { withWorkspaceRightSidebarTabForWorktree } from '../../right-sidebar/right-sidebar-tab-by-worktree'
 
 export type PendingExplorerReveal = {
   worktreeId: string
@@ -32,6 +37,7 @@ export type ExplorerDirState = {
   collapseAllDirs: (worktreeId: string) => void
   collapseDirSubtree: (worktreeId: string, dirPath: string) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
+  setDirsExpanded: (worktreeId: string, dirPaths: readonly string[], expanded: boolean) => void
   pendingExplorerReveal: PendingExplorerReveal | null
   revealInExplorer: (
     worktreeId: string,
@@ -62,6 +68,7 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
       }),
     collapseAllDirs: (worktreeId) =>
       set((s) => {
+        clearPendingExpandedDirs(worktreeId)
         const current = s.expandedDirs[worktreeId]
         if (!current?.size) {
           return s
@@ -76,13 +83,15 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
     collapseDirSubtree: (worktreeId, dirPath) =>
       set((s) => {
         const current = s.expandedDirs[worktreeId]
-        if (!current?.size) {
-          return s
-        }
-        const next = new Set(
-          Array.from(current).filter((expandedDir) => !isPathInsideOrEqual(dirPath, expandedDir))
-        )
-        if (next.size === current.size) {
+        const next = current?.size
+          ? new Set(
+              Array.from(current).filter(
+                (expandedDir) => !isPathInsideOrEqual(dirPath, expandedDir)
+              )
+            )
+          : undefined
+        prunePendingExpandedDirsSubtree(worktreeId, dirPath, next ?? new Set<string>())
+        if (!current?.size || !next || next.size === current.size) {
           return s
         }
         return { expandedDirs: { ...s.expandedDirs, [worktreeId]: next } }
@@ -98,24 +107,46 @@ export function createExplorerDirState(set: EditorSet, _get: EditorGet): Explore
         }
         return { expandedDirs: { ...s.expandedDirs, [worktreeId]: next } }
       }),
+    setDirsExpanded: (worktreeId, dirPaths, expanded) =>
+      set((s) => {
+        const current = s.expandedDirs[worktreeId] ?? new Set<string>()
+        if (dirPaths.every((dirPath) => current.has(dirPath) === expanded)) {
+          return s
+        }
+        const next = new Set(current)
+        for (const dirPath of dirPaths) {
+          if (expanded) {
+            next.add(dirPath)
+          } else {
+            next.delete(dirPath)
+          }
+        }
+        return { expandedDirs: { ...s.expandedDirs, [worktreeId]: next } }
+      }),
     pendingExplorerReveal: null,
     revealInExplorer: (worktreeId, filePath, inlineAction) =>
-      set((s) => ({
-        rightSidebarOpen: true,
-        rightSidebarTab: 'explorer',
-        rightSidebarExplorerView: 'files',
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-        rightSidebarExplorerViewByWorktree: {
-          ...s.rightSidebarExplorerViewByWorktree,
-          [worktreeId]: 'files'
-        },
-        pendingExplorerReveal: {
-          worktreeId,
-          filePath,
-          requestId: Date.now(),
-          ...(inlineAction ? { inlineAction } : {})
+      set((s) => {
+        const nextTabByWorktree = withWorkspaceRightSidebarTabForWorktree(s, worktreeId, 'explorer')
+        return {
+          rightSidebarOpen: true,
+          rightSidebarTab: 'explorer',
+          rightSidebarExplorerView: 'files',
+          rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          ...(nextTabByWorktree !== s.rightSidebarTabByWorktree && nextTabByWorktree
+            ? { rightSidebarTabByWorktree: nextTabByWorktree }
+            : {}),
+          rightSidebarExplorerViewByWorktree: {
+            ...s.rightSidebarExplorerViewByWorktree,
+            [worktreeId]: 'files'
+          },
+          pendingExplorerReveal: {
+            worktreeId,
+            filePath,
+            requestId: Date.now(),
+            ...(inlineAction ? { inlineAction } : {})
+          }
         }
-      })),
+      }),
     clearPendingExplorerReveal: (expected) =>
       set((state) =>
         expected && state.pendingExplorerReveal !== expected

@@ -65,11 +65,11 @@ function firstSelectedPathInTreeOrder(
 
 function getRangePaths(
   orderedPaths: readonly string[],
-  anchorPath: string | null,
+  anchorPath: string,
   targetPath: string
 ): string[] {
   const targetIndex = orderedPaths.indexOf(targetPath)
-  const anchorIndex = anchorPath ? orderedPaths.indexOf(anchorPath) : -1
+  const anchorIndex = orderedPaths.indexOf(anchorPath)
   if (targetIndex === -1 || anchorIndex === -1) {
     return [targetPath]
   }
@@ -107,10 +107,8 @@ export function updateFileExplorerSelection(
     }
   }
 
-  const rangeAnchor =
-    current.anchorPath && orderedPaths.includes(current.anchorPath)
-      ? current.anchorPath
-      : targetPath
+  const anchor = current.anchorPath
+  const rangeAnchor = anchor && orderedPaths.includes(anchor) ? anchor : targetPath
   const rangePaths = getRangePaths(orderedPaths, rangeAnchor, targetPath)
   const selectedPaths =
     mode === 'additive-range' ? new Set(current.selectedPaths) : new Set<string>()

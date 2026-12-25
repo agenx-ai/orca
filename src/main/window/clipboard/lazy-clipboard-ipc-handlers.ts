@@ -5,6 +5,7 @@ import type { ClipboardHandlerOptions } from './clipboard-ipc-handlers'
 const CLIPBOARD_IPC_CHANNELS = [
   'clipboard:readText',
   'clipboard:readPasteContent',
+  'clipboard:readWindowsFileExplorerClipboard',
   'clipboard:readSelectionText',
   'clipboard:writeText',
   'clipboard:writeTerminalText',
@@ -44,7 +45,12 @@ export function registerLazyClipboardHandlers(
     remoteClipboardCleanupTimer.unref()
   }
   registerLazyIpcHandleGroup(CLIPBOARD_IPC_CHANNELS, async (ipc) => {
-    const { registerClipboardHandlers } = await import('./clipboard-ipc-handlers')
+    const [{ registerClipboardHandlers }, { registerWindowsFileExplorerClipboardHandler }] =
+      await Promise.all([
+        import('./clipboard-ipc-handlers'),
+        import('./clipboard-windows-file-drop')
+      ])
     registerClipboardHandlers(authorizeLocalPath, handlerOptions, ipc)
+    registerWindowsFileExplorerClipboardHandler(ipc)
   })
 }

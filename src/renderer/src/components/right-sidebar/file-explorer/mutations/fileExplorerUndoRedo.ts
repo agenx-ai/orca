@@ -6,6 +6,8 @@ const MAX_STEPS = 50
 type ExplorerOp = {
   undo: () => Promise<void>
   redo: () => Promise<void>
+  /** Asked before a destructive undo (VS Code `explorer.confirmUndo: default`); false keeps the step. */
+  confirmUndo?: () => Promise<boolean>
 }
 
 type RecordedOp = ExplorerOp & { sequence: number }
@@ -77,7 +79,7 @@ function restoreToFuture(op: RecordedOp): void {
   }
 }
 
-async function replay(direction: keyof ExplorerOp): Promise<boolean> {
+async function replay(direction: 'undo' | 'redo'): Promise<boolean> {
   if (replaying) {
     return false
   }
@@ -90,6 +92,10 @@ async function replay(direction: keyof ExplorerOp): Promise<boolean> {
   replaying = true
   redoClaim = op
   try {
+    if (undoing && op.confirmUndo && !(await op.confirmUndo())) {
+      restoreToPast(op, mark)
+      return false
+    }
     await op[direction]()
     if (undoing) {
       restoreToFuture(op)

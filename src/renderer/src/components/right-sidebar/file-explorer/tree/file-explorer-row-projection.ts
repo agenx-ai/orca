@@ -1,12 +1,9 @@
 import type { TreeNode } from './file-explorer-types'
 
-export type VisibleExplorerRow = TreeNode & { segments?: readonly TreeNode[] }
-
 export type FileExplorerRowProjection = {
-  getCompactedLevels: (directory: string) => number
   getVisibleCount: () => number
   getVisibleSlice: (startIndex: number, endIndex: number) => TreeNode[]
-  getRowAtIndex: (index: number) => VisibleExplorerRow | null
+  getRowAtIndex: (index: number) => TreeNode | null
   getRowByPath: (path: string) => TreeNode | null
   getIndexByPath: (path: string) => number | null
   hasPath: (path: string) => boolean
@@ -31,9 +28,8 @@ export function createFileExplorerRowProjection(
 }
 
 export function createFileExplorerRowProjectionFromParts(
-  visibleFlatRows: VisibleExplorerRow[],
-  rowsByPath: ReadonlyMap<string, TreeNode>,
-  compactedLevels?: ReadonlyMap<string, number>
+  visibleFlatRows: TreeNode[],
+  rowsByPath: ReadonlyMap<string, TreeNode>
 ): FileExplorerRowProjection {
   let indexByPath: Map<string, number> | null = null
   const getIndexByPathMap = (): Map<string, number> => {
@@ -45,30 +41,28 @@ export function createFileExplorerRowProjectionFromParts(
     const nextIndexByPath = new Map<string, number>()
     for (let index = 0; index < visibleFlatRows.length; index += 1) {
       const row = visibleFlatRows[index]
-      if (row.segments) {
-        for (const segment of row.segments) {
-          nextIndexByPath.set(segment.path, index)
-        }
-      } else {
-        nextIndexByPath.set(row.path, index)
+      // Every folder merged into a compact row resolves to that row, listed from the chain's first folder.
+      for (const segment of row.compactSegments ?? []) {
+        nextIndexByPath.set(segment.path, index)
       }
+      nextIndexByPath.set(row.path, index)
     }
     indexByPath = nextIndexByPath
     return nextIndexByPath
   }
 
-  const getRowAtIndex = (index: number): VisibleExplorerRow | null => visibleFlatRows[index] ?? null
+  const getRowAtIndex = (index: number): TreeNode | null => visibleFlatRows[index] ?? null
   const getRowByPath = (path: string): TreeNode | null => rowsByPath.get(path) ?? null
   const getIndexByPath = (path: string): number | null => getIndexByPathMap().get(path) ?? null
 
   return {
-    getCompactedLevels: (directory) => compactedLevels?.get(directory) ?? 0,
     getVisibleCount: () => visibleFlatRows.length,
     getVisibleSlice: (startIndex, endIndex) => visibleFlatRows.slice(startIndex, endIndex + 1),
     getRowAtIndex,
     getRowByPath,
     getIndexByPath,
     hasPath: (path) => rowsByPath.has(path),
+    // Every compact segment counts, so ranges cross a compact row in tree order.
     getOrderedPaths: () => [...getIndexByPathMap().keys()],
     getRowsByPaths: (paths) =>
       getRowsByPathsInProjectionOrder(rowsByPath, getIndexByPathMap, paths),
@@ -83,21 +77,17 @@ export function createFileExplorerRowProjectionFromParts(
   }
 }
 
-function getParentIndex(
-  visibleFlatRows: readonly VisibleExplorerRow[],
-  index: number
-): number | null {
+function getParentIndex(visibleFlatRows: readonly TreeNode[], index: number): number | null {
   const current = visibleFlatRows[index]
   if (!current) {
     return null
   }
-  const depth = current.segments?.[0].depth ?? current.depth
-  if (depth <= 0) {
+  if (current.depth <= 0) {
     return null
   }
   for (let i = index - 1; i >= 0; i -= 1) {
     const node = visibleFlatRows[i]
-    if (node && node.depth < depth) {
+    if (node && node.depth < current.depth) {
       return i
     }
   }
@@ -130,17 +120,19 @@ function getRowsByPathsInProjectionOrder(
     return row ? [row] : []
   }
 
-  const selected: TreeNode[] = []
+  const visible: { index: number; row: TreeNode }[] = []
   const indexByPath = getIndexByPathMap()
   for (const path of paths) {
+    const index = indexByPath.get(path)
     const row = rowsByPath.get(path)
-    if (row) {
-      selected.push(row)
+    if (index !== undefined && row) {
+      visible.push({ index, row })
     }
   }
-  return selected.sort(
-    (a, b) => indexByPath.get(a.path)! - indexByPath.get(b.path)! || a.depth - b.depth
-  )
+
+  // Segments of one compact row share an index; an ancestor's path is always the shorter one.
+  visible.sort((a, b) => a.index - b.index || a.row.path.length - b.row.path.length)
+  return visible.map(({ row }) => row)
 }
 
 function countVisiblePaths(rowsByPath: ReadonlyMap<string, TreeNode>, paths: Set<string>): number {

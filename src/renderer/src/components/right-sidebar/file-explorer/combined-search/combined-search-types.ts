@@ -1,4 +1,5 @@
 import type React from 'react'
+import type { FileSearchReplaceModel } from '../content-search/use-file-search-replace'
 import type { SearchFiltersProps } from '../content-search/SearchFilters'
 import type { CombinedSearchAnnouncement } from './combined-search-announcement'
 import type { CombinedSearchRow, CombinedSearchRowModel } from './combined-search-rows'
@@ -27,6 +28,7 @@ export type CombinedSearchFieldState = {
 }
 
 export type CombinedSearchResultsState = {
+  replace?: FileSearchReplaceModel
   model: CombinedSearchRowModel
   activeIndex: number
   listboxId: string | undefined

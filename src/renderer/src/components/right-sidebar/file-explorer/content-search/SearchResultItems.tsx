@@ -9,7 +9,8 @@ export function ToggleButton({
   children,
   ariaExpanded,
   ariaControls,
-  highlighted
+  highlighted,
+  disabled
 }: {
   /** Pressed state; omit for a plain action, such as Clear. */
   active?: boolean
@@ -20,6 +21,7 @@ export function ToggleButton({
   ariaControls?: string
   /** Tints like pressed without toggle semantics, e.g. a disclosure whose filters are set. */
   highlighted?: boolean
+  disabled?: boolean
 }): React.JSX.Element {
   return (
     <Tooltip>
@@ -30,6 +32,7 @@ export function ToggleButton({
           size="icon-xs"
           className="shrink-0"
           onClick={onClick}
+          disabled={disabled}
           aria-label={title}
           aria-pressed={active}
           aria-expanded={ariaExpanded}

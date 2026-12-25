@@ -32,6 +32,7 @@ export function useCombinedSearchNavigation({
   query,
   canSearchText,
   editGeneration,
+  steppedKey = null,
   model,
   namesLoading,
   inputRef,
@@ -46,6 +47,7 @@ export function useCombinedSearchNavigation({
   canSearchText: boolean
   /** Advances on every edit, so a remembered row never revives after editing away and back. */
   editGeneration: number
+  steppedKey?: string | null
   model: CombinedSearchRowModel
   namesLoading: boolean
   inputRef: React.RefObject<HTMLInputElement | null>
@@ -66,7 +68,15 @@ export function useCombinedSearchNavigation({
     edit: -1,
     key: null
   })
-  const activeKey = active.query === query && active.edit === editGeneration ? active.key : null
+  const [lastSteppedKey, setLastSteppedKey] = useState(steppedKey)
+  if (lastSteppedKey !== steppedKey) {
+    setLastSteppedKey(steppedKey)
+    if (steppedKey !== null) {
+      setActive({ query, edit: editGeneration, key: steppedKey })
+    }
+  }
+  const activeKey =
+    active.query === query && active.edit === editGeneration ? active.key : steppedKey
   const activeIndex = useMemo(
     () => resolveActiveCombinedSearchIndex(model, activeKey, { namesLoading }),
     [activeKey, model, namesLoading]

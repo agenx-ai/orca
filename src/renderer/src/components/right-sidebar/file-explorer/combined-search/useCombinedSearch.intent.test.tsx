@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render as renderReact } from '@testing-library/react'
 import type React from 'react'
 import { useLayoutEffect, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -19,6 +19,11 @@ import {
 } from './name-match-results'
 import { getInitialSearchDraft } from './use-search-draft-lifecycle'
 import { useCombinedSearch } from './useCombinedSearch'
+import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
+
+function render(node: React.ReactElement): ReturnType<typeof renderReact> {
+  return renderReact(node, { wrapper: ConfirmationDialogProvider })
+}
 
 const initial = useAppStore.getState()
 const WT = 'wt-intent'

@@ -128,28 +128,30 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   if (!isNavigationKey(e.key)) {
     return false
   }
-  const focusedButton = document.activeElement
-  if (focusedButton instanceof HTMLElement && focusedButton.dataset.compactPath && !e.shiftKey) {
-    const next =
-      e.key === 'ArrowLeft'
-        ? focusedButton.previousElementSibling
-        : e.key === 'ArrowRight'
-          ? focusedButton.nextElementSibling
-          : null
-    if (next instanceof HTMLButtonElement && next.dataset.compactPath) {
-      e.preventDefault()
-      e.stopPropagation()
-      ctx.handlers.moveSelection(next.dataset.compactPath, 'replace')
-      next.focus({ preventScroll: true })
-      return true
-    }
-  }
-
   const total = ctx.rowProjection.getVisibleCount()
   const focusedIndex = ctx.findFocusedIndex()
   const activePath = ctx.selectedNode?.path ?? null
   const activeIndex = activePath ? (ctx.rowProjection.getIndexByPath(activePath) ?? null) : null
   const currentIndex = focusedIndex ?? activeIndex
+
+  // Left/Right step between a compact row's folders before they collapse or expand it.
+  if (
+    !e.shiftKey &&
+    (e.key === 'ArrowLeft' || e.key === 'ArrowRight') &&
+    activeIndex !== null &&
+    currentIndex === activeIndex
+  ) {
+    const segments = ctx.rowProjection.getRowAtIndex(activeIndex)?.compactSegments
+    const position = segments?.findIndex((segment) => segment.path === activePath) ?? -1
+    const next =
+      position === -1 ? undefined : segments?.[position + (e.key === 'ArrowLeft' ? -1 : 1)]
+    if (next) {
+      e.preventDefault()
+      e.stopPropagation()
+      ctx.handlers.moveSelection(next.path, 'replace')
+      return true
+    }
+  }
 
   const resolved = resolveFileExplorerNavigationTarget({
     key: e.key,
@@ -206,9 +208,7 @@ export function createFileExplorerRowFocusController(
 
   const focusMountedRow = (index: number): boolean => {
     const wrapper = getContainer()?.querySelector<HTMLElement>(`[data-index="${index}"]`)
-    const button =
-      wrapper?.querySelector<HTMLButtonElement>('[data-compact-tail]') ??
-      wrapper?.querySelector<HTMLButtonElement>('button')
+    const button = wrapper?.querySelector<HTMLButtonElement>('button')
     if (!button) {
       return false
     }

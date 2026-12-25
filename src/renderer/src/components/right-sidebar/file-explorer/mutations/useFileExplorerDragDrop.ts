@@ -8,7 +8,11 @@ import {
 } from '@/lib/files/drop/workspace-file-drag'
 import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
 import { useFileExplorerDragEdgeScroll } from './useFileExplorerDragEdgeScroll'
-import { useFileExplorerMoveDrop } from './useFileExplorerMoveDrop'
+import {
+  topLevelMovePaths,
+  useFileExplorerMoveDrop,
+  type FileExplorerMoveDrop
+} from './useFileExplorerMoveDrop'
 import { useFileExplorerDragExpand } from './useFileExplorerDragExpand'
 
 type UseFileExplorerDragDropParams = {
@@ -23,7 +27,7 @@ type UseFileExplorerDragDropParams = {
 }
 
 type UseFileExplorerDragDropResult = {
-  handleMoveDrop: (sourcePath: string, destDir: string) => void
+  handleMoveDrop: FileExplorerMoveDrop
   handleDragExpandDir: (dirPath: string) => void
   dropTargetDir: string | null
   setDropTargetDir: (dir: string | null) => void
@@ -182,8 +186,8 @@ export function useFileExplorerDragDrop({
             toast.error(getWorkspaceFileDragRejectionMessage(dragPaths.reason))
             return
           }
-          for (const sourcePath of dragPaths.paths) {
-            handleMoveDrop(sourcePath, displayRootPath)
+          for (const sourcePath of topLevelMovePaths(dragPaths.paths)) {
+            void handleMoveDrop(sourcePath, displayRootPath)
           }
         }
       },

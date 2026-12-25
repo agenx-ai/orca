@@ -5,8 +5,18 @@ import {
   hasWorkspaceFileDragType,
   readWorkspaceFileDragPaths
 } from '@/lib/files/drop/workspace-file-drag'
+import { topLevelMovePaths } from './useFileExplorerMoveDrop'
+import { FILE_EXPLORER_DROP_DIR_ATTRIBUTE } from './useFileExplorerImport'
 
 const DRAG_EXPAND_DELAY_MS = 500
+
+// A compact row's folder segments carry their own drop dir; the row's applies elsewhere.
+function resolveRowDropDir(e: React.DragEvent, rowDropDir: string): string {
+  const target = e.target
+  const owner =
+    target instanceof Element ? target.closest(`[${FILE_EXPLORER_DROP_DIR_ATTRIBUTE}]`) : null
+  return owner?.getAttribute(FILE_EXPLORER_DROP_DIR_ATTRIBUTE) ?? rowDropDir
+}
 
 type UseFileExplorerRowDragParams = {
   rowDropDir: string
@@ -90,7 +100,7 @@ export function useFileExplorerRowDrag({
 
       if (isInternal) {
         dragCounterRef.current += 1
-        onDragTargetChange(rowDropDir)
+        onDragTargetChange(resolveRowDropDir(e, rowDropDir))
         if (dragCounterRef.current === 1 && isDirectory && !isExpanded) {
           clearExpandTimer()
           expandTimerRef.current = setTimeout(() => {
@@ -101,7 +111,7 @@ export function useFileExplorerRowDrag({
       } else {
         nativeDragCounterRef.current += 1
         // Only directories claim row highlights; file-parent targets would highlight every sibling, so use the root fallback instead.
-        onNativeDragTargetChange(isDirectory ? rowDropDir : null)
+        onNativeDragTargetChange(isDirectory ? resolveRowDropDir(e, rowDropDir) : null)
         if (nativeDragCounterRef.current === 1 && isDirectory && !isExpanded) {
           clearNativeExpandTimer()
           nativeExpandTimerRef.current = setTimeout(() => {
@@ -160,8 +170,9 @@ export function useFileExplorerRowDrag({
         toast.error(getWorkspaceFileDragRejectionMessage(dragPaths.reason))
         return
       }
-      for (const sourcePath of dragPaths.paths) {
-        onMoveDrop(sourcePath, rowDropDir)
+      const dropDir = resolveRowDropDir(e, rowDropDir)
+      for (const sourcePath of topLevelMovePaths(dragPaths.paths)) {
+        onMoveDrop(sourcePath, dropDir)
       }
     },
     [

@@ -1,5 +1,6 @@
 import type React from 'react'
 import { SearchFilters } from '../content-search/SearchFilters'
+import { SearchReplaceRow, type SearchReplaceRowProps } from '../content-search/SearchReplaceRow'
 import { SearchQueryRow } from '../content-search/SearchQueryRow'
 import { useSearchFiltersDisclosure } from '../content-search/use-search-filters-disclosure'
 import type { CombinedSearchFieldState, CombinedSearchFilters } from './combined-search-types'
@@ -9,13 +10,17 @@ export function CombinedSearchStrip({
   field,
   filters,
   worktreeId,
-  onClose
+  onClose,
+  replaceRow,
+  onToggleReplace
 }: {
   inputRef: React.RefObject<HTMLInputElement | null>
   field: CombinedSearchFieldState
   filters: CombinedSearchFilters
   worktreeId: string | null
   onClose?: () => void
+  replaceRow?: SearchReplaceRowProps
+  onToggleReplace?: () => void
 }): React.JSX.Element {
   const disclosure = useSearchFiltersDisclosure(
     worktreeId,
@@ -49,6 +54,9 @@ export function CombinedSearchStrip({
         useRegex={field.useRegex}
         activeDescendantId={field.activeDescendantId}
         expanded={field.expanded}
+        replaceOpen={replaceRow?.open ?? false}
+        replaceRegionId={replaceRow?.regionId}
+        onToggleReplace={onToggleReplace}
         onQueryChange={(event) => field.onQueryChange(event.currentTarget.value)}
         onKeyDown={field.onKeyDown}
         onClearSearch={field.onClear}
@@ -57,6 +65,7 @@ export function CombinedSearchStrip({
         onToggleWholeWord={field.onToggleWholeWord}
         onToggleRegex={field.onToggleRegex}
       />
+      {replaceRow ? <SearchReplaceRow {...replaceRow} /> : null}
       <SearchFilters {...filters} {...disclosure.filters} />
     </div>
   )
