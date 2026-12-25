@@ -14,11 +14,11 @@ import {
   type FileExplorerDeletionEditor
 } from './file-explorer-deletion-editors'
 import {
+  confirmRemoteBatchDelete,
   confirmRemoteDelete,
   fileDeleteFailedMessage,
   getFileDeleteErrorMessage,
   isLocalDeleteNode,
-  mixedBatchDeleteDescription,
   needsRemoteDeleteConfirmation
 } from './file-explorer-delete-classification'
 import {
@@ -39,7 +39,6 @@ import {
   assertRestoredFileUnchanged,
   readDeleteUndoSnapshot
 } from './file-explorer-delete-undo-snapshot'
-import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
@@ -103,14 +102,14 @@ export function useFileDeletion({
             }
 
             const operationRoute = operationGuard.assertCurrent()
-            const filesToClose = getFileExplorerDeletionEditors(
+            const affectedEditors = getFileExplorerDeletionEditors(
               useAppStore.getState(),
               options.editors,
               node.path,
               operationRoute
             )
             // Before the snapshot, so it and the Trash hold the saved text.
-            await settleDeletionEditors(filesToClose)
+            await settleDeletionEditors(affectedEditors)
 
             // Confirmation/autosave may outlive reconnects; require the row’s original owner generation.
             operationGuard.assertCurrent()
@@ -195,8 +194,10 @@ export function useFileDeletion({
               dropFileExplorerHistoryThrough(options.historyMark)
             }
 
-            for (const file of filesToClose) {
-              closeFile(file.id)
+            for (const file of affectedEditors) {
+              if (!file.comparisonView) {
+                closeFile(file.id)
+              }
             }
 
             if (activeWorktreeId) {
@@ -272,37 +273,7 @@ export function useFileDeletion({
           // Local Trash remains prompt-free; only remote roots need confirmation.
           needsConfirmation: roots.some(needsRemoteDeleteConfirmation),
           confirmBatch: () =>
-            confirm({
-              title: translate('common.delete', 'Delete'),
-              // Count selected children even when ancestor roots subsume their deletes.
-              description: [
-                hasLocalDelete
-                  ? translate(
-                      'auto.components.right.sidebar.useFileDeletion.deleteItems',
-                      'Delete {{count}} items?',
-                      { count: nodes.length, defaultValue_one: 'Delete {{count}} item?' }
-                    )
-                  : translate(
-                      'auto.components.right.sidebar.useFileDeletion.permanentlyDeleteItems',
-                      'Permanently delete {{count}} items?',
-                      {
-                        count: nodes.length,
-                        defaultValue_one: 'Permanently delete {{count}} item?'
-                      }
-                    ),
-                !hasLocalDelete
-                  ? translate(
-                      'auto.components.right.sidebar.useFileDeletion.dd029aa5cd',
-                      'This permanently deletes the selected items and any directory contents on the remote host. This cannot be undone.'
-                    )
-                  : mixedBatchDeleteDescription(isWindows)
-              ].join('\n'),
-              confirmLabel: translate(
-                'auto.components.right.sidebar.useFileDeletion.92276aceb7',
-                'Delete'
-              ),
-              confirmVariant: 'destructive'
-            }),
+            confirmRemoteBatchDelete(confirm, nodes.length, hasLocalDelete, isWindows),
           deleteNode: (node) => runDelete(node, { historyMark, editors, skipConfirmation: true })
         })
         if (deletedRoots === null || deletedRoots.length === 0) {

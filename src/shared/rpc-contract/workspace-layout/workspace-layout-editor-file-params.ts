@@ -40,7 +40,7 @@ function isEditorTabView(value: unknown): value is EditorTabView {
   return (
     isRecord(value) &&
     EDITOR_VIEW_MODES.has(value.mode) &&
-    (value.mode !== 'edit' || isRecord(value.conflict))
+    (value.mode !== 'edit' || isRecord(value.conflict) || isRecord(value.gitRevision))
   )
 }
 

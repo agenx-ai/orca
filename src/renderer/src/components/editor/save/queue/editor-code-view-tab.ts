@@ -26,6 +26,9 @@ export function isCodeViewTab(
   state: Pick<AppState, 'editorViewMode' | 'markdownViewMode' | 'settings'>,
   file: OpenFile
 ): boolean {
+  if (file.comparisonView) {
+    return true
+  }
   // Changes uses a separate diff model.
   if (file.mode !== 'edit' || state.editorViewMode?.[file.id] === 'changes') {
     return false

@@ -1,4 +1,4 @@
-export type EditorDiscardGeneration = { discarded: boolean }
+export type EditorDiscardGeneration = { discarded: boolean; sourceLost?: true }
 
 // Pending work owns the generation; these weak lookups only let Don't Save reach it.
 function generationLookup() {
@@ -11,6 +11,11 @@ function generationLookup() {
       generations.delete(key)
     }
   })
+  const remove = (key: string): EditorDiscardGeneration | undefined => {
+    const current = generations.get(key)?.deref()
+    generations.delete(key)
+    return current
+  }
   return {
     capture(key: string): EditorDiscardGeneration {
       const current = generations.get(key)?.deref()
@@ -24,11 +29,16 @@ function generationLookup() {
       return generation
     },
     discard(key: string): void {
-      const current = generations.get(key)?.deref()
+      const current = remove(key)
       if (current) {
         current.discarded = true
       }
-      generations.delete(key)
+    },
+    loseSource(key: string): void {
+      const current = remove(key)
+      if (current) {
+        current.sourceLost = true
+      }
     }
   }
 }
@@ -38,6 +48,10 @@ const viewEdits = generationLookup()
 
 export function captureEditorDiscardGeneration(recordId: string): EditorDiscardGeneration {
   return saves.capture(recordId)
+}
+
+export function loseEditorSaveSource(recordId: string): void {
+  saves.loseSource(recordId)
 }
 
 export function captureEditorViewEditGeneration(viewId: string): EditorDiscardGeneration {

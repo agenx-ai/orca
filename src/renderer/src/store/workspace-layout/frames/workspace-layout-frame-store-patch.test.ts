@@ -68,6 +68,7 @@ function storeState(
     ptyIdsByTabId: { closed: ['pty-closed'], kept: ['pty-kept'], moved: ['pty-moved'] },
     localOnlyScrollbackByTabId: { closed: { leaf: 'old output' } },
     openFiles: [],
+    editorDrafts: {},
     browserPagesByWorkspace: {},
     remoteBrowserPageHandlesByPageId: {}
   }

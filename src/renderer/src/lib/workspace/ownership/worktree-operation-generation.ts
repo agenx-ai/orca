@@ -18,21 +18,14 @@ import {
   type WorktreeOperationRoute
 } from './worktree-operation-route'
 
+import type { WorktreeOperationGenerationSnapshot } from '../../../../../shared/editor/views/editor-tab-view-types'
+export type { WorktreeOperationGenerationSnapshot } from '../../../../../shared/editor/views/editor-tab-view-types'
+
 type OperationRouteState = Parameters<typeof resolveWorktreeOperationRoute>[0]
 
 export type WorktreeOperationGenerationGuard = {
   /** `provenRuntimeId`: the runtime this operation's own call proved; a move to it is held to. */
   assertCurrent: (provenRuntimeId?: string) => WorktreeOperationRoute
-}
-
-export type WorktreeOperationGenerationSnapshot = {
-  route: WorktreeOperationRoute
-  authority?: HostAuthority
-  runtimeConnectionGeneration: number | null
-  runtimePairingRevision: number | undefined
-  runtimeSshGeneration: number | null
-  nestedSshGeneration: number | null
-  directSshGeneration: number | null
 }
 
 export function captureWorktreeOperationGenerationSnapshot(

@@ -86,20 +86,22 @@ export function verifyOpenFilesLazyScan(
       }
     }
   }
+  // Comparison panes have window-local IDs and no tab placements of their own.
   const expectedFiles = [
     ...state.openFiles.filter(
       (file) =>
-        builtFileIds.has(file.id) ||
-        stillShown.has(file.id) ||
-        !shown.has(file.id) ||
-        pendingEntities.has(file.id) ||
-        eagerUnframed.has(file.id)
+        !file.comparisonView &&
+        (builtFileIds.has(file.id) ||
+          stillShown.has(file.id) ||
+          !shown.has(file.id) ||
+          pendingEntities.has(file.id) ||
+          eagerUnframed.has(file.id))
     ),
     ...built.openFiles.filter((file) => !heldFileIds.has(file.id))
   ]
   const diffs = diffJsonValues(
     'openFiles',
-    actualFiles.map((file) => file.id),
+    actualFiles.filter((file) => !file.comparisonView).map((file) => file.id),
     expectedFiles.map((file) => file.id)
   )
   if (diffs.length > 0) {

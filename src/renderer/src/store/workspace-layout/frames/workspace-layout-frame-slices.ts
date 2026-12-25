@@ -7,7 +7,10 @@ import type {
   LayoutContentFacts
 } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { workspaceLayoutModelFromPublished } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-from-published'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type {
+  PublishedTab,
+  PublishedWorkspaceLayout
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { saveWorkspaceLayout } from '../../../../../shared/workspace-layout/persistence/workspace-layout-save'
 import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
 import { projectHydratedBrowserSession } from '../../slices/browser/hydration/browser-hydration-state'
@@ -61,7 +64,9 @@ export type LayoutFrameSlices = Pick<
   | 'remoteBrowserPageHandlesByPageId'
   | 'activeBrowserTabIdByWorktree'
   | 'activeTabTypeByWorktree'
->
+> & {
+  comparisonTransfers?: ReadonlyMap<string, NonNullable<PublishedTab['fileComparisonTransfer']>>
+}
 
 const NOTHING_CARRIED: CarriedSessionFields = {
   unownedTerminalLayouts: {},
@@ -175,6 +180,11 @@ function buildLayoutFrameSlicesTitledBy(
   })
 
   const framed = framedViewFiles(layouts, facts.tabLabels)
+  const comparisonTransfers = new Map(
+    [...framed.values()].flatMap(({ file, transfer }) =>
+      transfer ? [[file.id, transfer] as const] : []
+    )
+  )
   const viewEntities = new Set([...framed.values()].map(({ file }) => file.id))
   const placementIndex = editorPlacementIndex(session.unifiedTabs ?? {})
   // A diff, conflict or check tab is drawn from its view: every window open sends one.
@@ -214,6 +224,7 @@ function buildLayoutFrameSlicesTitledBy(
     ...editorTabs,
     groupsByWorktree: withShownTabs(editorTabs.groupsByWorktree),
     openFiles,
+    ...(comparisonTransfers.size > 0 ? { comparisonTransfers } : {}),
     editorDrafts: editor.state.editorDrafts,
     markdownFrontmatterVisible: editor.state.markdownFrontmatterVisible,
     activeFileIdByWorktree: editor.state.activeFileIdByWorktree,

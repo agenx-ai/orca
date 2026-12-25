@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import { getFolderFileConnectionOwnerFromState } from '../../workspace/ownership/connection-owner-resolution'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderNestedGitOwnerSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import {
   assertEditorFileOperationCurrent,
   getExpectedSshConnectionGeneration,
@@ -21,6 +22,47 @@ import {
 import type { WorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
 import { resolveContinuedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
+export function editorSshBufferGeneration(
+  provenance: EditorFileOperationProvenance | undefined
+): string | null {
+  if (!provenance) {
+    return null
+  }
+  const { authority, route, directSshGeneration, nestedSshGeneration } = provenance.generation
+  return parseExecutionHostId(authority?.at ?? route.executionHostId)?.kind === 'ssh'
+    ? JSON.stringify([
+        directSshGeneration,
+        nestedSshGeneration,
+        provenance.expectedSshConnectionGeneration
+      ])
+    : null
+}
+
+const framedComparisonProvenance = new WeakSet<EditorFileOperationProvenance>()
+
+function withWindowSshGenerations(
+  provenance: EditorFileOperationProvenance,
+  current = captureWorktreeOperationGenerationSnapshot(
+    provenance.generation.route,
+    provenance.generation.authority
+  )
+): EditorFileOperationProvenance {
+  const { directSshGeneration, nestedSshGeneration } = current
+  return {
+    ...provenance,
+    generation: { ...provenance.generation, directSshGeneration, nestedSshGeneration }
+  }
+}
+
+/** Rebind renderer-local counters without substituting a new pairing or SSH provider epoch. */
+export function comparisonProvenanceFromLayout(
+  provenance: EditorFileOperationProvenance
+): EditorFileOperationProvenance {
+  const local = withWindowSshGenerations(provenance)
+  framedComparisonProvenance.add(local)
+  return local
+}
+
 /** A tab retains its owner; a new operation uses that paired host's current session. */
 export function captureEditorFileOperationForOwner(
   state: AppState,
@@ -30,10 +72,13 @@ export function captureEditorFileOperationForOwner(
   const previous = provenance.generation
   const current = captureWorktreeOperationGenerationSnapshot(previous.route, previous.authority)
   const environmentId = previous.route.runtimeEnvironmentId
+  const bound = framedComparisonProvenance.has(provenance)
+    ? withWindowSshGenerations(provenance, current)
+    : provenance
   const captured = {
-    ...provenance,
+    ...bound,
     generation: {
-      ...previous,
+      ...bound.generation,
       runtimeConnectionGeneration: current.runtimeConnectionGeneration,
       runtimeSshGeneration: current.runtimeSshGeneration,
       runtimePairingRevision:
@@ -88,7 +133,7 @@ export function assertEditorFileOwnerCurrent(
   if (!provenance.childRepo) {
     return assertEditorFileOperationCurrent(state, file.worktreeId, provenance)
   }
-  const scope = parseWorkspaceKey(file.worktreeId)
+  const scope = parseWorkspaceKey(folderNestedGitOwnerSelector(file.worktreeId))
   const child =
     scope?.type === 'folder'
       ? getFolderFileConnectionOwnerFromState(state, scope.folderWorkspaceId, file.filePath)?.repo

@@ -12,6 +12,10 @@ export function refreshExistingOpenFile(args: {
   operationProvenance: OpenFile['operationProvenance']
 }): OpenFile | null {
   const { existing, file, options, runtimeEnvironmentId, operationProvenance } = args
+  if (file.fileComparison) {
+    // Pair identity is unordered, but the existing child views own the side order.
+    return null
+  }
   const updatedPreview = args.isPreview ? existing.isPreview : false
   const nextExternalSshTargetId = file.externalSshTargetId ?? existing.externalSshTargetId
   const refreshExternalSshProvenance = file.externalSshTargetId !== undefined

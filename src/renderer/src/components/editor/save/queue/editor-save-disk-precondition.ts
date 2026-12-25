@@ -75,7 +75,7 @@ export function editorSavePrecondition(
   return {
     kind: 'guarded',
     signature: baseline,
-    allowMissing: trigger !== 'autosave',
+    allowMissing: trigger !== 'autosave' && !file.comparisonView,
     // Only confirmed conversion may replace bytes that failed UTF-8 decoding.
     requireLosslessUtf8: trigger !== 'convert'
   }

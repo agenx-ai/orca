@@ -2,6 +2,7 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderNestedGitOwnerSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
 import { findFolderWorkspaceOwner } from '../../workspace/ownership/folder-workspace-runtime-owner'
 import { resolveOwner } from '../../workspace/ownership/resolve-owner'
 import { captureDirectSshMutationExpectation } from '../../../runtime/hosts/ssh/ssh-mutation-expectation'
@@ -9,7 +10,6 @@ import {
   assertWorktreeOperationGenerationSnapshotCurrent,
   captureWorktreeOperationGenerationSnapshot
 } from '../../workspace/ownership/worktree-operation-generation'
-import type { WorktreeOperationGenerationSnapshot } from '../../workspace/ownership/worktree-operation-generation'
 import {
   resolveWorktreeOperationRoute,
   resolveWorktreeOperationRouteResultForHost
@@ -31,12 +31,8 @@ import type { AppState } from '@/store/types'
 import type { HostAuthority } from '../../../../../shared/execution-host/host-authority'
 import { translate } from '@/i18n/i18n'
 
-export type EditorFileOperationProvenance = {
-  generation: WorktreeOperationGenerationSnapshot
-  ownershipProjection: 'explicit' | 'qualified' | 'legacy'
-  childRepo?: { id: string; path: string }
-  expectedSshConnectionGeneration?: number
-}
+import type { EditorFileOperationProvenance } from '../../../../../shared/editor/views/editor-tab-view-types'
+export type { EditorFileOperationProvenance } from '../../../../../shared/editor/views/editor-tab-view-types'
 
 type EditorOwnerState = Pick<
   AppState,
@@ -63,13 +59,19 @@ export function getOwnerChangedMessage(): string {
   )
 }
 
+/** A synthetic repo selector has no catalog row; its owning workspace carries the host route. */
+function editorOwnerWorkspaceId(worktreeId: string): string {
+  return folderNestedGitOwnerSelector(worktreeId)
+}
+
 export function captureEditorFileOperationProvenance(
   state: EditorOwnerState,
-  worktreeId: string,
+  fileWorktreeId: string,
   ownerHint: string | null | undefined,
   ownerHintProvided: boolean,
   executionHostId?: ExecutionHostId
 ): EditorFileOperationProvenance {
+  const worktreeId = editorOwnerWorkspaceId(fileWorktreeId)
   const owner = resolveEditorOwnerRoute(
     state,
     worktreeId,
@@ -225,9 +227,10 @@ export function focusFreeRouteStateOf(
 
 export function assertEditorFileOperationCurrent(
   state: EditorOwnerState,
-  worktreeId: string,
+  fileWorktreeId: string,
   provenance: EditorFileOperationProvenance
 ): WorktreeOperationRoute {
+  const worktreeId = editorOwnerWorkspaceId(fileWorktreeId)
   const route = assertWorktreeOperationGenerationSnapshotCurrent(
     () => state,
     worktreeId,

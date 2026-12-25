@@ -5,6 +5,7 @@ import type { DiffContent, FileContent } from '../../loading/editor-panel-conten
 import { isEditorContentAtBaseline } from './editor-content-dirty-state'
 import { applyEditorBufferText } from './editor-buffer-adapter'
 import { appStoreActions } from '@/store/actions'
+import { clearEditorDraftForBaselineReturn } from '../../save/queue/editor-save-rebaseline'
 
 /** Commit loaded-content refs in layout effects: stabilize handler identity without letting discarded renders advance dirty baselines. */
 export function useEditorContentChangeHandler({
@@ -16,7 +17,6 @@ export function useEditorContentChangeHandler({
 }): (file: OpenFile | null, content: string) => void {
   const markFileDirty = appStoreActions.markFileDirty
   const setEditorDraft = appStoreActions.setEditorDraft
-  const clearEditorDraft = appStoreActions.clearEditorDraft
   const fileContentsRef = useRef(fileContents)
   const diffContentsRef = useRef(diffContents)
   useLayoutEffect(() => {
@@ -43,8 +43,8 @@ export function useEditorContentChangeHandler({
           (!ignoreTrailingWhitespace || isEditorContentAtBaseline(content, loaded, false))
         markFileDirty(file.id, !atBaseline)
         // Why: back at the saved text, a kept draft could later restore stale text into the model.
-        if (atSavedText) {
-          clearEditorDraft(file.id)
+        if (atSavedText && loaded !== undefined) {
+          clearEditorDraftForBaselineReturn(useAppStore.getState(), file.id, content)
         }
         return
       }
@@ -54,6 +54,6 @@ export function useEditorContentChangeHandler({
         !isEditorContentAtBaseline(content, diffContent, ignoreTrailingWhitespace)
       )
     },
-    [clearEditorDraft, markFileDirty, setEditorDraft]
+    [markFileDirty, setEditorDraft]
   )
 }

@@ -1,3 +1,4 @@
+import { requestSaveAllEditorFiles } from '@/components/editor/save/commands/editor-file-save-attempt'
 import * as rightSidebarVisibility from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { isFloatingWorkspacePanelFocused } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
@@ -72,9 +73,8 @@ export type AppShortcutState = {
 }
 
 export function getKeybindingContext(target: EventTarget | null): KeybindingContext {
-  return target instanceof HTMLElement && target.classList.contains('xterm-helper-textarea')
-    ? 'terminal'
-    : 'app'
+  const element = target instanceof HTMLElement ? target : null
+  return element?.classList.contains('xterm-helper-textarea') ? 'terminal' : 'app'
 }
 
 export function createAppCommandHandlers(
@@ -131,6 +131,7 @@ export function createAppCommandHandlers(
       : false
 
   return new Map<KeybindingActionId, () => boolean>([
+    ['editor.saveAll', () => claim('editor.saveAll', requestSaveAllEditorFiles)],
     [
       'worktree.history.back',
       () => {

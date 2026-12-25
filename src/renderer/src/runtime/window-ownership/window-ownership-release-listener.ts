@@ -10,6 +10,11 @@ import {
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-timers'
 import { useAppStore } from '@/store/index'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import type {
+  OwnershipComparisonTransfer,
+  OwnershipReleaseRequest
+} from '../../../../shared/window-ownership/window-ownership-contracts'
+import { fileComparisonTransferOf } from '@/store/slices/editor/tabs/open-file-layout-view'
 import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import {
   abortOwnershipReleaseHold,
@@ -90,6 +95,33 @@ function collectPtyWorkspaceMap(
   return workspaceByPtyId
 }
 
+function comparisonTabsInRelease(
+  state: ReturnType<typeof useAppStore.getState>,
+  request: OwnershipReleaseRequest
+) {
+  const tabs = new Set(request.tabIds)
+  const groups = new Set(request.groupIds)
+  return request.workspaces.flatMap((workspace) =>
+    (state.unifiedTabsByWorktree[getWorktreeIdFromHostIdentity(workspace)] ?? []).flatMap((tab) =>
+      tab.contentType === 'diff' &&
+      (!isGroupScopedRelease(request) || tabs.has(tab.id) || groups.has(tab.groupId))
+        ? [{ workspace, tab }]
+        : []
+    )
+  )
+}
+
+function captureComparisonTransfers(
+  request: OwnershipReleaseRequest
+): OwnershipComparisonTransfer[] {
+  const state = useAppStore.getState()
+  return comparisonTabsInRelease(state, request).flatMap(({ workspace, tab }) => {
+    const parent = state.openFiles.find((file) => file.id === tab.entityId)
+    const sides = parent && fileComparisonTransferOf(parent, state.openFiles, state.editorDrafts)
+    return sides ? [{ workspace, tabId: tab.id, sides }] : []
+  })
+}
+
 /**
  * Flush drafts for departing workspaces without letting a slow async lane starve the session write (F2):
  * 1. Flush synchronous editor buffers and start the session write immediately.
@@ -97,6 +129,7 @@ function collectPtyWorkspaceMap(
  */
 function flushDraftsAndSessionForWorkspaces(
   workspaceKeys: ReadonlySet<string>,
+  request: OwnershipReleaseRequest,
   flushPendingSessionWrite: () => Promise<void>
 ): {
   readonly promise: Promise<void>
@@ -122,8 +155,15 @@ function flushDraftsAndSessionForWorkspaces(
   }
 
   const state = useAppStore.getState()
+  const comparisons = new Set(
+    comparisonTabsInRelease(state, request).map(({ tab }) => tab.entityId)
+  )
   const fileIds = state.openFiles
-    .filter((file) => workspaceKeys.has(file.worktreeId))
+    .filter(
+      (file) =>
+        workspaceKeys.has(file.worktreeId) ||
+        (file.comparisonView && comparisons.has(file.comparisonView.comparisonId))
+    )
     .map((file) => file.id)
   if (fileIds.length > 0) {
     flushClosingEditorBuffers(state, fileIds)
@@ -223,7 +263,7 @@ export function installWindowOwnershipReleaseListener(deps: {
       promise: flushWork,
       pendingLabels,
       hasFailed
-    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, deps.flushPendingSessionWrite)
+    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, request, deps.flushPendingSessionWrite)
 
     let flushIncomplete = false
     void waitWithBudget(flushWork, budgetMs, () => {
@@ -239,9 +279,11 @@ export function installWindowOwnershipReleaseListener(deps: {
         flushIncomplete = true
       }
       const heldInput = takeOwnershipHeldInput(request.transferId)
+      const comparisons = flushIncomplete ? [] : captureComparisonTransfers(request)
       ownership.replyReleased({
         transferId: request.transferId,
         heldInput,
+        ...(comparisons.length > 0 ? { comparisons } : {}),
         ...(flushIncomplete ? { flushIncomplete: true } : {})
       })
     })

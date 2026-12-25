@@ -4,14 +4,17 @@ import { Button } from '@/components/ui/button'
 import type { LargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 
+type LargeDiffFallbackAction = {
+  label: string
+  description?: string
+  onClick: () => void
+}
+
 type LargeDiffFallbackProps = {
   filePath: string
   renderLimit: Extract<LargeDiffRenderLimit, { limited: true }>
-  action?: {
-    label: string
-    description?: string
-    onClick: () => void
-  }
+  action?: LargeDiffFallbackAction
+  actions?: readonly LargeDiffFallbackAction[]
 }
 
 const NUMBER_OPTIONS: Intl.NumberFormatOptions = {}
@@ -36,7 +39,8 @@ function formatLineCount(
 export function LargeDiffFallback({
   filePath,
   renderLimit,
-  action
+  action,
+  actions = action ? [action] : []
 }: LargeDiffFallbackProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -92,22 +96,22 @@ export function LargeDiffFallback({
             }
           )}
         </div>
-        {action ? (
-          <div className="space-y-2">
-            {action.description ? <div className="text-[11px]">{action.description}</div> : null}
+        {actions.map((entry) => (
+          <div className="space-y-2" key={entry.label}>
+            {entry.description ? <div className="text-[11px]">{entry.description}</div> : null}
             <Button
               type="button"
               variant="secondary"
               size="xs"
               onClick={(event) => {
                 event.stopPropagation()
-                action.onClick()
+                entry.onClick()
               }}
             >
-              {action.label}
+              {entry.label}
             </Button>
           </div>
-        ) : null}
+        ))}
       </div>
     </div>
   )

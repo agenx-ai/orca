@@ -1,7 +1,10 @@
 // Hydrate editor drafts and disk signatures carried on layout frames, clearing dropped workspaces and adopting late main updates without clobbering local typing (REVIEW-55988 H1-H4).
 
 import type { EditorDraft } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { writeEditorBuffer } from '../../slices/editor/buffers/editor-buffer-record'
+import {
+  writeEditorBuffer,
+  type EditorBufferRecord
+} from '../../slices/editor/buffers/editor-buffer-record'
 import { editorBufferSiblingViewIds } from '../../slices/editor/buffers/editor-buffer-views'
 import type { OpenFile } from '../../slices/editor/types/open-file'
 import type { AppState } from '../../types'
@@ -76,9 +79,13 @@ function sameDraftBaseline(a: EditorDraft | null, b: EditorDraft | null): boolea
   )
 }
 
+export type ReturnedComparisonDraft = { draft: string | undefined; lastKnownDiskSignature?: string }
+
 export function buildLayoutFrameEditorDraftPatch(params: {
   readonly state: FrameEditorDraftStoreState
   readonly built: Pick<LayoutFrameSlices, 'openFiles' | 'editorDrafts'>
+  readonly addedDrafts?: Readonly<Record<string, string>>
+  readonly returnedDrafts: Readonly<Record<string, ReturnedComparisonDraft>>
   readonly keptFiles: readonly OpenFile[]
   readonly addedFiles: readonly OpenFile[]
   readonly droppedFileIds: readonly string[]
@@ -114,6 +121,25 @@ export function buildLayoutFrameEditorDraftPatch(params: {
         editorDrafts = editorDrafts === state.editorDrafts ? { ...editorDrafts } : editorDrafts
         editorDrafts[id] = content
       }
+    }
+  }
+
+  const updateBuffer = (fileId: string, patch: Partial<EditorBufferRecord>): void => {
+    if (editorBuffers !== undefined && state.editorBufferIdOf && state.editorBufferViews) {
+      const updated = writeEditorBuffer(
+        {
+          openFiles,
+          editorBuffers,
+          editorBufferIdOf: state.editorBufferIdOf,
+          editorBufferViews: state.editorBufferViews
+        },
+        fileId,
+        patch
+      )
+      openFiles = updated.openFiles
+      editorBuffers = updated.editorBuffers
+    } else {
+      openFiles = openFiles.map((file) => (file.id === fileId ? { ...file, ...patch } : file))
     }
   }
 
@@ -155,7 +181,10 @@ export function buildLayoutFrameEditorDraftPatch(params: {
   }
 
   for (const file of addedFiles) {
-    const nextBaseline = frameDraftBaselineOf(file, built.editorDrafts)
+    const nextBaseline = frameDraftBaselineOf(
+      file,
+      file.comparisonView ? (params.addedDrafts ?? {}) : built.editorDrafts
+    )
     setDraftEntry(file.id, nextBaseline?.dirtyDraftContent)
     setBaseline(file.id, nextBaseline, false)
   }
@@ -176,34 +205,24 @@ export function buildLayoutFrameEditorDraftPatch(params: {
         sameDraftBaseline(localBaseline, prevBaseline.draft) &&
         !sameDraftBaseline(nextBaseline, prevBaseline.draft)
       ) {
-        const bufferPatch = {
+        updateBuffer(file.id, {
           isDirty: nextBaseline !== null,
           lastKnownDiskSignature: nextBaseline?.lastKnownDiskSignature
-        }
-        if (editorBuffers !== undefined && state.editorBufferIdOf && state.editorBufferViews) {
-          const updated = writeEditorBuffer(
-            {
-              openFiles,
-              editorBuffers,
-              editorBufferIdOf: state.editorBufferIdOf,
-              editorBufferViews: state.editorBufferViews
-            },
-            file.id,
-            bufferPatch
-          )
-          openFiles = updated.openFiles
-          editorBuffers = updated.editorBuffers
-        } else {
-          openFiles = openFiles.map((candidate) =>
-            candidate.id === file.id ? { ...candidate, ...bufferPatch } : candidate
-          )
-        }
+        })
         setDraftEntry(file.id, nextBaseline?.dirtyDraftContent)
         setBaseline(file.id, nextBaseline, false)
         continue
       }
       setBaseline(file.id, nextBaseline, prevBaseline?.locallyEdited ?? false)
     }
+  }
+
+  for (const [fileId, draft] of Object.entries(params.returnedDrafts)) {
+    updateBuffer(fileId, {
+      isDirty: draft.draft !== undefined,
+      lastKnownDiskSignature: draft.lastKnownDiskSignature
+    })
+    setDraftEntry(fileId, draft.draft)
   }
 
   const patch: FrameEditorDraftPatch = {}
