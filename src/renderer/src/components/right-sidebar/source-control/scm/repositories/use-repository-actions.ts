@@ -101,6 +101,7 @@ export function useRepositoryActions({
       settle: () => {
         pendingRef.current = false
         setPending(false)
+        memberReview?.onPanelMutation?.()
         markScmViewWrite(repo.worktreeId)
         void refreshRepo(repo.key)
       }

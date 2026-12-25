@@ -67,6 +67,10 @@ vi.mock('@/components/right-sidebar/source-control/scm/repos/scm-repo-head-move-
   requireScmRepoHeadMovable: mocks.requireHeadMovable
 }))
 
+import {
+  TaskFolderMemberReviewContext,
+  type TaskFolderMemberReviewValue
+} from '../../panel/task-folder-member-review-context'
 import { useRepositoryActions } from './use-repository-actions'
 
 function makeRepo(name: string): ScmRepo {
@@ -111,6 +115,19 @@ function makeSummary(overrides: Partial<ScmRepoSummary> = {}): ScmRepoSummary {
   }
 }
 
+function memberReview(
+  memberRootPath: string,
+  onPanelMutation: () => void
+): TaskFolderMemberReviewValue {
+  return {
+    memberRootPath,
+    onPanelMutation,
+    commit: vi.fn(),
+    push: vi.fn(),
+    refreshAndPush: vi.fn()
+  }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.confirm.mockResolvedValue(true)
@@ -122,6 +139,31 @@ afterEach(() => {
 })
 
 describe('repository row actions', () => {
+  it.each([
+    { reviewed: '/workspace/member', order: ['reviewed status', 'refresh'] },
+    { reviewed: '/workspace/other', order: ['refresh'] }
+  ])('moves only its own reviewed status before refreshing ($reviewed)', async (row) => {
+    const order: string[] = []
+    const onPanelMutation = () => void order.push('reviewed status')
+    const refreshRepo = async () => void order.push('refresh')
+    const repo = makeRepo('member')
+    const review = memberReview(row.reviewed, onPanelMutation)
+    const { result } = renderHook(
+      () => useRepositoryActions({ repo, folder: null, refreshRepo, onExcluded: vi.fn() }),
+      {
+        wrapper: ({ children }) => (
+          <TaskFolderMemberReviewContext.Provider value={review}>
+            {children}
+          </TaskFolderMemberReviewContext.Provider>
+        )
+      }
+    )
+
+    await act(() => result.current.undoCommit(makeSummary()))
+
+    expect(order).toEqual(row.order)
+  })
+
   it('confirms and aborts a paused rebase through the target repo context, then refreshes it', async () => {
     const repo = makeRepo('rebase-repo')
     const refreshRepo = vi.fn(async () => {})

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -99,11 +99,19 @@ function RoutedMemberReview({
   const expected = !failure && !stale && !reviewed?.error ? reviewed?.statusToken : undefined
   const reviewedBranch = reviewed?.branch
   const proof = useRef({ snapshot, token: expected })
+  const panelMutated = useRef(false)
   useLayoutEffect(() => {
     if (proof.current.snapshot !== snapshot && isCurrentSnapshot(snapshot)) {
       proof.current = { snapshot, token: expected }
+      panelMutated.current = false
     }
   }, [snapshot, expected, isCurrentSnapshot])
+  const onPanelMutation = useCallback(() => {
+    // Reads already in flight may predate the mutation.
+    invalidateStatus()
+    panelMutated.current = true
+    loadStatus()
+  }, [invalidateStatus, loadStatus])
   const value = useMemo((): TaskFolderMemberReviewValue => {
     const readCurrent = async () => {
       const next = await getTaskFolderStatus(
@@ -123,12 +131,14 @@ function RoutedMemberReview({
     }
     return {
       memberRootPath: member.checkoutPath,
-      onStatusChange: isAnchor ? onStatusChange : undefined,
+      // A remote host pushes no Git metadata events, so the panel's own entries stand in for them.
+      onStatusChange: isAnchor || route.target.kind === 'environment' ? onStatusChange : undefined,
+      onPanelMutation,
       commit: (message, options) => {
         invalidateStatus()
         const run = async () => {
           let expectedStatus = failure || stale ? undefined : proof.current.token
-          if (expectedStatus && options?.afterStaging) {
+          if (expectedStatus && (options?.afterStaging || panelMutated.current)) {
             const current = await readCurrent()
             // Staging moves the token; the branch the user reviewed must not have moved with it.
             if (current.branch !== reviewedBranch) {
@@ -182,6 +192,7 @@ function RoutedMemberReview({
     loadStatus,
     invalidateStatus,
     onStatusChange,
+    onPanelMutation,
     isAnchor
   ])
   const verificationError =

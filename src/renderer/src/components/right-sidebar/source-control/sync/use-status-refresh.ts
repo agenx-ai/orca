@@ -1,4 +1,5 @@
 import { useSourceControlState, useSourceControlScope } from '../panel/worktree-scope'
+import { useTaskFolderMemberReviewFor } from '../panel/task-folder-member-review-context'
 import { useCallback, useEffect } from 'react'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toast } from 'sonner'
@@ -93,13 +94,16 @@ export function useSourceControlStatusRefresh({
       worktreePath
     ]
   )
+  const onPanelMutation = useTaskFolderMemberReviewFor(worktreePath)?.onPanelMutation
   const refreshActiveGitStatusAfterMutation = useCallback(async (): Promise<void> => {
+    // Before the refresh, whose result lets the user commit.
+    onPanelMutation?.()
     try {
       await refreshActiveGitStatus()
     } catch (error) {
       console.warn('[SourceControl] post-mutation git status refresh failed', error)
     }
-  }, [refreshActiveGitStatus])
+  }, [onPanelMutation, refreshActiveGitStatus])
 
   // Offer huge-folder ignores once per desktop worktree; the probe/write is local and managed repos can lack connectionId.
   useEffect(() => {

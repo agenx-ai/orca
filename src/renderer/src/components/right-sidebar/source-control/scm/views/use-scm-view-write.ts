@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
+import { useTaskFolderMemberReviewFor } from '../../panel/task-folder-member-review-context'
 import { invalidateFolderRepoRefs } from '../../folder/folder-repo-refs-invalidation'
 import { readScmRepoStatus } from '../repos/scm-repo-status-read'
 import type { ScmRepo } from '../repos/scm-repo-types'
@@ -83,15 +84,16 @@ async function runScmViewWrite(
 /** One write at a time for a views-pane repository. Must render inside its ScmViewRepoScope. */
 export function useScmViewWrite(repo: ScmRepo): ScmViewWrite {
   const gate = useScmWriteGate()
-  const latest = useRef({ gate, repo })
+  const onPanelMutation = useTaskFolderMemberReviewFor(repo.worktreePath)?.onPanelMutation
+  const latest = useRef({ gate, repo, onPanelMutation })
   useEffect(() => {
-    latest.current = { gate, repo }
+    latest.current = { gate, repo, onPanelMutation }
   })
   const pending = useRef(false)
   const [busy, setBusy] = useState(false)
 
   const run: ScmViewWrite['run'] = async (work, success, failed) => {
-    const { gate: current, repo: target } = latest.current
+    const { gate: current, repo: target, onPanelMutation: notify } = latest.current
     if (!current.writable || pending.current) {
       return false
     }
@@ -104,6 +106,7 @@ export function useScmViewWrite(repo: ScmRepo): ScmViewWrite {
       () => {
         pending.current = false
         setBusy(false)
+        notify?.()
         settleScmViewWrite(target)
       }
     )

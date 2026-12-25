@@ -6,6 +6,8 @@ type MemberPushOptions = Parameters<typeof pushTaskFolderMember>[3]
 export type TaskFolderMemberReviewValue = {
   memberRootPath: string
   onStatusChange?: () => void
+  /** The panel just changed this repository, so its reviewed status is expected to have moved. */
+  onPanelMutation?: () => void
   commit: (
     message: string,
     /** `afterStaging`: the caller just staged, so the reviewed status is expected to have moved. */
@@ -21,7 +23,7 @@ export const useTaskFolderMemberReview = () => useContext(TaskFolderMemberReview
 
 /** The reviewed member actions when `worktreePath` is the picked Task Folder member; null elsewhere. */
 export function useTaskFolderMemberReviewFor(
-  worktreePath: string
+  worktreePath: string | null
 ): TaskFolderMemberReviewValue | null {
   const review = useTaskFolderMemberReview()
   return review?.memberRootPath === worktreePath ? review : null

@@ -39,7 +39,10 @@ export function ScmCurrentBranchRemoteAction({
       disabled={disabled || !repo.target || busy !== undefined}
       onClick={() => {
         // Store actions already report failures.
-        const settle = () => settleScmViewWrite(repo)
+        const settle = () => {
+          memberReview?.onPanelMutation?.()
+          settleScmViewWrite(repo)
+        }
         void runRepositoryRemoteAction(repo, action, memberReview).then(settle, settle)
       }}
     >

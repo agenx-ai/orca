@@ -223,8 +223,8 @@ export function useTaskFolderStatus(
       }
     }
     notify.current = () => {
-      // A long command can publish its Git changes before it exits.
-      if (pending === 'command') {
+      // A long command can publish its Git changes before it exits; remote hosts have no Git watcher.
+      if (environment !== null || pending === 'command') {
         schedule()
       } else {
         pending = 'status'

@@ -15,6 +15,7 @@ import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-re
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useSourceControlWorktreeContext } from './use-worktree-context'
 import { useSourceControlScope } from '../panel/worktree-scope'
+import { useTaskFolderMemberReviewFor } from '../panel/task-folder-member-review-context'
 import { toastIfOperationRunChanged } from '../sync/operation-run-changed-toast'
 import type { GitCommitAction } from '../../../../../../shared/git/commands/git-commit-action'
 import { useAppStore } from '@/store/index'
@@ -45,6 +46,7 @@ export function useSequencerRecovery({
   const context = useSourceControlWorktreeContext()
   // A folder section's repo (a nested repo too) is not the globally selected workspace.
   const scope = useSourceControlScope()
+  const onPanelMutation = useTaskFolderMemberReviewFor(context.worktreePath)?.onPanelMutation
   const { supported, reason } = useGitCommitActionsSupport(
     context.activeRepoTarget,
     context.activeRepoExecutionHostId ?? undefined
@@ -165,6 +167,7 @@ export function useSequencerRecovery({
       },
       () => {
         setBusyAction(null)
+        onPanelMutation?.()
         const state = useAppStore.getState()
         if (shouldApply()) {
           void refreshGitStatusForWorktree({

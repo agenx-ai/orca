@@ -16,7 +16,16 @@ vi.mock('../repos/scm-repo-status-read', () => ({
 import { invalidateFolderRepoRefs } from '../../folder/folder-repo-refs-invalidation'
 import { readFolderBranchCache, writeFolderBranchCommits } from '../../folder/folder-branch-cache'
 import type { GitHistoryResult } from '../../../../../../../shared/git/history/git-history-types'
-import { markScmViewWrite, settleScmViewWrite, useScmViewWriteRevision } from './use-scm-view-write'
+import {
+  TaskFolderMemberReviewContext,
+  type TaskFolderMemberReviewValue
+} from '../../panel/task-folder-member-review-context'
+import {
+  markScmViewWrite,
+  settleScmViewWrite,
+  useScmViewWrite,
+  useScmViewWriteRevision
+} from './use-scm-view-write'
 
 function makeRepo(worktreeId: string): ScmRepo {
   return {
@@ -49,6 +58,19 @@ const EMPTY_HISTORY: GitHistoryResult = {
   currentRef: { id: 'refs/heads/main', name: 'main', revision: 'head', category: 'branches' }
 }
 
+function memberReview(
+  memberRootPath: string,
+  onPanelMutation: () => void
+): TaskFolderMemberReviewValue {
+  return {
+    memberRootPath,
+    onPanelMutation,
+    commit: vi.fn(),
+    push: vi.fn(),
+    refreshAndPush: vi.fn()
+  }
+}
+
 beforeEach(() => {
   vi.clearAllMocks()
 })
@@ -58,6 +80,26 @@ afterEach(() => {
 })
 
 describe('views pane write settlement', () => {
+  it('moves the reviewed status of a Task Folder member before reading its status', async () => {
+    const repo = makeRepo('wt-member')
+    const onPanelMutation = vi.fn(() => expect(mocks.readStatus).not.toHaveBeenCalled())
+    const review = memberReview(repo.worktreePath, onPanelMutation)
+    const { result } = renderHook(() => useScmViewWrite(repo), {
+      wrapper: ({ children }) => (
+        <TaskFolderMemberReviewContext.Provider value={review}>
+          {children}
+        </TaskFolderMemberReviewContext.Provider>
+      )
+    })
+
+    await act(async () => {
+      await result.current.run(async () => {}, 'done', 'failed')
+    })
+
+    expect(onPanelMutation).toHaveBeenCalledOnce()
+    expect(mocks.readStatus).toHaveBeenCalledOnce()
+  })
+
   it('refreshes ordinary checkout status and bumps its write revision after a write', async () => {
     const repo = makeRepo('wt-ordinary')
     const before = renderHook(() => useScmViewWriteRevision(repo.worktreeId))
