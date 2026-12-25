@@ -156,10 +156,10 @@ export class RepoUpdatePersistenceOperations {
     const previousKind = repo.kind
     const sanitizedUpdates = sanitizeRepoUpdatesForPersistence(updates)
     applyExternalWorktreeImport(repo, sanitizedUpdates)
-    if (
+    const movesHost =
       'executionHostId' in updates &&
       getRepoExecutionHostId({ ...repo, ...updates }) !== getRepoExecutionHostId(repo)
-    ) {
+    if (movesHost || updates.kind === 'folder') {
       delete repo.folderUpgradeGitRootPath
       delete sanitizedUpdates.folderUpgradeGitRootPath
     }

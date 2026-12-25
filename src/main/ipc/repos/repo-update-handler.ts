@@ -3,7 +3,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '../../../shared/repository/repo-kind'
 
 import {
   type ExecutionHostId,
@@ -27,6 +27,7 @@ import { commitProvenRepoKindChange } from '../../workspaces/catalog/folder-repo
 import { normalizeDictationTerms } from '../../../shared/speech/dictation/dictation-dictionary'
 import { invalidateAuthorizedRootsCache } from '../worktrees/removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from './repos-changed-notification'
+import { notifyWorktreesChanged } from '../worktrees/worktree-change-notifications'
 import {
   assertWslMoveProjectWritable,
   isWslMoveSourceHost
@@ -276,29 +277,31 @@ export function registerRepoUpdateHandler(
       if (!target) {
         return null
       }
+      const targetHostId = getRepoExecutionHostId(target)
+      const row = store
+        .getRepos()
+        .find((repo) => repo.id === target.id && getRepoExecutionHostId(repo) === targetHostId)
+      const previousKind = row ? getRepoKind(row) : null
       const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
         if (isWslMoveSourceHost(args.hostId)) {
           assertWslMoveProjectWritable(store, { repoId: args.repoId })
         }
         return store.updateRepo(target, { ...updates, ...proven })
       }
-      let updated: Repo | null
-      if (updates.kind === 'git') {
-        const targetHostId = getRepoExecutionHostId(target)
-        const row = store
-          .getRepos()
-          .find((repo) => repo.id === target.id && getRepoExecutionHostId(repo) === targetHostId)
-        updated =
-          row && isFolderRepo(row) ? await commitProvenRepoKindChange(store, row, write) : write({})
-      } else {
-        updated = write({})
-      }
+      const converts = updates.kind === 'git' && row && isFolderRepo(row)
+      const updated = converts ? await commitProvenRepoKindChange(store, row, write) : write({})
       if (updated) {
-        if ('worktreeBasePath' in updates) {
+        const kindChanged = previousKind !== null && getRepoKind(updated) !== previousKind
+        if ('worktreeBasePath' in updates || (kindChanged && getRepoKind(updated) === 'git')) {
           void prepareLocalWorktreeRootForRepo(store, updated)
+          invalidateAuthorizedRootsCache()
+        } else if (kindChanged) {
           invalidateAuthorizedRootsCache()
         }
         notifyReposChanged(mainWindow)
+        if (kindChanged) {
+          notifyWorktreesChanged(mainWindow, updated.id)
+        }
       }
       return updated
     }

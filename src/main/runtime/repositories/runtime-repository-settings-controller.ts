@@ -1,4 +1,4 @@
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -27,7 +27,7 @@ type RuntimeRepositorySettingsDependencies = {
   invalidateResolvedWorktrees: () => void
   invalidateWorktreeScan: (repoId: string) => void
   notifyReposChanged: () => void
-  notifyWorktreesChanged: (repoId: string, options: { invalidateGitScans: false }) => void
+  notifyWorktreesChanged: (repoId: string, options?: { invalidateGitScans?: boolean }) => void
 }
 
 type RepositoryUpdates = Partial<
@@ -129,6 +129,7 @@ export class RuntimeRepositorySettingsController {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
+    const previousKind = getRepoKind(repo)
     const { setupAgentStartupPolicy, ...rowUpdates } = updates
     const sanitizedUpdates = omitUndefined(rowUpdates)
     if ('worktreeBasePath' in updates && updates.worktreeBasePath === undefined) {
@@ -174,18 +175,23 @@ export class RuntimeRepositorySettingsController {
     if (!updated) {
       throw new Error('repo_not_found')
     }
-    if ('worktreeBasePath' in updates) {
+    const kindChanged = getRepoKind(updated) !== previousKind
+    if ('worktreeBasePath' in updates || (kindChanged && getRepoKind(updated) === 'git')) {
       const { prepareLocalWorktreeRootForRepo } =
         await import('../../workspaces/creation/worktree-root-preparation')
       await prepareLocalWorktreeRootForRepo(store, updated)
       invalidateAuthorizedRootsCache()
+    } else if (kindChanged) {
+      invalidateAuthorizedRootsCache()
     }
     this.deps.invalidateResolvedWorktrees()
-    if ('worktreeBasePath' in updates) {
+    if ('worktreeBasePath' in updates || kindChanged) {
       this.deps.invalidateWorktreeScan(repo.id)
     }
     this.deps.notifyReposChanged()
-    if (WORKTREE_VISIBILITY_INPUTS.some((key) => key in updates)) {
+    if (kindChanged) {
+      this.deps.notifyWorktreesChanged(repo.id, { invalidateGitScans: true })
+    } else if (WORKTREE_VISIBILITY_INPUTS.some((key) => key in updates)) {
       this.deps.notifyWorktreesChanged(repo.id, { invalidateGitScans: false })
     }
     return updated

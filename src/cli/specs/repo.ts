@@ -11,13 +11,17 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['repo', 'add'],
     summary: 'Add a project to Orca by filesystem path',
-    usage: 'orca repo add --path <path> [--kind git|folder] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'path', 'kind'],
+    usage: 'orca repo add --path <path> [--kind git|folder] [--group <group>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'path', 'kind', 'group'],
     notes: [
       'Defaults to git. Use --kind folder for an ordinary directory, including a parent of separate Git repositories; worktrees attached to a folder workspace appear in its Source Control panel, one section each.',
-      'With --environment, --path must be an absolute path on that Orca server.'
+      'With --environment, --path must be an absolute path on that Orca server.',
+      '--group puts the project in a project group: a group id first, then an exact group name, across every group on the selected Orca runtime (not narrowed by SSH connection); with no match, a new top-level group of that name is created. When several groups share the name, the command lists them and does not move the project. If the group step fails, the project stays added and the command exits non-zero.'
     ],
-    examples: ['orca repo add --path /abs/path/to/folder --kind folder --json']
+    examples: [
+      'orca repo add --path /abs/path/to/folder --kind folder --json',
+      'orca repo add --path /abs/path/to/repo --group Work --json'
+    ]
   },
   {
     path: ['repo', 'show'],
@@ -27,16 +31,24 @@ export const REPO_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['repo', 'set'],
-    summary: "Set a repo's non-Orca worktree visibility or browser profile",
+    summary: "Set a repo's kind, non-Orca worktree visibility, or browser profile",
     usage:
-      'orca repo set --repo <selector> [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'repo', 'external-worktree-visibility', 'browser-profile'],
+      'orca repo set --repo <selector> [--kind folder|git] [--external-worktree-visibility show|hide|inherit] [--browser-profile <id>|inherit] [--json]',
+    allowedFlags: [
+      ...GLOBAL_FLAGS,
+      'repo',
+      'kind',
+      'external-worktree-visibility',
+      'browser-profile'
+    ],
     notes: [
+      '--kind folder|git switches a project between folder mode (multi-repo Source Control) and Git repository mode.',
       'show and hide override the global non-Orca worktree visibility default for this repo; inherit clears the override.',
       'Per-worktree visibility rules still apply.',
       "--browser-profile picks the profile new browser tabs in this repo use, overriding the Browser setting's profile for new tabs; inherit clears it. Ids come from `orca tab profile list`; `default` is the Default profile."
     ],
     examples: [
+      'orca repo set --repo path:/path/to/repo --kind folder --json',
       'orca repo set --repo path:/path/to/repo --external-worktree-visibility show --json',
       'orca repo set --repo name:acme-web --browser-profile <profileId> --json'
     ]
