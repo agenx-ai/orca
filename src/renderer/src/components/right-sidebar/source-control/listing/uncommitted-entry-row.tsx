@@ -1,10 +1,11 @@
 import React from 'react'
-import { ChevronDown, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
+import { ChevronDown, FileInput, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { basename, dirname, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
-import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
+import { writeWorkspaceFileDragSourceForGitWorktree } from '@/lib/files/drop/workspace-file-drag-source'
+import { useSourceControlScope } from '../panel/worktree-scope'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
@@ -51,6 +52,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onRevealInExplorer,
   connectionId,
   onOpen,
+  onOpenFile,
   onStage,
   onResolveConflict,
   onUnstage,
@@ -72,6 +74,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
   connectionId?: string | null
   onOpen: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
+  onOpenFile?: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
   onStage: (filePath: string) => Promise<void>
   onResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
   onUnstage: (filePath: string, oldPath?: string) => Promise<void>
@@ -84,6 +87,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   submoduleExpansion?: { isExpanded: boolean; onToggle: () => void }
 }): React.JSX.Element {
   const t = useTranslate()
+  const scope = useSourceControlScope()
   useUiLanguageRevision()
   const fileName = basename(entry.path)
   const parentDir = dirname(entry.path)
@@ -99,6 +103,10 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   // Parent Git cannot unstage submodule-internal files; match bulk gating.
   const canUnstage = canUnstageStatusEntry(entry)
   const conflictResolutions = getConflictResolutions(entry)
+  // Only the Changes pane defines the conflicting color; elsewhere the row keeps its status color.
+  const decorationColor = isUnresolvedConflict
+    ? `var(--git-decoration-conflicting, ${STATUS_COLORS[entry.status]})`
+    : STATUS_COLORS[entry.status]
 
   return (
     <SourceControlEntryContextMenu
@@ -111,6 +119,16 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
       conflictResolutions={conflictResolutions}
       onResolveConflict={(resolution) => void onResolveConflict(entry, resolution)}
       onRevealInExplorer={onRevealInExplorer}
+      menuTarget={{
+        entry,
+        selected: selected === true,
+        workingFileAbsent,
+        onOpen,
+        onOpenFile,
+        onStage,
+        onUnstage,
+        onDiscard
+      }}
       onOpenChange={(open) => {
         if (open && onContextMenu) {
           onContextMenu(entryKey)
@@ -139,7 +157,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
           }
           const absolutePath = joinGitFilePath(worktreePath, entry.path)
           writeWorkspaceFileDragPaths(e.dataTransfer, [absolutePath])
-          writeWorkspaceFileDragSourceForWorkspace(e.dataTransfer, currentWorktreeId)
+          writeWorkspaceFileDragSourceForGitWorktree(e.dataTransfer, currentWorktreeId, scope)
           e.dataTransfer.effectAllowed = 'copy'
         }}
         onClick={(e) => {
@@ -175,7 +193,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
         {React.createElement(FileTypeIcon, {
           filePath: entry.path,
           className: 'size-3.5 shrink-0',
-          style: { color: STATUS_COLORS[entry.status] }
+          style: { color: decorationColor }
         })}
         <div className="min-w-0 flex-1 text-xs">
           <span className="min-w-0 block truncate">
@@ -206,7 +224,29 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             <span className="tabular-nums">{commentCount}</span>
           </span>
         )}
-        {entry.conflictStatus ? (
+        {isUnresolvedConflict ? (
+          // VS Code marks unresolved conflicts with "!" in the conflicting decoration color.
+          <span
+            className="w-4 shrink-0 text-center text-[10px] font-bold"
+            style={{ color: 'var(--git-decoration-conflicting, var(--destructive))' }}
+            title={conflictLabel ?? undefined}
+            role="img"
+            aria-label={
+              conflictLabel
+                ? t(
+                    'auto.components.right.sidebar.SourceControl.unresolvedConflictOfKind',
+                    'Unresolved conflict ({{kind}})',
+                    { kind: conflictLabel }
+                  )
+                : t(
+                    'auto.components.right.sidebar.SourceControl.unresolvedConflict',
+                    'Unresolved conflict'
+                  )
+            }
+          >
+            !
+          </span>
+        ) : entry.conflictStatus ? (
           <ConflictBadge entry={entry} />
         ) : (
           <>
@@ -220,6 +260,18 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
           </>
         )}
         <div className={SOURCE_CONTROL_ROW_ACTION_OVERLAY_CLASS}>
+          {/* A gitlink has no file to open. */}
+          {onOpenFile && entry.status !== 'deleted' && !entry.submodule && !workingFileAbsent && (
+            <ActionButton
+              icon={FileInput}
+              title={t('sourceControl.changes.openFile', 'Open File')}
+              writes={false}
+              onClick={(event) => {
+                event.stopPropagation()
+                onOpenFile(entry, event)
+              }}
+            />
+          )}
           {conflictResolutions.map((resolution) => (
             <ActionButton
               key={resolution}

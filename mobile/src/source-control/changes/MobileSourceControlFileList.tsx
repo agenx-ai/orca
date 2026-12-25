@@ -19,6 +19,7 @@ import { stylesSheet } from '../mobile-source-control-styles'
 import { hubStylesSheet } from '../panel/mobile-source-control-hub-styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { LeavingFileRow, MovingFileRow, useFileRowMoves, type FileRowMove } from './file-row-moves'
+import { shortRefLabel } from '../../../../src/shared/source-control/short-ref-label'
 
 type FileEntry = MobileGitStatusEntryView | MobileBranchEntryView
 function isWorkingTreeEntry(entry: FileEntry): entry is MobileGitStatusEntryView {
@@ -143,7 +144,7 @@ export function MobileSourceControlFileList({
       trailing: compare?.summary.baseRef ? (
         <Text style={styles.sectionMeta}>
           {t('sourceControl.fileList.versusBase', 'vs {{base}}', {
-            base: compare.summary.baseRef.replace(/^origin\//, '')
+            base: shortRefLabel(compare.summary.baseRef).replace(/^origin\//, '')
           })}
         </Text>
       ) : undefined,

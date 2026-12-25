@@ -3,6 +3,7 @@ import type {
   RuntimeRepoSearchRefs
 } from '../../../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { BranchSwitchTarget } from '../../../../../../shared/git/branch-switch-target'
+import type { GitBranchUpstream } from '../../../../../../shared/git/history/git-history-types'
 import { isBranchNameValid } from '../../../../../../shared/git/branch-switch-target'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 
@@ -14,6 +15,7 @@ export type BranchPickerRow = {
   label: string
   current?: boolean
   committedAt?: number
+  upstream?: GitBranchUpstream
 }
 export function indexLocalBranchRows(
   local: RuntimeGitLocalBranches,
@@ -30,10 +32,22 @@ export function indexLocalBranchRows(
     if (!isCurrent && path && normalizeRuntimePathForComparison(path) !== normalizedCurrent) {
       continue
     }
+    const upstream =
+      local.upstreams && Object.hasOwn(local.upstreams, name) ? local.upstreams[name] : undefined
     rows.push({
       target: { kind: 'local', name },
       label: name,
       current: isCurrent,
+      ...(upstream
+        ? {
+            upstream: {
+              name: upstream.name,
+              ahead: upstream.ahead,
+              behind: upstream.behind,
+              ...(upstream.gone ? { gone: true } : {})
+            }
+          }
+        : {}),
       committedAt:
         local.committedAt && Object.hasOwn(local.committedAt, name)
           ? local.committedAt[name]
@@ -75,7 +89,9 @@ export function branchPickerRows(
   const canCreate =
     isBranchNameValid(name) &&
     !localNames.has(name) &&
-    !remoteRows.some((ref) => ref.localBranchName === name || ref.refName === name)
+    !remoteRows.some(
+      (ref) => ref.localBranchName === name || ref.refName.replace(/^refs\/remotes\//, '') === name
+    )
   for (const ref of remoteRows) {
     if (ref.refName.startsWith('refs/heads/') || localNames.has(ref.localBranchName)) {
       continue

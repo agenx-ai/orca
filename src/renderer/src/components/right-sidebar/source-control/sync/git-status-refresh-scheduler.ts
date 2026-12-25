@@ -34,6 +34,8 @@ export type GitStatusRefreshScheduler = {
   suspendSafety: () => void
   signal: () => void
   refreshNow: () => void
+  // refreshNow that resolves after the run it queued; at once while paused, when no run follows.
+  refreshAndWait: () => Promise<void>
   // Re-derive pending timers from the current cadence; may only advance them (e.g. on window focus).
   retime: () => void
   dispose: () => void
@@ -68,6 +70,13 @@ export function createGitStatusRefreshScheduler(
   let safetyTimer: ReturnType<typeof setTimeout> | null = null
   let safetyTimerFiresAt = Infinity
   let activeController: AbortController | null = null
+  // Callers of refreshAndWait; a run takes the ones queued before it started.
+  let waiters: (() => void)[] = []
+  const settleWaiters = (): void => {
+    for (const resolve of waiters.splice(0)) {
+      resolve()
+    }
+  }
   const pacing = options.pacing ?? createGitStatusRefreshPacing()
 
   const clearActivityTimer = (): void => {
@@ -158,6 +167,8 @@ export function createGitStatusRefreshScheduler(
     clearActivityTimer()
     clearSafetyTimer()
     inFlight = true
+    const runWaiters = waiters
+    waiters = []
     const startedAt = Date.now()
     const runId = ++pacing.nextRunId
     const controller = new AbortController()
@@ -185,6 +196,9 @@ export function createGitStatusRefreshScheduler(
           activeController = null
         }
         inFlight = false
+        for (const resolve of runWaiters) {
+          resolve()
+        }
         if (disposed || paused) {
           return
         }
@@ -225,6 +239,7 @@ export function createGitStatusRefreshScheduler(
       clearActivityTimer()
       clearSafetyTimer()
       activeController?.abort()
+      settleWaiters()
     },
     suspendSafety: () => {
       paused = false
@@ -244,6 +259,15 @@ export function createGitStatusRefreshScheduler(
       }
       clearSafetyTimer()
       scheduleActivityRun(0)
+    },
+    refreshAndWait: () => {
+      if (disposed || paused) {
+        return Promise.resolve()
+      }
+      const done = new Promise<void>((resolve) => waiters.push(resolve))
+      clearSafetyTimer()
+      scheduleActivityRun(0)
+      return done
     },
     retime: () => {
       if (disposed || paused || inFlight) {
@@ -266,6 +290,7 @@ export function createGitStatusRefreshScheduler(
       clearActivityTimer()
       clearSafetyTimer()
       activeController?.abort()
+      settleWaiters()
     }
   }
 }

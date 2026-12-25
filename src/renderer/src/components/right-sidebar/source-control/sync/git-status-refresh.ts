@@ -16,6 +16,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { GitPushTarget } from '../../../../../../shared/worktree/types'
 import { needsUpstreamStatusFollowUp } from '../../../../../../shared/git/remotes/git-publish-target-status'
+import type { GitStatusReadHost } from '@/store/slices/editor/git/unchanged-git-status-reads'
 import {
   beginAutomaticUpstreamRefresh,
   beginStrictUpstreamRefresh,
@@ -27,7 +28,7 @@ import {
 } from './git-status-refresh-ordering'
 
 export type GitStatusRefreshDeps = {
-  setGitStatus: (worktreeId: string, status: GitStatusResult) => void
+  setGitStatus: (worktreeId: string, status: GitStatusResult, readHost?: GitStatusReadHost) => void
   updateWorktreeGitIdentity: (
     worktreeId: string,
     identity: { head?: string; branch?: string | null },
@@ -131,6 +132,9 @@ export async function refreshGitStatusForWorktree({
       { target, worktreeId, worktreePath, connectionId },
       {
         admissionTier: request?.admissionTier ?? 'status',
+        ...(request?.admissionTier === 'interactive'
+          ? { bypassEffectiveUpstreamNegativeCache: true }
+          : {}),
         ...(request?.reuseLineStats === true ? { reuseLineStats: true } : {}),
         ...(request?.signal ? { signal: request.signal } : {}),
         ...(branchLineTotalMergeBase ? { branchLineTotalMergeBase } : {}),
@@ -142,7 +146,7 @@ export async function refreshGitStatusForWorktree({
       return
     }
 
-    deps.setGitStatus(worktreeId, status)
+    deps.setGitStatus(worktreeId, status, { target, connectionId: connectionId ?? null })
     // Read shell-driven branch changes from git status --branch without another worktree-list poll.
     deps.updateWorktreeGitIdentity(
       worktreeId,
@@ -262,7 +266,7 @@ export async function refreshGitStatusForWorktreeStrict({
     }
   )
 
-  deps.setGitStatus(worktreeId, status)
+  deps.setGitStatus(worktreeId, status, { target, connectionId: connectionId ?? null })
   // Read shell-driven branch changes from git status --branch without another worktree-list poll.
   deps.updateWorktreeGitIdentity(
     worktreeId,

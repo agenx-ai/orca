@@ -38,8 +38,8 @@ import {
 } from '@/lib/source-control/review/review-owner'
 import { Button } from '@/components/ui/button'
 import { attachedWorktreeOwnerKey } from '../../folder-workspaces/folder-workspace-attached-worktrees'
+import { buildAddProjectDirectoryEntry } from '../../file-explorer/navigation/file-explorer-add-project-action'
 import { selectRightSidebarPanelsShown } from '../../visibility/right-sidebar-visibility'
-import { useWorktreeGitStatusObservation } from '../sync/use-worktree-git-status-observation'
 import { SourceControlScopeProvider, type SourceControlScope } from './worktree-scope'
 
 // Keeps each task's picked repo across sidebar remounts.
@@ -333,9 +333,13 @@ function TaskFolderCompanion({
   }
   if (owner) {
     return (
-      <CompanionRepoPanel key={attachedWorktreeOwnerKey(owner)} owner={owner} active={panelVisible}>
+      <SourceControlScopeProvider
+        key={attachedWorktreeOwnerKey(owner)}
+        owner={owner}
+        active={panelVisible}
+      >
         {children}
-      </CompanionRepoPanel>
+      </SourceControlScopeProvider>
     )
   }
   return shouldFetch && settled !== attempt ? (
@@ -360,9 +364,12 @@ function TaskFolderCompanion({
           size="xs"
           title={selected.sourcePath}
           onClick={() =>
-            appStoreActions.openModal('confirm-add-project-from-folder', {
-              folderPath: selected.sourcePath,
-              runtimeEnvironmentId: taskRuntimeEnvId ?? null
+            appStoreActions.openModal('add-repo', {
+              entryRequest: buildAddProjectDirectoryEntry(
+                selected.sourcePath,
+                fetchHostId,
+                taskRuntimeEnvId ?? null
+              )
             })
           }
         >
@@ -380,22 +387,5 @@ function TaskFolderCompanion({
         </Button>
       )}
     </div>
-  )
-}
-
-function CompanionRepoPanel({
-  owner,
-  active,
-  children
-}: {
-  owner: SourceControlScope
-  active: boolean
-  children: ReactNode
-}): React.JSX.Element {
-  useWorktreeGitStatusObservation(owner, { enabled: active })
-  return (
-    <SourceControlScopeProvider owner={owner} active={active}>
-      {children}
-    </SourceControlScopeProvider>
   )
 }

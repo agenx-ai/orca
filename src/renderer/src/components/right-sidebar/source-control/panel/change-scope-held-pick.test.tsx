@@ -2,14 +2,17 @@
 import { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { TooltipProvider } from '@/components/ui/tooltip'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
 import type {
   GitHistoryItem,
   GitHistoryResult
 } from '../../../../../../shared/git/history/git-history-types'
 import type {
   GitBranchChangeEntry,
-  GitBranchCompareSummary,
   GitCommitCompareResult
 } from '../../../../../../shared/git/diff/git-diff-compare-types'
 
@@ -54,7 +57,7 @@ vi.mock('@/lib/browser/workspace/workspace-browser-tab-open', () => ({
   openWorkspaceBrowserTab: vi.fn()
 }))
 
-import { SourceControlChangeScopeBar } from './change-scope-bar'
+import { ScmChangesScopeMenuContent } from '../scm/changes/scm-changes-scope-menu'
 import {
   ALL_CHANGES_SCOPE,
   type SourceControlChangeScope,
@@ -62,7 +65,6 @@ import {
 } from './change-scope'
 import { useChangeScopeSync } from './use-change-scope-sync'
 import { useGitHistoryCommitActions } from '../sync/use-git-history-commit-actions'
-import type { SourceControlPanelReadyProps } from './panel-props'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { GitHistoryPanelState } from '../sync/use-git-history'
 
@@ -92,17 +94,6 @@ function page(item: GitHistoryItem): GitHistoryResult {
   }
 }
 
-const BRANCH: GitBranchCompareSummary = {
-  baseRef: 'origin/main',
-  baseOid: 'b1',
-  compareRef: 'feature',
-  headOid: 'h1',
-  mergeBase: 'm1',
-  changedFiles: 1,
-  commitsAhead: 1,
-  status: 'ready'
-}
-
 const ROOT_ROWS: GitBranchChangeEntry[] = [
   { path: 'older-unchanged.ts', status: 'added' },
   { path: 'changed.ts', status: 'added' }
@@ -129,7 +120,6 @@ function compare(
 // Stable like the panel's own owner target and callbacks, so the loaders keep their identity.
 const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
 const noGroup = (): undefined => undefined
-const noop = vi.fn()
 const refreshGitHistory = vi.fn(async () => {})
 
 let latest: {
@@ -140,7 +130,7 @@ let latest: {
 
 function Panel({ history }: { history: GitHistoryPanelState }): React.JSX.Element {
   const [changeScope, setChangeScope] = useState<SourceControlChangeScope>(ALL_CHANGES_SCOPE)
-  const [menuOpen, setMenuOpen] = useState(false)
+  const [, setMenuOpen] = useState(false)
   const [commitScopeFiles, setCommitScopeFiles] = useState<SourceControlCommitScopeFiles | null>(
     null
   )
@@ -159,54 +149,40 @@ function Panel({ history }: { history: GitHistoryPanelState }): React.JSX.Elemen
     loadCommitFiles: actions.loadCommitFiles
   })
   latest = { changeScope, commitScopeFiles, actions }
-  const model = {
-    branchEntries: [{ path: 'b.ts', status: 'modified' }],
-    branchLineTotal: null,
-    branchSummary: BRANCH,
-    changeScope,
-    changeScopeMenuOpen: menuOpen,
-    commitScopeFiles,
-    compareBaseRef: 'origin/main',
-    entries: [],
-    gitHistoryContextKey: 'history-context',
-    gitHistoryState: history,
-    resolveSplitTargetGroupId: noGroup,
-    setBaseRefDialogOpen: noop,
-    setChangeScope,
-    setChangeScopeMenuOpen: setMenuOpen,
-    openAllDiffs: noop,
-    openHistoryCommitDiff: actions.openHistoryCommitDiff,
-    refreshGitHistory
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bar reads only the fields above.
-  const props = {
-    currentWorktreeId: 'wt-1',
-    worktreePath: '/repo',
-    model
-  } as unknown as SourceControlPanelReadyProps
-  return <SourceControlChangeScopeBar {...props} graphSupported />
+  return (
+    <DropdownMenu open>
+      <DropdownMenuTrigger asChild>
+        <button type="button">open scope</button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <ScmChangesScopeMenuContent
+          data={{
+            scope: changeScope,
+            onScopeChange: setChangeScope,
+            menuOpen: false,
+            onOpenChange: setMenuOpen,
+            baseRef: null,
+            onChangeBaseRef: () => {},
+            allDetail: '1 file',
+            uncommittedDetail: 'None',
+            historyContextKey: 'history-context',
+            historyState: history,
+            graphSupported: true,
+            onOpenGitGraph: () => {},
+            onRetry: () => void refreshGitHistory()
+          }}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
 }
 
 function renderPanel(history: GitHistoryPanelState): (next: GitHistoryPanelState) => void {
-  const root = render(
-    <TooltipProvider>
-      <Panel history={history} />
-    </TooltipProvider>
-  )
-  return (next) =>
-    root.rerender(
-      <TooltipProvider>
-        <Panel history={next} />
-      </TooltipProvider>
-    )
+  const root = render(<Panel history={history} />)
+  return (next) => root.rerender(<Panel history={next} />)
 }
 
 async function pickBoundaryCommit(): Promise<void> {
-  fireEvent.pointerDown(screen.getByTestId('source-control-change-scope-trigger'), {
-    button: 0,
-    ctrlKey: false,
-    pointerType: 'mouse'
-  })
   fireEvent.click(await screen.findByRole('menuitemradio', { name: /Boundary commit/ }))
   await waitFor(() => expect(latest?.changeScope.kind).toBe('commit'))
 }
@@ -237,7 +213,7 @@ describe('a commit picked from retained shallow history', () => {
       // Pick A while shallow; its root comparison stays held. Then return to All changes.
       await pickBoundaryCommit()
       expect(reads).toHaveLength(1)
-      fireEvent.click(screen.getByRole('button', { name: 'Show all changes' }))
+      fireEvent.click(screen.getByRole('menuitemradio', { name: /All changes/ }))
       expect(latest?.changeScope).toEqual(ALL_CHANGES_SCOPE)
 
       // The checkout is deepened; the menu refreshes but still shows the retained shallow page.

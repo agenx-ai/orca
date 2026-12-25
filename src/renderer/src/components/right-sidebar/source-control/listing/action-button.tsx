@@ -2,18 +2,25 @@ import React from 'react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { useScmWriteGate } from '../scm/repos/scm-write-gate'
 
 export function ActionButton({
   icon: Icon,
   title,
   onClick,
-  disabled
+  disabled: disabledProp,
+  writes = true
 }: {
   icon: React.ComponentType<{ className?: string }>
   title: string
   onClick: (event: React.MouseEvent) => void
   disabled?: boolean
+  /** Read-only actions (open, view) stay live while the repo's host is unreachable. */
+  writes?: boolean
 }): React.JSX.Element {
+  const gate = useScmWriteGate()
+  const blockedReason = writes && !gate.writable ? gate.reason : null
+  const disabled = disabledProp || blockedReason !== null
   // Share App's TooltipProvider for adjacent-trigger handoff; keep buttons interactive because Chromium disables tooltip pointers.
   return (
     <Tooltip>
@@ -31,6 +38,7 @@ export function ActionButton({
           onClick={(event) => {
             if (disabled) {
               event.preventDefault()
+              event.stopPropagation()
               return
             }
             onClick(event)
@@ -40,7 +48,7 @@ export function ActionButton({
         </Button>
       </TooltipTrigger>
       <TooltipContent side="bottom" sideOffset={6}>
-        {title}
+        {blockedReason ?? title}
       </TooltipContent>
     </Tooltip>
   )

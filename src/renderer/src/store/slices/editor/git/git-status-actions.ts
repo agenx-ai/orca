@@ -14,9 +14,10 @@ import {
   createLoadingBranchCompareSummary,
   getKnownGitHead
 } from './branch-compare-state'
+import { publishingUnchangedGitStatusReads } from './unchanged-git-status-reads'
 import { closeDroppedEditorFileTabsThroughLayoutOwner } from '../tabs/editor-tab-close-through-layout-owner'
-import { nextOperationMarkerMaps } from './git-status-operation-markers'
 import { DEFAULT_GIT_STATUS_LIMIT } from '../../../../../../shared/git/status/git-status-limit'
+import { nextStatusMarkerMaps } from './git-status-marker-maps'
 
 export function createGitStatusActions(
   set: EditorSet,
@@ -27,6 +28,7 @@ export function createGitStatusActions(
   | 'gitStatusHeadByWorktree'
   | 'gitRebaseIndexObservationByWorktree'
   | 'gitOperationRunIdentityByWorktree'
+  | 'gitStatusBranchByWorktree'
   | 'gitStatusHugeByWorktree'
   | 'gitStatusReadErrorByWorktree'
   | 'gitBranchLineTotalByWorktree'
@@ -42,6 +44,7 @@ export function createGitStatusActions(
     gitStatusHeadByWorktree: {},
     gitRebaseIndexObservationByWorktree: {},
     gitOperationRunIdentityByWorktree: {},
+    gitStatusBranchByWorktree: {},
     gitStatusHugeByWorktree: {},
     gitStatusReadErrorByWorktree: {},
     gitBranchLineTotalByWorktree: {},
@@ -62,7 +65,7 @@ export function createGitStatusActions(
         }
       }),
     // Why: session-local conflict tracking (Resolved-locally) lives only in the renderer; main returns raw git status, so the renderer owns conflictStatusSource.
-    setGitStatus: (worktreeId, status) => {
+    setGitStatus: publishingUnchangedGitStatusReads(get, (worktreeId, status) => {
       const { readError } = status
       if (readError !== undefined) {
         // A failed read proves nothing about the tree, so keep the last known state and flag it.
@@ -198,7 +201,7 @@ export function createGitStatusActions(
         const prevStatusHead = s.gitStatusHeadByWorktree[worktreeId]
         const nextStatusHead = getKnownGitHead(status.head)
         const statusHeadUnchanged = prevStatusHead === nextStatusHead
-        const nextMarkerMaps = nextOperationMarkerMaps(s, worktreeId, status)
+        const nextMarkerMaps = nextStatusMarkerMaps(s, worktreeId, status)
 
         const prevBranchSummary = s.gitBranchCompareSummaryByWorktree[worktreeId]
         // Why: a compare request can finish after git status observed a new HEAD; reject the stale snapshot before it renders a false clean state.
@@ -290,7 +293,7 @@ export function createGitStatusActions(
       if (filesBefore && filesBefore !== get().openFiles) {
         closeDroppedEditorFileTabsThroughLayoutOwner(get(), filesBefore, worktreeId)
       }
-    },
+    }),
     setConflictOperation: (worktreeId, operation) =>
       set((s) => {
         const prev = s.gitConflictOperationByWorktree[worktreeId] ?? 'unknown'

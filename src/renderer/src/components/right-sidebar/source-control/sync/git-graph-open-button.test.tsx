@@ -58,12 +58,16 @@ describe('GitGraphOpenButton', () => {
     expect(mocks.openGitGraph).toHaveBeenCalledWith('wt-1')
   })
 
-  it('does not open Git Graph on a host without support', () => {
+  it('does not open Git Graph on a host without support', async () => {
     mocks.support = false
     const button = renderButton()
     expect(button.getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(button)
     expect(mocks.openGitGraph).not.toHaveBeenCalled()
+    fireEvent.focus(button)
+    expect((await screen.findByRole('tooltip')).textContent).toBe(
+      'Update Orca on build-box to open the Git Graph'
+    )
   })
 
   it('probes once for a supported host', async () => {

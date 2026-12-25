@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react'
-import { useTaskFolderMemberReview } from '../panel/task-folder-member-review'
+import { useTaskFolderMemberReview } from '../panel/task-folder-member-review-context'
 import type { SourceControlPanelFoundation } from '../panel/use-panel-foundation'
 import { useSourceControlCreatePrIntentCommitMessage } from '../review/use-create-pr-intent-commit-message'
 import { useSourceControlConflictAbort } from '../sync/use-conflict-abort'

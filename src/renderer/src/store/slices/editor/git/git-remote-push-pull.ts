@@ -37,10 +37,12 @@ export function createGitRemotePushPull(
       )
       let shouldRefreshAfterRejectedPush = false
       try {
-        await pushRuntimeGit(
-          { target: runtimeTarget, worktreeId, worktreePath, connectionId },
-          { publish, pushTarget, forceWithLease: options.forceWithLease }
-        )
+        await (options.reviewedPush
+          ? options.reviewedPush()
+          : pushRuntimeGit(
+              { target: runtimeTarget, worktreeId, worktreePath, connectionId },
+              { publish, pushTarget, forceWithLease: options.forceWithLease }
+            ))
       } catch (error) {
         shouldRefreshAfterRejectedPush = isNonFastForwardRemoteError(error)
         toast.error(

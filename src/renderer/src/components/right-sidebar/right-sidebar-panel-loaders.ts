@@ -3,8 +3,8 @@ import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chro
 
 export const rightSidebarPanelLoaders = {
   explorer: () => import('./file-explorer/panel/FileExplorer'),
-  folderSourceControl: () => import('./folder-workspaces/FolderWorkspaceSourceControlPanel'),
-  sourceControl: () => import('./source-control/panel/SourceControl'),
+  folderSourceControl: () => import('./source-control/scm/scm-panel'),
+  sourceControl: () => import('./source-control/scm/scm-panel'),
   checks: () => import('./checks-panel/ChecksPanel'),
   ports: () => import('./ports/PortsPanel'),
   vault: () => import('./ai-vault/panel/AiVaultSidebarPanel'),

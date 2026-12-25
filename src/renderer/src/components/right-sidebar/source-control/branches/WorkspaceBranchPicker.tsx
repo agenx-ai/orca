@@ -15,7 +15,8 @@ import {
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { selectWorktreeAgentActivitySummary } from '@/components/sidebar/workspace-card/activity/worktree-agent-activity-summary'
 import { BranchPicker } from './BranchPicker'
-import { useWorkspaceCopyStatus } from './use-workspace-copy-status'
+import { useWorkspaceCopyStatus, type WorkspaceCopyStatus } from './use-workspace-copy-status'
+import { branchSwitchBlocker } from './branch-switch-blocker'
 
 export type WorkspaceBranchPickerProps = {
   worktreeId: string
@@ -32,6 +33,8 @@ export type WorkspaceBranchPickerProps = {
   showCopyBranch?: boolean
   /** Runs after every landed switch. */
   onLanded: () => void
+  /** Status the caller already keeps fresh; the picker then reads none of its own. */
+  status?: WorkspaceCopyStatus
 }
 
 /** Caches by list identity and selects only the name, so other hosts' edits re-render nothing. */
@@ -62,17 +65,19 @@ export function WorkspaceBranchPicker({
   trigger,
   refreshOnOpen = false,
   showCopyBranch,
-  onLanded
+  onLanded,
+  status
 }: WorkspaceBranchPickerProps) {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const { statusKnown, statusReadError, conflictOperation, entries } = useWorkspaceCopyStatus({
+  const ownStatus = useWorkspaceCopyStatus({
     worktreeId,
     worktreePath,
     hostId,
-    open,
+    open: open && !status,
     refreshOnOpen
   })
+  const { statusKnown, statusReadError, conflictOperation, entries } = status ?? ownStatus
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   const selectEnvironmentName = useMemo(
     () => createEnvironmentNameSelector(environmentId),
@@ -116,35 +121,14 @@ export function WorkspaceBranchPicker({
     [worktreeId, hostId, workspaceLabel, onLanded]
   )
   // Checking out moves HEAD under the agent, so creating a branch waits too; the host re-checks on switch.
-  const blocker = agentWorking
-    ? (agentNotice ?? t('sourceControl.branchPicker.agentWorking', 'Wait for the agent to finish.'))
-    : statusReadError
-      ? t(
-          'sourceControl.branchPicker.statusFailed',
-          "Orca couldn't read this checkout's changes. Refresh Source Control before switching."
-        )
-      : !statusKnown
-        ? t(
-            'sourceControl.branchPicker.statusUnknown',
-            'Read this checkout’s changes before switching.'
-          )
-        : conflictOperation !== 'unknown'
-          ? t(
-              'sourceControl.branchPicker.conflict',
-              'Finish or abort the {{operation}} before switching branches.',
-              { operation: conflictOperation }
-            )
-          : entries.length
-            ? t(
-                'sourceControl.branchPicker.dirty',
-                'Commit or discard {{count}} changed files before switching branches.',
-                {
-                  count: changedCount,
-                  defaultValue_one:
-                    'Commit or discard {{count}} changed file before switching branches.'
-                }
-              )
-            : null
+  const blocker = branchSwitchBlocker(t, {
+    agentWorking,
+    agentNotice,
+    statusKnown,
+    readError: statusReadError,
+    operation: conflictOperation,
+    changedCount
+  })
   return (
     <BranchPicker
       key={`${hostId}:${worktreeId}`}

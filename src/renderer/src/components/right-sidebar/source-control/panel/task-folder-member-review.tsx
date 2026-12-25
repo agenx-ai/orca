@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { TaskFolderMemberCheckout } from '../../../../../../shared/project/task-folder/task-folder-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -10,18 +10,12 @@ import {
   type TaskFolderSourceControlRoute
 } from '@/runtime/source-control/git/runtime-task-folder-client'
 import { useTaskFolderStatus } from './use-task-folder-status'
+import {
+  TaskFolderMemberReviewContext,
+  type TaskFolderMemberReviewValue
+} from './task-folder-member-review-context'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-
-const MemberReview = createContext<{
-  memberRootPath: string
-  onStatusChange?: () => void
-  commit: (message: string) => Promise<{ success: true }>
-  push: (options: Parameters<typeof pushTaskFolderMember>[3]) => Promise<void>
-  refreshAndPush: (options: Parameters<typeof pushTaskFolderMember>[3]) => Promise<void>
-} | null>(null)
-
-export const useTaskFolderMemberReview = () => useContext(MemberReview)
 
 export function TaskFolderMemberReview({
   task,
@@ -62,7 +56,9 @@ export function TaskFolderMemberReview({
       {children}
     </RoutedMemberReview>
   ) : (
-    <MemberReview.Provider value={unavailable}>{children}</MemberReview.Provider>
+    <TaskFolderMemberReviewContext.Provider value={unavailable}>
+      {children}
+    </TaskFolderMemberReviewContext.Provider>
   )
 }
 
@@ -101,30 +97,59 @@ function RoutedMemberReview({
   } = useTaskFolderStatus(route, task.taskFolderRoot ?? task.path, member, isAnchor, platform)
   const reviewed = snapshot?.repositories.find((repo) => repo.rootPath === member.checkoutPath)
   const expected = !failure && !stale && !reviewed?.error ? reviewed?.statusToken : undefined
+  const reviewedBranch = reviewed?.branch
   const proof = useRef({ snapshot, token: expected })
   useLayoutEffect(() => {
     if (proof.current.snapshot !== snapshot && isCurrentSnapshot(snapshot)) {
       proof.current = { snapshot, token: expected }
     }
   }, [snapshot, expected, isCurrentSnapshot])
-  const value = useMemo(
-    () => ({
+  const value = useMemo((): TaskFolderMemberReviewValue => {
+    const readCurrent = async () => {
+      const next = await getTaskFolderStatus(
+        route,
+        {
+          workspaceRoot: task.taskFolderRoot ?? task.path,
+          members: [member],
+          memberRootPath: member.checkoutPath
+        },
+        true
+      )
+      const current = next.repositories.find((repo) => repo.rootPath === member.checkoutPath)
+      if (!current?.statusToken || current.error) {
+        throw new Error(current?.error ?? 'Repository could not be verified. Refresh and retry.')
+      }
+      return { branch: current.branch, statusToken: current.statusToken }
+    }
+    return {
       memberRootPath: member.checkoutPath,
       onStatusChange: isAnchor ? onStatusChange : undefined,
-      commit: (message) => {
+      commit: (message, options) => {
         invalidateStatus()
-        return commitTaskFolderMember(route, {
-          memberRootPath: member.checkoutPath,
-          message,
-          expectedStatus: failure || stale ? undefined : proof.current.token,
-          stageAllIfIndexEmpty: false
-        })
-          .then((result) => {
-            invalidateStatus()
-            proof.current.token = result.statusToken
-            return { success: true as const }
+        const run = async () => {
+          let expectedStatus = failure || stale ? undefined : proof.current.token
+          if (expectedStatus && options?.afterStaging) {
+            const current = await readCurrent()
+            // Staging moves the token; the branch the user reviewed must not have moved with it.
+            if (current.branch !== reviewedBranch) {
+              throw new Error(
+                'Repository changed or could not be verified. Refresh and review the changes before retrying.'
+              )
+            }
+            expectedStatus = current.statusToken
+          }
+          const result = await commitTaskFolderMember(route, {
+            memberRootPath: member.checkoutPath,
+            message,
+            expectedStatus,
+            stageAllIfIndexEmpty: false,
+            ...(options?.amend ? { amend: true } : {})
           })
-          .finally(loadStatus)
+          invalidateStatus()
+          proof.current.token = result.statusToken
+          return { success: true as const }
+        }
+        return run().finally(loadStatus)
       },
       push: async (options) => {
         await pushTaskFolderMember(
@@ -136,19 +161,7 @@ function RoutedMemberReview({
       },
       refreshAndPush: async (options) => {
         invalidateStatus()
-        const next = await getTaskFolderStatus(
-          route,
-          {
-            workspaceRoot: task.taskFolderRoot ?? task.path,
-            members: [member],
-            memberRootPath: member.checkoutPath
-          },
-          true
-        )
-        const current = next.repositories.find((repo) => repo.rootPath === member.checkoutPath)
-        if (!current?.statusToken || current.error) {
-          throw new Error(current?.error ?? 'Repository could not be verified. Refresh and retry.')
-        }
+        const current = await readCurrent()
         proof.current.token = current.statusToken
         await pushTaskFolderMember(
           route,
@@ -157,20 +170,20 @@ function RoutedMemberReview({
           options
         ).finally(loadStatus)
       }
-    }),
-    [
-      member,
-      route,
-      task.taskFolderRoot,
-      task.path,
-      failure,
-      stale,
-      loadStatus,
-      invalidateStatus,
-      onStatusChange,
-      isAnchor
-    ]
-  )
+    }
+  }, [
+    member,
+    route,
+    reviewedBranch,
+    task.taskFolderRoot,
+    task.path,
+    failure,
+    stale,
+    loadStatus,
+    invalidateStatus,
+    onStatusChange,
+    isAnchor
+  ])
   const verificationError =
     failure?.kind === 'failed'
       ? failure.reason
@@ -179,7 +192,7 @@ function RoutedMemberReview({
         : (reviewed?.error ??
           (snapshot && !expected && !stale ? 'Repository could not be verified.' : undefined))
   return (
-    <MemberReview.Provider value={value}>
+    <TaskFolderMemberReviewContext.Provider value={value}>
       {verificationError && (
         <div className="flex items-center gap-2 px-3 py-2 text-xs text-destructive" role="alert">
           <span>{verificationError}</span>
@@ -189,6 +202,6 @@ function RoutedMemberReview({
         </div>
       )}
       {children}
-    </MemberReview.Provider>
+    </TaskFolderMemberReviewContext.Provider>
   )
 }

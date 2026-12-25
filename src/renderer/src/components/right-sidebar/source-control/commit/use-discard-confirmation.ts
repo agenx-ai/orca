@@ -34,7 +34,8 @@ export function useSourceControlDiscardConfirmation({
   clearSelection,
   discardMany,
   discardSingle,
-  refreshActiveGitStatusAfterMutation
+  refreshActiveGitStatusAfterMutation,
+  ownerConnectionId
 }: {
   activeRepoTarget: RuntimeClientTarget | null
   activeWorktreeId: string | null
@@ -46,6 +47,8 @@ export function useSourceControlDiscardConfirmation({
   discardMany: (paths: string[]) => Promise<BulkDiscardResult>
   discardSingle: (path: string) => Promise<void>
   refreshActiveGitStatusAfterMutation: () => Promise<void>
+  /** The caller's routed connection; omitted, the Source Control scope decides. */
+  ownerConnectionId?: string | null
 }) {
   const scope = useSourceControlScope()
   const [pendingDiscard, setPendingDiscard] = useState<PendingDiscardConfirmation | null>(null)
@@ -93,7 +96,7 @@ export function useSourceControlDiscardConfirmation({
       setIsExecutingBulk(true)
       await runWithFinally(
         async () => {
-          const connectionId = sourceControlConnectionId(scope, activeWorktreeId)
+          const connectionId = sourceControlConnectionId(scope, activeWorktreeId, ownerConnectionId)
           // Aggregate per-file errors into one toast rather than spamming partial failures.
           const errors: unknown[] = []
           const result = await runDiscardAllForArea(area, paths, {
@@ -178,6 +181,7 @@ export function useSourceControlDiscardConfirmation({
     },
     [
       scope,
+      ownerConnectionId,
       activeRepoTarget,
       worktreePath,
       activeWorktreeId,

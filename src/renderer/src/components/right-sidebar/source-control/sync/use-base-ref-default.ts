@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { watchRuntimeRepoBaseRefDefault } from '@/runtime/source-control/references/runtime-repo-client'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { isFolderNestedRepoId } from '../../../../../../shared/folder-workspaces/folder-nested-git'
 
 export function useSourceControlBaseRefDefault({
   activeRepoConnectionId,
@@ -17,12 +18,27 @@ export function useSourceControlBaseRefDefault({
 }): string | null {
   // Unknown bases must not trigger comparison against a fabricated origin/main.
   const [defaultBaseRef, setDefaultBaseRef] = useState<string | null>(null)
+  const ownerRef = useRef<string | null>(null)
   useEffect(() => {
-    if (!isBranchVisible || !activeRepoId || !activeRepoExecutionHostId || isFolder) {
+    if (
+      !isBranchVisible ||
+      !activeRepoId ||
+      !activeRepoExecutionHostId ||
+      isFolder ||
+      isFolderNestedRepoId(activeRepoId)
+    ) {
       return
     }
-    // Drop the previous repo’s default while loading to prevent transient invalid-base comparisons.
-    setDefaultBaseRef(null)
+    // Drop the previous owner’s default while loading; re-showing the same owner keeps its base.
+    const ownerKey = JSON.stringify([
+      activeRepoConnectionId,
+      activeRepoExecutionHostId,
+      activeRepoId
+    ])
+    if (ownerRef.current !== ownerKey) {
+      ownerRef.current = ownerKey
+      setDefaultBaseRef(null)
+    }
     // Resolve on the repo owner, which may differ from the focused host.
     return watchRuntimeRepoBaseRefDefault(activeRepoExecutionHostId, activeRepoId, {
       onResult: (result) => setDefaultBaseRef(result.defaultBaseRef),

@@ -24,6 +24,7 @@ export type GitGraphSupport = {
   recheck: () => void
 }
 
+// `executionHostId` pins the host where one worktree id is listed on several hosts.
 export function useGitGraphSupport(
   worktreeId: string,
   enabled = true,

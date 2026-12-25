@@ -14,6 +14,7 @@ import {
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useSourceControlWorktreeContext } from './use-worktree-context'
+import { useSourceControlScope } from '../panel/worktree-scope'
 import { toastIfOperationRunChanged } from '../sync/operation-run-changed-toast'
 import type { GitCommitAction } from '../../../../../../shared/git/commands/git-commit-action'
 import { useAppStore } from '@/store/index'
@@ -42,6 +43,8 @@ export function useSequencerRecovery({
 }) {
   const t = useTranslate()
   const context = useSourceControlWorktreeContext()
+  // A folder section's repo (a nested repo too) is not the globally selected workspace.
+  const scope = useSourceControlScope()
   const { supported, reason } = useGitCommitActionsSupport(
     context.activeRepoTarget,
     context.activeRepoExecutionHostId ?? undefined
@@ -78,9 +81,10 @@ export function useSequencerRecovery({
       expectedRunIdentity
     }: { confirmed?: boolean; expectedRunIdentity?: string } = {}
   ) => {
-    const hostId = context.scope?.executionHostId
-    const placement = context.scope?.placementWorkspaceId ?? worktreeId
-    const copy = resolveWorktreeGitCopyNow(worktreeId, hostId)
+    const placement = scope?.placementWorkspaceId ?? worktreeId
+    const resolveCopy = () =>
+      scope?.gitCopy ?? resolveWorktreeGitCopyNow(worktreeId, scope?.executionHostId)
+    const copy = resolveCopy()
     const target = copy?.transport
     const path = context.worktreePath
     if (
@@ -97,7 +101,7 @@ export function useSequencerRecovery({
     const shouldApply = () =>
       generation === navigation.current &&
       useAppStore.getState().activeWorktreeId === placement &&
-      JSON.stringify(resolveWorktreeGitCopyNow(worktreeId, hostId)) === JSON.stringify(copy)
+      JSON.stringify(resolveCopy()) === JSON.stringify(copy)
     if (
       action === 'abort' &&
       !confirmed &&
@@ -180,3 +184,5 @@ export function useSequencerRecovery({
   }
   return { supported, reason, busyAction, run }
 }
+
+export type SequencerRecovery = ReturnType<typeof useSequencerRecovery>

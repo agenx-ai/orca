@@ -24,6 +24,26 @@ export type WorkspaceCopyStatus = {
 type PrivateRead = { key: string; status?: GitStatusResult; error?: string }
 
 /**
+ * Whether the id-keyed status slots hold `owner`'s own status. Selecting a copy doesn't clear the
+ * slots, so on becoming owner they may still hold the twin's status; until they change, the copy
+ * reads its own status as a non-owner would.
+ */
+export function useTrustedStatusSlot(worktreeId: string, owner: boolean): boolean {
+  const slot = owner ? worktreeId : null
+  const head = useAppStoreEntry('gitStatusHeadByWorktree', slot)
+  const entries = useAppStoreEntry('gitStatusByWorktree', slot)
+  const [wasOwner, setWasOwner] = useState(owner)
+  const [inherited, setInherited] = useState<{ head?: string; entries?: GitStatusEntry[] } | null>(
+    null
+  )
+  if (owner !== wasOwner) {
+    setWasOwner(owner)
+    setInherited(owner ? { head, entries } : null)
+  }
+  return owner && !(inherited && inherited.head === head && inherited.entries === entries)
+}
+
+/**
  * The picker's view of one copy's checkout. The owning copy uses the shared slots; a twin of
  * another selected copy reads its own status into picker state so neither copy sees the other's.
  */
@@ -43,24 +63,13 @@ export function useWorkspaceCopyStatus({
   // A hidden copy can lose and regain ownership while a twin writes the shared slot.
   const active = useAppStateViewActive()
   const owner = useAppStateValue((state) => active && copyOwnsStatusSlot(state, worktreeId, hostId))
+  const slotTrusted = useTrustedStatusSlot(worktreeId, owner)
   const slot = owner ? worktreeId : null
   const head = useAppStoreEntry('gitStatusHeadByWorktree', slot)
   const slotReadError = useAppStoreEntry('gitStatusReadErrorByWorktree', slot)
   const slotConflict = useAppStoreEntry('gitConflictOperationByWorktree', slot)
   const slotEntries = useAppStoreEntry('gitStatusByWorktree', slot)
   const [read, setRead] = useState<PrivateRead | null>(null)
-  // Selecting a copy doesn't clear the slots, so on becoming owner they may still hold the twin's
-  // status; until they change, this copy reads its own status as a non-owner would.
-  const [wasOwner, setWasOwner] = useState(owner)
-  const [inherited, setInherited] = useState<{ head?: string; entries?: GitStatusEntry[] } | null>(
-    null
-  )
-  if (owner !== wasOwner) {
-    setWasOwner(owner)
-    setInherited(owner ? { head, entries: slotEntries } : null)
-  }
-  const slotTrusted =
-    owner && !(inherited && inherited.head === head && inherited.entries === slotEntries)
   const key = `${hostId}\u0000${worktreeId}\u0000${worktreePath}`
   useEffect(() => {
     if (!open) {

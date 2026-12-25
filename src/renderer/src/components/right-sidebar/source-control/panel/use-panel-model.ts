@@ -112,7 +112,7 @@ export function useSourceControlPanelModel() {
     activeGitStatusHead,
     rebaseAutoStash,
     remoteStatusForActions,
-    resolveSplitTargetGroupId,
+    resolveSingleSelectSplitTargetGroupId,
     setIsExecutingBulk,
     sourceControlRef,
     suppressedGitHubPRState,
@@ -244,7 +244,7 @@ export function useSourceControlPanelModel() {
     activeWorktreeId,
     worktreePath,
     activeRepoTarget,
-    resolveSplitTargetGroupId
+    resolveSplitTargetGroupId: resolveSingleSelectSplitTargetGroupId
   })
   const retryCommitScopeFiles = useChangeScopeSync({
     changeScope: foundation.changeScope,

@@ -49,6 +49,11 @@ export function buildBlobDiffResult(
   return preview
 }
 
+/** Image/PDF diffs preview the stored bytes, so a diff driver must not replace them. */
+export function isImageOrPdfPreviewPath(filePath: string): boolean {
+  return !!IMAGE_AND_PDF_PREVIEW_MIME_TYPES[filePreviewExtension(filePath)]
+}
+
 export function buildDiffResult(
   originalContent: string,
   modifiedContent: string,

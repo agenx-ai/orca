@@ -185,7 +185,7 @@ export function createOpenHistoryDiff(
           ...buildEditorActiveResult(s, placementId, id)
         }
       })
-      intent.finish(() =>
+      const viewStateId = intent.finish(() =>
         openWorkspaceEditorItem(
           get(),
           id,
@@ -196,6 +196,7 @@ export function createOpenHistoryDiff(
           editorItemTargetGroupId
         )
       )
+      return viewStateId ? { fileId: id, viewStateId } : null
     }
   }
 }

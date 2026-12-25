@@ -4,7 +4,8 @@ import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { basename, dirname, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
-import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
+import { writeWorkspaceFileDragSourceForGitWorktree } from '@/lib/files/drop/workspace-file-drag-source'
+import { useSourceControlScope } from '../panel/worktree-scope'
 import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
 import { DiffLineCounts } from './diff-line-counts'
 import { reviewNoteCountTitle } from './review-note-count-title'
@@ -46,6 +47,7 @@ export const BranchEntryRow = React.memo(function BranchEntryRow({
   workingFileAbsent?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const scope = useSourceControlScope()
   const fileName = basename(entry.path)
   const parentDir = dirname(entry.path)
   const dirPath = parentDir === '.' ? '' : parentDir
@@ -75,7 +77,7 @@ export const BranchEntryRow = React.memo(function BranchEntryRow({
         onDragStart={(e) => {
           const absolutePath = joinGitFilePath(worktreePath, entry.path)
           writeWorkspaceFileDragPaths(e.dataTransfer, [absolutePath])
-          writeWorkspaceFileDragSourceForWorkspace(e.dataTransfer, currentWorktreeId)
+          writeWorkspaceFileDragSourceForGitWorktree(e.dataTransfer, currentWorktreeId, scope)
           e.dataTransfer.effectAllowed = 'copy'
         }}
         onClick={(e) => onOpen(entry, e)}
