@@ -660,6 +660,12 @@ function prunePackagedBuildOnlyArtifacts(resourcesDir) {
   // node-addon-api contains only C++ headers for node-gyp builds; sonner (serve-sim React UI dep) is never loaded in Node.
   rmSync(join(nodeModulesDir, 'node-addon-api'), { recursive: true, force: true })
   rmSync(join(nodeModulesDir, 'sonner'), { recursive: true, force: true })
+  // Node-gyp intermediates: the updater moves the old install under %TEMP%\ns*.tmp\old-install, where
+  // these paths exceed MAX_PATH for long Windows user names and block every later update.
+  for (const addon of WINDOWS_PACKAGED_RUNTIME_PACKAGE_ROOTS) {
+    rmSync(join(nodeModulesDir, addon, 'build', 'Release', 'obj'), { recursive: true, force: true })
+    rmSync(join(nodeModulesDir, addon, 'build', 'node_modules'), { recursive: true, force: true })
+  }
   // yaml/browser is browser-only.
   rmSync(join(nodeModulesDir, 'yaml', 'browser'), { recursive: true, force: true })
   // ssh2 native crypto C++ source, tests, and README are compile-only/docs.

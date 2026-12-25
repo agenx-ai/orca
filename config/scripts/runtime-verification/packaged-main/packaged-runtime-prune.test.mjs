@@ -178,6 +178,27 @@ describe('packaged runtime node_modules prune', () => {
     expect(existsSync(join(objDir, 'security.obj'))).toBe(false)
   })
 
+  it('drops node-gyp intermediates whose paths overflow MAX_PATH when an update moves the old install', () => {
+    resourcesDir = mkdtempSync(join(tmpdir(), 'orca-runtime-prune-'))
+    const buildDir = join(resourcesDir, 'node_modules', '@vscode', 'windows-process-tree', 'build')
+    const addon = join(buildDir, 'Release', 'windows_process_tree.node')
+    const intermediates = [
+      join(buildDir, 'Release', 'obj', 'windows_process_tree', 'windows_.tlog'),
+      join(buildDir, 'node_modules', 'node-addon-api', 'Release', 'obj', 'node_add.tlog')
+    ]
+    for (const directory of intermediates) {
+      mkdirSync(directory, { recursive: true })
+      writeFileSync(join(directory, 'addon.lastbuildstate'), 'state')
+    }
+    writeFileSync(addon, 'binary')
+
+    prunePackagedRuntimeNodeModules(resourcesDir, 'win32', 'x64')
+
+    expect(existsSync(addon)).toBe(true)
+    expect(existsSync(join(buildDir, 'Release', 'obj'))).toBe(false)
+    expect(existsSync(join(buildDir, 'node_modules'))).toBe(false)
+  })
+
   it('keeps shared worker entries spawned by path, and their reachable files', () => {
     resourcesDir = realpathSync(mkdtempSync(join(tmpdir(), 'orca-runtime-prune-')))
     const outDir = join(resourcesDir, 'app.asar.unpacked', 'out')
