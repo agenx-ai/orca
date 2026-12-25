@@ -81,8 +81,24 @@ function ownExtensionIconIndex(
   return null
 }
 
-/** The active plugin icon theme's icon index for a path: exact name, then extension, then
- *  its file icon. */
+function ownSpecialNameIconIndex(theme: ActivePluginIconTheme, filename: string): number | null {
+  if (filename.startsWith('.env.')) {
+    return ownIconIndex(theme.fileNames, '.env') ?? ownIconIndex(theme.fileExtensions, 'env')
+  }
+  if (filename.startsWith('dockerfile.')) {
+    return ownIconIndex(theme.fileNames, 'dockerfile')
+  }
+  if (filename.startsWith('makefile.')) {
+    return ownIconIndex(theme.fileNames, 'makefile')
+  }
+  if (filename.startsWith('tsconfig.') && filename.endsWith('.json')) {
+    return ownIconIndex(theme.fileNames, 'tsconfig.json')
+  }
+  return null
+}
+
+/** The active icon theme's icon index for a path: exact name, built-in prefix fallback (only for
+ *  the built-in Material theme), longest extension, then its file icon. */
 export function getPluginFileTypeIconIndex(
   theme: ActivePluginIconTheme | null,
   filePath: string | undefined | null
@@ -93,6 +109,7 @@ export function getPluginFileTypeIconIndex(
   }
   return (
     ownIconIndex(theme.fileNames, filename) ??
+    (theme.builtInPrefixFallback ? ownSpecialNameIconIndex(theme, filename) : null) ??
     ownExtensionIconIndex(theme.fileExtensions, filename) ??
     ownIconIndex(theme.icons, 'file')
   )
@@ -109,7 +126,9 @@ export function getPluginFolderIconIndex(
   if (!theme) {
     return null
   }
-  const name = getFilename(folderPath).toLowerCase()
+  const name = getFilename(
+    folderPath ? folderPath.replace(/[/\\]+$/, '') : folderPath
+  ).toLowerCase()
   const named = (entries: Partial<Record<string, number>>) =>
     name ? ownIconIndex(entries, name) : null
   return (

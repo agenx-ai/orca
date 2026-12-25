@@ -9,11 +9,14 @@ import { disambiguatedPluginContentLabels } from '../../plugins/presentation/plu
 export function useIconThemePickerLabels() {
   const t = useTranslate()
   const themes = usePluginIconThemes()
-  const builtIn = t(
-    'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.builtIn',
-    'Built-in'
-  )
-  return { themes, builtIn, labels: disambiguatedPluginContentLabels(themes, [builtIn], t) }
+  const material = t('settings.appearance.iconTheme.material', 'Material Icons')
+  const monochrome = t('settings.appearance.iconTheme.monochrome', 'Monochrome')
+  return {
+    themes,
+    material,
+    monochrome,
+    labels: disambiguatedPluginContentLabels(themes, [material, monochrome], t)
+  }
 }
 
 /** Orca's languages, labelled as the language picker lists them, and installed language packs. */

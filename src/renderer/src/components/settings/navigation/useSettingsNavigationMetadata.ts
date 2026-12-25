@@ -42,7 +42,6 @@ import {
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
 import { useMcpServersAvailable } from './use-mcp-servers-available'
 import {
   getOptInOnlyExperimentVisibility,
@@ -91,7 +90,6 @@ export function useSettingsNavigationMetadata(
       ] as const
     }, shallow)
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
-  const showPluginIconTheme = usePluginIconThemeStore((state) => state.entries.length > 0)
   const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
   const floatingWorkspaceInSettings = isFloatingWorkspaceInSettings(settings)
   const groupingSettings = getProjectGroupingSettings(settings)
@@ -206,7 +204,6 @@ export function useSettingsNavigationMetadata(
               managedBrowserCreationEnabled,
               mobileEmulatorCreationEnabled,
               showWorkspaceCardLayout,
-              showPluginIconTheme,
               worktreeCardStyleInSettings,
               floatingWorkspaceInSettings,
               floatingWorkspaceShortcutsActive,
@@ -249,7 +246,6 @@ export function useSettingsNavigationMetadata(
       managedBrowserCreationEnabled,
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,
-      showPluginIconTheme,
       worktreeCardStyleInSettings,
       floatingWorkspaceInSettings,
       floatingWorkspaceShortcutsActive,

@@ -12,6 +12,8 @@ import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { ShortcutHintList } from './AppearanceShortcutHintList'
 import { AppFontFamilyControl } from './fonts/AppFontFamilyControl'
 import { SettingsRow, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
+import { MONOCHROME_ICON_THEME } from '../../../../../shared/plugins/appearance/plugin-theme-settings'
+import { getIconThemeEntries } from './appearance-icon-theme-search'
 import {
   APPEARANCE_EDITOR_THEME_SETTING_ID,
   getCodeEditorThemeEntries,
@@ -24,10 +26,7 @@ import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system
 import { SHOW_UI_LANGUAGE_SETTING } from '@/i18n/supported-languages'
 import { useTranslate } from '@/i18n/use-translate'
 import { matchesSettingsSearch, normalizeSettingsSearchQuery } from '../search/settings-search'
-import {
-  getPluginIconThemeSearchEntry,
-  getThemeSlotSearchEntries
-} from './appearance-theme-slot-search'
+import { getThemeSlotSearchEntries } from './appearance-theme-slot-search'
 import {
   AppearanceThemeControl,
   AppearanceThemeSlotSelect,
@@ -90,10 +89,15 @@ export function AppearanceInterfaceSection({
       )
     }
   ]
+  const iconThemeEntry = getIconThemeEntries()[0]
   const iconThemeTitle = t(
     'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.title',
     'Icon theme'
   )
+  const iconThemeValue =
+    settings.pluginIconTheme === MONOCHROME_ICON_THEME
+      ? MONOCHROME_ICON_THEME
+      : (pluginIconThemes.find((theme) => theme.id === settings.pluginIconTheme)?.id ?? 'built-in')
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   const zoomInKeyCombos = useShortcutKeyComboDetails('zoom.in')
   const zoomOutKeyCombos = useShortcutKeyComboDetails('zoom.out')
@@ -101,7 +105,6 @@ export function AppearanceInterfaceSection({
   const systemTrayEntry = getSystemTrayEntries({ showSystemTray: true })[0]
   const themeEntry = getThemeEntries()[0]
   const themeSlotEntries = getThemeSlotSearchEntries()
-  const pluginIconThemeEntry = getPluginIconThemeSearchEntry()
   const themeLabel = t('auto.components.settings.AppearancePane.932ff1fbff', 'Theme')
   const titlebarEntry = getTitlebarEntries()[0]
   const typographyEntry = getTypographyEntries()[0]
@@ -186,52 +189,47 @@ export function AppearanceInterfaceSection({
         </SearchableSetting>
       ))}
 
-      {pluginIconThemes.length > 0 ? (
-        <SearchableSetting
-          title={iconThemeTitle}
-          description={t(
-            'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.description',
-            'File and folder icons from an enabled plugin.'
-          )}
-          keywords={pluginIconThemeEntry.keywords}
-          forceVisible={forceVisiblePrimary}
-        >
-          <SettingsRow
-            label={iconThemeTitle}
-            control={
-              <SettingsSearchableSelect
-                ariaLabel={iconThemeTitle}
-                value={
-                  pluginIconThemes.find((theme) => theme.id === settings.pluginIconTheme)?.id ??
-                  'built-in'
+      <SearchableSetting
+        title={iconThemeTitle}
+        description={iconThemeEntry.description}
+        keywords={iconThemeEntry.keywords}
+        forceVisible={forceVisiblePrimary}
+      >
+        <SettingsRow
+          label={iconThemeTitle}
+          control={
+            <SettingsSearchableSelect
+              ariaLabel={iconThemeTitle}
+              value={iconThemeValue}
+              onValueChange={(value) =>
+                updateSettings({
+                  pluginIconTheme:
+                    value === MONOCHROME_ICON_THEME
+                      ? MONOCHROME_ICON_THEME
+                      : (pluginIconThemes.find((theme) => theme.id === value)?.id ?? null)
+                })
+              }
+              searchPlaceholder={t(
+                'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.search',
+                'Search icon themes…'
+              )}
+              groups={[
+                {
+                  key: 'icon-themes',
+                  options: [
+                    { value: 'built-in', label: iconThemes.material },
+                    { value: MONOCHROME_ICON_THEME, label: iconThemes.monochrome },
+                    ...pluginIconThemes.map((theme) => ({
+                      value: theme.id,
+                      label: iconThemes.labels.get(theme.id) ?? theme.label
+                    }))
+                  ]
                 }
-                onValueChange={(value) =>
-                  updateSettings({
-                    pluginIconTheme:
-                      pluginIconThemes.find((theme) => theme.id === value)?.id ?? null
-                  })
-                }
-                searchPlaceholder={t(
-                  'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.search',
-                  'Search icon themes…'
-                )}
-                groups={[
-                  {
-                    key: 'icon-themes',
-                    options: [
-                      { value: 'built-in', label: iconThemes.builtIn },
-                      ...pluginIconThemes.map((theme) => ({
-                        value: theme.id,
-                        label: iconThemes.labels.get(theme.id) ?? theme.label
-                      }))
-                    ]
-                  }
-                ]}
-              />
-            }
-          />
-        </SearchableSetting>
-      ) : null}
+              ]}
+            />
+          }
+        />
+      </SearchableSetting>
 
       {SHOW_UI_LANGUAGE_SETTING ? (
         <AppearanceLanguageSetting

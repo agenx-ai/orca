@@ -72,23 +72,3 @@ export const getThemeSlotSearchEntries = createLocalizedCatalog(
     }
   }
 )
-
-export const getPluginIconThemeSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
-  title: translate(
-    'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.title',
-    'Icon theme'
-  ),
-  description: translate(
-    'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.description',
-    'File and folder icons from an enabled plugin.'
-  ),
-  keywords: [
-    ...translateSearchKeyword(
-      'auto.components.settings.claudeSubagentNavigation.search.plugin',
-      'plugin'
-    ),
-    ...translateSearchKeyword('auto.components.settings.RepositoryIconPicker.b2d7fd2116', 'Icon'),
-    ...translateSearchKeyword('auto.components.settings.browser.search.8dd4805991', 'file'),
-    ...translateSearchKeyword('auto.components.settings.general.search.7887a2c262', 'folder')
-  ]
-}))
