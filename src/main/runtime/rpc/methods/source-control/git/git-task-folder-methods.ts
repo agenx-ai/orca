@@ -64,7 +64,8 @@ export const GIT_TASK_FOLDER_METHODS = [
         selectedPaths: params.selectedPaths,
         ...(params.stageAllIfIndexEmpty === undefined
           ? {}
-          : { stageAllIfIndexEmpty: params.stageAllIfIndexEmpty })
+          : { stageAllIfIndexEmpty: params.stageAllIfIndexEmpty }),
+        ...(params.amend === undefined ? {} : { amend: params.amend })
       })
   }),
   defineMethod({

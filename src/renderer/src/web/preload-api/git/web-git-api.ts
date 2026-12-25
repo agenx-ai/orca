@@ -8,7 +8,12 @@ import { createWebGitRebaseApi } from './web-git-rebase-api'
 import { createWebGitGenerationUnavailableApi } from './web-git-generation-unavailable-api'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { createWebGitAtRiskLocalFilesApi } from './web-git-at-risk-local-files-api'
-import { mutateGitPath, mutateGitPaths, resolveGitConflict } from './web-git-mutations'
+import {
+  mutateGitPath,
+  mutateGitPaths,
+  resolveGitConflict,
+  stageGitPathContent
+} from './web-git-mutations'
 import { requireGitStageWorktreeScopeReceipt } from '../../../../../shared/git/paths/git-stage-worktree-scope'
 import type { DiscardStagedReceipt } from '../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import {
@@ -226,11 +231,12 @@ export function createGitApi(): NonNullable<Partial<PreloadApi>['git']> {
         ...(wakeWslDistro ? { wakeWslDistro: true } : {})
       })
     },
-    commit: ({ worktreePath, message }) => callGitWriteRpc('git.commit', worktreePath, { message }),
     ...createGitCommitActionsApi(),
     completeMerge: ({ worktreePath }) => callGitWriteRpc('git.completeMerge', worktreePath),
     ...createWebGitGenerationUnavailableApi(),
     stage: async ({ worktreePath, filePath }) => mutateGitPath('git.stage', worktreePath, filePath),
+    stageContent: async ({ worktreePath, filePath, content }) =>
+      stageGitPathContent(worktreePath, filePath, content),
     resolveConflict: async ({ worktreePath, filePath, resolution }) =>
       resolveGitConflict(worktreePath, filePath, resolution),
     bulkStage: async ({ worktreePath, filePaths, scope }) => {

@@ -4,6 +4,9 @@ import type { GitPushTarget } from '../../../../shared/worktree/types'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { assertMemberIdentity, prepareReviewedCommit } from './reviewed-member-action'
+import { readOperationInProgress } from '../../../git/source-control/mutations/git-conflict-operation'
+import { runWithGitReadCacheInvalidation } from '../../../git/source-control/git-read-cache-invalidation'
+import { HOST_COPY } from '../../../../shared/host-copy/host-copy'
 import { gitReportedPath, literalPathspec } from '../../../git/source-control/git-pathspec'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
@@ -43,6 +46,7 @@ export async function commitCompanionMember(args: {
   expectedStatus?: string
   selectedPaths?: string[]
   stageAllIfIndexEmpty?: boolean
+  amend?: boolean
 }): Promise<{ commitHash: string; committedStagedOnly: boolean; statusToken?: string }> {
   const trimmedMessage = args.message.trim()
   if (!trimmedMessage) {
@@ -54,15 +58,28 @@ export async function commitCompanionMember(args: {
   }
 
   return onMember(member, true, async () => {
-    const committedStagedOnly = await prepareReviewedCommit(member, args)
-    await assertMemberIdentity(member)
-    const branch = await runTaskFolderGit(member.checkoutPath, [
-      'symbolic-ref',
-      '--quiet',
-      '--short',
-      'HEAD'
-    ]).catch(() => null)
-    await runTaskFolderGit(member.checkoutPath, ['commit', '-m', trimmedMessage])
+    // Staging and committing both outdate reads already in flight.
+    const { branch, committedStagedOnly } = await runWithGitReadCacheInvalidation(async () => {
+      const staged = await prepareReviewedCommit(member, args)
+      // Git itself allows an amend mid-am, which would rewrite a commit the run already applied.
+      if (args.amend && (await readOperationInProgress(member.checkoutPath)) === 'git am') {
+        throw new Error(HOST_COPY.gitAmInProgress)
+      }
+      await assertMemberIdentity(member)
+      const branch = await runTaskFolderGit(member.checkoutPath, [
+        'symbolic-ref',
+        '--quiet',
+        '--short',
+        'HEAD'
+      ]).catch(() => null)
+      await runTaskFolderGit(member.checkoutPath, [
+        'commit',
+        ...(args.amend ? ['--amend'] : []),
+        '-m',
+        trimmedMessage
+      ])
+      return { branch, committedStagedOnly: staged }
+    })
     const hash = await runTaskFolderGit(member.checkoutPath, ['rev-parse', 'HEAD'])
     const snapshot = await collectMultiRepoWorkspaceStatus({
       workspaceRoot: member.checkoutPath,

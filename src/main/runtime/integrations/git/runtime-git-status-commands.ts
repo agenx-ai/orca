@@ -17,11 +17,13 @@ import type {
 import type {
   RuntimeGitSwitchResult,
   RuntimeGitCheckoutResult,
-  RuntimeGitLocalBranches
+  RuntimeGitLocalBranches,
+  RuntimeRepoSearchRefs
 } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { GitProviderStatusOptions } from '../../../providers/git/status-options'
 import {
   localGitOptionsForTarget,
+  normalizeRuntimeGitRelativePath,
   requireLocalRuntimeGitRoute,
   requireRuntimeGitProvider,
   type RuntimeGitCommandHost,
@@ -39,12 +41,23 @@ import {
 import { guardWslUncPathAccess } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { WorktreeAtRiskLocalFiles } from '../../../../shared/worktree/removal/at-risk-local-files'
 import { readWorktreeAtRiskLocalFiles } from '../../../git/worktrees/removal/worktree-at-risk-local-files'
+import { isFolderNestedGitSelector } from '../../../../shared/folder-workspaces/folder-nested-git'
+import { isLinkedWorktreeGitSelector } from '../../../../shared/git/worktrees/git-linked-worktree-selector'
+import {
+  clampRepoSearchRefsLimit,
+  isRepoSearchRefsRequestLimit
+} from '../../../../shared/git/refs/repo-search-limits'
+import { searchRemoteRefPage } from '../../../git/refs/resolution/repo-remote-ref-search'
+import {
+  toGitShortRefSelectors,
+  type RepoSearchRefSelectorForm
+} from '../../../git/refs/resolution/legacy-ref-selectors'
 
 const FOLDER_PROJECT_STATUS_READ_ERROR =
   'fatal: not a git repository (or any of the parent directories): .git'
 
 // Followers nobody is looking at: a stopped distro must stay stopped for them (E9).
-async function resolveGatedGitTarget(
+export async function resolveGatedGitTarget(
   host: RuntimeGitCommandHost,
   worktreeSelector: string
 ): Promise<RuntimeGitTarget> {
@@ -66,13 +79,17 @@ export class RuntimeGitStatusCommands {
       wakeWslDistro?: boolean
     } = {}
   ): Promise<GitStatusResult> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector, {
+      allowLinkedWorktree: true
+    })
     // Git would report an enclosing repo's changes, with ../ paths, for a folder project inside it;
     // answer as Git does for a plain folder so clients keep skipping repository-only reads.
     // The repo row may be another host's fallback; only this host's folder row proves the target is a folder.
     if (
       target.repo &&
       isFolderRepo(target.repo) &&
+      !isFolderNestedGitSelector(worktreeSelector) &&
+      !isLinkedWorktreeGitSelector(worktreeSelector) &&
       getRepoExecutionHostId(target.repo) === target.executionHostId
     ) {
       return {
@@ -111,13 +128,15 @@ export class RuntimeGitStatusCommands {
   async getRuntimeGitSubmoduleStatus(
     worktreeSelector: string,
     submodulePath: string,
-    area: GitStagingArea = 'unstaged'
+    area: GitStagingArea = 'unstaged',
+    options?: { ignoreSubmodules?: 'all' | 'dirty' | 'untracked' }
   ): Promise<GitStatusResult> {
     const target = await resolveGatedGitTarget(this.host, worktreeSelector)
     return requireRuntimeGitProvider(target).getSubmoduleStatus(
       target.worktree.path,
       submodulePath,
-      area
+      area,
+      options
     )
   }
 
@@ -134,15 +153,46 @@ export class RuntimeGitStatusCommands {
     return requireRuntimeGitProvider(target).getHistoryRefs(target.worktree.path, query)
   }
 
+  /** repo.searchRefs' remote page for a worktree selector; a nested repo has no catalog row. */
+  async searchRuntimeGitRemoteRefs(
+    worktreeSelector: string,
+    query: string,
+    limit: number,
+    selectorForm: RepoSearchRefSelectorForm,
+    signal?: AbortSignal
+  ): Promise<RuntimeRepoSearchRefs> {
+    if (!isRepoSearchRefsRequestLimit(limit)) {
+      throw new Error('invalid_limit')
+    }
+    const target = await resolveGatedGitTarget(this.host, worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    const path = target.worktree.path
+    const page = await searchRemoteRefPage(
+      path,
+      query,
+      clampRepoSearchRefsLimit(limit),
+      selectorForm !== 'unqualified'
+    )
+    const refDetails =
+      selectorForm === 'git-short'
+        ? await toGitShortRefSelectors(path, page.refDetails, signal)
+        : page.refDetails
+    return { ...page, refDetails, refs: refDetails.map((row) => row.refName), namespace: 'remote' }
+  }
+
   async getRuntimeGitHistory(
     worktreeSelector: string,
     options: GitHistoryOptions = {},
     wakeWslDistro = false
   ): Promise<GitHistoryResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const historyOptions =
+      options.path === undefined
+        ? options
+        : { ...options, path: normalizeRuntimeGitRelativePath(options.path) }
     return readRuntimeGitUnlessWslStopped(
       target,
-      () => requireRuntimeGitProvider(target).getHistory(target.worktree.path, options),
+      () => requireRuntimeGitProvider(target).getHistory(target.worktree.path, historyOptions),
       wakeWslDistro
     )
   }
@@ -197,7 +247,12 @@ export class RuntimeGitStatusCommands {
           }),
         checkout: () => provider.checkoutBranch(worktreePath, checkoutTarget, undefined, detached),
         getAgentBlocker: async () => this.host.getAgentSwitchBlocker?.(worktreePath) ?? null,
-        onSwitched: () => this.host.recordBranchSwitched?.(target.worktree, detached)
+        // Synthetic selectors own no metadata row; a write would target a fake worktree.
+        ...(isFolderNestedGitSelector(worktreeSelector)
+          ? {}
+          : {
+              onSwitched: () => this.host.recordBranchSwitched?.(target.worktree, detached)
+            })
       }
     )
     return { ok: true, branch: result.branch }
@@ -223,7 +278,9 @@ export class RuntimeGitStatusCommands {
               ? provider.checkoutBranch(path, branch, creation)
               : provider.checkoutBranch(path, branch),
           getAgentBlocker: async () => this.host.getAgentSwitchBlocker?.(path) ?? null,
-          onSwitched: () => this.host.recordBranchSwitched?.(target.worktree)
+          ...(isFolderNestedGitSelector(worktreeSelector)
+            ? {}
+            : { onSwitched: () => this.host.recordBranchSwitched?.(target.worktree) })
         }
       )
       return { ok: true, branch: result.branch, head: result.head }

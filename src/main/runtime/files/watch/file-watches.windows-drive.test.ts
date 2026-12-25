@@ -60,12 +60,14 @@ describe('RuntimeFileWatches on a WSL host', () => {
 
   const watch = (root: string) => {
     state.root = root
+    const unusedResolver = (): never => {
+      throw new Error('unused')
+    }
     const watches = new RuntimeFileWatches({
       getRuntimeId: () => `runtime-${Math.random()}`,
       requireStore: () => unreadStore,
-      resolveRuntimeFileTarget: (): never => {
-        throw new Error('unused')
-      }
+      resolveRuntimeFileTarget: unusedResolver,
+      resolveNestedRepoFileTarget: unusedResolver
     })
     return watches.watchFileExplorer('wt', vi.fn())
   }

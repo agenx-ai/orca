@@ -19,7 +19,12 @@ vi.mock('../../../../../providers/execution-host-provider-dispatch', async (impo
 
 import { GIT_METHODS } from './git'
 import { RuntimeGitDiffCommands } from '../../../../integrations/git/runtime-git-diff-commands'
+import { RuntimeGitRefWorkingTreeCommands } from '../../../../integrations/git/runtime-git-ref-working-tree-commands'
+import { RuntimeGitRemoteCommands } from '../../../../integrations/git/runtime-git-remote-commands'
+import { RuntimeGitRepositoryViewCommands } from '../../../../integrations/git/runtime-git-repository-view-commands'
+import { RuntimeGitStashCommands } from '../../../../integrations/git/runtime-git-stash-commands'
 import { RuntimeGitStatusCommands } from '../../../../integrations/git/runtime-git-status-commands'
+import { RuntimeGitTagCommands } from '../../../../integrations/git/runtime-git-tag-commands'
 import { resetWslStoppedDistroHoldsForTests } from '../../../../../wsl/filesystem/wsl-stopped-distro-hold'
 
 const platform = process.platform
@@ -61,21 +66,39 @@ function call(name: string, params: Record<string, unknown>): Promise<unknown> {
   const host = { resolveRuntimeGitTarget: async () => target, getRuntimeSettings: () => ({}) }
   const diff = new RuntimeGitDiffCommands(host)
   const status = new RuntimeGitStatusCommands(host)
+  const stash = new RuntimeGitStashCommands(host)
+  const tags = new RuntimeGitTagCommands(host)
+  const remotes = new RuntimeGitRemoteCommands(host)
+  const views = new RuntimeGitRepositoryViewCommands(host)
+  const refWorkingTree = new RuntimeGitRefWorkingTreeCommands(host)
   const runtime = {
     getRuntimeGitDiff: diff.getRuntimeGitDiff.bind(diff),
     getRuntimeGitBranchCompare: diff.getRuntimeGitBranchCompare.bind(diff),
     getRuntimeGitBlame: diff.getRuntimeGitBlame.bind(diff),
     getRuntimeGitRemoteFileUrl: diff.getRuntimeGitRemoteFileUrl.bind(diff),
     getRuntimeGitHistory: status.getRuntimeGitHistory.bind(status),
-    listRuntimeGitLocalBranches: status.listRuntimeGitLocalBranches.bind(status)
+    listRuntimeGitLocalBranches: status.listRuntimeGitLocalBranches.bind(status),
+    listRuntimeGitStashes: stash.listRuntimeGitStashes.bind(stash),
+    listRuntimeGitTags: tags.listRuntimeGitTags.bind(tags),
+    listRuntimeGitRemotes: remotes.listRuntimeGitRemotes.bind(remotes),
+    listRuntimeGitWorktrees: views.listRuntimeGitWorktrees.bind(views),
+    listRuntimeGitContributors: views.listRuntimeGitContributors.bind(views),
+    getRuntimeGitRefWorkingTreeChanges:
+      refWorkingTree.getRuntimeGitRefWorkingTreeChanges.bind(refWorkingTree),
+    getRuntimeGitRefWorkingTreeDiff:
+      refWorkingTree.getRuntimeGitRefWorkingTreeDiff.bind(refWorkingTree)
   }
   type Handler = (params: unknown, context: unknown) => Promise<unknown>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each case passes that method's parsed params and the runtime reads it uses.
   const handler = method.handler as unknown as Handler
-  return handler({ worktree: `id:${target.worktree.id}`, ...params }, { runtime })
+  // Parsed as a request is, so a parameter the schema lacks never reaches the runtime.
+  const parsed = method.params!.parse({ worktree: `id:${target.worktree.id}`, ...params })
+  return handler(parsed, { runtime })
 }
 
 const DIFF = { filePath: 'a.ts', staged: false }
+const REF_CHANGES = { ref: 'main' }
+const REF_DIFF = { commitOid: 'a'.repeat(40), filePath: 'a.ts' }
 const REMOTE_URL = { relativePath: 'a.ts', line: 1 }
 
 it.each([
@@ -84,7 +107,14 @@ it.each([
   ['git.diff', DIFF],
   ['git.history', {}],
   ['git.localBranches', {}],
-  ['git.remoteFileUrl', REMOTE_URL]
+  ['git.refWorkingTreeChanges', REF_CHANGES],
+  ['git.refWorkingTreeDiff', REF_DIFF],
+  ['git.remoteFileUrl', REMOTE_URL],
+  ['git.remoteList', {}],
+  ['git.stashList', {}],
+  ['git.tagList', {}],
+  ['git.worktreeList', {}],
+  ['git.contributors', { scope: 'all' }]
 ])("refuses a client's %s while the project's WSL distro is stopped", async (name, params) => {
   await expect(call(name, params)).rejects.toThrow("WSL distro 'Ubuntu' is not running.")
   expect(providerRead).not.toHaveBeenCalled()
@@ -94,7 +124,14 @@ it.each([
   ['git.diff', DIFF],
   ['git.history', {}],
   ['git.localBranches', {}],
-  ['git.remoteFileUrl', REMOTE_URL]
+  ['git.refWorkingTreeChanges', REF_CHANGES],
+  ['git.refWorkingTreeDiff', REF_DIFF],
+  ['git.remoteFileUrl', REMOTE_URL],
+  ['git.remoteList', {}],
+  ['git.stashList', {}],
+  ['git.tagList', {}],
+  ['git.worktreeList', {}],
+  ['git.contributors', { scope: 'all' }]
 ])('reads %s when the client marks it a user act', async (name, params) => {
   await expect(call(name, { ...params, wakeWslDistro: true })).resolves.toBe('read')
 })

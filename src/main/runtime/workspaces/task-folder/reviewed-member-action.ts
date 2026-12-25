@@ -92,14 +92,20 @@ async function unchangedGitlinks(
 
 export async function prepareReviewedCommit(
   member: TaskFolderMemberCheckout,
-  args: { expectedStatus?: string; selectedPaths?: string[]; stageAllIfIndexEmpty?: boolean }
+  args: {
+    expectedStatus?: string
+    selectedPaths?: string[]
+    stageAllIfIndexEmpty?: boolean
+    amend?: boolean
+  }
 ): Promise<boolean> {
   const status = await reviewedStatus(member, args.expectedStatus)
   const committedStagedOnly = status.changes.some((change) => change.staged)
   if (committedStagedOnly && args.selectedPaths !== undefined) {
     throw new Error('Review the staged changes before committing.')
   }
-  if (!committedStagedOnly) {
+  // An amend with nothing staged only rewords the commit, so it never stages the rest.
+  if (!committedStagedOnly && !args.amend) {
     if (args.stageAllIfIndexEmpty === false) {
       throw new Error('No staged changes to commit')
     }

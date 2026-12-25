@@ -9,6 +9,8 @@ import {
   getCompanionFileDiff,
   pushCompanionMember
 } from './project-worktree-companion-actions'
+import { gitDiffReadDedupe } from '../../../git/source-control/git-read-cache-invalidation'
+import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import type * as TaskFolderGit from './task-folder-git'
 import { companionStore, git } from './project-worktree-companion.test-fixture'
 
@@ -72,6 +74,39 @@ it('refuses a stale commit before touching the index and stages only reviewed li
   })
   expect(gitOutput(root, 'ls-tree', '--name-only', 'HEAD')).toBe('[a].txt\n')
   expect(gitOutput(root, 'status', '--porcelain')).toBe('?? a.txt\n')
+})
+
+it('keeps a read after the commit from joining one begun before it', async () => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-member-reads-')))
+  tempDirs.push(root)
+  git(root, 'init', '-q', '-b', 'main')
+  git(root, 'config', 'user.name', 'Test')
+  git(root, 'config', 'user.email', 'test@example.invalid')
+  await fs.writeFile(path.join(root, 'a.txt'), 'new')
+  git(root, 'add', 'a.txt')
+  const expectedStatus = await readStatusToken(root)
+  const diff = (modifiedContent: string): GitDiffResult => ({
+    kind: 'text',
+    originalContent: '',
+    modifiedContent,
+    originalIsBinary: false,
+    modifiedIsBinary: false
+  })
+  const before = Promise.withResolvers<GitDiffResult>()
+  const stale = gitDiffReadDedupe.run('member', () => before.promise)
+
+  await commitCompanionMember({
+    store: companionStore(root),
+    worktreeId: 'task-ws',
+    memberRootPath: root,
+    message: 'commit',
+    expectedStatus
+  })
+
+  const fresh = gitDiffReadDedupe.run('member', async () => diff('after'))
+  before.resolve(diff('before'))
+  await expect(stale).resolves.toMatchObject({ modifiedContent: 'before' })
+  await expect(fresh).resolves.toMatchObject({ modifiedContent: 'after' })
 })
 
 function diffHeaders(diff: string): string[] {
@@ -240,4 +275,101 @@ it.each([
   })
 
   expect(result.compareUrl).toBe(expected)
+})
+
+async function amendRepo() {
+  const parent = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'orca-amend-')))
+  tempDirs.push(parent)
+  const root = path.join(parent, 'web')
+  git(parent, 'init', '-q', '-b', 'main', root)
+  git(root, 'config', 'user.name', 'Test')
+  git(root, 'config', 'user.email', 'test@example.invalid')
+  git(root, 'commit', '--allow-empty', '-qm', 'base')
+  await fs.writeFile(path.join(root, 'a.txt'), 'one\n')
+  git(root, 'add', 'a.txt')
+  git(root, 'commit', '-qm', 'draft')
+  const amend = async (expectedStatus: string | undefined, store = companionStore(root)) =>
+    commitCompanionMember({
+      store,
+      worktreeId: 'task-ws',
+      memberRootPath: root,
+      message: 'final',
+      amend: true,
+      stageAllIfIndexEmpty: false,
+      expectedStatus
+    })
+  return { parent, root, amend }
+}
+
+it('amends the last commit with the reviewed staged content', async () => {
+  const { root, amend } = await amendRepo()
+  await fs.writeFile(path.join(root, 'b.txt'), 'two\n')
+  git(root, 'add', 'b.txt')
+
+  const result = await amend(await readStatusToken(root))
+
+  expect(gitOutput(root, 'log', '--format=%s')).toBe('final\nbase\n')
+  expect(gitOutput(root, 'ls-tree', '--name-only', 'HEAD')).toBe('a.txt\nb.txt\n')
+  expect(result.commitHash).toBe(gitOutput(root, 'rev-parse', '--short', 'HEAD').trim())
+  // The next reviewed action continues from the amended commit without another refresh.
+  expect(result.statusToken).toBe(await readStatusToken(root))
+})
+
+it('rewords the last commit with nothing staged and leaves unstaged changes alone', async () => {
+  const { root, amend } = await amendRepo()
+  await fs.writeFile(path.join(root, 'a.txt'), 'edited\n')
+  await fs.writeFile(path.join(root, 'new.txt'), 'untracked\n')
+
+  await amend(await readStatusToken(root))
+
+  expect(gitOutput(root, 'log', '--format=%s')).toBe('final\nbase\n')
+  expect(gitOutput(root, 'show', 'HEAD:a.txt')).toBe('one\n')
+  expect(gitOutput(root, 'status', '--porcelain')).toBe(' M a.txt\n?? new.txt\n')
+})
+
+it('refuses to amend content staged after the review', async () => {
+  const { root, amend } = await amendRepo()
+  const head = gitOutput(root, 'rev-parse', 'HEAD')
+  const reviewed = await readStatusToken(root)
+  await fs.writeFile(path.join(root, 'late.txt'), 'late\n')
+  git(root, 'add', 'late.txt')
+
+  await expect(amend(reviewed)).rejects.toThrow('Repository changed')
+  expect(gitOutput(root, 'rev-parse', 'HEAD')).toBe(head)
+  expect(gitOutput(root, 'status', '--porcelain')).toBe('A  late.txt\n')
+})
+
+it('refuses to amend a checkout that replaced the recorded one', async () => {
+  const { parent, root, amend } = await amendRepo()
+  const store = companionStore(root)
+  const member = store.getWorktreeMetaForHost('task-ws')?.taskFolderMembers?.[0]
+  const { ino } = await fs.lstat(path.join(root, '.git'))
+  Object.assign(member ?? {}, { gitMarkerInode: `1:${ino}` })
+  const reviewed = await readStatusToken(root)
+  // The copy has the same commit, index and files, so only its identity tells it apart.
+  await fs.rename(root, path.join(parent, 'original'))
+  await fs.cp(path.join(parent, 'original'), root, { recursive: true, preserveTimestamps: true })
+  const head = gitOutput(root, 'rev-parse', 'HEAD')
+
+  await expect(amend(reviewed, store)).rejects.toThrow('has been replaced')
+  expect(gitOutput(root, 'rev-parse', 'HEAD')).toBe(head)
+})
+
+it('refuses to amend while a git am is paused', async () => {
+  const { parent, root, amend } = await amendRepo()
+  git(root, 'checkout', '-qb', 'patched')
+  await fs.writeFile(path.join(root, 'a.txt'), 'patched\n')
+  git(root, 'commit', '-qam', 'patch')
+  const patch = path.join(parent, 'a.patch')
+  await fs.writeFile(patch, gitOutput(root, 'format-patch', '-1', '--stdout'))
+  git(root, 'checkout', '-q', 'main')
+  await fs.writeFile(path.join(root, 'a.txt'), 'conflicting\n')
+  git(root, 'commit', '-qam', 'conflicting')
+  expect(() => git(root, 'am', patch)).toThrow()
+  const head = gitOutput(root, 'rev-parse', 'HEAD')
+
+  await expect(amend(await readStatusToken(root))).rejects.toThrow(
+    'Finish or abort the git am in progress before committing.'
+  )
+  expect(gitOutput(root, 'rev-parse', 'HEAD')).toBe(head)
 })

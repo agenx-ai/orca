@@ -125,6 +125,28 @@ describe('Task Folder Source Control RPCs', () => {
     expect(stdout.trim()).toBe('add new')
   })
 
+  it('amends a member commit through the RPC without staging the unstaged file', async () => {
+    const { runtime, memberPath } = await setup('local')
+
+    await callMethod(
+      'git.taskFolderCommitMember',
+      {
+        worktree: 'id:folder::task',
+        memberRootPath: memberPath,
+        message: 'reworded',
+        amend: true,
+        stageAllIfIndexEmpty: false,
+        expectedStatus: await readStatusToken(memberPath)
+      },
+      runtime
+    )
+
+    const log = await execFileAsync('git', ['log', '--format=%s'], { cwd: memberPath })
+    expect(log.stdout).toBe('reworded\n')
+    const status = await execFileAsync('git', ['status', '--porcelain'], { cwd: memberPath })
+    expect(status.stdout).toBe('?? new.txt\n')
+  })
+
   it('pushes a member checkout to its remote', async () => {
     const { runtime, memberPath } = await setup('local')
     const origin = await fs.mkdtemp(path.join(os.tmpdir(), 'orca-tf-origin-'))

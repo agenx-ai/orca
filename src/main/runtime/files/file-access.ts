@@ -1,7 +1,17 @@
+import { stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import type {
   RuntimeFileOpenPosition,
   RuntimeFileOpenResult
 } from '../../../shared/file-access/runtime-editor-file-open'
+import { resolveRuntimePath } from '../../../shared/file-access/cross-platform-path'
+import {
+  isQuickOpenDirectAbsolutePath,
+  isQuickOpenHomePath
+} from '../../../shared/quick-open/quick-open-query-target'
+import { resolveWslRepoWorktreeBasePath } from '../../../shared/file-access/wsl-paths'
+import { assertWslUncPathRunning } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { listFilesystemMarkdownDocuments } from '../../providers/filesystem/markdown-listing'
 import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
 import type { PathStat } from '../../../shared/file-access/path-stat'
@@ -25,6 +35,7 @@ import type { RuntimeNavigationTarget } from '../../../shared/remote-runtime/ses
 import { joinWorktreeRelativePath } from './paths/runtime-relative-paths'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
+  requireLocalRuntimeFileRoute,
   requireRuntimeFileProvider,
   requireRuntimeReadFileProvider,
   resolveFileExplorerPath,
@@ -198,8 +209,35 @@ export class RuntimeFileAccess {
   async statRuntimeFile(
     worktreeSelector: string,
     relativePath: string,
-    options: { allowProjectFolderLinks?: boolean } = {}
+    options: { allowProjectFolderLinks?: boolean; allowOutsideWorkspace?: boolean } = {}
   ): Promise<PathStat & { ctime?: number }> {
+    if (options.allowOutsideWorkspace === true && isQuickOpenDirectAbsolutePath(relativePath)) {
+      this.host.requireStore()
+      const target = await this.host.resolveRuntimeFileTarget(worktreeSelector)
+      requireLocalRuntimeFileRoute(target)
+      const isTilde = isQuickOpenHomePath(relativePath)
+      const isWslWorktree = parseWslPath(target.worktree.path) !== null
+      if (isTilde && isWslWorktree) {
+        throw new Error(`ENOENT: no such file or directory, stat '${relativePath}'`)
+      }
+      const wslAdjustedPath =
+        !isTilde && isWslWorktree
+          ? resolveWslRepoWorktreeBasePath(target.worktree.path, relativePath)
+          : relativePath
+      const resolvedPath = isTilde
+        ? resolveRuntimePath(homedir(), relativePath.slice(2))
+        : resolveRuntimePath(target.worktree.path, wslAdjustedPath)
+      await assertWslUncPathRunning(resolvedPath)
+      const fileStat = await stat(windowsFsPath(resolvedPath))
+      return {
+        size: fileStat.size,
+        isDirectory: fileStat.isDirectory(),
+        mtime: fileStat.mtimeMs,
+        mode: fileStat.mode & 0o777,
+        ...(fileStat.ctimeMs === undefined ? {} : { ctime: fileStat.ctimeMs }),
+        resolvedPath
+      }
+    }
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     const fileStat = await requireRuntimeReadFileProvider(target, this.host, options).stat(
       target.path

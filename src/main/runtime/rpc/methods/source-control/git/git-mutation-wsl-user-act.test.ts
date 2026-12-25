@@ -26,6 +26,7 @@ vi.mock('../../../../../providers/execution-host-provider-dispatch', async (impo
 
 import { GIT_METHODS } from './git'
 import { RuntimeGitStagingCommands } from '../../../../integrations/git/runtime-git-staging-commands'
+import { RuntimeGitStashCommands } from '../../../../integrations/git/runtime-git-stash-commands'
 import { RuntimeGitStatusCommands } from '../../../../integrations/git/runtime-git-status-commands'
 import { resetWslStoppedDistroHoldsForTests } from '../../../../../wsl/filesystem/wsl-stopped-distro-hold'
 
@@ -66,10 +67,12 @@ afterEach(() => {
 const host = { resolveRuntimeGitTarget: async () => target, getRuntimeSettings: () => ({}) }
 const status = new RuntimeGitStatusCommands(host)
 const staging = new RuntimeGitStagingCommands(host)
+const stash = new RuntimeGitStashCommands(host)
 const runtime = {
   runRuntimeGitUserAct: status.runRuntimeGitUserAct.bind(status),
   getRuntimeGitConflictOperation: status.getRuntimeGitConflictOperation.bind(status),
-  stageRuntimeGitPath: staging.stageRuntimeGitPath.bind(staging)
+  stageRuntimeGitPath: staging.stageRuntimeGitPath.bind(staging),
+  dropRuntimeGitStash: stash.dropRuntimeGitStash.bind(stash)
 }
 
 function call(name: string, params: Record<string, unknown> = {}): Promise<unknown> {
@@ -80,8 +83,11 @@ function call(name: string, params: Record<string, unknown> = {}): Promise<unkno
   return handler({ worktree: `id:${target.worktree.id}`, ...params }, { runtime })
 }
 
-it("runs a client's stage on a stopped distro and admits its next passive read", async () => {
+it.each([
+  ['git.stage', { filePath: 'a.ts' }],
+  ['git.stashDrop', { index: 0 }]
+])("runs a client's %s on a stopped distro and admits its next read", async (name, params) => {
   await expect(call('git.conflictOperation')).rejects.toThrow("WSL distro 'Ubuntu' is not running.")
-  await expect(call('git.stage', { filePath: 'a.ts' })).resolves.toEqual({ ok: true })
+  await expect(call(name, params)).resolves.toEqual({ ok: true })
   await expect(call('git.conflictOperation')).resolves.toBe('read')
 })

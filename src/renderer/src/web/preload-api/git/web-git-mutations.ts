@@ -18,6 +18,19 @@ export async function mutateGitPath(
   })
 }
 
+export async function stageGitPathContent(
+  worktreePath: string,
+  filePath: string,
+  content: string
+): Promise<void> {
+  const file = await resolveRuntimeFilePath(filePath, worktreePath)
+  await callRuntimeResult('git.stageContent', {
+    worktree: toRuntimeWorktreeSelector(file.worktree.id),
+    filePath: file.relativePath,
+    content
+  })
+}
+
 export async function mutateGitPaths(
   method: string,
   worktreePath: string,

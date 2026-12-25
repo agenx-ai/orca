@@ -3,7 +3,12 @@ import type {
   GitCommitCompareResult,
   GitDiffResult
 } from '../../../../shared/git/diff/git-diff-compare-types'
-import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
+import type {
+  GitBlameResult,
+  GitCommitLineDiffInput,
+  GitCommitLineDiffResult
+} from '../../../../shared/git/blame/git-blame-types'
+import { getCommitLineDiff } from '../../../git/source-control/blame/git-commit-line-diff'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { assertGitDiffWithinTransportBudget } from '../../../../shared/git/diff/git-diff-transport-budget'
 import { getBranchDiff } from '../../../git/source-control/comparisons/branch-diff'
@@ -32,7 +37,9 @@ export class RuntimeGitDiffCommands {
     encoding?: GitDiffEncodingOptions,
     wakeWslDistro = false
   ): Promise<GitDiffResult> {
-    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector, {
+      allowLinkedWorktree: true
+    })
     const relativePath = normalizeRuntimeGitRelativePath(filePath)
     const oldRelativePath = oldPath ? normalizeRuntimeGitRelativePath(oldPath) : undefined
     const diff = await readRuntimeGitUnlessWslStopped(
@@ -49,14 +56,18 @@ export class RuntimeGitDiffCommands {
   async getRuntimeGitBranchCompare(
     worktreeSelector: string,
     baseRef: string,
-    admissionTier: GitAdmissionTier = 'interactive'
+    admissionTier: GitAdmissionTier = 'interactive',
+    headRef?: string
   ): Promise<GitBranchCompareResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     // Polled while Source Control shows the branch; the status wake starts the distro (E9).
     return readRuntimeGitUnlessWslStopped(target, () =>
-      requireRuntimeGitProvider(target).getBranchCompare(target.worktree.path, baseRef, {
-        admissionTier
-      })
+      requireRuntimeGitProvider(target).getBranchCompare(
+        target.worktree.path,
+        baseRef,
+        { admissionTier },
+        headRef
+      )
     )
   }
 
@@ -170,16 +181,37 @@ export class RuntimeGitDiffCommands {
     )
   }
 
+  async getRuntimeGitCommitLineDiff(
+    worktreeSelector: string,
+    args: GitCommitLineDiffInput
+  ): Promise<GitCommitLineDiffResult> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    const input = { ...args, path: normalizeRuntimeGitRelativePath(args.path) }
+    // Passive, as on desktop: the blame hover never wakes a stopped distro.
+    return readRuntimeGitUnlessWslStopped(target, () =>
+      getCommitLineDiff(target.worktree.path, input, localGitOptionsForTarget(target))
+    )
+  }
+
   async getRuntimeGitBlame(
     worktreeSelector: string,
     filePath: string,
-    knownHeadOid?: string
+    knownHeadOid?: string,
+    includeWorkingTree?: boolean,
+    revision?: string
   ): Promise<GitBlameResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const relativePath = normalizeRuntimeGitRelativePath(filePath)
     // Passive, as on desktop: blame follows the cursor, never a wake.
     return readRuntimeGitUnlessWslStopped(target, () =>
-      requireRuntimeGitProvider(target).getBlame(target.worktree.path, relativePath, knownHeadOid)
+      requireRuntimeGitProvider(target).getBlame(
+        target.worktree.path,
+        relativePath,
+        knownHeadOid,
+        includeWorkingTree,
+        revision
+      )
     )
   }
 }

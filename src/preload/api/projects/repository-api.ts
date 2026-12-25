@@ -190,6 +190,7 @@ export type ProjectsApi = {
     selectedPaths?: string[]
     expectedStatus?: string
     stageAllIfIndexEmpty?: boolean
+    amend?: boolean
   }) => Promise<{ commitHash: string; committedStagedOnly: boolean; statusToken?: string }>
   pushCompanionMember: (args: {
     pushTarget?: GitPushTarget

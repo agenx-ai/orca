@@ -246,7 +246,10 @@ export function beginDesktopCoreShutdown(
   const rpcStopAndClear = core.runtimeRpc
     ? core.runtimeRpc
         .stop()
-        .then(() => awaitRuntimeFileWatcherUnsubscribes())
+        .then(() => {
+          runtime?.disposeFileSearch()
+          return awaitRuntimeFileWatcherUnsubscribes()
+        })
         .then(() => {
           if (ownedRuntimeId) {
             // Match the runtime writer's canonical metadata path, not late app.getPath.
@@ -254,7 +257,9 @@ export function beginDesktopCoreShutdown(
           }
         })
         .catch((error) => console.error('[runtime] Failed to stop local RPC transport:', error))
-    : Promise.resolve()
+    : Promise.resolve().then(() => {
+        runtime?.disposeFileSearch()
+      })
   // Sessions and RPCs can still queue setup deliveries and retire notifications.
   const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
   const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)

@@ -176,10 +176,9 @@ export function registerFilesystemReadHandlers(
         throw new SshHostNotServedError(args.connectionId)
       }
       await assertWslUncPathRunning(args.rootPath)
-      const isFolderRoot = store
+      const rootPath = store
         .getFolderWorkspaces?.()
         .some((workspace) => workspace.folderPath === args.rootPath)
-      const rootPath = isFolderRoot
         ? await resolveDesktopAuthorizedPath(args.rootPath, store)
         : await resolveRegisteredWorktreePath(args.rootPath, store)
       const documents = await listMarkdownDocuments(
@@ -227,12 +226,14 @@ export function registerFilesystemReadHandlers(
             }
           }
           const stats = await statWithoutArchiveLock(windowsFsPath(filePath))
+          const isTilde = args.filePath.startsWith('~/') || args.filePath.startsWith('~\\')
           return {
             size: stats.size,
             isDirectory: stats.isDirectory(),
             mtime: stats.mtimeMs,
             ctime: stats.ctimeMs,
-            mode: stats.mode & 0o777
+            mode: stats.mode & 0o777,
+            ...(isTilde ? { resolvedPath: filePath } : {})
           }
         },
         { wake: args.wakeWslDistro === true }

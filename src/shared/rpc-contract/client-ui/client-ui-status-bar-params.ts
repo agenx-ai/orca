@@ -20,7 +20,9 @@ const STATUS_BAR_ITEM_VALUES = [
   'ssh',
   'resource-usage',
   'ports',
-  'git-blame'
+  'git-blame',
+  'source-control',
+  'editor-status'
 ] as const satisfies readonly StatusBarItemId[]
 
 type MissingStatusBarItem = Exclude<StatusBarItemId, (typeof STATUS_BAR_ITEM_VALUES)[number]>
@@ -83,6 +85,8 @@ export const ClientUiStatusBarFields = {
   _deepseekStatusBarDefaultAdded: OptionalBoolean,
   _mistralVibeStatusBarDefaultAdded: OptionalBoolean,
   _gitBlameStatusBarDefaultAdded: OptionalBoolean,
+  _sourceControlStatusBarDefaultAdded: OptionalBoolean,
+  _editorStatusStatusBarDefaultAdded: OptionalBoolean,
   statusBarVisible: OptionalBoolean,
   usagePercentageDisplay: lazyZodSchema(() => z.enum(['used', 'remaining']).optional()),
   statusBarUsageMode: lazyZodSchema(() => z.enum(['verbose', 'compact']).optional()),

@@ -20,6 +20,10 @@ import { RuntimeFileWatches } from './watch/file-watches'
 
 let base: string
 
+function unexpectedNestedRepoTarget(): never {
+  throw new Error('Expected a non-nested workspace selector')
+}
+
 afterEach(async () => {
   await rm(base, { recursive: true, force: true })
 })
@@ -36,6 +40,7 @@ it.skipIf(process.platform === 'win32')('rejects a FIFO without waiting for a wr
   })
   const reads = new RuntimeFileReads({
     requireStore: () => store,
+    resolveNestedRepoFileTarget: unexpectedNestedRepoTarget,
     resolveRuntimeFileTarget: async () => ({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reads use only the worktree id and path.
       worktree: { id: 'wt', path: root } as ResolvedRuntimeFileWorktree,
@@ -90,6 +95,7 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
   const hostFor = (id: string, path: string) => ({
     getRuntimeId: () => 'local',
     requireStore: () => store,
+    resolveNestedRepoFileTarget: unexpectedNestedRepoTarget,
     resolveRuntimeFileTarget: async () => ({
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests use only id and path.
       worktree: { id, path } as ResolvedRuntimeFileWorktree,

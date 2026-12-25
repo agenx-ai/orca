@@ -84,7 +84,7 @@ export function registerFilesystemGitCommitHandlers(
     'git:commit',
     async (
       _event,
-      args: { worktreePath: string; message: string; connectionId?: string }
+      args: { worktreePath: string; message: string; amend?: boolean; connectionId?: string }
     ): Promise<{ success: boolean; error?: string }> => {
       // Validate at IPC so users receive a clear error before process launch.
       if (typeof args.message !== 'string' || args.message.trim().length === 0) {
@@ -99,7 +99,8 @@ export function registerFilesystemGitCommitHandlers(
       )
       return commitChanges(worktreePath, args.message, {
         ...gitOptions,
-        admissionTier: 'interactive'
+        admissionTier: 'interactive',
+        amend: args.amend === true
       })
     }
   )

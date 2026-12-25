@@ -5,12 +5,10 @@ import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-proje
 import { projectCatalogIcons } from '../../workspace-client-views/deferred-catalog-icons'
 import { resolveReplySnapshot } from '../../workspace-client-views/content-snapshot-id'
 import { PROJECT_GROUP_METHODS } from './project-group-rpc-methods'
+import { FOLDER_REPO_METHODS } from './folder-repos-rpc-methods'
 import { PROJECT_RUNTIME_METHODS } from './project-runtime-rpc-methods'
 import { FOLDER_WORKSPACE_METHODS } from '../workspaces/folder-workspace'
-import {
-  projectRepoSearchRefsForClient,
-  repoSearchRefSelectorForm
-} from './repo-search-ref-projection'
+import { REPO_SEARCH_REFS_METHOD } from './repo-search-refs-method'
 import {
   RepoIssueCommandRead,
   RepoSelector,
@@ -31,7 +29,6 @@ import {
   RepoList,
   RepoPath,
   RepoReorder,
-  RepoSearchRefs,
   RepoSetBaseRef,
   RepoSetHidden,
   RepoSparsePresetRemove,
@@ -73,6 +70,7 @@ export const REPO_METHODS = [
   }),
   ...PROJECT_RUNTIME_METHODS,
   ...PROJECT_GROUP_METHODS,
+  ...FOLDER_REPO_METHODS,
   ...FOLDER_WORKSPACE_METHODS,
   defineMethod({
     name: 'repo.sparsePresets',
@@ -245,23 +243,7 @@ export const REPO_METHODS = [
     params: RepoSelector,
     handler: async (params, { runtime }) => runtime.getRepoBaseRefDefault(params.repo)
   }),
-  defineMethod({
-    name: 'repo.searchRefs',
-    ...notShared('workspace'),
-    params: RepoSearchRefs,
-    handler: async (params, { runtime, clientCapabilities, signal }) =>
-      projectRepoSearchRefsForClient(
-        await runtime.searchRepoRefs(
-          params.repo,
-          params.query,
-          params.limit,
-          repoSearchRefSelectorForm(clientCapabilities),
-          params.namespace,
-          signal
-        ),
-        clientCapabilities
-      )
-  }),
+  REPO_SEARCH_REFS_METHOD,
   defineMethod({
     name: 'repo.hooks',
     ...notShared('workspace'),

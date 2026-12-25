@@ -4,10 +4,17 @@ import { defineMethod } from '../../../core'
 import { GIT_LOCAL_BASE_BRANCH_SYNC_METHODS } from './git-local-base-branch-sync-methods'
 import { GIT_COMMIT_MESSAGE_GENERATION_METHODS } from './git-commit-message-generation-methods'
 import { GIT_BRANCH_METHODS } from './git-branch-methods'
+import { GIT_RECOVERY_METHODS } from './git-recovery-methods'
+import { GIT_STASH_METHODS } from './git-stash-methods'
+import { GIT_TAG_METHODS } from './git-tag-methods'
+import { GIT_REMOTE_METHODS } from './git-remote-methods'
+import { GIT_REF_ACTION_METHODS } from './git-ref-action-methods'
+import { GIT_REPOSITORY_VIEW_METHODS } from './git-repository-view-methods'
 import { GIT_DIFF_METHODS } from './git-diff-methods'
 import { GIT_REMOTE_URL_METHODS } from './git-remote-url-methods'
+import { GIT_REF_WORKING_TREE_METHODS } from './git-ref-working-tree-methods'
+import { GIT_SUBMODULE_ACTION_METHODS } from './submodule-action-tasks'
 import {
-  GitAbortOperation,
   GitBranchCompare,
   GitBulkDiscard,
   GitBulkPaths,
@@ -16,17 +23,16 @@ import {
   GitCheckout,
   GitCommit,
   GitCommitCompare,
-  GitContinueRebase,
   GitFilePath,
   GitResolveConflict,
+  GitStageContent,
   GitForkSync,
   GitHistory,
   GitLocalBranches,
   GitRefs,
   GitPush,
   GitRebaseFromBase,
-  GitTargetedRemote,
-  WorktreeSelector
+  GitTargetedRemote
 } from '../../../../../../shared/rpc-contract/source-control/git-params'
 import { defineGitUserActMethod } from './git-user-act-method'
 
@@ -53,78 +59,16 @@ export const GIT_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: GitHistory,
-    handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitHistory(
-        params.worktree,
-        {
-          limit: params.limit,
-          baseRef: params.baseRef,
-          branchOnly: params.branchOnly,
-          branchListOnly: params.branchListOnly,
-          refs: params.refs,
-          historyToken: params.historyToken,
-          skip: params.skip
-        },
-        params.wakeWslDistro === true
-      )
+    handler: async ({ worktree, wakeWslDistro, ...options }, { runtime }) =>
+      runtime.getRuntimeGitHistory(worktree, options, wakeWslDistro === true)
   }),
-  defineMethod({
-    name: 'git.mutationInFlight',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: WorktreeSelector,
-    handler: async (params, { runtime }) => runtime.getRuntimeGitMutationInFlight(params.worktree)
-  }),
-  defineGitUserActMethod({
-    name: 'git.abortMerge',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitAbortOperation,
-    handler: async (params, { runtime }) =>
-      runtime.abortRuntimeGitMerge(params.worktree, {
-        expectedRunIdentity: params.expectedRunIdentity
-      })
-  }),
-  defineGitUserActMethod({
-    name: 'git.completeMerge',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: WorktreeSelector,
-    handler: async (params, { runtime }) => runtime.completeRuntimeGitMerge(params.worktree)
-  }),
-  defineGitUserActMethod({
-    name: 'git.abortRebase',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitAbortOperation,
-    handler: async (params, { runtime }) =>
-      runtime.abortRuntimeGitRebase(params.worktree, {
-        expectedRunIdentity: params.expectedRunIdentity
-      })
-  }),
-  defineMethod({
-    name: 'git.continueRebase',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: GitContinueRebase,
-    handler: async (params, { runtime }) => {
-      const run = () =>
-        runtime.continueRuntimeGitRebase(params.worktree, params.action, {
-          expected: params.expected
-        })
-      // An effect sends `inspect` unasked, so it stays passive; Continue and Skip are user acts.
-      return params.action === 'inspect'
-        ? run()
-        : runtime.runRuntimeGitUserAct(params.worktree, run)
-    }
-  }),
-  defineMethod({
-    name: 'git.rebaseAutoStash',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: WorktreeSelector,
-    handler: async (params, { runtime }) => runtime.readRuntimeGitRebaseAutoStash(params.worktree)
-  }),
+  ...GIT_RECOVERY_METHODS,
+  ...GIT_SUBMODULE_ACTION_METHODS,
+  ...GIT_STASH_METHODS,
+  ...GIT_TAG_METHODS,
+  ...GIT_REMOTE_METHODS,
+  ...GIT_REF_ACTION_METHODS,
+  ...GIT_REPOSITORY_VIEW_METHODS,
   ...GIT_COMMIT_ACTION_METHODS,
   defineGitUserActMethod({
     name: 'git.checkout',
@@ -144,13 +88,19 @@ export const GIT_METHODS = [
   }),
   ...GIT_BRANCH_METHODS,
   ...GIT_DIFF_METHODS,
+  ...GIT_REF_WORKING_TREE_METHODS,
   defineMethod({
     name: 'git.branchCompare',
     permission: 'workspace',
     share: 'not-shared',
     params: GitBranchCompare,
     handler: async (params, { runtime }) =>
-      runtime.getRuntimeGitBranchCompare(params.worktree, params.baseRef, params.admissionTier)
+      runtime.getRuntimeGitBranchCompare(
+        params.worktree,
+        params.baseRef,
+        params.admissionTier,
+        params.headRef
+      )
   }),
   defineMethod({
     name: 'git.commitCompare',
@@ -230,7 +180,7 @@ export const GIT_METHODS = [
     share: 'not-shared',
     params: GitCommit,
     handler: async (params, { runtime }) =>
-      runtime.commitRuntimeGit(params.worktree, params.message)
+      runtime.commitRuntimeGit(params.worktree, params.message, { amend: params.amend })
   }),
   ...GIT_COMMIT_MESSAGE_GENERATION_METHODS,
   defineGitUserActMethod({
@@ -240,6 +190,14 @@ export const GIT_METHODS = [
     params: GitFilePath,
     handler: async (params, { runtime }) =>
       runtime.stageRuntimeGitPath(params.worktree, params.filePath)
+  }),
+  defineGitUserActMethod({
+    name: 'git.stageContent',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GitStageContent,
+    handler: async (params, { runtime }) =>
+      runtime.stageRuntimeGitPathContent(params.worktree, params.filePath, params.content)
   }),
   defineGitUserActMethod({
     name: 'git.bulkStage',

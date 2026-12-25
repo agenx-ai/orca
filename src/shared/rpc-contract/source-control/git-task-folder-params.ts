@@ -23,7 +23,9 @@ export const GitTaskFolderCommitMember = lazyZodSchema(() =>
   GitTaskFolderMember.extend({
     message: z.string().min(1, 'Missing commit message'),
     selectedPaths: z.array(z.string().min(1)).optional(),
-    stageAllIfIndexEmpty: z.boolean().optional()
+    stageAllIfIndexEmpty: z.boolean().optional(),
+    /** Replaces the last commit; older hosts drop it and would create a new commit. */
+    amend: z.boolean().optional()
   })
 )
 

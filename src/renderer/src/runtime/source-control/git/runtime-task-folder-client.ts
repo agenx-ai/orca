@@ -7,8 +7,14 @@ import {
   parseRoutableExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../shared/git/commands/git-write-rpc-timeout'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+import { assertRuntimeGitCapability } from './runtime-git-commit-actions-client'
+import {
+  GIT_COMMIT_AMEND_UPDATE_REQUIRED_MESSAGE,
+  GIT_TASK_FOLDER_COMMIT_AMEND_RUNTIME_CAPABILITY
+} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
 
 /** A Task Folder runs on this app or a server's runtime; SSH and unresolved owners have no route. */
 export function taskFolderSourceControlTarget(
@@ -77,19 +83,27 @@ export function getTaskFolderStatus(
   )
 }
 
-export function commitTaskFolderMember(
+export async function commitTaskFolderMember(
   route: TaskFolderSourceControlRoute,
   args: {
     memberRootPath: string
     message: string
     stageAllIfIndexEmpty?: boolean
+    amend?: boolean
     selectedPaths?: string[]
     expectedStatus: string | undefined
   }
 ): Promise<{ commitHash: string; committedStagedOnly: boolean; statusToken?: string }> {
   if (!args.expectedStatus) {
-    return Promise.reject(new Error('Update the workspace host and refresh before committing.'))
+    throw new Error('Update the workspace host and refresh before committing.')
   }
+  const pinned = args.amend
+    ? await assertRuntimeGitCapability(
+        route,
+        GIT_TASK_FOLDER_COMMIT_AMEND_RUNTIME_CAPABILITY,
+        GIT_COMMIT_AMEND_UPDATE_REQUIRED_MESSAGE
+      )
+    : {}
   if (route.target.kind === 'local') {
     return window.api.projects.commitCompanionMember({ worktreeId: route.worktreeId, ...args })
   }
@@ -97,7 +111,7 @@ export function commitTaskFolderMember(
     route.target,
     'git.taskFolderCommitMember',
     { worktree: toRuntimeWorktreeSelector(route.worktreeId), ...args },
-    { timeoutMs: 60_000 }
+    { timeoutMs: 30_000, responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS, ...pinned }
   )
 }
 
