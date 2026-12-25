@@ -24,6 +24,10 @@ import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
 import { agentHomeHostId } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { resolveActivatedWorktreeSurface } from './active-worktree-surface'
 import {
+  clearRightSidebarTabForWorktree,
+  resolveWorktreeRightSidebarTabSwitch
+} from '../../right-sidebar/right-sidebar-tab-by-worktree'
+import {
   clearWorktreeSleepIntent,
   hasWorktreeSleepIntent
 } from '@/lib/workspace/sleep/worktree-sleep-intent'
@@ -148,7 +152,8 @@ export function createSetActiveWorktree(
           activeWorkspaceKey: null,
           activeWorkspaceExecutionHostId: null,
           // Why: clearing/activating a worktree must dismiss the background-creation panel so the user isn't stranded on it.
-          activePendingCreationId: null
+          activePendingCreationId: null,
+          ...clearRightSidebarTabForWorktree(s)
         }
       }
 
@@ -206,6 +211,11 @@ export function createSetActiveWorktree(
         s.activeTabTypeByWorktree[worktreeId] === activeTabType
           ? s.activeTabTypeByWorktree
           : { ...s.activeTabTypeByWorktree, [worktreeId]: activeTabType }
+      const {
+        switchingWorktree,
+        rightSidebarTab: nextRightSidebarTab,
+        rightSidebarTabByWorktree: nextRightSidebarTabByWorktree
+      } = resolveWorktreeRightSidebarTabSwitch(s, worktreeId)
       const hasStateChange =
         s.activeWorktreeId !== worktreeId ||
         s.activeWorkspaceKey !== nextActiveWorkspaceKey ||
@@ -216,6 +226,8 @@ export function createSetActiveWorktree(
         s.activeBrowserTabId !== activeBrowserTabId ||
         s.activeTabType !== activeTabType ||
         s.rightSidebarExplorerView !== restoredRightSidebarExplorerView ||
+        nextRightSidebarTab !== s.rightSidebarTab ||
+        nextRightSidebarTabByWorktree !== s.rightSidebarTabByWorktree ||
         s.activeTabId !== activeTabId ||
         nextActiveTabTypeByWorktree !== s.activeTabTypeByWorktree ||
         nextEverActivated !== s.everActivatedWorktreeIds ||
@@ -240,6 +252,9 @@ export function createSetActiveWorktree(
         activeBrowserTabId,
         activeTabType,
         activeTabTypeByWorktree: nextActiveTabTypeByWorktree,
+        rightSidebarTab: nextRightSidebarTab,
+        rightSidebarTabByWorktree: nextRightSidebarTabByWorktree,
+        ...(switchingWorktree ? { rightSidebarTabBeforeBots: null } : {}),
         rightSidebarExplorerView: restoredRightSidebarExplorerView,
         activeTabId,
         everActivatedWorktreeIds: nextEverActivated,

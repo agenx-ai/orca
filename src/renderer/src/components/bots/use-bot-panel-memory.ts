@@ -6,6 +6,10 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isTabWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { selectRightSidebarOwnerWorktreeId } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  isBotRightSidebarTab,
+  savedRightSidebarTabForWorktree
+} from '@/store/slices/right-sidebar/right-sidebar-tab-by-worktree'
 import { useBotForWorkspace } from './bot-workspace'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
 
@@ -43,6 +47,7 @@ export type BotPanelFrame = {
   open: boolean
   tab: ActiveRightSidebarTab
   routeRequestId: number
+  worktreeId: string | null
 }
 
 export type BotPanelStep = {
@@ -92,40 +97,74 @@ export type BotTabStep = {
   tabBeforeBots: ActiveRightSidebarTab | null
 }
 
+/** A bot page's tabs stand in for a workspace tab, never for another bot tab. */
+function workspaceTab(tab: ActiveRightSidebarTab | null | undefined): ActiveRightSidebarTab | null {
+  return tab && !isBotRightSidebarTab(tab) ? tab : null
+}
+
 /** A bot page's tabs never become the workspace tab: leaving bots puts back the tab from before, unless the navigation routed the sidebar. */
 export function botTabStep(
   previous: BotPanelFrame,
   current: BotPanelFrame,
-  tabBeforeBots: ActiveRightSidebarTab | null
+  tabBeforeBots: ActiveRightSidebarTab | null,
+  savedTab?: ActiveRightSidebarTab | null
 ): BotTabStep {
+  const before = workspaceTab(tabBeforeBots)
   if (!current.botId) {
     const requested = current.routeRequestId !== previous.routeRequestId
-    return requested || tabBeforeBots === null || tabBeforeBots === current.tab
+    return requested || before === null || before === current.tab
       ? { tabBeforeBots: null }
-      : { tab: tabBeforeBots, tabBeforeBots: null }
+      : { tab: before, tabBeforeBots: null }
   }
-  return { tabBeforeBots: tabBeforeBots ?? previous.tab }
+  if (before !== null) {
+    return { tabBeforeBots: before }
+  }
+  // A worktree switch already restored the target workspace's tab, so that tab stands in for bots;
+  // a bot tab picked in the same update must not stand in for it.
+  const standIn =
+    current.worktreeId !== previous.worktreeId
+      ? (workspaceTab(current.tab) ??
+        workspaceTab(savedTab) ??
+        workspaceTab(previous.tab) ??
+        'explorer')
+      : (workspaceTab(previous.tab) ??
+        workspaceTab(current.tab) ??
+        workspaceTab(savedTab) ??
+        'explorer')
+  return { tabBeforeBots: standIn }
 }
 
 export function useBotPanelMemory(): void {
   // Creation is no bot's page: the panel from before bots shows there, and a cancel re-enters the bot's page.
   const bot = useBotForWorkspace(useAppStore(selectRightSidebarOwnerWorktreeId))
   useResetOtherBotConnectorPage(bot)
-  // Popped-out single-tab windows own their right sidebar per window without bot-panel auto-open.
-  const botId = isTabWindow() ? null : (bot?.id ?? null)
+  // Popped-out single-tab windows own their right sidebar per window without bot-panel auto-open,
+  // while their bot pages still guard the workspace tab memory like any other window.
+  const realBotId = bot?.id ?? null
+  const botId = isTabWindow() ? null : realBotId
   const open = useAppStoreKey('rightSidebarOpen')
   const tab = useAppStoreKey('rightSidebarTab')
   const routeRequestId = useAppStoreKey('rightSidebarRouteRequestId')
-  const last = useRef<BotPanelFrame>({ botId: null, open, tab, routeRequestId })
+  const worktreeId = useAppStoreKey('activeWorktreeId')
+  const lastPanel = useRef<BotPanelFrame>({ botId: null, open, tab, routeRequestId, worktreeId })
+  const lastTab = useRef<BotPanelFrame>({ botId: null, open, tab, routeRequestId, worktreeId })
 
   // Why an effect: the panel follows navigation, which arrives from many places outside this hook.
   useEffect(() => {
-    const current = { botId, open, tab, routeRequestId }
+    const panelCurrent = { botId, open, tab, routeRequestId, worktreeId }
+    const tabCurrent = { botId: realBotId, open, tab, routeRequestId, worktreeId }
+    const state = useAppStore.getState()
     const { rightSidebarOpenBeforeBots: beforeBots, rightSidebarTabBeforeBots: tabBeforeBots } =
-      useAppStore.getState()
-    const step = botPanelStep(last.current, current, beforeBots, readClosed())
-    const tabStep = botTabStep(last.current, current, tabBeforeBots)
-    last.current = current
+      state
+    const step = botPanelStep(lastPanel.current, panelCurrent, beforeBots, readClosed())
+    const tabStep = botTabStep(
+      lastTab.current,
+      tabCurrent,
+      tabBeforeBots,
+      savedRightSidebarTabForWorktree(state.rightSidebarTabByWorktree, worktreeId) ?? null
+    )
+    lastPanel.current = panelCurrent
+    lastTab.current = tabCurrent
     if (step.remember) {
       rememberClosed(step.remember.botId, step.remember.closed)
     }
@@ -143,5 +182,5 @@ export function useBotPanelMemory(): void {
         ...(tabStep.tab !== undefined && { rightSidebarTab: tabStep.tab })
       })
     }
-  }, [botId, open, tab, routeRequestId])
+  }, [botId, realBotId, open, tab, routeRequestId, worktreeId])
 }

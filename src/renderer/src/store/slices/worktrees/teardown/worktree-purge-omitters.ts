@@ -8,6 +8,7 @@ import {
   worktreeWorkspaceKey
 } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { normalizeRightSidebarRoute } from '../../right-sidebar/right-sidebar-route'
+import { isBotRightSidebarTab } from '../../right-sidebar/right-sidebar-tab-by-worktree'
 import {
   deleteChatReadMark,
   knownChatReadMarkKey
@@ -52,7 +53,11 @@ export function createWorktreePurgeOmitters(
     for (const id of Object.keys(tabs)) {
       const tab = tabs[id]
       // Reuse the route validator so newer tabs (pr-checks, plugin panels) aren't silently dropped.
-      if (worktreeIdSet.has(id) || normalizeRightSidebarRoute(tab).rightSidebarTab !== tab) {
+      if (
+        worktreeIdSet.has(id) ||
+        isBotRightSidebarTab(tab) ||
+        normalizeRightSidebarRoute(tab).rightSidebarTab !== tab
+      ) {
         draft.delete(id)
       }
     }

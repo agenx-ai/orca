@@ -42,6 +42,7 @@ export function hydrateStartupSessionStores(
       ...sessionRead,
       ...sessionHydrationOptions
     })
+    useAppStore.getState().restoreRightSidebarTabForActiveWorktree()
     actions.hydrateTabsSession(sessionRead.session, sessionHydrationOptions)
     actions.hydrateEditorSession(sessionRead.session, sessionHydrationOptions)
     actions.hydrateBrowserSession(sessionRead.session, sessionHydrationOptions)

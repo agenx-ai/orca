@@ -1,6 +1,5 @@
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
-import type { AppState } from '../../types'
 import { normalizeRightSidebarRoute } from '../right-sidebar/right-sidebar-route'
 import {
   applyManualRepoOrder,
@@ -69,7 +68,8 @@ import { hydrateChatReadMarks } from './hydrate-chat-read-marks'
 import { rebaseWebReadMarks, rebaseWindowActivityMarks } from './activity-mark-write-rebase'
 import {
   MAX_LEFT_SIDEBAR_WIDTH,
-  MAX_RIGHT_SIDEBAR_WIDTH
+  MAX_RIGHT_SIDEBAR_WIDTH,
+  normalizeRightSidebarTabByWorktree
 } from '../../../../../shared/ui-chrome/window-chrome-ui-state'
 /** Builds hydration actions that reconcile authoritative UI state without discarding pending local edits. */
 export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Partial<UISlice> {
@@ -125,6 +125,9 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           rightSidebarOpen:
             typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : !isTabWindow(),
           ...normalizeRightSidebarRoute(ui.rightSidebarTab),
+          rightSidebarTabByWorktree: normalizeRightSidebarTabByWorktree(
+            ui.rightSidebarTabByWorktree
+          ),
           ...sanitizeActivityBarArrangement(ui, s),
           groupBy: (ui.groupBy as UISlice['groupBy'] | 'parent') === 'parent' ? 'repo' : ui.groupBy,
           sortBy,
@@ -302,20 +305,14 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
         const nextWriteBaselineGeneration = writeBaselineMoved
           ? s.persistedUIWriteBaselineGeneration + 1
           : s.persistedUIWriteBaselineGeneration
-        if (hydratedFieldsAreState(s, hydrated as Partial<UISlice>)) {
-          if (!writeBaselineMoved) {
-            return s
-          }
-          return {
-            persistedUIWriteBaseline: nextWriteBaseline,
-            persistedUIWriteBaselineGeneration: nextWriteBaselineGeneration
-          }
-        }
-        return {
-          ...hydrated,
+        const writeBaselineResult = {
           persistedUIWriteBaseline: nextWriteBaseline,
           persistedUIWriteBaselineGeneration: nextWriteBaselineGeneration
-        } as Partial<AppState>
+        }
+        if (hydratedFieldsAreState(s, hydrated as Partial<UISlice>)) {
+          return writeBaselineMoved ? writeBaselineResult : s
+        }
+        return { ...hydrated, ...writeBaselineResult }
       })
   }
 }

@@ -3,6 +3,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ActiveRightSidebarTab } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { normalizeRightSidebarRoute } from '@/store/slices/right-sidebar/right-sidebar-route'
+import { savedRightSidebarTabForWorktree } from '@/store/slices/right-sidebar/right-sidebar-tab-by-worktree'
 import { resolveRightSidebarEffectiveTab } from './right-sidebar-effective-tab'
 import { useInstalledPluginRouteReconciliation } from '../plugin-panels/use-installed-plugin-route-reconciliation'
 import type { RightSidebarActivityItems } from './use-right-sidebar-activity-items'
@@ -58,15 +59,31 @@ export function useRightSidebarTabSelection(
 export function useRightSidebarTabRouting(
   items: RightSidebarActivityItems
 ): RightSidebarTabRouting {
-  const { visibleItems, activeFolderWorkspaceKey, pluginSystemEnabled, pluginFetchStatus } = items
+  const {
+    visibleItems,
+    activeFolderWorkspaceKey,
+    pluginSystemEnabled,
+    pluginFetchStatus,
+    isBotPage
+  } = items
   const rememberedFolderTabByWorkspaceKeyRef = useRef<Record<string, ActiveRightSidebarTab>>({})
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const rightSidebarTabByWorktree = useAppStoreKey('rightSidebarTabByWorktree')
+  const persistedFolderTab =
+    activeFolderWorkspaceKey && !isBotPage
+      ? savedRightSidebarTabForWorktree(
+          rightSidebarTabByWorktree,
+          activeWorktreeId ?? activeFolderWorkspaceKey
+        )
+      : undefined
   const { effectiveTab, normalizedActiveTab, rightSidebarTab, rightSidebarRouteRequestId } =
     useRightSidebarTabSelection(
       items,
       lastRightSidebarRouteRequestIdRef.current,
       activeFolderWorkspaceKey
-        ? rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey]
+        ? (persistedFolderTab ??
+            rememberedFolderTabByWorkspaceKeyRef.current[activeFolderWorkspaceKey])
         : undefined
     )
   const setRightSidebarTab = appStoreActions.setRightSidebarTab

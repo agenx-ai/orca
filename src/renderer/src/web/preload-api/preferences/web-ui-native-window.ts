@@ -32,6 +32,11 @@ export function createWebUiNativeWindowApi() {
     setSandboxedFrameFocused: () => {},
     onRichMarkdownContextCommand: () => noopUnsubscribe,
     onFullscreenChanged: () => noopUnsubscribe,
+    // No desktop main process owns window chords or the OS file clipboard here.
+    runWindowShortcutAction: () => {},
+    onOpenCommandPalette: () => noopUnsubscribe,
+    readWindowsFileExplorerClipboard: () =>
+      Promise.resolve({ sequenceNumber: null, filePaths: [], hasImage: false }),
     minimize: () => {},
     maximize: () => {},
     onMaximizeChanged: () => noopUnsubscribe,

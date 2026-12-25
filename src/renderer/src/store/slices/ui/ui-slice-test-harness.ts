@@ -19,13 +19,14 @@ export function createUIStore(): StoreApi<AppState> {
     markdownTocPanelWidth: 240,
     combinedDiffFileTreeWidth: 256,
     rightSidebarTab: 'explorer',
+    rightSidebarTabByWorktree: {},
     rightSidebarExplorerView: 'files',
     // Why: acknowledgeAgents clears the agent-completion marker the terminal slice owns.
     unreadAgentCompletionPanes: {},
     ...createSettingsSearchState(args[0]),
     ...createWorktreeNavHistorySlice(...(args as Parameters<typeof createWorktreeNavHistorySlice>)),
     ...createUISlice(...(args as Parameters<typeof createUISlice>))
-  })) as unknown as StoreApi<AppState>
+  }))
 }
 
 export function makePersistedUI(overrides: Partial<PersistedUIState> = {}): PersistedUIState {

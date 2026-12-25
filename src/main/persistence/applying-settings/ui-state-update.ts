@@ -39,6 +39,7 @@ import {
   normalizeNotificationsMutedByWorktree,
   normalizeRightSidebarExplorerView,
   normalizeRightSidebarTab,
+  normalizeRightSidebarTabByWorktree,
   normalizeShowDotfilesByWorktree,
   normalizeSortBy
 } from './ui-selection-normalization'
@@ -141,6 +142,12 @@ export function updatePersistedUI(
       : normalizeProjectOrderBy(operations.state.ui?.projectOrderBy),
     activeView: currentUI.activeView,
     rightSidebarTab: nextRightSidebarTab,
+    rightSidebarTabByWorktree:
+      sanitizedUpdates.rightSidebarTabByWorktree !== undefined
+        ? normalizeRightSidebarTabByWorktree(sanitizedUpdates.rightSidebarTabByWorktree)
+        : normalizeRightSidebarTabByWorktree(
+            previousUI.rightSidebarTabByWorktree ?? operations.state.ui?.rightSidebarTabByWorktree
+          ),
     rightSidebarExplorerView: nextRightSidebarExplorerView,
     worktreeCardProperties:
       sanitizedUpdates.worktreeCardProperties !== undefined

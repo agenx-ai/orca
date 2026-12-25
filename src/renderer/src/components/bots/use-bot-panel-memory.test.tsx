@@ -145,6 +145,107 @@ describe('useBotPanelMemory', () => {
     expect(pendingWrite()).toEqual({})
   })
 
+  it('restores each workspace tab across a bot page without overwriting the map', () => {
+    const persisted = makePersistedUI({
+      rightSidebarOpen: true,
+      rightSidebarTab: 'source-control',
+      rightSidebarTabByWorktree: {
+        'ws-a': 'source-control',
+        [BOT_HOME]: 'ports'
+      }
+    })
+    launch(persisted, 'ws-a')
+    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+
+    act(() => {
+      useAppStore.getState().setActiveWorktree(BOT_HOME)
+    })
+    expect(useAppStore.getState().rightSidebarTab).toBe('ports')
+    expect(useAppStore.getState().rightSidebarTabBeforeBots).toBe('ports')
+    expect(useAppStore.getState().rightSidebarTabByWorktree).toEqual({
+      'ws-a': 'source-control',
+      [BOT_HOME]: 'ports'
+    })
+
+    act(() => {
+      useAppStore.getState().setActiveWorktree('ws-a')
+    })
+    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+    expect(useAppStore.getState().rightSidebarTabBeforeBots).toBeNull()
+    expect(useAppStore.getState().rightSidebarTabByWorktree).toEqual({
+      'ws-a': 'source-control',
+      [BOT_HOME]: 'ports'
+    })
+  })
+
+  it('does not remember a bot tab chosen while entering a bot page', () => {
+    launch(
+      makePersistedUI({
+        rightSidebarOpen: true,
+        rightSidebarTab: 'source-control',
+        rightSidebarTabByWorktree: { ws: 'source-control' }
+      }),
+      'ws'
+    )
+    act(() => {
+      useAppStore.getState().setActiveWorktree(BOT_HOME)
+      useAppStore.getState().setRightSidebarTab('bot-activity')
+    })
+    expect(useAppStore.getState().rightSidebarTab).toBe('bot-activity')
+    expect(useAppStore.getState().rightSidebarTabBeforeBots).toBe('source-control')
+    expect(pendingWrite().rightSidebarTab).not.toBe('bot-activity')
+    expect(Object.values(pendingWrite().rightSidebarTabByWorktree ?? {})).not.toContain(
+      'bot-activity'
+    )
+
+    act(() => useAppStore.getState().setActiveWorktree('ws'))
+    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+    expect(useAppStore.getState().rightSidebarTabBeforeBots).toBeNull()
+  })
+
+  it('prefers the target workspace tab saved in the map over a bot tab chosen on arrival', () => {
+    launch(
+      makePersistedUI({
+        rightSidebarOpen: true,
+        rightSidebarTab: 'source-control',
+        rightSidebarTabByWorktree: { ws: 'source-control', [BOT_HOME]: 'ports' }
+      }),
+      'ws'
+    )
+    act(() => {
+      useAppStore.getState().setActiveWorktree(BOT_HOME)
+      useAppStore.getState().setRightSidebarTab('bot-people')
+    })
+    expect(useAppStore.getState().rightSidebarTabBeforeBots).toBe('ports')
+    expect(pendingWrite().rightSidebarTab).not.toBe('bot-people')
+
+    act(() => useAppStore.getState().setActiveWorktree('ws'))
+    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+    expect(useAppStore.getState().rightSidebarTabBeforeBots).toBeNull()
+  })
+
+  it('guards workspace tab memory on a bot page in a popped-out tab window', () => {
+    vi.stubGlobal('api', {
+      ui: { set: async () => {} },
+      ownership: { windowKey: 'tab-bot-1', windowKind: 'tab' }
+    })
+
+    launch(makePersistedUI({ rightSidebarOpen: true, rightSidebarTab: 'source-control' }), 'ws')
+    navigate(BOT_HOME)
+    expect(useAppStore.getState().rightSidebarTabBeforeBots).toBe('source-control')
+
+    act(() => useAppStore.getState().showRightSidebarFiles())
+    act(() => useAppStore.getState().setRightSidebarTab('explorer'))
+
+    expect(useAppStore.getState().rightSidebarTabByWorktree).not.toHaveProperty(BOT_HOME)
+    expect(pendingWrite().rightSidebarTab).toBeUndefined()
+
+    navigate('ws')
+    expect(useAppStore.getState().rightSidebarTab).toBe('source-control')
+    expect(useAppStore.getState().rightSidebarTabBeforeBots).toBeNull()
+    expect(useAppStore.getState().rightSidebarTabByWorktree).not.toHaveProperty(BOT_HOME)
+  })
+
   it('lets a sidebar route made with leaving bots win over the workspace tab', () => {
     launch(makePersistedUI({ rightSidebarOpen: true, rightSidebarTab: 'source-control' }), 'ws')
     navigate(BOT_HOME)

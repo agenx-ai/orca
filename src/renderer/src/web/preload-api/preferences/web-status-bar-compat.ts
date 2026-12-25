@@ -23,7 +23,9 @@ const DEFAULT_ON_STATUS_BAR_ENTRIES = [
   ['_museStatusBarDefaultAdded', 'muse'],
   ['_deepseekStatusBarDefaultAdded', 'deepseek'],
   ['_mistralVibeStatusBarDefaultAdded', 'mistral-vibe'],
-  ['_gitBlameStatusBarDefaultAdded', 'git-blame']
+  ['_gitBlameStatusBarDefaultAdded', 'git-blame'],
+  ['_sourceControlStatusBarDefaultAdded', 'source-control'],
+  ['_editorStatusStatusBarDefaultAdded', 'editor-status']
 ] as const satisfies readonly (readonly [DefaultOnStatusBarFlag, StatusBarItem])[]
 
 type MissingStatusBarFlag = Exclude<
@@ -56,6 +58,8 @@ const LEGACY_BASELINE_STATUS_BAR_ITEMS: ReadonlySet<string> = new Set<StatusBarI
 
 // Reverse chronological order so downgraded hosts recover without dropping older supported items.
 const RECENT_STATUS_BAR_ITEMS_NEWEST_FIRST: readonly StatusBarItem[] = [
+  'editor-status',
+  'source-control',
   'mistral-vibe',
   'gemini',
   'copilot'
