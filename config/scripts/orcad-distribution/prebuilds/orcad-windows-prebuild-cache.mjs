@@ -3,6 +3,7 @@ import { appendFileSync, lstatSync, readFileSync, readdirSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
+import { orcadAgentHookSlotFile } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { assertNodePtyPatchApplied } from './build-orcad-prebuilds.mjs'
 import { nativeDependencyLockDigest } from '../../native-build/node-addons/native-dependency-lock-digest.mjs'
 import {
@@ -25,6 +26,24 @@ export const WINDOWS_PREBUILD_CACHE_INPUTS = [
   '.github/actions/prepare-orcad-prebuilds/action.yml',
   'native/journal-file-lock/main.c',
   'config/scripts/native-build/build-journal-file-lock.mjs',
+  'native/windows-agent-hook/Cargo.toml',
+  'native/windows-agent-hook/Cargo.lock',
+  'native/windows-agent-hook/build.rs',
+  'native/windows-agent-hook/app.manifest',
+  'native/windows-agent-hook/.cargo/config.toml',
+  'native/windows-agent-hook/src/main.rs',
+  'native/windows-agent-hook/src/agent_process.rs',
+  'native/windows-agent-hook/src/bounded_stdin.rs',
+  'native/windows-agent-hook/src/endpoint.rs',
+  'native/windows-agent-hook/src/http.rs',
+  'native/windows-agent-hook/src/spool.rs',
+  'native/windows-agent-hook/src/statusline.rs',
+  'resources/build/icon.ico',
+  'config/scripts/native-build/build-orca-agent-hook.mjs',
+  'config/scripts/native-build/windows/build-windows-agent-hook.mjs',
+  'config/scripts/native-build/windows/windows-rust-executable-build.mjs',
+  'config/scripts/native-build/windows/windows-pe-imports.mjs',
+  'src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts',
   'config/patches/node-pty@1.1.0.patch',
   'src/shared/node-runtime/node-runtime-pin.ts',
   'config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs',
@@ -159,14 +178,15 @@ export function validateWindowsPrebuildCache({
   }
   const slotDir = join(prebuildsDir, slot)
   const sources = slotSourceFiles({ platform, arch, buildDir: slotDir, nodePtyDir: sourceDir })
-  const expected = sources.map(([relative]) => relative).sort()
+  const agentHookFile = orcadAgentHookSlotFile(slot)
+  const expected = [...sources.map(([relative]) => relative), agentHookFile].sort()
   const sameFiles = (files, expectedFiles) =>
     JSON.stringify(files.sort()) === JSON.stringify(expectedFiles.sort())
   if (
     !sameFiles(Object.keys(entry.files ?? {}), expected) ||
-    !sameFiles(filesBelow(slotDir), [...expected, 'conpty/'])
+    !sameFiles(filesBelow(slotDir), [...expected, 'agent-hook/', 'conpty/'])
   ) {
-    throw new Error(`Cached ${slot} must contain exactly the current ConPTY payload`)
+    throw new Error(`Cached ${slot} must contain exactly the current ConPTY and hook payload`)
   }
   const problems = findSlotProblems(manifest, prebuildsDir, [slot])
   if (problems.length > 0) {

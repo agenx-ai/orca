@@ -31,6 +31,16 @@ function runElectronBuilderNativeRebuild(context, runner = execFileSync, runtime
       ],
       { cwd: projectDir, stdio: 'inherit' }
     )
+  } else {
+    runner(
+      process.execPath,
+      [
+        'config/scripts/native-build/build-orca-agent-hook.mjs',
+        '--arch',
+        readArchName(context?.arch)
+      ],
+      { cwd: projectDir, stdio: 'inherit' }
+    )
   }
   const args = buildNativeRebuildArgs(context, runtime)
   runner(process.execPath, args, {

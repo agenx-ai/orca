@@ -14,7 +14,8 @@ import {
 import {
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
   ORCAD_TERMINAL_HOST_FILENAME,
-  ORCAD_TERMINAL_HOST_SLOT_FILE
+  ORCAD_TERMINAL_HOST_SLOT_FILE,
+  orcadAgentHookSlotFile
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { ensurePinnedNodeExecutable } from './pinned-node-downloads.mjs'
 import { runProcessSync } from '@orca/process-host'
@@ -83,6 +84,7 @@ export async function runOrcadPrebuildSmoke({ slot, prebuildsDir }) {
       stageDir
     )
   }
+  smokeAgentHook(slot, join(prebuildsDir, slot, ...orcadAgentHookSlotFile(slot).split('/')))
   console.log(
     `[orcad-prebuilds] ${slot} loads and spawns under pinned Node ${NODE_RUNTIME_PIN.version}`
   )
@@ -97,6 +99,19 @@ function smokeTerminalHost(source, stageDir) {
   cpSync(source, staged)
   chmodSync(staged, 0o755)
   verifyPackagedRustTerminalHostBoots(stageDir, { required: true })
+}
+
+function smokeAgentHook(slot, hook) {
+  if (process.platform !== 'win32') {
+    chmodSync(hook, 0o755)
+  }
+  const result = runProcessSync({ program: hook, args: ['--version'], timeoutMs: 10_000 })
+  const stdout = String(result.stdout ?? '')
+  if (result.code !== 0 || !stdout.startsWith('orca-agent-hook ')) {
+    throw new Error(
+      `[orcad-prebuilds] ${slot} agent hook did not run (exit ${result.code}${result.timedOut ? ', timed out' : ''})`
+    )
+  }
 }
 
 // Exit 64 is its own argv refusal, so the slot's loader and libc ran it on this host.

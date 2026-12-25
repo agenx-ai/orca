@@ -58,6 +58,15 @@ runs:
            node config/scripts/orcad-distribution/prebuilds/orcad-windows-prebuild-cache.mjs --validate; then
           echo 'Using the validated Windows server prebuild'
         else
+          if ! command -v cargo >/dev/null 2>&1; then
+            if command -v rustup >/dev/null 2>&1; then
+              rustup toolchain install stable --profile minimal
+              rustup default stable
+            else
+              curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            fi
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
           if [ "$RUNNER_OS" = Windows ]; then
             rm -rf -- out/orcad-prebuilds
           fi

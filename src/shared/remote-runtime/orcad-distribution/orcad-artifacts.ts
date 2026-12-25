@@ -17,17 +17,28 @@ export const ORCAD_PROVIDER_EXEC_FILENAME = 'bin/orca-provider-exec'
 export const ORCAD_PROVIDER_EXEC_SLOT_FILE = 'provider-exec/orca-provider-exec'
 export const ORCAD_TERMINAL_HOST_FILENAME = 'bin/orca-terminal-host'
 export const ORCAD_TERMINAL_HOST_SLOT_FILE = 'terminal-host/orca-terminal-host'
+/** native/windows-agent-hook: unified cross-platform agent hook executable. */
+export const ORCAD_AGENT_HOOK_FILENAME = 'bin/orca-agent-hook'
+export const ORCAD_WINDOWS_AGENT_HOOK_FILENAME = 'bin/orca-agent-hook.exe'
+export const ORCAD_AGENT_HOOK_SLOT_FILE = 'agent-hook/orca-agent-hook'
+export const ORCAD_WINDOWS_AGENT_HOOK_SLOT_FILE = 'agent-hook/orca-agent-hook.exe'
+
+const isWindowsTarget = (target: string): boolean =>
+  target === 'win32' || target.startsWith('win32-')
+
+export const orcadAgentHookFilename = (target: string): string =>
+  isWindowsTarget(target) ? ORCAD_WINDOWS_AGENT_HOOK_FILENAME : ORCAD_AGENT_HOOK_FILENAME
+
+export const orcadAgentHookSlotFile = (target: string): string =>
+  isWindowsTarget(target) ? ORCAD_WINDOWS_AGENT_HOOK_SLOT_FILE : ORCAD_AGENT_HOOK_SLOT_FILE
 export const orcadTargetShipsTerminalHost = (target: string): boolean =>
   target.startsWith('linux-') && target.endsWith('-glibc')
 
 /** Files every install path must mark executable; SFTP and plain copies drop the mode. */
 export const isOrcadExecutableArtifact = (filename: string): boolean =>
-  /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar)$/.test(
+  /(?:^|\/)(?:orcad|rg|spawn-helper|orca-provider-exec|orca-process-query|journal-file-lock|orca-terminal-host|orca-sidecar|orca-agent-hook)$/.test(
     filename
   )
-
-const isWindowsTarget = (target: string): boolean =>
-  target === 'win32' || target.startsWith('win32-')
 
 export const orcadBunRuntimeFilename = (target: string): string =>
   isWindowsTarget(target) ? ORCAD_WINDOWS_BUN_RUNTIME_FILENAME : ORCAD_BUN_RUNTIME_FILENAME
@@ -349,11 +360,13 @@ export function orcadArtifactFilenames(
         ORCAD_WINDOWS_PROCESS_TREE_FILENAME,
         ORCAD_WINDOWS_SECURITY_FILENAME,
         ORCAD_WINDOWS_REGISTRY_FILENAME,
-        ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME
+        ORCAD_WINDOWS_CLI_LAUNCHER_FILENAME,
+        orcadAgentHookFilename(target)
       ]
     : [
         ORCAD_PROVIDER_EXEC_FILENAME,
-        ...(orcadTargetShipsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_FILENAME] : [])
+        ...(orcadTargetShipsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_FILENAME] : []),
+        orcadAgentHookFilename(target)
       ]
   return [
     ...ORCAD_ARTIFACTS.filter((artifact) => !artifact.optional).map((a) => a.filename),

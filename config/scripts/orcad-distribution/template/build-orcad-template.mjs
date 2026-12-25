@@ -12,6 +12,8 @@ import {
 } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
+  ORCAD_AGENT_HOOK_FILENAME,
+  ORCAD_AGENT_HOOK_SLOT_FILE,
   ORCAD_NODE_PTY_DIR,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
   ORCAD_PROVIDER_EXEC_FILENAME,
@@ -185,7 +187,7 @@ function stageTarget(target, packageDir) {
   return { files, browserName, browserSha256: sha256(browserDestination) }
 }
 
-// Allow partial CI --targets only; shipped templates require every target.
+// `--targets` builds a subset of the standard template targets.
 export function requestedTemplateTargets(argv = process.argv) {
   const index = argv.indexOf('--targets')
   if (index === -1) {
@@ -225,6 +227,10 @@ function stageCompatTarget(compat, basePackageDir) {
     [
       ORCAD_PROVIDER_EXEC_FILENAME,
       join(ORCAD_PREBUILDS_DIR, compat, ...ORCAD_PROVIDER_EXEC_SLOT_FILE.split('/'))
+    ],
+    [
+      ORCAD_AGENT_HOOK_FILENAME,
+      join(ORCAD_PREBUILDS_DIR, compat, ...ORCAD_AGENT_HOOK_SLOT_FILE.split('/'))
     ]
   ])
   // Why fatal: the base binary would pass every check here and fail only on a compat host.

@@ -15,6 +15,7 @@ if (process.platform === 'win32') {
 if (process.platform === 'linux') {
   runNodeScript('config/scripts/native-build/linux/build-wayland-clipboard.mjs')
   runNodeScript('config/scripts/native-build/build-worktree-cow-clone.mjs')
+  runNodeScript('config/scripts/native-build/build-orca-agent-hook.mjs')
   process.exit(0)
 }
 
@@ -22,6 +23,8 @@ if (process.platform !== 'darwin') {
   console.log(`[native-build] no macOS native computer build required on ${process.platform}`)
   process.exit(0)
 }
+
+runNodeScript('config/scripts/native-build/build-orca-agent-hook.mjs')
 
 if (process.env.ORCA_REUSE_MACOS_NATIVE_HELPERS === '1') {
   const repoRoot = path.resolve(import.meta.dirname, '../../../..')

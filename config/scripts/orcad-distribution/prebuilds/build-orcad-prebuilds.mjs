@@ -19,8 +19,10 @@ import process from 'node:process'
 import { NODE_RUNTIME_PIN } from '../../../../src/shared/node-runtime/node-runtime-pin.ts'
 import {
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
-  ORCAD_TERMINAL_HOST_SLOT_FILE
+  ORCAD_TERMINAL_HOST_SLOT_FILE,
+  orcadAgentHookSlotFile
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
+import { buildOrcaAgentHook } from '../../native-build/build-orca-agent-hook.mjs'
 import { buildOrcaTerminalHost } from '../../native-build/build-orca-terminal-host.mjs'
 import { buildProviderExec } from '../../native-build/posix/build-provider-exec.mjs'
 import {
@@ -30,6 +32,7 @@ import {
   findSlotProblems,
   highestGlibcNeed,
   isCompatSlot,
+  LINUX_PROVIDER_EXEC_MODE,
   mergeManifest,
   readManifest,
   sha256Of,
@@ -286,6 +289,23 @@ async function build() {
         ]
       ]
     : []
+  const agentHook = [
+    [
+      orcadAgentHookSlotFile(slot),
+      buildOrcaAgentHook(
+        join(
+          ROOT,
+          'native',
+          'windows-agent-hook',
+          '.build',
+          slot,
+          process.platform === 'win32' ? 'orca-agent-hook.exe' : 'orca-agent-hook'
+        ),
+        process.arch,
+        { glibcFloor: isCompatSlot(slot) ? 'compat' : 'server' }
+      )
+    ]
+  ]
 
   buildJournalFileLock(
     join(buildDir, process.platform === 'win32' ? 'journal-file-lock.exe' : 'journal-file-lock')
@@ -301,7 +321,8 @@ async function build() {
     }),
     ...compatAddons,
     ...providerExec,
-    ...terminalHost
+    ...terminalHost,
+    ...agentHook
   ]) {
     if (!existsSync(source)) {
       throw new Error(`[orcad-prebuilds] ${slot} needs ${relative}, but ${source} is missing`)
@@ -335,6 +356,7 @@ async function build() {
       libc,
       glibc,
       napi: SLOT_NAPI_VERSION,
+      ...(process.platform === 'linux' ? { providerExecMode: LINUX_PROVIDER_EXEC_MODE } : {}),
       files
     }
   })

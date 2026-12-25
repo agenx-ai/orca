@@ -185,7 +185,7 @@ export function parseGlibcFloorArg(argv = process.argv.slice(2)) {
 }
 
 export function rustBinaryFingerprint(
-  { crateName, wrapperScript },
+  { crateName, crateDir = crateName, binName = crateName, wrapperScript, buildEnv },
   root,
   platform,
   arch,
@@ -195,18 +195,24 @@ export function rustBinaryFingerprint(
   const deployTag = platform === 'darwin' ? `:macos=${MACOS_DEPLOYMENT_TARGET}` : ''
   const floorTag = platform === 'linux' ? `:glibc-floor=${glibcFloor}` : ''
   const rustflagsTag = cargoRustflagsTag(targetTriple, platform, arch)
+  const extraEnvEntries = buildEnv
+    ? Object.entries(buildEnv(root)).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    : []
+  const extraEnvTag = extraEnvEntries.length
+    ? `:env=${extraEnvEntries.map(([k, v]) => `${k}=${v}`).join(',')}`
+    : ''
   const hash = createHash('sha256').update(
-    `${platform}:${arch}:${targetTriple}${deployTag}${floorTag}${rustflagsTag}`
+    `${platform}:${arch}:${targetTriple}:${crateDir}:${binName}${deployTag}${floorTag}${rustflagsTag}${extraEnvTag}`
   )
   const staticFiles = [
-    `native/${crateName}/Cargo.toml`,
-    `native/${crateName}/Cargo.lock`,
-    `native/${crateName}/.cargo/config.toml`,
+    `native/${crateDir}/Cargo.toml`,
+    `native/${crateDir}/Cargo.lock`,
+    `native/${crateDir}/.cargo/config.toml`,
     wrapperScript,
     ...SHARED_FINGERPRINT_FILES
   ]
-  const rustSources = collectRustSourceFiles(join(root, 'native', crateName, 'src')).map(
-    (rel) => `native/${crateName}/src/${rel}`
+  const rustSources = collectRustSourceFiles(join(root, 'native', crateDir, 'src')).map(
+    (rel) => `native/${crateDir}/src/${rel}`
   )
   for (const file of [...staticFiles, ...rustSources]) {
     hash
@@ -237,11 +243,11 @@ export function buildRustBinary(
   arch = process.arch,
   { platform = process.platform, optional = false, glibcFloor = 'desktop' } = {}
 ) {
-  const { crateName, fallbackLabel } = spec
+  const { crateName, crateDir = crateName, binName = crateName, fallbackLabel } = spec
   const validatedFloorProfile = resolveGlibcFloorProfile(glibcFloor)
   const glibcFloorProfile = platform === 'linux' ? validatedFloorProfile : undefined
   const root = resolve(import.meta.dirname, '../../..')
-  const crateRoot = join(root, 'native', crateName)
+  const crateRoot = join(root, 'native', crateDir)
   mkdirSync(dirname(output), { recursive: true })
 
   const stamp = `${output}.sha256`
@@ -355,6 +361,7 @@ export function buildRustBinary(
   const useStaticCrt = Boolean(muslTarget || (isHostMuslFallback && buildTarget))
   const env = {
     ...process.env,
+    ...(spec.buildEnv ? spec.buildEnv(root) : {}),
     ...(platform === 'darwin' ? { MACOSX_DEPLOYMENT_TARGET: MACOS_DEPLOYMENT_TARGET } : {}),
     ...(useStaticCrt ? appendStaticCrtEnv(process.env) : {})
   }
@@ -378,8 +385,8 @@ export function buildRustBinary(
     throw new Error(`${crateName} cargo build failed with status ${res.status ?? 1}`)
   }
 
-  const binName = platform === 'win32' ? `${crateName}.exe` : crateName
-  const builtPath = join(targetDir, ...(buildTarget ? [buildTarget] : []), 'release', binName)
+  const builtBinName = platform === 'win32' ? `${binName}.exe` : binName
+  const builtPath = join(targetDir, ...(buildTarget ? [buildTarget] : []), 'release', builtBinName)
   verifyBuiltRustBinary(crateName, builtPath, platform, arch)
 
   rmSync(stamp, { force: true })
