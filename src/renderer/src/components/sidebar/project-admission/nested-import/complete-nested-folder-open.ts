@@ -15,6 +15,7 @@ export async function completeNestedFolderOpen(args: {
   selectedCount: number
   getRuntimeKind: Parameters<typeof trackNestedFolderOpen>[0]['getRuntimeKind']
   owner: CapturedRuntimeOwner
+  projectGroupId?: string
   /** User-entered project name; falls back to the host's basename naming when absent. */
   displayName?: string
   closeModal: () => void
@@ -38,6 +39,7 @@ export async function completeNestedFolderOpen(args: {
     }
     const repo = await state.addNonGitFolder(args.scan.selectedPath, {
       runtimeEnvironmentId: args.owner ?? null,
+      ...(args.projectGroupId ? { projectGroupId: args.projectGroupId } : {}),
       ...(args.displayName ? { displayName: args.displayName } : {})
     })
     if (args.generation !== args.currentGeneration()) {

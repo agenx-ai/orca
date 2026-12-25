@@ -143,6 +143,7 @@ export function registerProjectWorkspaceHandlers(
         selectedPaths?: string[]
         expectedStatus?: string
         stageAllIfIndexEmpty?: boolean
+        amend?: boolean
       }
     ): Promise<{ commitHash: string; committedStagedOnly: boolean }> => {
       return commitCompanionMember({ store, ...args })

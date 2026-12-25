@@ -3,7 +3,9 @@ import { createWebRuntimeSessionTerminal } from '../../hosted-terminals/creation
 import type { WebRuntimeTerminalCreateOutcome } from '../../hosted-terminals/creation/terminal-create-contracts'
 import {
   beginWebRuntimeInitialTerminalBootstrap,
+  claimWebRuntimeInitialTerminalCwd,
   endWebRuntimeInitialTerminalBootstrap,
+  finishWebRuntimeInitialTerminalCwd,
   markWebRuntimeInitialTerminalBootstrapAwaitingMirror
 } from './web-runtime-initial-terminal-bootstrap'
 
@@ -15,13 +17,30 @@ export async function dispatchWebRuntimeInitialTerminalBootstrap(
   if (!beginWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)) {
     return false
   }
+  const cwdClaim = claimWebRuntimeInitialTerminalCwd(environmentId, worktreeId)
+  if (!cwdClaim) {
+    endWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)
+    return false
+  }
   let outcome: WebRuntimeTerminalCreateOutcome
   try {
-    outcome = await createWebRuntimeSessionTerminal({ worktreeId, environmentId, activate: true })
+    outcome = await createWebRuntimeSessionTerminal({
+      worktreeId,
+      environmentId,
+      cwd: cwdClaim.cwd,
+      activate: true
+    })
   } catch (error) {
+    finishWebRuntimeInitialTerminalCwd(environmentId, worktreeId, cwdClaim, false)
     endWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)
     throw error
   }
+  finishWebRuntimeInitialTerminalCwd(
+    environmentId,
+    worktreeId,
+    cwdClaim,
+    outcome.status === 'created'
+  )
   // RPC/network failures return failed rather than throw; release both shared and caller-local guards.
   if (outcome.status === 'failed') {
     endWebRuntimeInitialTerminalBootstrap(environmentId, worktreeId)

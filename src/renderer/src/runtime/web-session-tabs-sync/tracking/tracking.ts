@@ -17,6 +17,7 @@ import {
 } from './publisher-identity-fences'
 import { hostSnapshotAffirmsWorktreeContents } from '../../../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import { precedesWebSessionTabsRemoval } from './session-tabs-receipts'
+import { clearWebRuntimeInitialTerminalCwd } from '../initial-terminal/web-runtime-initial-terminal-bootstrap'
 
 export {
   precedesWebSessionTabsRemoval,
@@ -176,4 +177,7 @@ export function rememberHostTerminalTabCount(
   }
   const terminalCount = snapshot.tabs.filter((tab) => tab.type === 'terminal').length
   lastHostTerminalTabCountByWorktree.set(key, terminalCount)
+  if (terminalCount > 0) {
+    clearWebRuntimeInitialTerminalCwd(environmentId, snapshot.worktree)
+  }
 }

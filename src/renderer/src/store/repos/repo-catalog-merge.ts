@@ -40,6 +40,23 @@ export type FetchedRepoCatalog = DeferredCatalogIcons & {
   sourceOwner?: AppState['githubSourceCollections']
 }
 
+async function fetchRepoListing(
+  target: RuntimeClientTarget,
+  params?: { deferInlineIcons: true }
+): Promise<{ repos: Repo[] } & DeferredCatalogIcons> {
+  return target.kind === 'local'
+    ? { repos: await window.api.repos.list() }
+    : callRuntimeRpc<{ repos: Repo[] } & DeferredCatalogIcons>(target, 'repo.list', params, {
+        ...CATALOG_READ_TIMEOUTS,
+        reuseRecentCompatibilityFailure: true
+      })
+}
+
+export async function fetchRepoRowsForTarget(target: RuntimeClientTarget): Promise<Repo[]> {
+  const { repos } = await fetchRepoListing(target)
+  return repos.map((row) => adoptFromEndpoint(target, { kind: 'repo', row }))
+}
+
 export async function fetchRepoCatalogForTarget(
   target: RuntimeClientTarget,
   reposAtRequest: readonly Repo[],
@@ -49,11 +66,8 @@ export async function fetchRepoCatalogForTarget(
   const sourceWrites = sourceOwner?.catalogSnapshot()
   const repoList =
     target.kind === 'local'
-      ? { repos: await window.api.repos.list(), deferredIcons: undefined }
-      : callRuntimeRpc<{ repos: Repo[] } & DeferredCatalogIcons>(target, 'repo.list', params, {
-          ...CATALOG_READ_TIMEOUTS,
-          reuseRecentCompatibilityFailure: true
-        })
+      ? await fetchRepoListing(target, params)
+      : fetchRepoListing(target, params)
   const [listing, projects] = await Promise.all([
     repoList,
     fetchProjectHostSetupCompatibility(target, params)

@@ -2,7 +2,13 @@ import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/laun
 import { useAppStore } from '@/store/index'
 import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { createWebRuntimeSessionTerminal } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
+import type { WebRuntimeTerminalCreateOutcome } from '@/runtime/hosted-terminals/creation/terminal-create-contracts'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
+import {
+  claimWebRuntimeInitialTerminalCwd,
+  finishWebRuntimeInitialTerminalCwd,
+  type WebRuntimeInitialTerminalCwdClaim
+} from '@/runtime/web-session-tabs-sync/initial-terminal/web-runtime-initial-terminal-bootstrap'
 import { isWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { getLastKnownHostTerminalTabCount } from '@/runtime/web-session-tabs-sync/tracking/tracking-lifecycle'
 import {
@@ -115,44 +121,66 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
   }
 
   const startup = opts?.startup
+  let cwdClaim: WebRuntimeInitialTerminalCwdClaim | undefined
+  if (!startup && !launchAgent && tabs.length === 0) {
+    const claim = claimWebRuntimeInitialTerminalCwd(runtimeEnvironmentId, worktreeId)
+    if (!claim) {
+      endWebRuntimeWakeTerminalRespawn(worktreeId)
+      return false
+    }
+    cwdClaim = claim
+  }
+
   // Why: sleep keeps tab rows but terminal.stop clears host PTYs, while a failed create receipt leaves a selected agent with no host surface.
-  const creation =
-    startup?.freshAgentLaunch && launchAgent
-      ? launchAgentInWebHostTab({
-          ...startup.freshAgentLaunch,
-          submitFollowup: true,
-          agent: launchAgent,
-          environmentId: runtimeEnvironmentId,
-          worktreeId,
-          activate: opts?.activate !== false,
-          selectWorktree: false
-        }).then((result) => result.outcome)
-      : createWebRuntimeSessionTerminal(
-          {
-            worktreeId,
+  let creation: Promise<WebRuntimeTerminalCreateOutcome>
+  try {
+    creation =
+      startup?.freshAgentLaunch && launchAgent
+        ? launchAgentInWebHostTab({
+            ...startup.freshAgentLaunch,
+            submitFollowup: true,
+            agent: launchAgent,
             environmentId: runtimeEnvironmentId,
-            ...(startup
-              ? {
-                  command: startup.command,
-                  ...(startup.env ? { env: startup.env } : {}),
-                  ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
-                  ...(startup.launchToken ? { launchToken: startup.launchToken } : {}),
-                  ...(launchAgent ? { launchAgent, preparedAgentCommand: true } : {}),
-                  ...(startup.startupCommandDelivery
-                    ? { startupCommandDelivery: startup.startupCommandDelivery }
-                    : {})
-                }
-              : launchAgent
-                ? { agent: launchAgent }
-                : {}),
+            worktreeId,
             activate: opts?.activate !== false,
             selectWorktree: false
-          },
-          // This flow toasts every failure itself, including a disconnected host.
-          { notifyFailure: false }
-        )
+          }).then((result) => result.outcome)
+        : createWebRuntimeSessionTerminal(
+            {
+              worktreeId,
+              environmentId: runtimeEnvironmentId,
+              ...(cwdClaim?.cwd ? { cwd: cwdClaim.cwd } : {}),
+              ...(startup
+                ? {
+                    command: startup.command,
+                    ...(startup.env ? { env: startup.env } : {}),
+                    ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),
+                    ...(startup.launchToken ? { launchToken: startup.launchToken } : {}),
+                    ...(launchAgent ? { launchAgent, preparedAgentCommand: true } : {}),
+                    ...(startup.startupCommandDelivery
+                      ? { startupCommandDelivery: startup.startupCommandDelivery }
+                      : {})
+                  }
+                : launchAgent
+                  ? { agent: launchAgent }
+                  : {}),
+              activate: opts?.activate !== false,
+              selectWorktree: false
+            },
+            // This flow toasts every failure itself, including a disconnected host.
+            { notifyFailure: false }
+          )
+  } catch (error) {
+    if (cwdClaim) {
+      finishWebRuntimeInitialTerminalCwd(runtimeEnvironmentId, worktreeId, cwdClaim, false)
+    }
+    endWebRuntimeWakeTerminalRespawn(worktreeId)
+    throw error
+  }
+  let created = false
   void creation
     .then((outcome) => {
+      created = outcome.status === 'created'
       if (outcome.status === 'failed' && !startup?.freshAgentLaunch) {
         toast.error(outcome.message, {
           id: `web-runtime-worktree-terminal:${runtimeEnvironmentId}:${worktreeId}`
@@ -160,6 +188,9 @@ export function ensureWebRuntimeWorktreeTerminalAfterWake(
       }
     })
     .finally(() => {
+      if (cwdClaim) {
+        finishWebRuntimeInitialTerminalCwd(runtimeEnvironmentId, worktreeId, cwdClaim, created)
+      }
       endWebRuntimeWakeTerminalRespawn(worktreeId)
     })
   return true

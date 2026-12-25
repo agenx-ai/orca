@@ -1,7 +1,92 @@
+import {
+  onRuntimeEnvironmentRevisionsChanged,
+  onRuntimeEnvironmentsRetired
+} from '../../rpc/environment-revisions/runtime-environment-revision'
+
 /** Share bootstrap latches across subscription closures to prevent duplicate creates on workspace switches (STA-6173). Key by environment AND worktree: repoId::path collides across hosts, and teardown must not release sibling claims (STA-4343). creating blocks all closures; success without a mirrored row enters awaiting-mirror. The next accepted frame releases only awaiting-mirror so missing publication cannot suppress retries until teardown. */
 type InitialTerminalBootstrapPhase = 'creating' | 'awaiting-mirror'
 
 const phaseByWorktreeByEnvironment = new Map<string, Map<string, InitialTerminalBootstrapPhase>>()
+
+// A temporarily absent tab subscription does not retire its pairing or its first launch.
+type InitialCwd = { cwd: string; creating: boolean }
+const initialCwds = new Map<string, Map<string, InitialCwd>>()
+
+export type WebRuntimeInitialTerminalCwdClaim = {
+  readonly cwd: string | undefined
+}
+
+const claimedInitialCwds = new WeakMap<WebRuntimeInitialTerminalCwdClaim, InitialCwd>()
+
+function forgetInitialCwds(environmentIds: readonly string[]): void {
+  for (const environmentId of environmentIds) {
+    initialCwds.delete(environmentId)
+  }
+}
+
+onRuntimeEnvironmentsRetired(forgetInitialCwds)
+onRuntimeEnvironmentRevisionsChanged(forgetInitialCwds)
+
+export function setWebRuntimeInitialTerminalCwd(
+  environmentId: string | null,
+  worktreeId: string,
+  cwd: string | undefined
+): void {
+  if (!environmentId || !cwd) {
+    return
+  }
+  const entries = initialCwds.get(environmentId) ?? new Map<string, InitialCwd>()
+  const pending = entries.get(worktreeId)
+  if (pending) {
+    pending.cwd = cwd
+  } else {
+    entries.set(worktreeId, { cwd, creating: false })
+  }
+  initialCwds.set(environmentId, entries)
+}
+
+export function clearWebRuntimeInitialTerminalCwd(environmentId: string, worktreeId: string): void {
+  const entries = initialCwds.get(environmentId)
+  entries?.delete(worktreeId)
+  if (entries?.size === 0) {
+    initialCwds.delete(environmentId)
+  }
+}
+
+export function claimWebRuntimeInitialTerminalCwd(
+  environmentId: string,
+  worktreeId: string
+): WebRuntimeInitialTerminalCwdClaim | null {
+  const pending = initialCwds.get(environmentId)?.get(worktreeId)
+  if (!pending) {
+    return { cwd: undefined }
+  }
+  // Both automatic entry points may run before either can see the new terminal.
+  if (pending.creating) {
+    return null
+  }
+  pending.creating = true
+  const claim: WebRuntimeInitialTerminalCwdClaim = { cwd: pending.cwd }
+  claimedInitialCwds.set(claim, pending)
+  return claim
+}
+
+export function finishWebRuntimeInitialTerminalCwd(
+  environmentId: string,
+  worktreeId: string,
+  claim: WebRuntimeInitialTerminalCwdClaim,
+  created: boolean
+): void {
+  const pending = claimedInitialCwds.get(claim)
+  if (!pending) {
+    return
+  }
+  claimedInitialCwds.delete(claim)
+  if (created && initialCwds.get(environmentId)?.get(worktreeId) === pending) {
+    clearWebRuntimeInitialTerminalCwd(environmentId, worktreeId)
+  }
+  pending.creating = false
+}
 
 export function isWebRuntimeInitialTerminalBootstrapInFlight(
   environmentId: string,
@@ -69,6 +154,7 @@ export function clearWebRuntimeInitialTerminalBootstrapsForEnvironment(
 
 export function clearAllWebRuntimeInitialTerminalBootstraps(): void {
   phaseByWorktreeByEnvironment.clear()
+  initialCwds.clear()
 }
 
 export function resetWebRuntimeInitialTerminalBootstrapForTests(): void {

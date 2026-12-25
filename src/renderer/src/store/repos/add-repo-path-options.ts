@@ -2,6 +2,7 @@ import type { WslHostWindowsDriveRefusal } from '../../../../shared/remote-runti
 
 export type AddRepoPathOptions = {
   runtimeEnvironmentId?: string | null
+  projectGroupId?: string
   /** Overrides the host's basename naming for the new project. */
   displayName?: string
   /** The Add Project dialog shows a WSL host's Windows drive refusal inline; toasts above a modal cannot take clicks. */
