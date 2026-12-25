@@ -31,9 +31,20 @@ export function parseCliVersion(output: string | null | undefined): string | nul
   return version && isValidAppVersion(version) ? version : null
 }
 
+/** Fork stable releases use a `folder.<N>` prerelease suffix on the upstream version. */
+export function isForkFolderReleaseVersion(value: string): boolean {
+  const parsed = parseVersion(value)
+  return (
+    parsed !== null &&
+    parsed.prerelease.length === 2 &&
+    parsed.prerelease[0] === 'folder' &&
+    /^\d+$/.test(parsed.prerelease[1])
+  )
+}
+
 export function isPrereleaseAppVersion(value: string): boolean {
   const parsed = parseVersion(value)
-  return parsed !== null && parsed.prerelease.length > 0
+  return parsed !== null && parsed.prerelease.length > 0 && !isForkFolderReleaseVersion(value)
 }
 
 export function isPerfPrereleaseAppVersion(value: string): boolean {
