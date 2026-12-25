@@ -96,6 +96,8 @@ describe('native hook executable publishing', () => {
       writeFileSync(bundled.path, source)
       // A non-empty directory makes the final rename fail even for root.
       mkdirSync(join(destination, 'blocker'), { recursive: true })
+      // Windows would move the destination aside, so that path has to be blocked too.
+      mkdirSync(join(`${destination}.old`, 'blocker'), { recursive: true })
     }
 
     for (const createMissing of [true, false]) {

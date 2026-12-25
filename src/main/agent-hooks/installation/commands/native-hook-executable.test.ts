@@ -51,10 +51,10 @@ describe('native hook executable resolution', () => {
 
   it('resolves the installed runtime path with an optional directory and platform', () => {
     expect(getInstalledNativeHookExecutablePath('/tmp/hooks', 'linux')).toBe(
-      '/tmp/hooks/orca-agent-hook'
+      join('/tmp/hooks', 'orca-agent-hook')
     )
     expect(getInstalledNativeHookExecutablePath('/tmp/hooks', 'win32')).toBe(
-      '/tmp/hooks/orca-agent-hook.exe'
+      join('/tmp/hooks', 'orca-agent-hook.exe')
     )
   })
 

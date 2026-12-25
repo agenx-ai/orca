@@ -70,8 +70,11 @@ import { readHookTrustEntries } from '../../trust/toml/config-toml-trust'
 const systemHome = (): string => join(home.dir, '.codex')
 const managedHome = (): string => join(home.dir, 'userData', 'codex-runtime-home', 'home')
 const agentHooksDir = (): string => join(home.dir, '.orca', 'agent-hooks')
-const binaryPath = (): string => join(agentHooksDir(), 'orca-agent-hook')
-const nativeCommand = (): string => buildNativeCodexHookCommand(getManagedScriptPath(), 'linux')
+const onWindows = process.platform === 'win32'
+const binaryName = onWindows ? 'orca-agent-hook.exe' : 'orca-agent-hook'
+const scriptName = onWindows ? 'codex-hook.cmd' : 'codex-hook.sh'
+const binaryPath = (): string => join(agentHooksDir(), binaryName)
+const nativeCommand = (): string => buildNativeCodexHookCommand(getManagedScriptPath())
 
 function writeJson(path: string, value: unknown): void {
   mkdirSync(dirname(path), { recursive: true })
@@ -111,7 +114,7 @@ function sourceBinary(): string {
 }
 
 function legacyConfig(): Record<string, unknown> {
-  const legacy = buildLegacyCodexHookCommand(getManagedScriptPath(), 'linux')
+  const legacy = buildLegacyCodexHookCommand(getManagedScriptPath())
   return {
     hooks: {
       Stop: [
@@ -186,7 +189,7 @@ describe('Codex native agent-hook migration', () => {
     writeFileSync(join(agentHooksDir(), 'codex-hook.sh'), 'legacy')
     writeFileSync(join(agentHooksDir(), 'codex-hook.cmd'), 'legacy')
     mkdirSync(join(systemHome(), '.orca', 'agent-hooks'), { recursive: true })
-    writeFileSync(join(systemHome(), '.orca', 'agent-hooks', 'codex-hook.sh'), 'legacy')
+    writeFileSync(join(systemHome(), '.orca', 'agent-hooks', scriptName), 'legacy')
     writeFileSync(join(systemHome(), 'config.toml'), 'model = "gpt-5"\n')
     const source = sourceBinary()
     bundled.path = source
@@ -200,9 +203,9 @@ describe('Codex native agent-hook migration', () => {
     const stopHooks = (config!.hooks?.Stop ?? []).flatMap((definition) => definition.hooks ?? [])
     expect(stopHooks.some((hook) => hook.command === nativeCommand())).toBe(true)
     expect(stopHooks.some((hook) => hook.command === '/usr/local/bin/user-stop.sh')).toBe(true)
-    expect(stopHooks.some((hook) => hook.command?.includes('codex-hook.sh'))).toBe(false)
+    expect(stopHooks.some((hook) => hook.command?.includes(scriptName))).toBe(false)
     expect(existsSync(binaryPath())).toBe(true)
-    expect(existsSync(join(systemHome(), '.orca', 'agent-hooks', 'orca-agent-hook'))).toBe(true)
+    expect(existsSync(join(systemHome(), '.orca', 'agent-hooks', binaryName))).toBe(true)
     expect(readHookTrustEntries(join(systemHome(), 'config.toml')).size).toBeGreaterThan(0)
     expect(readFileSync(join(systemHome(), 'config.toml'), 'utf8')).toContain('model = "gpt-5"')
 
@@ -221,7 +224,7 @@ describe('Codex native agent-hook migration', () => {
     writeJson(join(systemHome(), 'hooks.json'), legacyConfig())
     writeJson(join(managedHome(), 'hooks.json'), legacyConfig())
     seedGlobalScripts()
-    const homeScript = join(managedHome(), '.orca', 'agent-hooks', 'codex-hook.sh')
+    const homeScript = join(managedHome(), '.orca', 'agent-hooks', scriptName)
     mkdirSync(dirname(homeScript), { recursive: true })
     writeFileSync(homeScript, 'legacy')
     bundled.path = sourceBinary()
@@ -247,7 +250,7 @@ describe('Codex native agent-hook migration', () => {
 
   it('leaves the home legacy script alone when install itself converts the config', () => {
     writeJson(join(managedHome(), 'hooks.json'), legacyConfig())
-    const homeScript = join(managedHome(), '.orca', 'agent-hooks', 'codex-hook.sh')
+    const homeScript = join(managedHome(), '.orca', 'agent-hooks', scriptName)
     mkdirSync(dirname(homeScript), { recursive: true })
     writeFileSync(homeScript, 'legacy')
     bundled.path = sourceBinary()
@@ -340,9 +343,11 @@ describe('Codex native agent-hook migration', () => {
 
     expect(writeCodexHookInstallEffects(managedHome(), hashes).kind).toBe('written')
 
-    const legacy = buildLegacyCodexHookCommand(getManagedScriptPath(), 'linux')
+    const legacy = buildLegacyCodexHookCommand(getManagedScriptPath())
     expect(codexCommands(managedHome())).toEqual(CODEX_EVENTS.map(() => legacy))
-    expect(readFileSync(getManagedScriptPath(), 'utf8')).toMatch(/^#!\/bin\/sh/)
+    expect(readFileSync(getManagedScriptPath(), 'utf8')).toMatch(
+      onWindows ? /^@echo off\r\n/ : /^#!\/bin\/sh/
+    )
     const trusted = [...readHookTrustEntries(join(managedHome(), 'config.toml')).values()].map(
       (entry) => entry.trustedHash
     )
@@ -362,7 +367,7 @@ describe('Codex native agent-hook migration', () => {
       convertOlderForms: true
     })
 
-    const legacy = buildLegacyCodexHookCommand(getManagedScriptPath(), 'linux')
+    const legacy = buildLegacyCodexHookCommand(getManagedScriptPath())
     expect(codexCommands(systemHome())).toEqual(CODEX_EVENTS.map(() => legacy))
     expect(existsSync(getManagedScriptPath())).toBe(true)
   })
@@ -387,9 +392,7 @@ describe('Codex native agent-hook migration', () => {
     // Off also takes a legacy entry an older Orca left behind.
     const mixed = readHooksJson(join(managedHome(), 'hooks.json'))
     mixed!.hooks!.Stop.push({
-      hooks: [
-        buildCodexManagedHook(buildLegacyCodexHookCommand(getManagedScriptPath(), 'linux'), 'Stop')
-      ]
+      hooks: [buildCodexManagedHook(buildLegacyCodexHookCommand(getManagedScriptPath()), 'Stop')]
     })
     writeJson(join(managedHome(), 'hooks.json'), mixed)
 
@@ -424,7 +427,7 @@ describe('Codex native agent-hook migration', () => {
     const configPath = join(managedHome(), 'hooks.json')
     writeJson(configPath, legacyConfig())
     mkdirSync(join(managedHome(), '.orca', 'agent-hooks'), { recursive: true })
-    writeFileSync(join(managedHome(), '.orca', 'agent-hooks', 'codex-hook.sh'), 'legacy')
+    writeFileSync(join(managedHome(), '.orca', 'agent-hooks', scriptName), 'legacy')
     const source = sourceBinary()
     bundled.path = source
     vi.stubEnv('ORCA_AGENT_HOOK_BIN', source)
@@ -436,7 +439,7 @@ describe('Codex native agent-hook migration', () => {
     const stopHooks = (config!.hooks?.Stop ?? []).flatMap((definition) => definition.hooks ?? [])
     expect(stopHooks.some((hook) => hook.command === nativeCommand())).toBe(true)
     expect(stopHooks.some((hook) => hook.command === '/usr/local/bin/user-stop.sh')).toBe(true)
-    expect(existsSync(join(managedHome(), '.orca', 'agent-hooks', 'orca-agent-hook'))).toBe(true)
+    expect(existsSync(join(managedHome(), '.orca', 'agent-hooks', binaryName))).toBe(true)
     expect(service.getStatus(managedHome()).state).toBe('installed')
   })
 

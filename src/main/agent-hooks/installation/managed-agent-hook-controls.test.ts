@@ -326,14 +326,17 @@ describe('managed hook selection', () => {
 
   it('runs Codex hooks through the script while the binary cannot be written', async () => {
     mkdirSync(join(testHome, '.codex'))
-    createFakeBin(join(testHome, 'bin'), 'codex')
+    const codexPath = createFakeBin(join(testHome, 'bin'), 'codex')
     await startAccount(null, () => allSelected)
+    vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(codexPath)
     bundleHookBinary()
     const hooksJson = join(testHome, '.codex', 'hooks.json')
     const binary = join(testHome, '.orca', 'agent-hooks', nativeBinaryName)
     rmSync(getManagedScriptPath(), { force: true })
     // A non-empty directory in the binary's place fails for root too.
     mkdirSync(join(binary, 'blocked'), { recursive: true })
+    // Windows would move the binary aside, so that path has to be blocked too.
+    mkdirSync(join(`${binary}.old`, 'blocked'), { recursive: true })
     expect((await codexHookService.reconcileHooks()).state).toBe('installed')
     expect(readFileSync(hooksJson, 'utf8')).not.toMatch(nativeCommand)
     expect(existsSync(getManagedScriptPath())).toBe(true)
@@ -346,8 +349,9 @@ describe('managed hook selection', () => {
 
   it('reports a Codex script that could not be written while its entries are installed', async () => {
     mkdirSync(join(testHome, '.codex'))
-    createFakeBin(join(testHome, 'bin'), 'codex')
+    const codexPath = createFakeBin(join(testHome, 'bin'), 'codex')
     await startAccount(null, () => allSelected)
+    vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(codexPath)
     expect((await codexHookService.reconcileHooks()).state).toBe('installed')
     const scriptDir = dirname(getManagedScriptPath())
     rmSync(scriptDir, { recursive: true })

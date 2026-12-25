@@ -30,6 +30,9 @@ beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'orca-git-history-filters-'))
   await git('init', '-q')
   await git('symbolic-ref', 'HEAD', 'refs/heads/main')
+  // git merge needs a committer identity even with --no-commit.
+  await git('config', 'user.name', 'Test')
+  await git('config', 'user.email', 'test@example.test')
   await git('config', 'commit.gpgsign', 'false')
   await git('config', 'core.hooksPath', '')
   await writeFile(join(directory, 'old.txt'), 'one\ntwo\nthree\nfour\n')

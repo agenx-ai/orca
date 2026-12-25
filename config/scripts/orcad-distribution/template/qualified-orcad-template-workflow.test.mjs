@@ -479,28 +479,32 @@ describe('qualified-orcad-template.yml & node-server-tests.yml skip_darwin_arm64
     )
   })
 
-  it('isolates 7-target and full-target cache keys in the real cache identity, restore, and save steps', () => {
-    const nodeFullKey = runIdentityCacheKeyStep({ skipDarwinArm64: false, standaloneBun: false })
-    const nodeSevenKey = runIdentityCacheKeyStep({ skipDarwinArm64: true, standaloneBun: false })
-    const bunFullKey = runIdentityCacheKeyStep({ skipDarwinArm64: false, standaloneBun: true })
-    const bunSevenKey = runIdentityCacheKeyStep({ skipDarwinArm64: true, standaloneBun: true })
+  // The identity step is a bash script that only runs on the workflow's Linux runner.
+  it.skipIf(process.platform === 'win32')(
+    'isolates 7-target and full-target cache keys in the real cache identity, restore, and save steps',
+    () => {
+      const nodeFullKey = runIdentityCacheKeyStep({ skipDarwinArm64: false, standaloneBun: false })
+      const nodeSevenKey = runIdentityCacheKeyStep({ skipDarwinArm64: true, standaloneBun: false })
+      const bunFullKey = runIdentityCacheKeyStep({ skipDarwinArm64: false, standaloneBun: true })
+      const bunSevenKey = runIdentityCacheKeyStep({ skipDarwinArm64: true, standaloneBun: true })
 
-    expect(nodeSevenKey).not.toBe(nodeFullKey)
-    expect(nodeFullKey).toContain('-node-github-hosted-111111')
-    expect(nodeFullKey).not.toContain('no-darwin-arm64')
-    expect(nodeSevenKey).toContain('-node-github-hosted-no-darwin-arm64-111111')
+      expect(nodeSevenKey).not.toBe(nodeFullKey)
+      expect(nodeFullKey).toContain('-node-github-hosted-111111')
+      expect(nodeFullKey).not.toContain('no-darwin-arm64')
+      expect(nodeSevenKey).toContain('-node-github-hosted-no-darwin-arm64-111111')
 
-    expect(bunSevenKey).not.toBe(bunFullKey)
-    expect(bunFullKey).toContain('-bun-github-hosted-111111')
-    expect(bunSevenKey).toContain('-bun-github-hosted-no-darwin-arm64-111111')
-    expect(new Set([nodeFullKey, nodeSevenKey, bunFullKey, bunSevenKey]).size).toBe(4)
+      expect(bunSevenKey).not.toBe(bunFullKey)
+      expect(bunFullKey).toContain('-bun-github-hosted-111111')
+      expect(bunSevenKey).toContain('-bun-github-hosted-no-darwin-arm64-111111')
+      expect(new Set([nodeFullKey, nodeSevenKey, bunFullKey, bunSevenKey]).size).toBe(4)
 
-    const restoreStep = findStep(QUALIFIED_WORKFLOW, 'cache', (step) => step.id === 'restore')
-    const saveStep = findStep(QUALIFIED_WORKFLOW, 'save', (step) =>
-      String(step.uses ?? '').startsWith('actions/cache/save')
-    )
-    expect(restoreStep.with.key).toBe('${{ steps.identity.outputs.key }}')
-    expect(QUALIFIED_WORKFLOW.jobs.cache.outputs.key).toBe('${{ steps.identity.outputs.key }}')
-    expect(saveStep.with.key).toBe('${{ needs.cache.outputs.key }}')
-  })
+      const restoreStep = findStep(QUALIFIED_WORKFLOW, 'cache', (step) => step.id === 'restore')
+      const saveStep = findStep(QUALIFIED_WORKFLOW, 'save', (step) =>
+        String(step.uses ?? '').startsWith('actions/cache/save')
+      )
+      expect(restoreStep.with.key).toBe('${{ steps.identity.outputs.key }}')
+      expect(QUALIFIED_WORKFLOW.jobs.cache.outputs.key).toBe('${{ steps.identity.outputs.key }}')
+      expect(saveStep.with.key).toBe('${{ needs.cache.outputs.key }}')
+    }
+  )
 })

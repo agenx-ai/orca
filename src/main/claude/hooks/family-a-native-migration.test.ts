@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 const bundled = vi.hoisted((): { path: string | null } => ({ path: null }))
@@ -65,14 +66,29 @@ const FAMILY: { name: string; service: Service; scriptBaseName: string }[] = [
   { name: 'codebuddy', service: codebuddyHookService, scriptBaseName: 'codebuddy-hook' }
 ]
 const INSTALL_OPTIONS: HookServiceOptions = { claudeVersion: '2.1.261' }
+// Only Claude is installed with a probed version, which selects its Windows exec form.
+const installOptions = (name: string): HookServiceOptions =>
+  name === 'claude' ? INSTALL_OPTIONS : {}
+
+const onWindows = process.platform === 'win32'
+const scriptExtension = onWindows ? '.cmd' : '.sh'
 
 const agentHooksDir = (): string => join(home.dir, '.orca', 'agent-hooks')
-const binaryPath = (): string => join(agentHooksDir(), 'orca-agent-hook')
+const binaryPath = (): string =>
+  join(agentHooksDir(), onWindows ? 'orca-agent-hook.exe' : 'orca-agent-hook')
 const legacyScriptPaths = (base: string, name: string): string[] => [
   join(agentHooksDir(), `${base}.sh`),
   join(agentHooksDir(), `${base}.cmd`),
   ...(name === 'claude' ? [join(agentHooksDir(), 'claude-hook-impl.cmd')] : [])
 ]
+
+/** The binary called for exactly this agent, in the shell, PowerShell or Windows exec form. */
+const nativeInvocation = (agent: string): RegExp =>
+  new RegExp(
+    onWindows
+      ? `agent-hooks[\\\\/]orca-agent-hook\\.exe(?: |'.*& \\$p )${agent}(?![\\w-])`
+      : `agent-hooks/orca-agent-hook" ${agent}(?![\\w-])`
+  )
 
 /** A fresh module graph is what the next app start sees. */
 async function restartedService(name: string): Promise<Service> {
@@ -126,6 +142,10 @@ function userHookConfig(): Record<string, unknown> {
   }
 }
 
+function invocationText(hook: HookCommandConfig | undefined): string {
+  return [hook?.command, ...(Array.isArray(hook?.args) ? hook.args : [])].join(' ')
+}
+
 function findManagedHook(
   config: HooksConfig,
   eventName: string,
@@ -133,10 +153,12 @@ function findManagedHook(
 ): HookCommandConfig | undefined {
   return (config.hooks?.[eventName] ?? [])
     .flatMap((definition) => definition.hooks ?? [])
-    .find(
-      (hook) =>
-        hook.command?.includes(`${scriptBaseName}.sh`) || hook.command?.includes('orca-agent-hook')
-    )
+    .find((hook) => {
+      const text = invocationText(hook)
+      return (
+        text.includes(`${scriptBaseName}${scriptExtension}`) || text.includes('orca-agent-hook')
+      )
+    })
 }
 
 beforeEach(() => {
@@ -160,7 +182,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs()
-  rmSync(home.dir, { recursive: true, force: true })
+  // Claude's plugin files are written in the background and can still hold the folder on Windows.
+  removeTreeSync(home.dir)
 })
 
 describe('Family A native agent-hook migration', () => {
@@ -170,17 +193,17 @@ describe('Family A native agent-hook migration', () => {
       const configPath = service.getStatus().configPath
       writeJson(configPath, userHookConfig())
 
-      const status = await service.install(INSTALL_OPTIONS)
+      const status = await service.install(installOptions(name))
 
       expect(status.state).toBe('installed')
-      expect(existsSync(join(agentHooksDir(), `${scriptBaseName}.sh`))).toBe(true)
+      expect(existsSync(join(agentHooksDir(), `${scriptBaseName}${scriptExtension}`))).toBe(true)
       const config = readHooks(configPath)
       expect(findManagedHook(config, 'PermissionRequest', scriptBaseName)?.command).toContain(
-        `${scriptBaseName}.sh`
+        `${scriptBaseName}${scriptExtension}`
       )
       expect(service.getStatus().state).toBe('installed')
       if (name === 'claude') {
-        expect(existsSync(join(agentHooksDir(), 'claude-statusline.sh'))).toBe(true)
+        expect(existsSync(join(agentHooksDir(), `claude-statusline${scriptExtension}`))).toBe(true)
       }
     }
   )
@@ -194,19 +217,19 @@ describe('Family A native agent-hook migration', () => {
       for (const legacyPath of legacyScriptPaths(scriptBaseName, name)) {
         writeFileSync(legacyPath, 'legacy')
       }
-      writeFileSync(join(agentHooksDir(), 'claude-statusline.sh'), 'legacy')
+      writeFileSync(join(agentHooksDir(), `claude-statusline${scriptExtension}`), 'legacy')
       const source = sourceBinary()
       bundled.path = source
       vi.stubEnv('ORCA_AGENT_HOOK_BIN', source)
 
-      const status = await service.install(INSTALL_OPTIONS)
+      const status = await service.install(installOptions(name))
 
       expect(status.state).toBe('installed')
       expect(readFileSync(binaryPath(), 'utf8')).toBe('native-hook-binary')
       const config = readHooks(configPath)
       expect(readJson(configPath).userSetting).toBe('kept')
       const managed = findManagedHook(config, 'PermissionRequest', scriptBaseName)
-      expect(managed?.command).toContain(`orca-agent-hook" ${name}`)
+      expect(invocationText(managed)).toMatch(nativeInvocation(name))
       if (process.platform !== 'win32') {
         expect(findManagedHook(config, 'PreToolUse', scriptBaseName)?.timeout).toBe(30)
         expect(findManagedHook(config, 'PermissionRequest', scriptBaseName)?.timeout).toBe(130)
@@ -222,7 +245,7 @@ describe('Family A native agent-hook migration', () => {
       if (name === 'claude') {
         expect(readJson(configPath).statusLine).toEqual(
           expect.objectContaining({
-            command: expect.stringContaining('orca-agent-hook" claude-statusline')
+            command: expect.stringMatching(nativeInvocation('claude-statusline'))
           })
         )
         if (process.platform !== 'win32') {
@@ -231,7 +254,7 @@ describe('Family A native agent-hook migration', () => {
             expect.stringMatching(/\|\| \{ \{ command -p cat .*; \}$/)
           )
         }
-        expect(existsSync(join(agentHooksDir(), 'claude-statusline.sh'))).toBe(true)
+        expect(existsSync(join(agentHooksDir(), `claude-statusline${scriptExtension}`))).toBe(true)
       }
 
       const removed = service.remove()
@@ -263,7 +286,7 @@ describe('Family A native agent-hook migration', () => {
     async ({ name, service, scriptBaseName }) => {
       const configPath = service.getStatus().configPath
       writeJson(configPath, userHookConfig())
-      expect((await service.install(INSTALL_OPTIONS)).state).toBe('installed')
+      expect((await service.install(installOptions(name))).state).toBe('installed')
       const legacyConfig = readHooks(configPath)
       const managed = findManagedHook(legacyConfig, 'PermissionRequest', scriptBaseName)
       expect(managed).toBeDefined()
@@ -274,9 +297,9 @@ describe('Family A native agent-hook migration', () => {
         writeFileSync(join(agentHooksDir(), 'claude-statusline.cmd'), 'legacy')
       }
       const legacyFiles = [
-        join(agentHooksDir(), `${scriptBaseName}.sh`),
+        join(agentHooksDir(), `${scriptBaseName}${scriptExtension}`),
         ...(name === 'claude'
-          ? ['claude-statusline.sh', 'claude-hook-impl.cmd'].map((file) =>
+          ? [`claude-statusline${scriptExtension}`, 'claude-hook-impl.cmd'].map((file) =>
               join(agentHooksDir(), file)
             )
           : [])
@@ -296,8 +319,9 @@ describe('Family A native agent-hook migration', () => {
           .some((hook) => hook.command === '/usr/local/bin/user-permission.sh')
       ).toBe(true)
       const upgraded = findManagedHook(config, 'PermissionRequest', scriptBaseName)
-      expect(upgraded?.command).toContain(`orca-agent-hook" ${name}`)
-      expect(upgraded?.command).toContain('--async')
+      expect(invocationText(upgraded)).toMatch(nativeInvocation(name))
+      // Only POSIX commands can carry the flag.
+      expect(invocationText(upgraded).includes('--async')).toBe(!onWindows)
       expect(upgraded?.async).toBe(true)
       expect(upgraded?.timeout).toBe(10)
       expect(existsSync(binaryPath())).toBe(true)
@@ -305,7 +329,7 @@ describe('Family A native agent-hook migration', () => {
       if (name === 'claude') {
         expect(readJson(configPath).statusLine).toEqual(
           expect.objectContaining({
-            command: expect.stringContaining('orca-agent-hook" claude-statusline')
+            command: expect.stringMatching(nativeInvocation('claude-statusline'))
           })
         )
         if (process.platform !== 'win32') {
@@ -317,12 +341,19 @@ describe('Family A native agent-hook migration', () => {
       }
 
       // Sessions started before the rewrite still run the legacy commands, across Orca restarts too.
-      const settled = readFileSync(configPath, 'utf8')
+      let settled = readFileSync(configPath, 'utf8')
       for (let start = 0; start < 2; start++) {
         const restarted = await restartedService(name)
         await restarted.refreshManagedScripts()
-        expect((await restarted.install(INSTALL_OPTIONS)).state).toBe('installed')
+        expect((await restarted.install(installOptions(name))).state).toBe('installed')
+        if (onWindows && name === 'claude' && start === 0) {
+          // The first install knows the Claude version and moves the refreshed entry to exec form.
+          settled = readFileSync(configPath, 'utf8')
+        }
       }
+      expect(
+        invocationText(findManagedHook(readHooks(configPath), 'PermissionRequest', scriptBaseName))
+      ).toMatch(nativeInvocation(name))
       expect(legacyFiles.map((path) => readFileSync(path, 'utf8'))).toEqual(legacyContents)
       expect(readFileSync(configPath, 'utf8')).toBe(settled)
     }
@@ -332,14 +363,14 @@ describe('Family A native agent-hook migration', () => {
     '$name keeps the legacy script when install itself converts the config',
     async ({ name, service, scriptBaseName }) => {
       const configPath = service.getStatus().configPath
-      const legacyScript = join(agentHooksDir(), `${scriptBaseName}.sh`)
-      await service.install(INSTALL_OPTIONS)
+      const legacyScript = join(agentHooksDir(), `${scriptBaseName}${scriptExtension}`)
+      await service.install(installOptions(name))
       const legacyContent = readFileSync(legacyScript, 'utf8')
       bundled.path = sourceBinary()
 
-      expect((await service.install(INSTALL_OPTIONS)).state).toBe('installed')
-      expect(readFileSync(configPath, 'utf8')).not.toContain(`${scriptBaseName}.sh`)
-      await (await restartedService(name)).install(INSTALL_OPTIONS)
+      expect((await service.install(installOptions(name))).state).toBe('installed')
+      expect(readFileSync(configPath, 'utf8')).not.toContain(`${scriptBaseName}${scriptExtension}`)
+      await (await restartedService(name)).install(installOptions(name))
       expect(readFileSync(legacyScript, 'utf8')).toBe(legacyContent)
     }
   )
@@ -350,7 +381,7 @@ describe('Family A native agent-hook migration', () => {
       const configPath = service.getStatus().configPath
       writeJson(configPath, userHookConfig())
       mkdirSync(agentHooksDir(), { recursive: true })
-      writeFileSync(join(agentHooksDir(), `${scriptBaseName}.sh`), 'legacy')
+      writeFileSync(join(agentHooksDir(), `${scriptBaseName}${scriptExtension}`), 'legacy')
       const before = readFileSync(configPath, 'utf8')
       bundled.path = sourceBinary()
 
@@ -364,7 +395,7 @@ describe('Family A native agent-hook migration', () => {
     '$name refresh does not create a config folder because of a leftover legacy script',
     async ({ service, scriptBaseName }) => {
       mkdirSync(agentHooksDir(), { recursive: true })
-      writeFileSync(join(agentHooksDir(), `${scriptBaseName}.sh`), 'legacy')
+      writeFileSync(join(agentHooksDir(), `${scriptBaseName}${scriptExtension}`), 'legacy')
       bundled.path = sourceBinary()
       const outsideOrca = () =>
         readdirSync(home.dir, { recursive: true, encoding: 'utf8' })
@@ -380,10 +411,10 @@ describe('Family A native agent-hook migration', () => {
 
   it.each(FAMILY)(
     '$name refresh keeps native entries when the binary cannot be replaced',
-    async ({ service }) => {
+    async ({ name, service }) => {
       const configPath = service.getStatus().configPath
       bundled.path = sourceBinary()
-      await service.install(INSTALL_OPTIONS)
+      await service.install(installOptions(name))
       writeFileSync(binaryPath(), 'older-binary')
       const before = readFileSync(configPath, 'utf8')
       bundled.path = join(home.dir, 'fixtures', 'unreadable-binary')
@@ -396,9 +427,9 @@ describe('Family A native agent-hook migration', () => {
 
   it.each(FAMILY)(
     '$name stays on legacy hooks when the bundled binary cannot replace an older one',
-    async ({ service, scriptBaseName }) => {
+    async ({ name, service, scriptBaseName }) => {
       const configPath = service.getStatus().configPath
-      await service.install(INSTALL_OPTIONS)
+      await service.install(installOptions(name))
       writeFileSync(binaryPath(), 'older-binary')
       const before = readFileSync(configPath, 'utf8')
       bundled.path = join(home.dir, 'fixtures', 'unreadable-binary')
@@ -406,16 +437,16 @@ describe('Family A native agent-hook migration', () => {
       await service.refreshManagedScripts()
 
       expect(readFileSync(configPath, 'utf8')).toBe(before)
-      expect(existsSync(join(agentHooksDir(), `${scriptBaseName}.sh`))).toBe(true)
+      expect(existsSync(join(agentHooksDir(), `${scriptBaseName}${scriptExtension}`))).toBe(true)
     }
   )
 
   it.each(FAMILY)(
     '$name keeps a config edit made while refresh publishes the binary',
-    async ({ name, service }) => {
+    async ({ name, service, scriptBaseName }) => {
       const configPath = service.getStatus().configPath
       writeJson(configPath, userHookConfig())
-      await service.install(INSTALL_OPTIONS)
+      await service.install(installOptions(name))
       bundled.path = sourceBinary()
       publishing.onPublished = () => {
         publishing.onPublished = null
@@ -425,9 +456,9 @@ describe('Family A native agent-hook migration', () => {
 
       await service.refreshManagedScripts()
 
-      const text = readFileSync(configPath, 'utf8')
-      expect(text).toContain('/usr/local/bin/edited-permission.sh')
-      expect(text).toContain(`agent-hooks/orca-agent-hook\\" ${name}`)
+      expect(readFileSync(configPath, 'utf8')).toContain('/usr/local/bin/edited-permission.sh')
+      const managed = findManagedHook(readHooks(configPath), 'PermissionRequest', scriptBaseName)
+      expect(invocationText(managed)).toMatch(nativeInvocation(name))
     }
   )
 
@@ -439,7 +470,7 @@ describe('Family A native agent-hook migration', () => {
       const source = sourceBinary()
       bundled.path = source
       vi.stubEnv('ORCA_AGENT_HOOK_BIN', source)
-      expect((await service.install(INSTALL_OPTIONS)).state).toBe('installed')
+      expect((await service.install(installOptions(name))).state).toBe('installed')
 
       rmSync(binaryPath())
       bundled.path = null
@@ -449,7 +480,7 @@ describe('Family A native agent-hook migration', () => {
       expect(status.state).toBe('partial')
       expect(status.detail).toContain(`Managed native hook executable is missing`)
       const managed = findManagedHook(readHooks(configPath), 'PermissionRequest', scriptBaseName)
-      expect(managed?.command).toContain(`agent-hooks/orca-agent-hook" ${name}`)
+      expect(invocationText(managed)).toMatch(nativeInvocation(name))
     }
   )
 
@@ -503,8 +534,8 @@ describe('Family A native agent-hook migration', () => {
 
       expect(readFileSync(damaged, 'utf8')).toBe(truncated)
       expect(
-        findManagedHook(readHooks(intact), 'PermissionRequest', 'claude-hook')?.command
-      ).toContain('orca-agent-hook')
+        invocationText(findManagedHook(readHooks(intact), 'PermissionRequest', 'claude-hook'))
+      ).toMatch(nativeInvocation('claude'))
     }
   )
 
@@ -516,7 +547,7 @@ describe('Family A native agent-hook migration', () => {
     expect(
       (await claudeHookService.install({ ...INSTALL_OPTIONS, configDir: profileHome })).state
     ).toBe('installed')
-    expect(readFileSync(profileConfigPath, 'utf8')).toContain('claude-hook.sh')
+    expect(readFileSync(profileConfigPath, 'utf8')).toContain(`claude-hook${scriptExtension}`)
 
     const source = sourceBinary()
     bundled.path = source
@@ -524,9 +555,9 @@ describe('Family A native agent-hook migration', () => {
     await claudeHookService.refreshManagedScripts()
 
     const profileConfig = readHooks(profileConfigPath)
-    expect(findManagedHook(profileConfig, 'PermissionRequest', 'claude-hook')?.command).toContain(
-      'orca-agent-hook" claude'
-    )
+    expect(
+      invocationText(findManagedHook(profileConfig, 'PermissionRequest', 'claude-hook'))
+    ).toMatch(nativeInvocation('claude'))
     expect(readFileSync(profileConfigPath, 'utf8')).toContain('/usr/local/bin/user-permission.sh')
   })
 })

@@ -11,6 +11,7 @@ import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as NativeHookExecutable from '../agent-hooks/installation/commands/native-hook-executable'
 import { buildWindowsHookPowerShellCommand } from '../agent-hooks/installation/commands/windows-hook-command'
 import { wrapWindowsPowerShellEncodedCommand } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 import { buildManagedCommandDefinition } from '../agent-hooks/installation/configuration/hook-config-schema'
@@ -30,6 +31,12 @@ const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }
 vi.mock('node:os', async (original) => ({
   ...(await original<typeof NodeOs>()),
   homedir: homedirMock
+}))
+// These cases cover the script hooks; a locally built binary would replace them on Windows.
+vi.mock('../agent-hooks/installation/commands/native-hook-executable', async (original) => ({
+  ...(await original<typeof NativeHookExecutable>()),
+  resolveBundledNativeHookExecutable: () => null,
+  resolveBundledNativeHookExecutableAsync: async () => null
 }))
 
 function decodePowerShellEncodedCommand(command: string): string {

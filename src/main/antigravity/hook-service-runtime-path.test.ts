@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Os from 'node:os'
+import type * as NativeHookExecutable from '../agent-hooks/installation/commands/native-hook-executable'
 
 const home = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (original) => {
@@ -11,6 +12,12 @@ vi.mock('node:os', async (original) => {
 })
 vi.mock('../agent-hooks/installation/scripts/windows-native-hook-publish', () => ({
   publishBundledWindowsNativeHookExecutable: vi.fn(async () => {})
+}))
+// Only script hooks need the runtime path; a locally built binary would replace them on Windows.
+vi.mock('../agent-hooks/installation/commands/native-hook-executable', async (original) => ({
+  ...(await original<typeof NativeHookExecutable>()),
+  resolveBundledNativeHookExecutable: () => null,
+  resolveBundledNativeHookExecutableAsync: async () => null
 }))
 
 import { getManagedScript, getWindowsWrapperScript } from './hook-script'

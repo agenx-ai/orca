@@ -213,7 +213,11 @@ const CODEX_TRUST_LINE_RE =
   /^\[hooks\.state(?:\.(?:"[^"]+"|'[^']+'))?\]$|^"[^"]+" = \{ trusted_hash = "sha256:[0-9a-f]+", enabled = (?:true|false) \}$|^trusted_hash = "sha256:[0-9a-f]+"$|^enabled = (?:true|false)$/
 
 function isMarkerlessCodexTrustToml(bytes: Buffer, home: string): boolean {
-  const text = bytes.toString('utf8').replaceAll(home, '<HOME>')
+  // Windows entries are keyed under both the native and the forward-slash path.
+  const text = bytes
+    .toString('utf8')
+    .replaceAll(home, '<HOME>')
+    .replaceAll(home.replaceAll('\\', '/'), '<HOME>')
   const lines = text
     .split(/\r?\n/)
     .map((l) => l.trim())

@@ -97,16 +97,11 @@ beforeEach(async () => {
     'setInterval(() => {}, 60_000)',
     ''
   ].join('\n')
-  if (process.platform === 'win32') {
-    const helperScript = join(helperDir, 'git-remote-slow.js')
-    const helper = join(helperDir, 'git-remote-slow.cmd')
-    await writeFile(helperScript, helperSource)
-    await writeFile(helper, `@echo off\r\n"${process.execPath}" "${helperScript}" %*\r\n`)
-  } else {
-    const helper = join(helperDir, 'git-remote-slow')
-    await writeFile(helper, `#!/usr/bin/env node\n${helperSource}`, { mode: 0o755 })
-    await chmod(helper, 0o755)
-  }
+  const helper = join(helperDir, 'git-remote-slow')
+  // Git for Windows ignores .cmd helpers and looks up the shebang's last path segment on PATH.
+  const shebang = process.platform === 'win32' ? '#!/bin/node' : '#!/usr/bin/env node'
+  await writeFile(helper, `${shebang}\n${helperSource}`, { mode: 0o755 })
+  await chmod(helper, 0o755)
   const globalConfig = join(sandbox, 'gitconfig')
   await writeFile(globalConfig, '[protocol "slow"]\n\tallow = always\n')
   savedPath = process.env.PATH
