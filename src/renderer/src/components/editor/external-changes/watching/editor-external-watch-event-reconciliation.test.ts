@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { joinPath } from '@/lib/path'
+import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
 import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
 import {
@@ -55,6 +56,27 @@ const openEditTab = (relativePath: string, base = root): string => {
     ]
   }))
   return id
+}
+
+const openRevisionTab = (relativePath: string, base = root): string => {
+  const filePath = joinPath(base, relativePath)
+  const file = makeOpenFile({
+    id: `revision::${filePath}`,
+    filePath,
+    relativePath,
+    worktreeId: 'wt',
+    language: 'typescript',
+    isDirty: false,
+    mode: 'edit',
+    readOnly: true,
+    gitRevision: {
+      oid: 'a'.repeat(40),
+      path: relativePath,
+      git: { target: { kind: 'local' }, worktreeId: 'wt', worktreePath: base }
+    }
+  })
+  useAppStore.setState((state) => ({ openFiles: [...state.openFiles, file] }))
+  return file.id
 }
 
 type Disk = { disk: string[] | 'unverifiable' | 'probe fails' }
@@ -270,5 +292,66 @@ describe('editor external watch case-only renames', () => {
     expect(vi.mocked(scheduleEditorChangedOnDiskMark).mock.calls.map(([, , ids]) => ids)).toEqual([
       [tabId]
     ])
+  })
+})
+
+describe('watcher events and read-only revision tabs', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.clearAllMocks()
+    vi.useRealTimers()
+    useAppStore.setState(initial, true)
+  })
+
+  it('does not reload or mark a revision tab when its path is updated or deleted on disk', async () => {
+    let revisionId = ''
+    const openRevision = (): void => {
+      revisionId = openRevisionTab('src/a.ts')
+    }
+
+    expect(
+      await marksAfter(openRevision, [
+        [{ kind: 'update', absolutePath: joinPath(root, 'src/a.ts') }]
+      ])
+    ).toEqual([])
+    expect(scheduleDebouncedEditorExternalReload).not.toHaveBeenCalled()
+    expect(scheduleEditorChangedOnDiskMark).not.toHaveBeenCalled()
+
+    vi.mocked(scheduleDebouncedEditorExternalReload).mockClear()
+    vi.mocked(scheduleEditorChangedOnDiskMark).mockClear()
+    expect(
+      await marksAfter(() => {}, [[{ kind: 'delete', absolutePath: joinPath(root, 'src/a.ts') }]])
+    ).toEqual([])
+    expect(scheduleDebouncedEditorExternalReload).not.toHaveBeenCalled()
+    expect(scheduleEditorChangedOnDiskMark).not.toHaveBeenCalled()
+    const revision = useAppStore.getState().openFiles.find((file) => file.id === revisionId)
+    expect(revision).toMatchObject({ readOnly: true })
+    expect(revision?.externalMutation).toBeUndefined()
+  })
+
+  it('excludes the revision tab from reload matches while the working tab at its path reloads', async () => {
+    let revisionId = ''
+    let workingId = ''
+    const open = (): void => {
+      revisionId = openRevisionTab('src/a.ts')
+      workingId = openEditTab('src/a.ts')
+    }
+
+    expect(
+      await marksAfter(open, [[{ kind: 'update', absolutePath: joinPath(root, 'src/a.ts') }]])
+    ).toEqual([])
+
+    const reloads = vi.mocked(scheduleDebouncedEditorExternalReload).mock.calls
+    expect(reloads).toHaveLength(1)
+    const [notification] = reloads[0]!
+    const openFiles = useAppStore.getState().openFiles
+    expect(notification.indexedOpenFiles?.matches(openFiles).map((file) => file.id)).toEqual([
+      workingId
+    ])
+    expect(openFiles.find((file) => file.id === revisionId)).toMatchObject({ readOnly: true })
+    expect(openFiles.find((file) => file.id === revisionId)?.externalMutation).toBeUndefined()
   })
 })

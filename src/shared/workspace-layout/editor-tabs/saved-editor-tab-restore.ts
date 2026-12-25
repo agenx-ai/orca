@@ -12,7 +12,16 @@ export function isTransientEditorContentType(contentType: TabContentType): boole
   )
 }
 
-/** Old HTML previews have no restorable document. Transient tabs return only with a saved edit file or retained view; otherwise their group would point at nothing. */
+/** A Git revision tab id starts with its worktree id, not an absolute file path. */
+function isGitRevisionTab(tab: Pick<Tab, 'contentType' | 'entityId'>): boolean {
+  return (
+    tab.contentType === 'editor' &&
+    tab.entityId.includes('::revision::') &&
+    !/^(?:\/|[A-Za-z]:[\\/]|\\\\)/.test(tab.entityId)
+  )
+}
+
+/** HTML previews have no restorable document; Git revision tabs return only with a retained live view. Transient tabs return with a saved edit file or retained view; otherwise their group would point at nothing. */
 export function restoresSavedContentTab(
   tab: Pick<Tab, 'contentType' | 'entityId'>,
   savedEditFilePaths: ReadonlySet<string>,
@@ -20,6 +29,9 @@ export function restoresSavedContentTab(
 ): boolean {
   if (tab.contentType === 'editor' && tab.entityId.startsWith('html-preview::')) {
     return false
+  }
+  if (isGitRevisionTab(tab)) {
+    return keepsView()
   }
   if (!isTransientEditorContentType(tab.contentType)) {
     return true

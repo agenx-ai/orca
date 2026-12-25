@@ -67,9 +67,16 @@ export function useCombinedDiffViewRestore({
         file.diffSource,
         file.combinedAreaFilter,
         file.branchCompare,
-        file.commitCompare
+        file.commitCompare,
+        file.refWorktreeCompare
       ]),
-    [file.diffSource, file.combinedAreaFilter, file.branchCompare, file.commitCompare]
+    [
+      file.diffSource,
+      file.combinedAreaFilter,
+      file.branchCompare,
+      file.commitCompare,
+      file.refWorktreeCompare
+    ]
   )
   const {
     entries,
@@ -81,6 +88,7 @@ export function useCombinedDiffViewRestore({
   const {
     generationRef,
     deferredLoadRequestsRef,
+    retriedIndicesRef,
     loadSchedulerRef,
     loadedIndicesRef,
     loadingIndicesRef,
@@ -174,6 +182,7 @@ export function useCombinedDiffViewRestore({
       requiresFreshSections = true
     }
     deferredLoadRequestsRef.current.clear()
+    retriedIndicesRef.current.clear()
     const memory = readCombinedDiffViewMemory(viewStateKey)
     if (
       !initializedEntryState &&
@@ -257,6 +266,7 @@ export function useCombinedDiffViewRestore({
     entrySignature,
     generationRef,
     deferredLoadRequestsRef,
+    retriedIndicesRef,
     gitStatusEntries,
     hasUncommittedEntriesSnapshot,
     loadSchedulerRef,

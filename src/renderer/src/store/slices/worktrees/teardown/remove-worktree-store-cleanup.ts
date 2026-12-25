@@ -115,6 +115,7 @@ export function applyRemoveWorktreeSuccessState(
         : s.activeWorkspaceExecutionHostId,
       // Why: closeBrowserTab records a Cmd+Shift+T undo snapshot, but a deleted worktree's tabs can't be restored; purge it.
       recentlyClosedBrowserTabsByWorktree: omitByWorktree(s.recentlyClosedBrowserTabsByWorktree),
+      rightSidebarTabByWorktree: omitByWorktree(s.rightSidebarTabByWorktree),
       rightSidebarExplorerViewByWorktree: omitByWorktree(s.rightSidebarExplorerViewByWorktree),
       pendingReconnectTabByWorktree: omitByWorktree(s.pendingReconnectTabByWorktree),
       editorDrafts: omitByFileId(s.editorDrafts),
@@ -137,6 +138,7 @@ export function applyRemoveWorktreeSuccessState(
         s.gitRebaseIndexObservationByWorktree ?? {}
       ),
       gitOperationRunIdentityByWorktree: omitByWorktree(s.gitOperationRunIdentityByWorktree ?? {}),
+      gitStatusBranchByWorktree: omitByWorktree(s.gitStatusBranchByWorktree),
       gitBranchLineTotalByWorktree: omitByWorktree(s.gitBranchLineTotalByWorktree),
       gitIgnoredPathsByWorktree: omitByWorktree(s.gitIgnoredPathsByWorktree),
       gitConflictOperationByWorktree: omitByWorktree(s.gitConflictOperationByWorktree),

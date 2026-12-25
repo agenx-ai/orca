@@ -2,6 +2,7 @@ import type { Worktree } from '../../../../../shared/worktree/types'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { FIXTURE_REPO, makeWorktree } from '../../sidebar/worktree-card-slot-fixture-seeds'
 import { GitGraphTab } from './git-graph-tab'
+import { gitGraphTabId } from '@/lib/source-control/graph/git-graph-tab'
 
 const worktree: Worktree = {
   ...makeWorktree({ id: 'wt-graph', name: 'graph', agents: [] }, 0),
@@ -20,7 +21,11 @@ export const longPathError = defineFixture({
   },
   render: () => (
     <div className="h-[200px]">
-      <GitGraphTab worktreeId={worktree.id} tabId="git-graph" />
+      <GitGraphTab
+        worktreeId={worktree.id}
+        tabId="git-graph"
+        fileId={gitGraphTabId(worktree.id, 'local')}
+      />
     </div>
   ),
   interact: () => new Promise((resolve) => setTimeout(resolve, 400))

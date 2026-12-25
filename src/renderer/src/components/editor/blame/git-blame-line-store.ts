@@ -1,9 +1,19 @@
 import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 import type { GitBlameCommit } from '../../../../../shared/git/blame/git-blame-types'
+import type { GitUserIdentity } from '../../../../../shared/git/git-user-identity'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 
-export type LineBlame = { kind: 'commit'; commit: GitBlameCommit } | { kind: 'uncommitted' }
+/** Where the line came from in `commit`; absent on older hosts. */
+export type LineBlameOrigin = {
+  originalLine: number
+  originalPath: string
+  previous?: { oid: string; path: string }
+}
+
+export type LineBlame =
+  | { kind: 'commit'; commit: GitBlameCommit; origin?: LineBlameOrigin }
+  | { kind: 'uncommitted' }
 
 /**
  * Blame for the focused editor's cursor line, read by the status bar. `ownerId` is the publishing
@@ -15,6 +25,7 @@ export type FocusedLineBlame = {
   ownerId: string
   fileId: string
   line: LineBlame
+  currentUser?: GitUserIdentity | null
   stale: boolean
   released: boolean
   git: RuntimeGitContext | null
@@ -34,6 +45,8 @@ function sameLineBlame(a: FocusedLineBlame | null, b: FocusedLineBlame | null): 
     a.stale === b.stale &&
     a.released === b.released &&
     a.git === b.git &&
+    a.currentUser?.email === b.currentUser?.email &&
+    a.currentUser?.name === b.currentUser?.name &&
     a.line.kind === b.line.kind &&
     commitA === commitB
   )
@@ -46,6 +59,33 @@ export function getFocusedLineBlame(): FocusedLineBlame | null {
 export function publishFocusedLineBlame(next: FocusedLineBlame | null): void {
   if (!sameLineBlame(focusedLineBlameStore.getState(), next)) {
     focusedLineBlameStore.setState(next, true)
+  }
+}
+
+export function publishEditorLineBlame(
+  ownerId: string,
+  fileId: string,
+  line: LineBlame | null,
+  git: RuntimeGitContext | null,
+  pending: boolean,
+  currentUser?: GitUserIdentity | null
+): void {
+  const current = getFocusedLineBlame()
+  if (line) {
+    publishFocusedLineBlame({
+      ownerId,
+      fileId,
+      line,
+      currentUser,
+      stale: false,
+      released: false,
+      git
+    })
+  } else if (current && pending) {
+    // Dim while typing or loading so the status bar doesn't shift.
+    publishFocusedLineBlame({ ...current, ownerId, fileId, stale: true, released: false })
+  } else {
+    publishFocusedLineBlame(null)
   }
 }
 

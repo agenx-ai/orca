@@ -15,6 +15,15 @@ export function clearPendingSectionReloadTimers(timers: Map<number, number>): vo
   timers.clear()
 }
 
+/**
+ * Reread a section in place. A dirty section rereads only with `keepDraft`, and then takes just
+ * the new original side (the index, which partial staging moves) and keeps its draft.
+ */
+export type CombinedDiffSectionReload = (
+  index: number,
+  options?: { keepDraft?: boolean; pinnedIndexOid?: string }
+) => void
+
 // Share loader/retry/revalidation bookkeeping and callback refs that break the loader–retry cycle.
 export type CombinedDiffSectionLoadRegistry = {
   generationRef: React.RefObject<number>
@@ -26,7 +35,9 @@ export type CombinedDiffSectionLoadRegistry = {
   pendingIndexOidReloadsRef: React.RefObject<Map<number, string>>
   reloadTimersRef: React.RefObject<Map<number, number>>
   renderedIndicesRef: React.RefObject<Set<number>>
-  requestSectionReloadRef: React.RefObject<(index: number, pinnedIndexOid?: string) => void>
+  requestSectionReloadRef: React.RefObject<CombinedDiffSectionReload>
+  /** Sections whose next load is the user's Retry. */
+  retriedIndicesRef: React.RefObject<Set<number>>
   retrySectionRef: React.RefObject<(index: number) => void>
   sectionLoadTokensRef: React.RefObject<Map<number, number>>
   sectionsRef: React.RefObject<DiffSection[]>
@@ -50,8 +61,9 @@ export function useCombinedDiffSectionLoadRegistry(
   // After one mid-flight invalidation discards a load, allow the next result to commit.
   const supersededLoadIndicesRef = useRef<Set<number>>(new Set())
   const loadSectionRef = useRef<(index: number) => Promise<void>>(async () => {})
+  const retriedIndicesRef = useRef<Set<number>>(new Set())
   const retrySectionRef = useRef<(index: number) => void>(() => {})
-  const requestSectionReloadRef = useRef<(index: number, pinnedIndexOid?: string) => void>(() => {})
+  const requestSectionReloadRef = useRef<CombinedDiffSectionReload>(() => {})
   const loadSchedulerRef = useRef<ReturnType<typeof createCombinedDiffLoadScheduler>>(undefined!)
   loadSchedulerRef.current ??= createCombinedDiffLoadScheduler({
     loadSection: (index) => loadSectionRef.current(index),
@@ -82,6 +94,7 @@ export function useCombinedDiffSectionLoadRegistry(
     reloadTimersRef,
     renderedIndicesRef,
     requestSectionReloadRef,
+    retriedIndicesRef,
     retrySectionRef,
     sectionLoadTokensRef,
     sectionsRef,

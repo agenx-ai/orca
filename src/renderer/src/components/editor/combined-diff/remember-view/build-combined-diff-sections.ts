@@ -2,6 +2,7 @@ import type { DiffSection } from '../../diff/sections/diff-section-types'
 import {
   collectCountedCombinedDiffPasses,
   getCombinedDiffCountingPassKey,
+  getCombinedDiffEntryLoadArea,
   shouldLoadCombinedDiffOnDemand
 } from '../load-sections/combined-diff-on-demand-load'
 import {
@@ -50,7 +51,7 @@ export function buildCombinedDiffSections({
       added: entry.added,
       removed: entry.removed,
       path: entry.path,
-      area: metadata.area,
+      area: getCombinedDiffEntryLoadArea(entry),
       submodule: 'submodule' in entry ? entry.submodule : undefined,
       hasCountedSiblings: countedPasses.has(getCombinedDiffCountingPassKey(entry))
     })

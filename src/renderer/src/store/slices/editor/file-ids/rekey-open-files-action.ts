@@ -58,7 +58,8 @@ export function rekeyOpenFilesPatch(
       f.isDirty &&
       // A 'changed' tab already shows the banner, which verification would only repeat.
       f.externalMutation !== 'changed' &&
-      (f.mode === 'edit' || (f.mode === 'diff' && f.diffSource === 'unstaged'))
+      (f.mode === 'edit' ||
+        (f.mode === 'diff' && (f.diffSource === 'unstaged' || f.diffSource === 'ref-worktree')))
     return {
       ...f,
       id: rekey.newFileId,
@@ -70,6 +71,7 @@ export function rekeyOpenFilesPatch(
       ...(rekey.newMarkdownPreviewSourceFileId !== undefined
         ? { markdownPreviewSourceFileId: rekey.newMarkdownPreviewSourceFileId }
         : {}),
+      ...(rekey.newBranchOldPath !== undefined ? { branchOldPath: rekey.newBranchOldPath } : {}),
       ...(rekey.consumeUntitled
         ? { isUntitled: undefined, deleteUntouchedOnClose: undefined }
         : {}),
@@ -84,6 +86,26 @@ export function rekeyOpenFilesPatch(
     }
   })
 
+  for (const moved of nextOpenFiles) {
+    if (!moved.comparisonView || !rekeyByOldId.has(moved.id)) {
+      continue
+    }
+    const { comparisonId, side } = moved.comparisonView
+    const parentIndex = nextOpenFiles.findIndex((file) => file.id === comparisonId)
+    const parent = nextOpenFiles[parentIndex]
+    if (parent?.fileComparison) {
+      const { filePath, relativePath, language } = moved
+      nextOpenFiles[parentIndex] = {
+        ...parent,
+        ...(side === 'right' ? { filePath, relativePath, language } : {}),
+        fileComparison: {
+          ...parent.fileComparison,
+          [side]: { ...parent.fileComparison[side], filePath, relativePath, language }
+        }
+      }
+    }
+  }
+
   const activeFileIdByWorktree: Record<string, string | null> = {}
   for (const [wtId, activeId] of Object.entries(s.activeFileIdByWorktree)) {
     activeFileIdByWorktree[wtId] = activeId ? (migrations.get(activeId) ?? activeId) : activeId
@@ -91,8 +113,15 @@ export function rekeyOpenFilesPatch(
 
   const migrationsByWorktree: Record<string, Map<string, string>> = {}
   for (const { oldFileId, newFileId } of rekeys) {
-    const ownerId = openById.get(oldFileId)!.worktreeId
-    for (const workspaceId of editorFileWorkspaces(s.unifiedTabsByWorktree, oldFileId, ownerId)) {
+    const source = openById.get(oldFileId)!
+    if (source.comparisonView) {
+      continue
+    }
+    for (const workspaceId of editorFileWorkspaces(
+      s.unifiedTabsByWorktree,
+      oldFileId,
+      source.worktreeId
+    )) {
       addEditorFileIdMigration(migrationsByWorktree, workspaceId, oldFileId, newFileId)
     }
   }

@@ -13,7 +13,8 @@ import {
   installEditorAddReviewNoteShortcut,
   installEditorSaveShortcut,
   installMonacoEditorFindShortcut,
-  installMonacoEditorHistoryBindings
+  installMonacoEditorHistoryBindings,
+  installMonacoGoToSymbolShortcut
 } from '../commands/editor-shortcuts'
 import {
   getMonacoMarkdownSelectionAnnotationTarget,
@@ -67,6 +68,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   const cleanupHistoryBindings = passiveMirror
     ? () => {}
     : installMonacoEditorHistoryBindings(editorInstance)
+  const cleanupGoToSymbolShortcut = installMonacoGoToSymbolShortcut(editorInstance)
   const cleanupAddReviewNoteShortcut = installEditorAddReviewNoteShortcut(editorDomNode, () => {
     // Preserve open drafts during same-tick chords before the composer guard mounts.
     if (commentPopoverRef.current) {
@@ -175,6 +177,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       cleanupSaveShortcut()
       cleanupFindShortcut()
       cleanupHistoryBindings()
+      cleanupGoToSymbolShortcut()
       cleanupAddReviewNoteShortcut()
       pasteCaptureNode.removeEventListener('paste', onLargeTextPaste, { capture: true })
       searchInFilesAction.dispose()

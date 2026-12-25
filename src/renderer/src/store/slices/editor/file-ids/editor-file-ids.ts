@@ -1,10 +1,10 @@
 import type { AppState } from '../../../types'
 import type { EditorSlice } from '../types/editor-slice'
-import type { EditorOpenTargetOptions, OpenFile } from '../types/open-file'
+import type { EditorOpenTargetOptions, FileComparison, OpenFile } from '../types/open-file'
 import type { DiffSource } from '../../../../../../shared/editor/views/editor-tab-view-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
-import { editorBufferPathKey } from '../buffers/editor-buffer-identity'
+import { editorBufferIdentityOf, editorBufferPathKey } from '../buffers/editor-buffer-identity'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
 import { diffEditorFileId } from '../../../../../../shared/workspace-session/workspace-session-pane-ownership'
@@ -84,6 +84,7 @@ export function findReusableEditorFile(
     executionHostId?: string
     alias?: OpenFile
     onAliasInState?: (open: OpenFile) => void
+    accept?: (open: OpenFile) => boolean
   }
 ): OpenFile | undefined {
   const fileWindowsKey = isWindowsAbsolutePathLike(file.filePath)
@@ -93,7 +94,8 @@ export function findReusableEditorFile(
   const exact = state.openFiles.find((open) => {
     if (
       !matchesEditorMode(open, modes) ||
-      !isSameEditorOwner(open, file.worktreeId, runtimeEnvironmentId)
+      !isSameEditorOwner(open, file.worktreeId, runtimeEnvironmentId) ||
+      (options?.accept && !options.accept(open))
     ) {
       return false
     }
@@ -143,6 +145,12 @@ export function buildDiffEditorFileId(
   runtimeEnvironmentId: string | null | undefined
 ): string {
   return diffEditorFileId(worktreeId, diffSource, relativePath, runtimeEnvironmentId)
+}
+
+export function fileComparisonId(state: AppState, { left, right }: FileComparison): string {
+  const sideKey = (side: FileComparison['left']): string =>
+    JSON.stringify([side.worktreeId, editorBufferIdentityOf({ ...side, mode: 'edit' }, state)?.key])
+  return `file-comparison:${JSON.stringify([sideKey(left), sideKey(right)].sort())}`
 }
 
 export function withDiffContentReloadRequest(file: OpenFile): OpenFile {
@@ -271,6 +279,9 @@ export function resolveEditorFileIdForOwner(
   const existing = state.openFiles.find(
     (file) =>
       file.filePath === filePath &&
+      !file.gitRevision &&
+      !file.fileComparison &&
+      !file.comparisonView &&
       matchesEditorMode(file, modes) &&
       isSameEditorOwner(file, worktreeId, runtimeEnvironmentId)
   )

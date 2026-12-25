@@ -144,7 +144,10 @@ export function buildEditorSessionData(
   let persistedActiveFileIdByWorktree: Record<string, string> = {}
   let persistedMarkdownFrontmatterVisible: Record<string, boolean> = {}
   if (openFiles.length > 0) {
-    const editFiles = openFiles.filter((f) => f.mode === 'edit')
+    // A detached comparison view must not restore as a writable tab at the old path.
+    const editFiles = openFiles.filter(
+      (f) => f.mode === 'edit' && !f.gitRevision && !f.comparisonView && !f.comparisonSourceLost
+    )
     const editFileIdsByWorktree: Record<string, Set<string>> = {}
     for (const f of editFiles) {
       const arr = byWorktree[f.worktreeId] ?? (byWorktree[f.worktreeId] = [])

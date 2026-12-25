@@ -125,13 +125,20 @@ function parseGitConflictBlocks(content: string): ParsedConflictBlock[] {
       return
     }
 
-    if (lineStartsWith(content, lineStart, lineEnd, '|||||||')) {
-      current.baseLine = lineNumber
-      current.baseText = content.slice(lineStart, lineEnd)
+    // As VS Code's merge-conflict: the first separator splits the block, and base markers count
+    // only before it, so incoming text may itself contain such lines.
+    if (
+      current.separatorLine === undefined &&
+      lineStartsWith(content, lineStart, lineEnd, '|||||||')
+    ) {
+      if (current.baseLine === undefined) {
+        current.baseLine = lineNumber
+        current.baseText = content.slice(lineStart, lineEnd)
+      }
       return
     }
 
-    if (lineEquals(content, lineStart, lineEnd, '=======')) {
+    if (current.separatorLine === undefined && lineEquals(content, lineStart, lineEnd, '=======')) {
       current.separatorLine = lineNumber
       current.separatorText = '======='
       return

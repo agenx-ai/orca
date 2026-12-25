@@ -152,7 +152,7 @@ function CombinedDiffFileTreePanel({
   )
   const branchTreeRoots = React.useMemo(
     () =>
-      mode === 'all' || mode === 'branch' || mode === 'commit'
+      mode === 'all' || mode === 'branch' || mode === 'commit' || mode === 'ref-worktree'
         ? buildCombinedDiffBranchTreeRoots(mode, structurallyFilteredEntries)
         : EMPTY_TREE_ROOTS,
     [mode, structurallyFilteredEntries]

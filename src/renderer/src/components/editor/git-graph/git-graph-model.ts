@@ -22,6 +22,8 @@ export class GitGraphModel {
   private colors = new Map<string, GitHistoryGraphColorId | undefined>()
   private refs: (string | undefined)[] = []
 
+  constructor(private readonly options: { stablePageColors?: boolean } = {}) {}
+
   find(id: string | undefined): { item: GitHistoryItem; index: number } | undefined {
     return id === undefined ? undefined : this.index.get(id)
   }
@@ -38,6 +40,7 @@ export class GitGraphModel {
   update(result: GitHistoryResult | undefined, selectedId?: string, revealId?: string) {
     const items = result?.items ?? []
     const colors = buildDefaultGitHistoryColorMap(result ?? {})
+    const knownRefs = [result?.currentRef, result?.remoteRef, result?.baseRef]
     const refs = [result?.currentRef?.id, result?.currentRef?.revision]
     const sameConfig =
       refs.every((ref, i) => ref === this.refs[i]) &&
@@ -56,7 +59,7 @@ export class GitGraphModel {
       this.items = items
       return this.snapshot(selectedId, revealId)
     }
-    if (append) {
+    if (append && !this.options.stablePageColors) {
       for (let i = start; i < items.length; i++) {
         const item = items[i]!
         if (this.pending.has(item.id) && getGitHistoryLabelColor(item, colors)) {
@@ -85,10 +88,15 @@ export class GitGraphModel {
       this.state,
       (id) => {
         const item = this.index.get(id)?.item
-        if (!item) {
-          this.pending.add(id)
+        if (item) {
+          return item
         }
-        return item
+        if (this.options.stablePageColors) {
+          // The history metadata already names ref tips that haven't reached the visible pages.
+          return { id, references: knownRefs.flatMap((ref) => (ref?.revision === id ? [ref] : [])) }
+        }
+        this.pending.add(id)
+        return undefined
       },
       colors,
       result?.currentRef

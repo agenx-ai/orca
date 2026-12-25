@@ -1,3 +1,4 @@
+import { loseComparisonSources } from './editor-external-watch-rename-correlation'
 import { useAppStore } from '@/store'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -278,6 +279,7 @@ function settleTabsFromDisk(
     const isMarkedGone = live.externalMutation === 'deleted' || live.externalMutation === 'renamed'
     if (!exists) {
       if (!isMarkedGone && live.mode === 'edit') {
+        loseComparisonSources([live.id])
         state.setExternalMutation(live.id, 'deleted')
       }
       return
@@ -305,6 +307,7 @@ async function reloadEditTabsUnlessGone(
     }
     const state = useAppStore.getState()
     if (row && 'exists' in row && !row.exists) {
+      loseComparisonSources([live.id])
       // Why: keep a rename mark; without watch events a rename and a delete look the same.
       if (live.externalMutation !== 'deleted' && live.externalMutation !== 'renamed') {
         state.setExternalMutation(live.id, 'deleted')

@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { gitGraphScope } from '@/lib/source-control/graph/git-graph-tab'
 import { gitGraphOwnerKey } from './git-graph-workspace-navigation'
+import { writeGitGraphFilter } from './git-graph-filter-state'
 import { gitCommitActionsSupported } from '@/runtime/source-control/git/git-commit-actions-capability'
 import {
   createRuntimeGitBranch,
@@ -234,12 +235,7 @@ export class GitGraphCommitActionsController {
     if (!commitId) {
       return
     }
-    useAppStore.setState((state) => ({
-      gitGraphFiltersByWorktree: {
-        ...state.gitGraphFiltersByWorktree,
-        [this.history.worktreeId]: 'all'
-      }
-    }))
+    writeGitGraphFilter(this.history.worktreeId, this.history.executionHostId, 'all')
     const refreshing = this.history.settledResult()
     const current = this.history.captureActionView()
     let result = await refreshing

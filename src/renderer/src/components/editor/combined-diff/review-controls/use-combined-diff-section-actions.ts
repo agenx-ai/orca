@@ -5,6 +5,7 @@ import type React from 'react'
 import { useAppStore } from '@/store'
 import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
 import { joinGitFilePath } from '@/lib/path'
+import { workingFileOwner } from '../../panel/editor-working-file-owner'
 import { openFilePreviewToSide } from '@/lib/browser/documents/file-preview'
 import { openMarkdownPreviewToSide } from '@/lib/files/open/markdown-preview-to-side'
 import type { AppState } from '@/store/types'
@@ -56,6 +57,7 @@ export function useCombinedDiffSectionActions({
   const openFile = appStoreActions.openFile
   const openBranchDiff = appStoreActions.openBranchDiff
   const openCommitDiff = appStoreActions.openCommitDiff
+  const openRefWorkingTreeFileDiff = appStoreActions.openRefWorkingTreeFileDiff
   const { handleSectionSaveRef, modifiedEditorsRef } = useCombinedDiffSectionSave({
     file,
     sectionsRef,
@@ -79,6 +81,24 @@ export function useCombinedDiffSectionActions({
         removed: section.removed
       }
 
+      if (file.diffSource === 'combined-ref-worktree' && file.refWorktreeCompare) {
+        openRefWorkingTreeFileDiff(
+          file.worktreeId,
+          file.filePath,
+          { path: section.path, oldPath: section.oldPath },
+          file.refWorktreeCompare,
+          language,
+          {
+            ...placement,
+            // Read the file on the host that listed it, not whichever host the store resolves now.
+            executionHostId:
+              file.operationProvenance?.generation.route.executionHostId ?? undefined,
+            runtimeEnvironmentId: file.runtimeEnvironmentId
+          }
+        )
+        return
+      }
+
       const isBranchEntry = section.area === undefined
 
       if ((isBranchMode || (isAllMode && isBranchEntry)) && branchCompare) {
@@ -100,8 +120,7 @@ export function useCombinedDiffSectionActions({
       openFile(
         {
           filePath: joinGitFilePath(file.filePath, section.path),
-          relativePath: section.path,
-          worktreeId: file.worktreeId,
+          ...workingFileOwner({ worktreeId: file.worktreeId, relativePath: section.path }),
           runtimeEnvironmentId: file.runtimeEnvironmentId,
           language,
           mode: 'edit'
@@ -120,6 +139,7 @@ export function useCombinedDiffSectionActions({
       openBranchDiff,
       openCommitDiff,
       openFile,
+      openRefWorkingTreeFileDiff,
       sectionsRef
     ]
   )

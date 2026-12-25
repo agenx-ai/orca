@@ -6,12 +6,18 @@ import { getRuntimeTargetForFileOwner } from './file-owner-runtime-target'
 import type { WorktreeRuntimeOwnerState } from '../../workspace/ownership/worktree-runtime-owner-state'
 
 const USER_FILE_ACCESS: LocalFileAccess = { kind: 'user-file' }
+const USER_DIRECTORY_ACCESS: LocalFileAccess = { kind: 'user-directory' }
 const CHAT_IMAGE_ACCESS: LocalFileAccess = { kind: 'chat-image' }
 const PROJECT_FOLDER_LINK_ACCESS: LocalFileAccess = { kind: 'project-folder-link' }
 
 /** For a path the user named by a gesture (click, drop, typed path); never for document content. */
 export function userNamedFileAccess(): LocalFileAccess {
   return USER_FILE_ACCESS
+}
+
+/** List a folder the user navigates to by absolute path (breadcrumbs); listing only. */
+export function userNamedDirectoryAccess(): LocalFileAccess {
+  return USER_DIRECTORY_ACCESS
 }
 
 /** List a folder reached through a project symlink that leads outside; main verifies the link. */

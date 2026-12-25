@@ -11,6 +11,7 @@ import {
   getConnectionIdFromState
 } from './connection-owner-resolution'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { createFolderNestedGitSelector } from '../../../../../shared/folder-workspaces/folder-nested-git'
 
 const initialState = useAppStore.getInitialState()
 
@@ -106,6 +107,15 @@ describe('getConnectionId', () => {
     )
     expect(getConnectionIdForFile(workspaceKey, '/home/neil/platform/web/src/index.ts')).toBeNull()
     expect(getConnectionIdForFile(workspaceKey, '/home/neil/platform/README.md')).toBeUndefined()
+    // A nested repo's files resolve through the folder that holds it.
+    const nestedKey = createFolderNestedGitSelector(workspaceKey, 'api')
+    expect(getConnectionIdForFile(nestedKey, '/home/neil/platform/api/src/index.ts')).toBe('ssh-1')
+    expect(
+      getConnectionIdForFile(
+        createFolderNestedGitSelector(workspaceKey, 'web'),
+        '/home/neil/platform/web/src/index.ts'
+      )
+    ).toBeNull()
   })
 
   it('keeps normalized same-path folder repo ambiguity when resolving files', () => {

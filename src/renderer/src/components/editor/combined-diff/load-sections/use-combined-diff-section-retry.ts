@@ -8,12 +8,13 @@ import {
 } from './combined-diff-section-load-state'
 import {
   COMBINED_DIFF_SECTION_RELOAD_COALESCE_MS,
-  type CombinedDiffSectionLoadRegistry
+  type CombinedDiffSectionLoadRegistry,
+  type CombinedDiffSectionReload
 } from './combined-diff-section-load-registry'
 
 export type CombinedDiffSectionRetryActions = {
   ensureSectionLoaded: (index: number) => void
-  requestSectionReload: (index: number, pinnedIndexOid?: string) => void
+  requestSectionReload: CombinedDiffSectionReload
   retrySection: (index: number) => void
 }
 
@@ -36,6 +37,7 @@ export function useCombinedDiffSectionRetry({
     reloadTimersRef,
     renderedIndicesRef,
     requestSectionReloadRef,
+    retriedIndicesRef,
     retrySectionRef,
     sectionLoadTokensRef,
     sectionsRef
@@ -78,6 +80,7 @@ export function useCombinedDiffSectionRetry({
       if (collapsed) {
         return
       }
+      retriedIndicesRef.current.add(index)
       loadSchedulerRef.current.rerequest(index)
     },
     [
@@ -87,6 +90,7 @@ export function useCombinedDiffSectionRetry({
       loadingIndicesRef,
       pendingIndexOidReloadsRef,
       reloadTimersRef,
+      retriedIndicesRef,
       sectionLoadTokensRef,
       sectionsRef,
       setSectionHeights,
@@ -96,13 +100,13 @@ export function useCombinedDiffSectionRetry({
   retrySectionRef.current = retrySection
 
   // Revalidate in place; clearing content first rebuilds Monaco even for identical refetches and stalls rebases.
-  const requestSectionReload = useCallback(
-    (index: number, pinnedIndexOid?: string): void => {
+  const requestSectionReload = useCallback<CombinedDiffSectionReload>(
+    (index, { keepDraft, pinnedIndexOid } = {}) => {
       const section = sectionsRef.current[index]
       if (!section) {
         return
       }
-      if (hasUnsavedEdit(section)) {
+      if (hasUnsavedEdit(section) && !keepDraft) {
         // Disk changed under the edit; reload once the edit is gone (see use-combined-diff-stale-baseline-refresh).
         if (!section.baselineStale) {
           setSections((prev) =>

@@ -1,5 +1,4 @@
-import { useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
-import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
+import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { useAppStore } from '@/store/index'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -11,7 +10,6 @@ import {
   type EditorPathMutationTarget
 } from '../autosave/editor-autosave'
 import type { DiffContent, FileContent } from '../loading/editor-panel-content-types'
-import { pruneClosedRecordEntries } from '../loading/editor-panel-content-cache'
 import { isReloadableSingleFileDiffTab } from '../loading/editor-panel-diff-reload'
 import { createEditorWatcherReloadCoalescer } from './editor-watcher-reload-coalescer'
 import { markFileChangedOnDisk } from './editor-changed-on-disk-mark'
@@ -55,12 +53,10 @@ const externalEventGenerations = new WeakMap<Event, number>()
 let externalEventGenerationCounter = 0
 
 function getExternalEventGeneration(event: Event): number {
-  const existing = externalEventGenerations.get(event)
-  if (existing !== undefined) {
-    return existing
+  let generation = externalEventGenerations.get(event)
+  if (generation === undefined) {
+    externalEventGenerations.set(event, (generation = ++externalEventGenerationCounter))
   }
-  const generation = ++externalEventGenerationCounter
-  externalEventGenerations.set(event, generation)
   return generation
 }
 
@@ -198,28 +194,37 @@ export function useEditorPanelExternalContentEvents({
           ...withRecordDiskText(prev, recordViewIds, file.id, detail.content),
           [file.id]: { content: detail.content, isBinary: false }
         }))
-      }
-      if (file.mode === 'edit' || file.mode === 'markdown-preview') {
         return
       }
       setDiffContents((prev) => {
         const existing = prev[file.id]
-        if (!existing || existing.kind !== 'text') {
-          return prev
-        }
-        return { ...prev, [file.id]: { ...existing, modifiedContent: detail.content } }
+        return existing?.kind === 'text'
+          ? { ...prev, [file.id]: { ...existing, modifiedContent: detail.content } }
+          : prev
       })
     }
     const onCacheStale = (event: Event): void => {
       if (event instanceof CustomEvent && typeof event.detail?.fileId === 'string') {
         const fileId: string = event.detail.fileId
         setFileContents((prev) => updateStaleEditorText(prev, fileId, event.detail.savedContent))
+        invalidateContent([fileId])
+        setDiffContents((prev) => omitRecordKey(prev, fileId))
         // Why: the visible tab has no other trigger to reload; hidden tabs load lazily on reveal.
         const file = openFilesRef.current.find((candidate) => candidate.id === fileId)
-        if (file && isVisibleRef.current && fileId === activeContentFileIdRef.current) {
-          void loadFileContent(file.filePath, file.id, file.worktreeId, file.relativePath, {
-            force: true
-          })
+        if (!file || !isVisibleRef.current || fileId !== activeContentFileIdRef.current) {
+          return
+        }
+        if (file.mode === 'diff') {
+          if (isReloadableSingleFileDiffTab(file)) {
+            void loadDiffContent(file, { force: true })
+          }
+          return
+        }
+        void loadFileContent(file.filePath, file.id, file.worktreeId, file.relativePath, {
+          force: true
+        })
+        if (file.mode === 'edit' && editorViewModeRef.current[file.id] === 'changes') {
+          void loadDiffContent(file, { force: true })
         }
       }
     }
@@ -231,13 +236,27 @@ export function useEditorPanelExternalContentEvents({
     }
   }, [
     activeContentFileIdRef,
+    editorViewModeRef,
+    invalidateContent,
     isVisibleRef,
+    loadDiffContent,
     loadFileContent,
     openFilesRef,
     setDiffContents,
     setFileContents
   ])
 }
+
+function omitRecordKey<T>(prev: Record<string, T>, key: string): Record<string, T> {
+  if (!(key in prev)) {
+    return prev
+  }
+  const next = { ...prev }
+  delete next[key]
+  return next
+}
+
+export { usePruneClosedEditorContent } from './use-prune-closed-editor-content'
 
 function updateSavedPreviewTabs(
   openFiles: OpenFile[],
@@ -260,46 +279,4 @@ function updateSavedPreviewTabs(
     }
     return next
   })
-}
-
-export function usePruneClosedEditorContent(
-  openFiles: OpenFile[],
-  fileLoadRetryAttemptsRef: MutableRefObject<Record<string, number>>,
-  fileReadGenerationRef: MutableRefObject<Record<string, number>>,
-  diffReadGenerationRef: MutableRefObject<Record<string, number>>,
-  setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>,
-  setDiffContents: Dispatch<SetStateAction<Record<string, DiffContent>>>
-): void {
-  const previousOpenFileIdsRef = useRef<ReadonlyMap<string, OpenFile> | null>(null)
-
-  useEffect(() => {
-    const openIds = openFileIndex(openFiles)
-    for (const fileId of Object.keys(fileLoadRetryAttemptsRef.current)) {
-      if (!openIds.has(fileId)) {
-        delete fileLoadRetryAttemptsRef.current[fileId]
-      }
-    }
-    // Conflict-review IDs can lack tabs; prune generations only when their tab closes.
-    for (const fileId of Object.keys(fileReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current?.has(fileId) && !openIds.has(fileId)) {
-        delete fileReadGenerationRef.current[fileId]
-      }
-    }
-    for (const fileId of Object.keys(diffReadGenerationRef.current)) {
-      if (previousOpenFileIdsRef.current?.has(fileId) && !openIds.has(fileId)) {
-        delete diffReadGenerationRef.current[fileId]
-      }
-    }
-    previousOpenFileIdsRef.current = openIds
-    setFileContents((prev) => pruneClosedRecordEntries(prev, openIds))
-    setDiffContents((prev) => pruneClosedRecordEntries(prev, openIds))
-  }, [
-    diffReadGenerationRef,
-    fileLoadRetryAttemptsRef,
-    fileReadGenerationRef,
-    previousOpenFileIdsRef,
-    openFiles,
-    setDiffContents,
-    setFileContents
-  ])
 }

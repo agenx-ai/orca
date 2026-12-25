@@ -6,17 +6,13 @@ import {
   beginEditorPathMove,
   settleEditorPathMove
 } from '@/components/editor/file-ownership/editor-path-move-inflight'
-import {
-  followsWorkingFileMove,
-  remapOpenEditorTabsForPathChange
-} from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
-import { isPathInsideOrEqual } from '../../../../../shared/file-access/cross-platform-path'
+import { remapOpenEditorTabsForPathChange } from '@/lib/editor/file-operations/remap-open-editor-tabs-for-path-change'
 import { verifyLatchedMoveDestinations } from '@/hooks/useEditorExternalWatch'
 import { notifyHostOfMirroredEditorClose } from '@/runtime/web-session-tabs-sync/closing/close-mirrored-editor-tab'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import {
   editorMoveOwnerFromContext,
-  isOpenFileOnMoveOwner
+  openFilesMovedFrom
 } from '@/lib/editor/file-operations/open-editor-move-owner'
 import { documentFolderAccess } from '@/lib/files/access/local-file-access'
 import { contentRekeyOutcome } from '@/runtime/workspace-layout/intents/layout-owner-content-rekeys'
@@ -52,9 +48,7 @@ export async function executeOpenEditorPathMove(args: {
   // Scope by host: identical absolute paths on other SSH/runtime/local hosts name untouched files.
   const moveState = useAppStore.getState()
   const owner = editorMoveOwnerFromContext(context, worktreeId)
-  const affected = moveState.openFiles.filter(
-    (f) => isPathInsideOrEqual(fromPath, f.filePath) && isOpenFileOnMoveOwner(moveState, f, owner)
-  )
+  const affected = openFilesMovedFrom(moveState, fromPath, owner)
 
   // Suppress the whole move root per scope, including files opened under a moving directory after planning.
   const ownerSubOps: string[] = []
@@ -98,9 +92,7 @@ export async function executeOpenEditorPathMove(args: {
   try {
     // Capture host-close IDs before rekey changes them, but send only after commit.
     const mirrorState = useAppStore.getState()
-    const mirroredAffected = affected.filter(
-      (f) => f.mirroredFromRuntimeSession && followsWorkingFileMove(f)
-    )
+    const mirroredAffected = affected.filter((file) => file.mirroredFromRuntimeSession)
 
     let rekeyResult = remapOpenEditorTabsForPathChange({
       fromPath,

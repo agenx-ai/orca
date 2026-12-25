@@ -25,22 +25,29 @@ export function openWorkspaceEditorItem(
   /** Where in its group a reopened tab goes back to. */
   index?: number
 ): string {
-  // A task workspace can show its own graph or PR alongside a companion's.
-  const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
+  // A task workspace can show its own graph or PR alongside a companion's; graph IDs are also host-specific.
+  const isGraph = contentType === 'git-graph'
+  const isPullRequest = contentType === 'pull-request'
   const crossWorkspace =
-    isWorktreeSingleton &&
+    (isGraph || isPullRequest) &&
     state.openFiles.some((file) => file.id === fileId && file.worktreeId !== worktreeId)
-  const singletonTab = isWorktreeSingleton
-    ? state.unifiedTabsByWorktree?.[worktreeId]?.find(
-        (tab) => tab.contentType === contentType && tab.entityId === fileId
-      )
-    : undefined
+  const singletonTab =
+    isGraph || isPullRequest
+      ? state.unifiedTabsByWorktree?.[worktreeId]?.find(
+          (tab) => tab.contentType === contentType && tab.entityId === fileId
+        )
+      : undefined
   if (singletonTab) {
     state.activateTab?.(singletonTab.id, { worktreeId })
     return singletonTab.id
   }
-  const fixedTabId =
-    isWorktreeSingleton && !crossWorkspace ? `${worktreeId}::${contentType}` : undefined
+  const fixedTabId = crossWorkspace
+    ? undefined
+    : isGraph
+      ? fileId
+      : isPullRequest
+        ? `${worktreeId}::${contentType}`
+        : undefined
   const resolvedGroupId = resolveEditorOpenTargetGroupId(state, worktreeId, targetGroupId)
   if (resolvedGroupId) {
     const existing = state.findTabForEntityInGroup?.(
