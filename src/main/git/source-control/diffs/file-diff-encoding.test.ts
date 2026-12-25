@@ -7,6 +7,7 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { checkLocalDiskWritePrecondition } from '../../../filesystem/local-file-io/local-disk-write-precondition'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { getBlame } from '../blame/git-blame-read'
+import { getRefWorkingTreeDiff } from '../comparisons/ref-working-tree-diff'
 import { getDiff } from './file-diff'
 
 installRealWorkerThreadChildProcesses()
@@ -74,7 +75,7 @@ it('honors a UTF-16 BOM and protects the explicit BOM-less decoding from unconfi
     originalContent: utf16Text,
     originalIsBinary: false
   })
-  expect(await getBlame(repo, 'utf16.c')).toEqual({ kind: 'unavailable' })
+  expect(await getBlame(repo, 'utf16.c')).toMatchObject({ kind: 'unavailable' })
   const selected = await getDiff(repo, 'utf16.c', false, false, { fileEncoding: 'utf16le' })
   expect(selected).toMatchObject({
     kind: 'text',
@@ -117,6 +118,20 @@ it('keeps the trailing byte of malformed explicit UTF-16 text visible', async ()
     kind: 'text',
     modifiedContent: 'N-e�A'
   })
+})
+
+it('stamps the ref ↔ worktree working side when it decodes from another encoding', async () => {
+  const commitOid = (await gitExecFileAsync(['rev-parse', 'HEAD'], { cwd: repo })).stdout.trim()
+  const result = await getRefWorkingTreeDiff(repo, { commitOid, filePath: 'guess.c' })
+  expect(result).toMatchObject({
+    kind: 'text',
+    originalContent: '// 中华人民共和国使用简体中文。\n',
+    modifiedContent: '// 中华人民共和国使用简体中文。𠮷\n'
+  })
+  if (result.kind !== 'text') {
+    throw new Error('Expected a ref ↔ worktree text diff')
+  }
+  expect(result.modifiedUtf8DiskSignature).toBeDefined()
 })
 
 afterEach(async () => {
@@ -170,6 +185,11 @@ it('guesses staged GBK and GB18030 by default and preserves valid UTF-8', async 
     originalContent: '// 中华人民共和国使用简体中文。\n',
     modifiedContent: '// 中华人民共和国使用简体中文。𠮷\n'
   })
+  // The staged index side carries its own UTF-8 baseline so partial unstaging can detect the decode.
+  if (on.kind !== 'text') {
+    throw new Error('Expected a staged text diff')
+  }
+  expect(on.modifiedUtf8DiskSignature).toBeDefined()
   const utf8 = await getDiff(repo, 'utf8.c', false, false, {
     fileEncoding: 'gbk',
     guessFileEncoding: true

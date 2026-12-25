@@ -46,7 +46,16 @@ describe('parseGitBlameIncremental', () => {
           summary: 'feat: first version'
         }
       ],
-      ranges: [1, 2, 1, 3, 2, 0, 5, 1, 1]
+      ranges: [1, 2, 1, 3, 2, 0, 5, 1, 1],
+      origins: [
+        { originalStartLine: 1, originalPath: 'src/app.ts' },
+        {
+          originalStartLine: 3,
+          originalPath: 'src/app.ts',
+          previous: { oid: A, path: 'src/app.ts' }
+        },
+        { originalStartLine: 5, originalPath: 'src/app.ts' }
+      ]
     })
   })
 })

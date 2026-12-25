@@ -3,6 +3,8 @@ import {
   gitOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { gitFailureLine } from '../../command-runner/git-failure-diagnostic'
+import { stripCredentialsFromMessage } from '../../../../shared/git/remotes/git-remote-error'
 import { detectConflictOperation, readOperationInProgress } from './git-conflict-operation'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
 import { HOST_COPY, type GitCommitOutcome } from '../../../../shared/host-copy/host-copy'
@@ -10,13 +12,14 @@ import { HOST_COPY, type GitCommitOutcome } from '../../../../shared/host-copy/h
 export async function commitChanges(
   worktreePath: string,
   message: string,
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions & { amend?: boolean } = {}
 ): Promise<GitCommitOutcome> {
   // A commit concludes a paused merge, cherry-pick or revert, but under git am it moves HEAD mid-run.
   if ((await readOperationInProgress(worktreePath, options)) === 'git am') {
     return { success: false, error: HOST_COPY.gitAmInProgress, errorCode: 'gitAmInProgress' }
   }
-  return runCommit(worktreePath, ['commit', '-m', message], options)
+  const args = options.amend ? ['commit', '--amend', '-m', message] : ['commit', '-m', message]
+  return runCommit(worktreePath, args, options)
 }
 
 /** Concludes a paused merge with Git's MERGE_MSG; strip drops its "# Conflicts:" comments like an editor commit would. */
@@ -55,7 +58,8 @@ async function runCommit(
       readStringField('stderr') ??
       readStringField('stdout') ??
       (error instanceof Error ? error.message : 'Commit failed')
-    return { success: false, error: errorMessage }
+    const line = gitFailureLine(errorMessage) ?? errorMessage.split('\n')[0] ?? 'Commit failed'
+    return { success: false, error: stripCredentialsFromMessage(line.trim()) || 'Commit failed' }
   } finally {
     invalidateGitReadCaches()
   }

@@ -103,17 +103,23 @@ describe('a paused git am against real git', () => {
     expect(git('ls-remote', 'origin')).toBe('')
   })
 
-  it('refuses a commit', async () => {
-    const { repoPath, git, write } = pauseCleanAm()
-    const head = git('rev-parse', 'HEAD').trim()
-    write('d.txt', 'new\n')
-    git('add', 'd.txt')
+  it.each([false, true])(
+    'refuses a commit without changing HEAD or the index (amend: %s)',
+    async (amend) => {
+      const { repoPath, git, write } = pauseCleanAm()
+      const head = git('rev-parse', 'HEAD').trim()
+      write('d.txt', 'staged\n')
+      git('add', 'd.txt')
+      write('d.txt', 'unstaged\n')
+      const index = git('ls-files', '--stage')
 
-    await expect(commitChanges(repoPath, 'during am')).resolves.toEqual({
-      success: false,
-      error: 'Finish or abort the git am in progress before committing.',
-      errorCode: 'gitAmInProgress'
-    })
-    expect(git('rev-parse', 'HEAD').trim()).toBe(head)
-  })
+      await expect(commitChanges(repoPath, 'during am', { amend })).resolves.toEqual({
+        success: false,
+        error: 'Finish or abort the git am in progress before committing.',
+        errorCode: 'gitAmInProgress'
+      })
+      expect(git('rev-parse', 'HEAD').trim()).toBe(head)
+      expect(git('ls-files', '--stage')).toBe(index)
+    }
+  )
 })

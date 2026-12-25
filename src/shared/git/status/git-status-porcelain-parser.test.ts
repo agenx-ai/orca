@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { StatusPorcelainParser } from './git-status-porcelain-parser'
 
 describe('StatusPorcelainParser', () => {
-  it('parses type-2 rename records with old path after the tab', () => {
+  it('parses type-2 rename records with old path after the tab and preserves staged indexOid', () => {
     const parser = new StatusPorcelainParser()
     parser.update('2 R. N... 100644 100644 100644 aaaa bbbb R100 new.ts\told.ts\n', 0)
     parser.finish()

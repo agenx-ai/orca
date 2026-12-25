@@ -45,4 +45,13 @@ describe('appendFolderToGitignore', () => {
       'node_modules/\n!node_modules/\nnode_modules/\n'
     )
   })
+
+  it('neither offers nor appends an ignored folder that holds a tracked file', async () => {
+    const repo = await createRepo('node_modules/\n')
+    execFileSync('git', ['add', '-f', '--', 'node_modules/package.js'], { cwd: repo })
+
+    expect(await findKnownHugeFolderPathsToIgnore(repo)).toEqual([])
+    expect(await appendFolderToGitignore(repo, 'node_modules')).toBe(false)
+    expect(await readFile(path.join(repo, '.gitignore'), 'utf-8')).toBe('node_modules/\n')
+  })
 })

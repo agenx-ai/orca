@@ -258,6 +258,22 @@ export const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
 export const GIT_AUTHENTICATION_FAILED_MESSAGE =
   'Authentication failed. Check your remote credentials.'
 
+/** Credential and network failures read the same for every remote operation. */
+export function gitTransportFailureMessage(raw: string): string | null {
+  if (
+    raw.includes('could not read Username') ||
+    raw.includes('could not read Password') ||
+    raw.includes('Authentication failed') ||
+    raw.includes('fatal: unable to get password from user')
+  ) {
+    return GIT_AUTHENTICATION_FAILED_MESSAGE
+  }
+  if (raw.includes('Could not resolve host') || raw.includes('Network is unreachable')) {
+    return 'Network error. Check your connection.'
+  }
+  return null
+}
+
 export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOperation): string {
   if (!(error instanceof Error)) {
     return 'Git remote operation failed.'
@@ -284,17 +300,9 @@ export function normalizeGitErrorMessage(error: unknown, operation?: GitRemoteOp
     return raw.trim()
   }
 
-  if (
-    raw.includes('could not read Username') ||
-    raw.includes('could not read Password') ||
-    raw.includes('Authentication failed') ||
-    raw.includes('fatal: unable to get password from user')
-  ) {
-    return GIT_AUTHENTICATION_FAILED_MESSAGE
-  }
-
-  if (raw.includes('Could not resolve host') || raw.includes('Network is unreachable')) {
-    return 'Network error. Check your connection.'
+  const transportFailure = gitTransportFailureMessage(raw)
+  if (transportFailure) {
+    return transportFailure
   }
 
   if (raw.includes('no tracking information') || raw.includes('no upstream')) {

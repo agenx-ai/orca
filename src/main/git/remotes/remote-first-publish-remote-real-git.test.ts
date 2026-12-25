@@ -49,4 +49,20 @@ describe('first publish without a configured push remote (real Git)', () => {
     await gitPush(worktreePath, true, undefined, { forceWithLease: true })
     expect(remoteBranches('gitee')).toContain('feature')
   })
+
+  it('publishes to origin among several remotes', async () => {
+    const { worktreePath, remoteBranches } = createUntrackedWorktree(['gitee', 'origin'])
+    await gitPush(worktreePath, true, undefined, { forceWithLease: true })
+    expect(remoteBranches('origin')).toContain('feature')
+    expect(remoteBranches('gitee')).toBe('')
+  })
+
+  it("reports Git's own error when several remotes have no origin", async () => {
+    const { worktreePath, remoteBranches } = createUntrackedWorktree(['gitee', 'mirror'])
+    await expect(gitPush(worktreePath, true, undefined, { forceWithLease: true })).rejects.toThrow(
+      "'origin' does not appear to be a git repository"
+    )
+    expect(remoteBranches('gitee')).toBe('')
+    expect(remoteBranches('mirror')).toBe('')
+  })
 })

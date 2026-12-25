@@ -82,6 +82,7 @@ function getStatusReadKey(worktreePath: string, options: GetStatusOptions): stri
           options.pushTarget.localBranchName ?? null
         ]
       : null,
+    options.ignoreSubmodules ?? '',
     limit,
     // Filtering options affect which rows survive and must participate in the cache key.
     options.sharedLinkPaths ?? []

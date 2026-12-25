@@ -11,5 +11,7 @@ export type GitProviderStatusOptions = {
   branchLineTotalMergeBase?: string
   /** Explicit publish target to measure upstreamStatus against when tracking differs or is unset. */
   pushTarget?: GitPushTarget
+  /** git.ignoreSubmodules override; omit to keep Git's configured behavior. */
+  ignoreSubmodules?: 'all' | 'dirty' | 'untracked'
   signal?: AbortSignal
 }
