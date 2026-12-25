@@ -1,16 +1,5 @@
 import { createHash } from 'node:crypto'
 
-import { normalizeCertificateError } from '../../../shared/browser/certificate-trust/browser-certificate-errors'
-
-export const SUPPORTED_CERTIFICATE_ERROR = 'ERR_CERT_AUTHORITY_INVALID'
-export const SUPPORTED_CERTIFICATE_ERROR_CODE = -202
-
-export function getSupportedCertificateErrorCode(error: string): number | null {
-  return normalizeCertificateError(error) === SUPPORTED_CERTIFICATE_ERROR
-    ? SUPPORTED_CERTIFICATE_ERROR_CODE
-    : null
-}
-
 export function getLeafCertificateSha256(certificate: Electron.Certificate): string | null {
   const match = certificate.data.match(
     /-----BEGIN CERTIFICATE-----([\s\S]*?)-----END CERTIFICATE-----/
