@@ -3,11 +3,9 @@ import type { PluginSurface } from '../frames/plugin-protocol'
 import * as stored from './plugin-host-api-storage-schemas'
 import { PLUGIN_PANEL_BRIDGE_API } from './plugin-host-api-panel-methods'
 import { PLUGIN_WORKER_ACTIONS_API } from './plugin-host-api-worker-actions'
+import { PLUGIN_WORKSPACE_FILES_API } from './plugin-host-api-workspace-files'
 import { PLUGIN_EDITOR_TYPOGRAPHY_API } from './plugin-host-api-editor-typography'
-import {
-  PLUGIN_TERMINAL_ID_MAX_LENGTH,
-  pluginWorkspaceContextSchema
-} from './plugin-host-api-workspace-context'
+import * as workspaceContext from './plugin-host-api-workspace-context'
 import {
   ALL_SURFACES,
   FRAMES_ONLY,
@@ -48,7 +46,7 @@ const workspaceReadContextParams = z.strictObject({}).optional()
 
 const terminalSendTextParams = z.strictObject({
   /** Explicit target prevents delayed writes following focus changes into another pane. */
-  terminalId: z.string().min(1).max(PLUGIN_TERMINAL_ID_MAX_LENGTH),
+  terminalId: z.string().min(1).max(workspaceContext.PLUGIN_TERMINAL_ID_MAX_LENGTH),
   text: z.string().min(1).max(PANEL_ACTION_TEXT_MAX_LENGTH),
   enter: z.boolean().default(false)
 })
@@ -128,7 +126,7 @@ export const PLUGIN_HOST_API = {
     mutation: false,
     surfaces: ALL_SURFACES,
     params: workspaceReadContextParams,
-    result: pluginWorkspaceContextSchema
+    result: workspaceContext.pluginWorkspaceContextSchema
   }),
   'terminal.sendText': spec({
     summary: 'Types text into one terminal named by id, optionally pressing Enter.',
@@ -288,6 +286,7 @@ export const PLUGIN_HOST_API = {
   }),
   ...PLUGIN_PANEL_BRIDGE_API,
   ...PLUGIN_WORKER_ACTIONS_API,
+  ...PLUGIN_WORKSPACE_FILES_API,
   ...PLUGIN_EDITOR_TYPOGRAPHY_API
 }
 

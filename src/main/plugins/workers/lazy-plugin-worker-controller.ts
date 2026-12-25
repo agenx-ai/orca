@@ -6,6 +6,15 @@ import type {
 } from './plugin-worker-controller'
 import type { PluginWorkerSpawnSpec } from './worker-supervision/plugin-worker-startup'
 import type { PluginRunState } from './worker-supervision/plugin-supervisor'
+import { deliverPluginWorkspaceFileChange } from '../events/plugin-event-delivery'
+import { PluginWorkspaceFileWatches } from '../events/plugin-workspace-file-watches'
+
+type LazyPluginWorkerOptions = Omit<PluginWorkerControllerOptions, 'hasLiveSubscriptions'> & {
+  findApprovedPlugin: (
+    pluginKey: string,
+    allowRefreshPause?: boolean
+  ) => ValidDiscoveredPlugin | null
+}
 
 /** Defers loading the plugin worker runtime until an approved worker plugin exists or runs. */
 export class LazyPluginWorkerController {
@@ -13,7 +22,16 @@ export class LazyPluginWorkerController {
   private loading: Promise<PluginWorkerController> | null = null
   private disposed = false
 
-  constructor(private readonly options: PluginWorkerControllerOptions) {}
+  readonly workspaceFileWatches = new PluginWorkspaceFileWatches((key, payload, delivery) =>
+    deliverPluginWorkspaceFileChange(
+      this.options.findApprovedPlugin(key, true),
+      () => this.runningHandle(key),
+      payload,
+      delivery
+    )
+  )
+
+  constructor(private readonly options: LazyPluginWorkerOptions) {}
 
   private load(): Promise<PluginWorkerController> {
     if (this.controller) {
@@ -22,7 +40,10 @@ export class LazyPluginWorkerController {
     if (!this.loading) {
       const pending = import('./plugin-worker-controller')
         .then(async ({ PluginWorkerController }) => {
-          const instance = new PluginWorkerController(this.options)
+          const instance = new PluginWorkerController({
+            ...this.options,
+            hasLiveSubscriptions: (key) => this.workspaceFileWatches.hasPluginWatches(key)
+          })
           this.controller = instance
           if (this.disposed) {
             await instance.dispose()

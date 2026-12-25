@@ -1,4 +1,6 @@
 import type { PluginEventName } from '../../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginWorkspaceFilesChanged } from '../../../../shared/plugins/events/plugin-events'
+import { PluginFileEventMailbox, type PluginFileWatchDelivery } from './plugin-file-event-mailbox'
 
 const PLUGIN_WORKER_MAX_IN_FLIGHT_EVENTS = 64
 // Why: acks land on a later turn, so a startup or status burst queues; only a far larger backlog
@@ -16,7 +18,9 @@ export function createPluginWorkerEventWindow(options: {
   const inFlight = new Map<number, ReturnType<typeof setTimeout>>()
   const queued: { event: PluginEventName; payload: unknown }[] = []
 
-  function send(event: PluginEventName, payload: unknown): void {
+  const fileEvents = new PluginFileEventMailbox()
+
+  function send(event: PluginEventName, payload: unknown): number {
     const id = options.nextId()
     const timer = setTimeout(() => {
       inFlight.delete(id)
@@ -24,6 +28,7 @@ export function createPluginWorkerEventWindow(options: {
     }, options.timeoutMs)
     inFlight.set(id, timer)
     options.send(id, event, payload)
+    return id
   }
 
   function sendQueued(): void {
@@ -36,6 +41,13 @@ export function createPluginWorkerEventWindow(options: {
     }
   }
 
+  function drainFiles(): void {
+    fileEvents.drain(
+      (payload) => send('workspace.files.changed', payload),
+      queued.length === 0 && inFlight.size < PLUGIN_WORKER_MAX_IN_FLIGHT_EVENTS
+    )
+  }
+
   return {
     deliver(event: PluginEventName, payload: unknown): void {
       if (queued.length === 0 && inFlight.size < PLUGIN_WORKER_MAX_IN_FLIGHT_EVENTS) {
@@ -46,6 +58,10 @@ export function createPluginWorkerEventWindow(options: {
         options.kill('exceeded the pending event limit')
       }
     },
+    deliverFile(payload: PluginWorkspaceFilesChanged, delivery: PluginFileWatchDelivery): void {
+      fileEvents.offer(payload, delivery)
+      drainFiles()
+    },
     /** Whether `id` was an event delivery; its slot goes to the next queued event. */
     settle(id: number): boolean {
       const timer = inFlight.get(id)
@@ -54,7 +70,9 @@ export function createPluginWorkerEventWindow(options: {
       }
       clearTimeout(timer)
       inFlight.delete(id)
+      fileEvents.acknowledge(id)
       sendQueued()
+      drainFiles()
       return true
     },
     inFlightCount: () => inFlight.size,
@@ -64,6 +82,7 @@ export function createPluginWorkerEventWindow(options: {
       }
       inFlight.clear()
       queued.length = 0
+      fileEvents.clear()
     }
   }
 }

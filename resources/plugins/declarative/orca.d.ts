@@ -128,6 +128,8 @@ declare module 'orca' {
     "workspace.changed": { context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }
     /** What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability. */
     "editor.typography.changed": { fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }
+    /** Worker-only changes for an active `workspaceFiles.watchStart`: `workspaceId` echoes the request, `relativePath` is workspace-relative, and `kind` is `create`, `update`, or `delete` (renames project to both endpoints). `disconnected`, `resync`, `overflow`, and `unavailable` name the watched prefix. Re-list and re-read on `resync` or `overflow`; `unavailable` ends the watch. */
+    "workspace.files.changed": { workspaceId: string; relativePath: string; kind: "create" | "update" | "delete" | "overflow" | "disconnected" | "resync" | "unavailable" }
   }
   // </generated>
   export type HostMethod = keyof HostMethods

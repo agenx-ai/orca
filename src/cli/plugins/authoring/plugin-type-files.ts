@@ -12,11 +12,11 @@ export const PLUGIN_TYPES_DIR = '.orca/types'
 /** Host, frame (`window.orca`), worker (`orca/worker`) and test kit (`orca/testing`) typings,
  *  under resources/plugins/types. */
 const PLUGIN_SURFACE_TYPINGS = [
-  { dir: 'orca-host', file: 'orca-host.d.ts' },
-  { dir: 'orca-frame', file: 'orca-frame.d.ts' },
-  { dir: 'orca-worker', file: 'orca-worker.d.ts' },
-  { dir: 'orca-services', file: 'orca-services.d.ts' },
-  { dir: 'orca-testing', file: 'orca-testing.d.ts' }
+  { dir: 'orca-host', files: ['orca-host.d.ts', 'orca-host-workspace-files.d.ts'] },
+  { dir: 'orca-frame', files: ['orca-frame.d.ts'] },
+  { dir: 'orca-worker', files: ['orca-worker.d.ts'] },
+  { dir: 'orca-services', files: ['orca-services.d.ts'] },
+  { dir: 'orca-testing', files: ['orca-testing.d.ts'] }
 ] as const
 
 // Why one tsconfig the plugin extends: the typings and JSX settings then track the Orca that wrote
@@ -71,8 +71,11 @@ async function readOrcaPluginTypings(typingsRoot: string): Promise<string> {
 export async function readOrcaAuthorTypings(): Promise<Record<string, string>> {
   const typingsRoot = defaultTypingsRoot()
   const typings: Record<string, string> = { orca: await readOrcaPluginTypings(typingsRoot) }
-  for (const { dir, file } of PLUGIN_SURFACE_TYPINGS) {
-    typings[dir] = await readFile(join(typingsRoot, 'types', file), 'utf8')
+  for (const { dir, files } of PLUGIN_SURFACE_TYPINGS) {
+    const parts = await Promise.all(
+      files.map((file) => readFile(join(typingsRoot, 'types', file), 'utf8'))
+    )
+    typings[dir] = parts.join('\n')
   }
   return typings
 }

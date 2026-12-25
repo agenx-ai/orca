@@ -1,13 +1,20 @@
 import type { PluginEventName } from '../../../shared/plugins/contributions/plugin-event-contribution'
-import type { PluginCapabilityKind } from '../../../shared/plugins/capabilities/plugin-capabilities'
+import {
+  capabilityKinds,
+  type PluginCapabilityKind
+} from '../../../shared/plugins/capabilities/plugin-capabilities'
 import { pluginEventCapabilityGranted } from '../../../shared/plugins/contributions/plugin-event-contribution'
-import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../../shared/plugins/events/plugin-events'
+import {
+  PLUGIN_EVENT_PAYLOAD_SCHEMAS,
+  type PluginWorkspaceFilesChanged
+} from '../../../shared/plugins/events/plugin-events'
 import {
   isInvalidDiscoveredPlugin,
   type DiscoveredPlugin,
   type ValidDiscoveredPlugin
 } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
+import type { PluginFileWatchDelivery } from '../workers/parent-process/plugin-file-event-mailbox'
 
 /** Whether an approved worker subscribes to `event` (open panels are asked separately). */
 export function pluginWorkersWantEvent(
@@ -78,6 +85,9 @@ export async function deliverPluginEventToWorker(
 export function deliverPluginEvent(
   options: { event: PluginEventName; payload: unknown } & PluginEventDeliveryContext
 ): void {
+  if (options.event === 'workspace.files.changed') {
+    return
+  }
   // Why: payloads are bounded projections, so a malformed one never reaches a plugin.
   const projected = PLUGIN_EVENT_PAYLOAD_SCHEMAS[options.event].safeParse(options.payload)
   if (!projected.success) {
@@ -98,5 +108,21 @@ export function deliverPluginEvent(
         )
       }
     )
+  }
+}
+
+/** File notifications are scoped to a live worker's own lease, not an activation or panel broadcast. */
+export function deliverPluginWorkspaceFileChange(
+  plugin: ValidDiscoveredPlugin | null,
+  runningHandle: () => PluginWorkerHandle | null,
+  payload: PluginWorkspaceFilesChanged,
+  delivery: PluginFileWatchDelivery
+): void {
+  const event = 'workspace.files.changed'
+  if (
+    plugin?.manifest.contributes.events.some(({ on }) => on === event) &&
+    pluginEventCapabilityGranted(event, capabilityKinds(plugin.manifest.capabilities))
+  ) {
+    runningHandle()?.deliverFileWatchEvent?.(payload, delivery)
   }
 }

@@ -39,13 +39,12 @@ export type PluginWorkerManagerOptions = {
   workerFactory?: PluginWorkerFactory
   executeHostCall: (
     pluginKey: string,
-    method: string,
-    params: unknown,
-    signal?: AbortSignal
+    ...args: Parameters<PluginWorkerHostCallExecutor>
   ) => ReturnType<PluginWorkerHostCallExecutor>
   onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
   onWorkerStateChange: (pluginKey: string) => void
+  hasLiveSubscriptions?: (pluginKey: string) => boolean
 }
 
 type ActivationRecord = {
@@ -162,8 +161,7 @@ export class PluginWorkerManager {
           slots: this.slots.for(spec, log),
           entryPath: this.options.entryPath,
           factory: this.options.workerFactory,
-          executeHostCall: (method, params, callSignal) =>
-            this.options.executeHostCall(spec.pluginKey, method, params, callSignal),
+          executeHostCall: (...args) => this.options.executeHostCall(spec.pluginKey, ...args),
           onPanelPost: (post) => this.options.onPanelPost?.(spec.pluginKey, post),
           log,
           assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
@@ -252,7 +250,8 @@ export class PluginWorkerManager {
   }
 
   reapIdle(now = Date.now()): void {
-    for (const [pluginKey, record] of this.idleClock.idleWorkers(this.workers, now)) {
+    const idle = this.idleClock.idleWorkers(this.workers, now, this.options.hasLiveSubscriptions)
+    for (const [pluginKey, record] of idle) {
       this.nextGeneration(pluginKey)
       this.known.delete(pluginKey)
       this.workers.delete(pluginKey)

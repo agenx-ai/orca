@@ -30,11 +30,13 @@ export type PluginWorkerControllerOptions = {
     pluginKey: string,
     method: string,
     params: unknown,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    workerLifetime?: AbortSignal
   ) => Promise<PluginHostCallOutcome>
   onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
   onStateChanged: (pluginKey: string) => void
+  hasLiveSubscriptions?: (pluginKey: string) => boolean
 }
 
 export class PluginWorkerController {
@@ -53,7 +55,8 @@ export class PluginWorkerController {
       executeHostCall: options.executeHostCall,
       onPanelPost: options.onPanelPost,
       log: options.log,
-      onWorkerStateChange: options.onStateChanged
+      onWorkerStateChange: options.onStateChanged,
+      hasLiveSubscriptions: options.hasLiveSubscriptions
     })
   }
 

@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isInvalidDiscoveredPlugin } from './discovery/plugin-discovery'
+import type { PluginHostCallOutcome } from '../../shared/plugins/frames/plugin-protocol'
 import { PluginService } from './plugin-service'
 import type { PluginServiceOptions } from './plugin-service-options'
 import {
@@ -432,6 +433,104 @@ describe('PluginService refresh approval continuity', () => {
     } finally {
       release()
       await refreshing
+      await service.dispose()
+    }
+  })
+
+  it('cancels a plugin file watch when consent is revoked and its worker stops', async () => {
+    const userDataPath = await createUserDataPath()
+    const workspaceRoot = await createUserDataPath()
+    const watcher = await installTestPlugin(
+      userDataPath,
+      {
+        id: 'watcher',
+        main: 'worker.js',
+        capabilities: [{ kind: 'files:read' }, { kind: 'agent:read' }],
+        contributes: {
+          events: [{ on: 'agent.status.changed' }, { on: 'workspace.files.changed' }]
+        }
+      },
+      { 'worker.js': 'export default async function () {}' }
+    )
+    let consentRevoked = false
+    let hostCall: ((method: string, params: unknown) => Promise<PluginHostCallOutcome>) | undefined
+    const delivered: unknown[] = []
+    const workerFactory: PluginWorkerFactory = async (options) => {
+      const lifetime = new AbortController()
+      hostCall = (method, params) =>
+        options.executeHostCall(method, params, undefined, lifetime.signal)
+      return {
+        commands: [],
+        invokeCommand: async () => undefined,
+        deliverEvent: () => undefined,
+        deliverFileWatchEvent: (payload) => {
+          delivered.push(payload)
+        },
+        requestFromPanel: async () => undefined,
+        runHook: async () => undefined,
+        notifyDataChanged: () => undefined,
+        lastActivityAt: () => 0,
+        inFlightCount: () => 0,
+        dispose: async () => {
+          lifetime.abort()
+        },
+        kill: () => undefined,
+        onExit: () => undefined
+      }
+    }
+    const service = createService(userDataPath, {
+      workerFactory,
+      getPluginConsents: () =>
+        consentRevoked ? {} : { [watcher.pluginKey]: watcher.consentFingerprint }
+    })
+    let runSignal: AbortSignal | undefined
+    let runEmit: ((event: unknown) => void) | undefined
+    service.setRuntimeDelegate({
+      resolveActiveWorktreeContext: async () => null,
+      listTerminals: async () => ({ terminals: [] }),
+      sendTerminal: async () => ({ accepted: false }),
+      dispatchPluginNotification: async () => ({ delivered: false }),
+      callRuntime: async (method) =>
+        method === 'worktree.show'
+          ? { worktree: { id: 'workspace-1', path: workspaceRoot, hostId: 'local' } }
+          : undefined,
+      watchRuntimeFiles: (_route, onEvent, signal) => {
+        runSignal = signal
+        runEmit = onEvent
+        onEvent({ type: 'root', rootPath: workspaceRoot })
+        onEvent({ type: 'ready' })
+        return new Promise((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        )
+      }
+    })
+    await service.initialize()
+    try {
+      service.emitEvent('agent.status.changed', AGENT_STATUS_PAYLOAD)
+      await vi.waitFor(() => expect(hostCall).toBeDefined())
+      if (!hostCall) {
+        throw new Error('worker host call was not captured')
+      }
+      const started = await hostCall('workspaceFiles.watchStart', {
+        workspaceId: 'workspace-1'
+      })
+      expect(started).toMatchObject({ ok: true, value: { watchId: expect.any(String) } })
+      expect(runSignal?.aborted).toBe(false)
+
+      consentRevoked = true
+      await service.reconcileActivationState()
+      await vi.waitFor(() => expect(runSignal?.aborted).toBe(true))
+      runEmit?.({
+        type: 'changed',
+        events: [
+          {
+            kind: 'update',
+            absolutePath: join(workspaceRoot, '.orca-board', 'card.md')
+          }
+        ]
+      })
+      expect(delivered).toEqual([])
+    } finally {
       await service.dispose()
     }
   })

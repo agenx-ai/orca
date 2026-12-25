@@ -16,6 +16,8 @@ List each in `contributes.events` (`{ "on": "<event>" }`), with `main`, the `tru
   `{ context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }`
 - `editor.typography.changed` (no capability; since 1.4.257): What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability.
   `{ fontFamily: string; cssFontFamily: string; fontSize: number; fontWeight: string; lineHeight: number; fontLigatures: boolean; wordWrap: "on" | "off"; minimap: boolean }`
+- `workspace.files.changed` (capability `files:read`; since 1.4.290): Worker-only changes for an active `workspaceFiles.watchStart`: `workspaceId` echoes the request, `relativePath` is workspace-relative, and `kind` is `create`, `update`, or `delete` (renames project to both endpoints). `disconnected`, `resync`, `overflow`, and `unavailable` name the watched prefix. Re-list and re-read on `resync` or `overflow`; `unavailable` ends the watch.
+  `{ workspaceId: string; relativePath: string; kind: "create" | "update" | "delete" | "overflow" | "disconnected" | "resync" | "unavailable" }`
 
 ## Frame events (`orca.on(event, handler)` in HTML panels and custom editors)
 
@@ -26,4 +28,4 @@ List each in `contributes.events` (`{ "on": "<event>" }`), with `main`, the `tru
 ## Components panel events (`on(event, handler)` from `orca`)
 
 - `theme: { colorScheme: 'light' | 'dark' }`
-- Every worker event above, with the same payload and capability; a panel needs no `contributes.events` entry, it subscribes while it is open. HTML panels get them on `orca.on` too.
+- The worker events above except `workspace.files.changed`, with the same payload and capability; a panel needs no `contributes.events` entry, it subscribes while it is open. HTML panels get them on `orca.on` too.

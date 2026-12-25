@@ -5,6 +5,8 @@
 // plugin-worker-orca-api.ts.
 
 declare module 'orca' {
+  import type { PluginFrameEvents } from 'orca/host'
+
   /** Needs a press on one of the panel's controls; see "User gestures". */
   export const shell: {
     openExternal(url: string): Promise<HostMethods['shell.openExternal']['result']>
@@ -19,7 +21,7 @@ declare module 'orca' {
    *  read capability of its domain: `workspace:read` or `agent:read`). */
   export type OrcaEvents = {
     theme: { colorScheme: 'light' | 'dark' }
-  } & PluginEvents
+  } & PluginFrameEvents
   export function on<E extends keyof OrcaEvents>(
     event: E,
     handler: (payload: OrcaEvents[E]) => void

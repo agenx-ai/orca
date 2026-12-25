@@ -25,14 +25,15 @@ vi.mock('./plugin-worker-controller', async (importOriginal) => {
   return { ...actual, PluginWorkerController: TrackedPluginWorkerController }
 })
 
-function makeOptions(
-  overrides: Partial<PluginWorkerControllerOptions> = {}
-): PluginWorkerControllerOptions {
+type LazyWorkerOptions = ConstructorParameters<typeof LazyPluginWorkerController>[0]
+
+function makeOptions(overrides: Partial<LazyWorkerOptions> = {}): LazyWorkerOptions {
   return {
     entryPath: '/tmp/plugin-host-entry.js',
     contentVerifier: new PluginContentVerifier(),
     capabilities: () => [],
     isCurrentApproved: () => true,
+    findApprovedPlugin: () => null,
     executeHostCall: vi.fn().mockResolvedValue({ ok: true, result: undefined }),
     log: () => () => undefined,
     onStateChanged: vi.fn(),

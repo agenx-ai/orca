@@ -6,6 +6,9 @@ export type CodeEditorThemeChoice = 'light' | 'dark' | `plugin:${string}`
 /** An app theme slot's source: a plugin theme's id, or colors derived from the active terminal theme. */
 export type AppThemeSlotSelection = `plugin:${string}` | 'match-terminal'
 
+/** A file/folder icon theme selection: monochrome built-in icons, or a plugin icon theme's id. */
+export type IconThemeSelection = 'monochrome' | `plugin:${string}`
+
 /** Appearance choices that come from plugins. */
 export type PluginAppearanceSettings = {
   /** App theme painted while Orca is light; null keeps the built-in colors. */
@@ -20,8 +23,9 @@ export type PluginAppearanceSettings = {
   pluginAppTheme?: `plugin:${string}` | null
   /** Legacy companion of `pluginAppTheme`; cleared by the same migration. */
   themeBeforePlugin?: 'system' | 'dark' | 'light' | null
-  /** A plugin icon theme's id for file and folder icons; null keeps the built-in icons. */
-  pluginIconTheme?: `plugin:${string}` | null
+  /** File and folder icon theme: null uses built-in colorful icons, 'monochrome' uses monochrome
+   *  line icons, and `plugin:...` uses an enabled plugin icon theme. */
+  pluginIconTheme?: IconThemeSelection | null
   /** Palettes of the selected plugin terminal themes, so main, headless serve and relays
    *  resolve them without the plugin loaded. Only selected themes are kept. */
   terminalPluginPalettes?: TerminalPluginPalette[]
