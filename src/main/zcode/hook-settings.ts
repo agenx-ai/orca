@@ -13,6 +13,10 @@ import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/
 import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import {
+  buildNativeHookCommand,
+  isNativeHookCommand
+} from '../agent-hooks/installation/commands/native-hook-command'
 
 const ZCODE_SCRIPT_BASE = 'zcode-hook'
 
@@ -84,6 +88,26 @@ export function getZCodeManagedCommand(scriptPath: string): string {
   return wrapPosixHookCommand(scriptPath)
 }
 
+export function getZCodeNativeCommand(exePath: string): string {
+  return buildNativeHookCommand(exePath, 'zcode')
+}
+
+export function getZCodeLegacyScriptPaths(): string[] {
+  return ['zcode-hook.sh', 'zcode-hook.cmd', 'zcode-hook.ps1'].map(getSharedManagedScriptPath)
+}
+
+export function getZCodeNativeManagedCommandMatcher(): (command: string | undefined) => boolean {
+  const isManaged = getZCodeManagedCommandMatcher()
+  return (command) =>
+    typeof command === 'string' && isManaged(command) && isNativeHookCommand(command)
+}
+
+export function getZCodeLegacyManagedCommandMatcher(): (command: string | undefined) => boolean {
+  const isManaged = getZCodeManagedCommandMatcher()
+  return (command) =>
+    typeof command === 'string' && isManaged(command) && !isNativeHookCommand(command)
+}
+
 export function getZCodeRemoteManagedCommand(scriptPath: string): string {
   return wrapPosixHookCommand(scriptPath)
 }
@@ -111,6 +135,28 @@ function readEventDefinitions(
   return definitions.filter((definition): definition is HookDefinition => isPlainObject(definition))
 }
 
+function previousZCodeManagedAsync(
+  definitions: readonly HookDefinition[],
+  isManagedCommand: (command: string | undefined) => boolean
+): boolean | undefined {
+  for (const definition of definitions) {
+    if (!isPlainObject(definition) || !Array.isArray(definition.hooks)) {
+      continue
+    }
+    for (const hook of definition.hooks) {
+      if (
+        isPlainObject(hook) &&
+        typeof hook.command === 'string' &&
+        isManagedCommand(hook.command) &&
+        typeof hook.async === 'boolean'
+      ) {
+        return hook.async
+      }
+    }
+  }
+  return undefined
+}
+
 export function applyZCodeManagedHooks(
   config: ZCodeConfig,
   command: string,
@@ -121,18 +167,24 @@ export function applyZCodeManagedHooks(
 
   for (const eventName of ZCODE_HOOK_EVENTS) {
     const current = readEventDefinitions(nextEvents, eventName)
+    const asyncFlag = previousZCodeManagedAsync(current, isManagedCommand)
     const cleaned = removeManagedCommands(current, isManagedCommand)
-    nextEvents[eventName] = [...cleaned, { hooks: [buildManagedCommandHook(command)] }]
+    const hook = buildManagedCommandHook(command)
+    if (asyncFlag !== undefined) {
+      hook.async = asyncFlag
+    }
+    nextEvents[eventName] = [...cleaned, { hooks: [hook] }]
   }
 
+  const hooks: ZCodeHooksRuntimeConfig = {
+    ...config.hooks,
+    // Events do not run under ZCode's default disabled flag; installation must enable hooks.
+    enabled: true,
+    events: nextEvents
+  }
   return {
     ...config,
-    hooks: {
-      ...config.hooks,
-      // Events do not run under ZCode's default disabled flag; installation must enable hooks.
-      enabled: true,
-      events: nextEvents
-    }
+    hooks
   }
 }
 
@@ -175,7 +227,21 @@ export function readManagedZCodeHookEvents(
   config: ZCodeConfig,
   scriptFileName = getZCodeManagedScriptFileName()
 ): Set<string> {
-  const isManagedCommand = getZCodeManagedCommandMatcher(scriptFileName)
+  return readMatchingZCodeHookEvents(config, getZCodeManagedCommandMatcher(scriptFileName))
+}
+
+export function readNativeZCodeHookEvents(config: ZCodeConfig): Set<string> {
+  return readMatchingZCodeHookEvents(config, getZCodeNativeManagedCommandMatcher())
+}
+
+export function readLegacyZCodeHookEvents(config: ZCodeConfig): Set<string> {
+  return readMatchingZCodeHookEvents(config, getZCodeLegacyManagedCommandMatcher())
+}
+
+function readMatchingZCodeHookEvents(
+  config: ZCodeConfig,
+  isManagedCommand: (command: string | undefined) => boolean
+): Set<string> {
   const events = readZCodeEventMap(config)
   return new Set(
     ZCODE_HOOK_EVENTS.filter((eventName) =>

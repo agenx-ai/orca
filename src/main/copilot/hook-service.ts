@@ -10,6 +10,7 @@ import {
   createManagedCommandMatcher,
   removeManagedCommands
 } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { upgradeManagedHookEvents } from '../agent-hooks/installation/commands/managed-hook-command-upgrade'
 import {
   hooksJsonErrorStatus,
   readHooksJsonWithRaw
@@ -17,13 +18,22 @@ import {
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
+import { anyHookPathExists } from '../agent-hooks/installation/scripts/hook-path-presence'
+import {
+  installBundledNativeHookExecutable,
+  isNativeHookExecutableAvailable,
+  publishBundledNativeHookExecutable
+} from '../agent-hooks/installation/scripts/native-hook-publish'
+import { getInstalledNativeHookExecutablePath } from '../agent-hooks/installation/commands/native-hook-executable'
+import { isNativeHookCommand } from '../agent-hooks/installation/commands/native-hook-command'
+import { applyCopilotManagedHooks, scanManagedCopilotHooks } from './copilot-managed-hook-config'
 import {
   COPILOT_EVENTS,
-  definitionHasCurrentCommand,
-  definitionHasStaleManagedCommand,
+  copilotDefinitionCommands,
   definitionsChanged,
-  getManagedCommand,
-  getManagedHookDefinition
+  getCopilotNativeCommand,
+  getManagedCommand
 } from './copilot-managed-hook-definitions'
 import {
   getManagedScript,
@@ -41,50 +51,113 @@ function getConfigPath(): string {
   return join(getCopilotHome(), 'hooks', 'orca.json')
 }
 
+function getLegacyScriptPaths(): string[] {
+  return ['copilot-hook.sh', 'copilot-hook.cmd', 'copilot-hook.ps1'].map(getSharedManagedScriptPath)
+}
+
+function getNativeExecutablePath(): string {
+  return getInstalledNativeHookExecutablePath()
+}
+
 const PARSE_ERROR_DETAIL = 'Could not parse Copilot hooks/orca.json'
 
 export class CopilotHookService {
   async refreshManagedScripts(): Promise<void> {
-    await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
+    const configPath = getConfigPath()
+    const scriptPath = getManagedScriptPath()
+    const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
+    const readManaged = () => {
+      const { config } = readHooksJsonWithRaw(configPath)
+      const scan = config
+        ? scanManagedCopilotHooks(config, isManagedCommand)
+        : { any: false, legacy: false }
+      return { config, scan }
+    }
+    const legacyScriptsPresent = await anyHookPathExists(getLegacyScriptPaths())
+    const nativeExecutablePath = getNativeExecutablePath()
+    const bundledAvailable = await isNativeHookExecutableAvailable(nativeExecutablePath)
+    if (!bundledAvailable) {
+      await refreshManagedScriptIfPresent(scriptPath, getManagedScript())
+      return
+    }
+    const available = await publishBundledNativeHookExecutable(nativeExecutablePath, {
+      createMissing: legacyScriptsPresent || readManaged().scan.any
+    })
+    // Publishing awaits, so only a read made after it may be written back.
+    const { config, scan } = readManaged()
+    if (!available || !config) {
+      if (legacyScriptsPresent) {
+        await refreshManagedScriptIfPresent(scriptPath, getManagedScript())
+      }
+      return
+    }
+    if (!scan.any) {
+      if (legacyScriptsPresent) {
+        await refreshManagedScriptIfPresent(scriptPath, getManagedScript())
+      }
+      return
+    }
+    if (scan.legacy) {
+      writeHooksJson(configPath, {
+        ...config,
+        hooks: upgradeManagedHookEvents(
+          config.hooks ?? {},
+          (eventName) => getCopilotNativeCommand(nativeExecutablePath, eventName),
+          isManagedCommand
+        )
+      })
+    }
   }
 
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getManagedScriptPath()
+    const nativeExecutablePath = getNativeExecutablePath()
     const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return hooksJsonErrorStatus('copilot', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
+    const acceptedByEvent = new Map<string, string[]>(
+      COPILOT_EVENTS.map((eventName) => [
+        eventName,
+        [
+          getManagedCommand(scriptPath, eventName),
+          getCopilotNativeCommand(nativeExecutablePath, eventName)
+        ]
+      ])
+    )
     const missing: string[] = []
     let presentCount = 0
-    let staleManagedPresent = false
-    const managedEvents = new Set<string>(COPILOT_EVENTS)
+    let nativePresent = false
     for (const eventName of COPILOT_EVENTS) {
-      const command = getManagedCommand(scriptPath, eventName)
+      const accepted = acceptedByEvent.get(eventName) ?? []
       const definitions = Array.isArray(config.hooks?.[eventName]) ? config.hooks![eventName]! : []
-      const hasCurrentCommand = definitions.some((definition) =>
-        definitionHasCurrentCommand(definition, command)
-      )
-      if (hasCurrentCommand) {
+      const matched = definitions
+        .flatMap(copilotDefinitionCommands)
+        .filter(isManagedCommand)
+        .filter((command) => accepted.includes(command))
+      if (matched.length > 0) {
         presentCount += 1
+        if (matched.some(isNativeHookCommand)) {
+          nativePresent = true
+        }
       } else {
         missing.push(eventName)
       }
     }
+    let staleManagedPresent = false
     for (const [eventName, definitions] of Object.entries(config.hooks ?? {})) {
       if (!Array.isArray(definitions)) {
         continue
       }
-      const currentCommand = managedEvents.has(eventName)
-        ? getManagedCommand(scriptPath, eventName)
-        : null
-      staleManagedPresent =
-        staleManagedPresent ||
-        definitions.some((definition) =>
-          definitionHasStaleManagedCommand(definition, currentCommand, isManagedCommand)
-        )
+      const accepted = acceptedByEvent.get(eventName) ?? []
+      for (const command of definitions.flatMap(copilotDefinitionCommands)) {
+        if (isManagedCommand(command) && !accepted.includes(command)) {
+          staleManagedPresent = true
+        }
+      }
     }
 
     const managedHooksPresent = presentCount > 0 || staleManagedPresent
@@ -106,6 +179,10 @@ export class CopilotHookService {
       state = 'partial'
       detail = `Managed hook missing for events: ${missing.join(', ')}`
     }
+    if (state === 'installed' && nativePresent && !existsSync(nativeExecutablePath)) {
+      state = 'partial'
+      detail = 'Managed native hook executable is missing'
+    }
     return { agent: 'copilot', state, configPath, managedHooksPresent, detail }
   }
 
@@ -117,35 +194,15 @@ export class CopilotHookService {
       return hooksJsonErrorStatus('copilot', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
-    const nextHooks = { ...config.hooks }
-    const managedEvents = new Set<string>(COPILOT_EVENTS)
-    const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
-
-    for (const [eventName, definitions] of Object.entries(nextHooks)) {
-      if (managedEvents.has(eventName) || !Array.isArray(definitions)) {
-        continue
-      }
-      const cleaned = removeManagedCommands(definitions, isManagedCommand)
-      if (cleaned.length === 0) {
-        delete nextHooks[eventName]
-      } else {
-        nextHooks[eventName] = cleaned
-      }
+    const nativeExePath = installBundledNativeHookExecutable(getNativeExecutablePath())
+    applyCopilotManagedHooks(config, (eventName) =>
+      nativeExePath
+        ? getCopilotNativeCommand(nativeExePath, eventName)
+        : getManagedCommand(scriptPath, eventName)
+    )
+    if (!nativeExePath) {
+      writeManagedScript(scriptPath, getManagedScript())
     }
-
-    for (const eventName of COPILOT_EVENTS) {
-      const current = Array.isArray(nextHooks[eventName]) ? nextHooks[eventName] : []
-      const cleaned = removeManagedCommands(current, isManagedCommand)
-      nextHooks[eventName] = [
-        ...cleaned,
-        getManagedHookDefinition(getManagedCommand(scriptPath, eventName))
-      ]
-    }
-
-    config.version = 1
-    delete config.disableAllHooks
-    config.hooks = nextHooks
-    writeManagedScript(scriptPath, getManagedScript())
     writeHooksJson(configPath, config)
     return this.getStatus()
   }

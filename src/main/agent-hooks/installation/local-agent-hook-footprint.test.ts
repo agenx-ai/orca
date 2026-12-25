@@ -11,6 +11,7 @@ import {
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import type * as NodeOs from 'node:os'
+import type * as NativeHookExecutable from './commands/native-hook-executable'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative, resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -51,6 +52,12 @@ vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeOs>()
   return { ...actual, homedir: () => state.home || actual.homedir() }
 })
+
+const bundledHookBinary = vi.hoisted((): { path: string | null } => ({ path: null }))
+vi.mock('./commands/native-hook-executable', async (importOriginal) => ({
+  ...(await importOriginal<typeof NativeHookExecutable>()),
+  resolveBundledNativeHookExecutable: () => bundledHookBinary.path
+}))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
@@ -235,6 +242,7 @@ async function expectIsolatedPresent(
 
 afterEach(() => {
   resetState()
+  bundledHookBinary.path = null
   vi.useRealTimers()
   vi.unstubAllEnvs()
   for (const file of chmodRestore.splice(0)) {
@@ -265,7 +273,15 @@ describe('readLocalAgentHookFootprint', () => {
     expect(readFileSync(path, 'utf8')).toBe('{}')
   })
 
-  it('detects every file created or changed by each registry and plugin installer on its own', async () => {
+  it.each([
+    ['scripts', false],
+    ['the native binary', true]
+  ])('detects every file created or changed by each installer using %s', async (_form, native) => {
+    if (native) {
+      const { home } = makeTempHome()
+      bundledHookBinary.path = join(home, 'orca-agent-hook')
+      writeFile(bundledHookBinary.path, 'native-binary')
+    }
     const registryMap = new Map<string, (typeof MANAGED_AGENT_HOOK_INSTALLERS)[number][1]>(
       MANAGED_AGENT_HOOK_INSTALLERS
     )
@@ -290,7 +306,8 @@ describe('readLocalAgentHookFootprint', () => {
       }
       const before = snapshotTree(home)
       await install(home)
-      for (const rel of ['.orca', 'userData', join('.config', 'orca')]) {
+      // Like ~/.orca, a Codex home's copy of the binary is not evidence that hooks are configured.
+      for (const rel of ['.orca', join('.codex', '.orca'), 'userData', join('.config', 'orca')]) {
         rmSync(join(home, rel), { recursive: true, force: true })
       }
       const changed = Object.entries(snapshotTree(home))

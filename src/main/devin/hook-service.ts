@@ -1,149 +1,104 @@
 import type { ParseError } from 'jsonc-parser'
-import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import type { SFTPWrapper } from 'ssh2'
-import type {
-  AgentHookInstallState,
-  AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
+import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { anyHookPathExists } from '../agent-hooks/installation/scripts/hook-path-presence'
+import {
+  installBundledNativeHookExecutable,
+  isNativeHookExecutableAvailable,
+  publishBundledNativeHookExecutable
+} from '../agent-hooks/installation/scripts/native-hook-publish'
+import { getInstalledNativeHookExecutablePath } from '../agent-hooks/installation/commands/native-hook-executable'
+import { upgradeManagedHookEvents } from '../agent-hooks/installation/commands/managed-hook-command-upgrade'
+import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
 import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeHooksJsonRemote } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-  buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
-} from '../agent-hooks/installation/scripts/hook-stdin-contract'
-import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
-import {
   applyDevinManagedHooks,
-  DEVIN_EVENTS,
   getDevinConfigPath,
+  getDevinLegacyScriptPaths,
   getDevinManagedCommand,
   getDevinManagedScriptFileName,
   getDevinManagedScriptPath,
+  getDevinNativeCommand,
   getDevinPosixManagedScriptFileName,
   getDevinRemoteConfigPath,
   getDevinRemoteManagedCommand,
   removeDevinManagedHooks
 } from './hook-settings'
 import {
-  mergeHookInstallDetail,
   parseDevinHooksConfigText,
-  readConfigFromOrcaOverlapDetail,
-  readDevinHooksConfig,
   readDevinHooksSource,
   serializeDevinHooksConfig
 } from './hook-config-json'
+import { getDevinManagedScript } from './hook-script'
+import { buildDevinHookStatus, devinConfigError, scanManagedDevinHooks } from './hook-status'
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal DisableDelayedExpansion',
-      // Refresh endpoint credentials for PTYs that outlive an Orca restart.
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookPostCommand('devin'),
-      'exit /b 0',
-      ''
-    ].join('\r\n')
-  }
-
-  return [
-    '#!/bin/sh',
-    ...buildPosixHookPayloadCapture(),
-    ...buildPosixHookSpoolLines('devin'),
-    // Refresh endpoint credentials for PTYs that outlive an Orca restart.
-    // Keep endpoint-file races and parse errors out of agent transcripts.
-    'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
-    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
-    'fi',
-    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
-    '  spool_hook_event',
-    '  exit 0',
-    'fi',
-    // Form encoding handles filesystem paths containing quotes or newlines; stdin and -K keep payloads and tokens off argv.
-    ...buildPosixFormHookPostCommand({
-      pathname: '/hook/devin',
-      includeLaunchToken: true,
-      dataUrlencodeFields: [
-        'paneKey=${ORCA_PANE_KEY}',
-        'tabId=${ORCA_TAB_ID}',
-        'worktreeId=${ORCA_WORKTREE_ID}',
-        'env=${ORCA_AGENT_HOOK_ENV}',
-        'version=${ORCA_AGENT_HOOK_VERSION}'
-      ],
-      suffix: ' >/dev/null 2>&1 || spool_hook_event'
-    }),
-    'exit 0',
-    ''
-  ].join('\n')
-}
-
-function configError(configPath: string, errors: ParseError[]): AgentHookInstallStatus {
-  return hooksJsonErrorStatus(
-    'devin',
-    configPath,
-    'Could not parse Devin config.json',
-    errors.length > 0
-  )
+function getNativeExecutablePath(): string {
+  return getInstalledNativeHookExecutablePath()
 }
 
 export class DevinHookService {
   async refreshManagedScripts(): Promise<void> {
-    await refreshManagedScriptIfPresent(getDevinManagedScriptPath(), getManagedScript())
+    const configPath = getDevinConfigPath()
+    const scriptPath = getDevinManagedScriptPath()
+    const isManagedCommand = createManagedCommandMatcher(getDevinManagedScriptFileName())
+    const readManaged = () => {
+      const source = readDevinHooksSource(configPath)
+      if (!source) {
+        return null
+      }
+      const scan = scanManagedDevinHooks(source.config, isManagedCommand)
+      return { source, scan }
+    }
+    const before = readManaged()
+    if (!before) {
+      await refreshManagedScriptIfPresent(scriptPath, getDevinManagedScript())
+      return
+    }
+    const legacyScriptsPresent = await anyHookPathExists(getDevinLegacyScriptPaths())
+    const nativeExecutablePath = getNativeExecutablePath()
+    const bundledAvailable = await isNativeHookExecutableAvailable(nativeExecutablePath)
+    if (!bundledAvailable) {
+      await refreshManagedScriptIfPresent(scriptPath, getDevinManagedScript())
+      return
+    }
+    const available = await publishBundledNativeHookExecutable(nativeExecutablePath, {
+      createMissing: legacyScriptsPresent || before.scan.any
+    })
+    // Publishing awaits, so only a read made after it may be written back.
+    const managed = readManaged()
+    if (!available || !managed) {
+      await refreshManagedScriptIfPresent(scriptPath, getDevinManagedScript())
+      return
+    }
+    const { source, scan } = managed
+    if (!scan.any) {
+      if (legacyScriptsPresent) {
+        await refreshManagedScriptIfPresent(scriptPath, getDevinManagedScript())
+      }
+      return
+    }
+    if (scan.legacy) {
+      const nextConfig = {
+        ...source.config,
+        hooks: upgradeManagedHookEvents(
+          source.config.hooks ?? {},
+          () => getDevinNativeCommand(nativeExecutablePath),
+          isManagedCommand
+        )
+      }
+      writeHooksJson(configPath, nextConfig, {
+        serialized: serializeDevinHooksConfig(source.text, nextConfig)
+      })
+    }
   }
 
   getStatus(): AgentHookInstallStatus {
-    const configPath = getDevinConfigPath()
-    const scriptPath = getDevinManagedScriptPath()
-    const errors: ParseError[] = []
-    const config = readDevinHooksConfig(configPath, errors)
-    if (!config) {
-      return configError(configPath, errors)
-    }
-
-    const command = getDevinManagedCommand(scriptPath)
-    const missing: string[] = []
-    let presentCount = 0
-    for (const event of DEVIN_EVENTS) {
-      const definitions = Array.isArray(config.hooks?.[event.eventName])
-        ? config.hooks![event.eventName]!
-        : []
-      const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
-      )
-      if (hasCommand) {
-        presentCount += 1
-      } else {
-        missing.push(event.eventName)
-      }
-    }
-    const managedHooksPresent = presentCount > 0
-    let state: AgentHookInstallState
-    let detail: string | null
-    if (missing.length === 0) {
-      state = 'installed'
-      detail = null
-    } else if (presentCount === 0) {
-      state = 'not_installed'
-      detail = null
-    } else {
-      state = 'partial'
-      detail = `Managed hook missing for events: ${missing.join(', ')}`
-    }
-    return {
-      agent: 'devin',
-      state,
-      configPath,
-      managedHooksPresent,
-      detail: mergeHookInstallDetail(detail, readConfigFromOrcaOverlapDetail(config))
-    }
+    return buildDevinHookStatus()
   }
 
   install(): AgentHookInstallStatus {
@@ -152,16 +107,21 @@ export class DevinHookService {
     const errors: ParseError[] = []
     const source = readDevinHooksSource(configPath, errors)
     if (!source) {
-      return configError(configPath, errors)
+      return devinConfigError(configPath, errors)
     }
 
-    const command = getDevinManagedCommand(scriptPath)
+    const nativeExePath = installBundledNativeHookExecutable(getNativeExecutablePath())
+    const command = nativeExePath
+      ? getDevinNativeCommand(nativeExePath)
+      : getDevinManagedCommand(scriptPath)
     const nextConfig = applyDevinManagedHooks(
       source.config,
       command,
       getDevinManagedScriptFileName()
     )
-    writeManagedScript(scriptPath, getManagedScript())
+    if (!nativeExePath) {
+      writeManagedScript(scriptPath, getDevinManagedScript())
+    }
     writeHooksJson(configPath, nextConfig, {
       serialized: serializeDevinHooksConfig(source.text, nextConfig)
     })
@@ -191,7 +151,7 @@ export class DevinHookService {
       const nextConfig = applyDevinManagedHooks(config, command, remoteScriptFileName)
 
       // Publish the script before its config so partial installs cannot reference a missing script.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, remoteScriptPath, getDevinManagedScript('posix'))
       await writeHooksJsonRemote(sftp, remoteConfigPath, nextConfig, {
         serialized: serializeDevinHooksConfig(body, nextConfig)
       })
@@ -219,7 +179,7 @@ export class DevinHookService {
     const errors: ParseError[] = []
     const source = readDevinHooksSource(configPath, errors)
     if (!source) {
-      return configError(configPath, errors)
+      return devinConfigError(configPath, errors)
     }
     const { config: nextConfig, changed } = removeDevinManagedHooks(
       source.config,

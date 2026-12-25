@@ -16,10 +16,13 @@ import {
 import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
 import { removeSystemManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import {
+  adaptCodexHookHashes,
   CODEX_EVENT_LABEL,
   type CodexManagedHookInstallMaterial,
+  getCodexLegacyHookInstallMaterial,
   getCodexManagedHookInstallMaterial
 } from '../definitions/codex-hook-definition'
+import { installCodexNativeHookExecutable } from '../definitions/codex-hook-native-executable'
 import {
   type CodexHookHome,
   findStopgapOrcaHashes,
@@ -87,7 +90,7 @@ export async function reconcileCodexHookEntriesInHome(
       if (!args.isEnabled()) {
         return
       }
-      const material = getCodexManagedHookInstallMaterial()
+      let material = getCodexManagedHookInstallMaterial()
       const beforeStamp = await readSettledCodexHookHomeStamp(home, args.hashes, material)
       if (isCodexHookHomeSettled(home.tomlPath, beforeStamp, args.convertOlderForms)) {
         return
@@ -104,6 +107,14 @@ export async function reconcileCodexHookEntriesInHome(
             : await readSettledCodexHookHomeStamp(home, args.hashes, material)
         try {
           const outcome = reconcilePass(home, args, options.pristineBackup, material)
+          if (outcome === 'native-unavailable') {
+            material = getCodexLegacyHookInstallMaterial()
+            args = {
+              ...args,
+              hashes: args.hashes && adaptCodexHookHashes(args.hashes, material.command)
+            }
+            continue
+          }
           if (outcome === 'pruned') {
             continue
           }
@@ -142,6 +153,7 @@ type ReconcilePassOutcome =
   | 'settled-written'
   | 'settled-incomplete'
   | 'pruned'
+  | 'native-unavailable'
 
 // Settlement also covers homes that cannot accept Orca's entry.
 function reconcilePass(
@@ -227,7 +239,13 @@ function reconcilePass(
     return 'settled-unchanged'
   }
 
-  writeManagedScript(material.scriptPath, material.script)
+  if (material.usesNativeHook) {
+    if (!installCodexNativeHookExecutable([home.homePath])) {
+      return 'native-unavailable'
+    }
+  } else {
+    writeManagedScript(material.scriptPath, material.script)
+  }
   writeCodexHookApprovalsBeforeEntries(
     tomlPath,
     approvals,

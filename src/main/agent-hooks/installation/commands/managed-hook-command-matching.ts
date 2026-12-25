@@ -1,7 +1,5 @@
-import {
-  getWindowsNativeHookAgent,
-  WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME
-} from './windows-native-hook-executable'
+import { getNativeHookAgent } from './native-hook-executable'
+import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
 import { parseWindowsNativeHookGuard } from './windows-native-hook-guard-command'
 import {
   isManagedScriptPathValue,
@@ -35,17 +33,37 @@ export function createManagedCommandMatcher(scriptFileName: string): ManagedComm
     `${scriptStem}.ps1`,
     `${scriptStem}.sh`
   ])
-  const agentName = getWindowsNativeHookAgent(scriptFileName)
+  const agentName = getNativeHookAgent(scriptFileName)
   // hooks.json is user-editable, so a command may not be a string.
   const matches = (command: unknown): boolean =>
     typeof command === 'string' &&
     command.trim().length > 0 &&
     isOwnedManagedHookCommand(command, scriptNames, agentName)
   // Kept off the call signature so point-free `.filter(matcher)` never passes an index as argv.
-  const execForm = ([agent, scriptPath, ...extra]: readonly string[]): boolean =>
-    agent === agentName &&
-    extra.length === 0 &&
-    (scriptPath === undefined || isManagedScriptPathValue(scriptPath, scriptNames))
+  const execForm = ([agent, ...rest]: readonly string[]): boolean => {
+    if (agent !== agentName) {
+      return false
+    }
+    if (rest.length === 0) {
+      return true
+    }
+    if (rest.length === 1 && isManagedScriptPathValue(rest[0], scriptNames)) {
+      return true
+    }
+    let sawPositional = false
+    let sawFlag = false
+    for (const arg of rest) {
+      if (arg === '--async' || arg === '--spool-tool-events') {
+        sawFlag = true
+        continue
+      }
+      if (sawFlag || sawPositional || !/^[A-Za-z0-9_.-]+$/.test(arg) || arg.startsWith('--')) {
+        return false
+      }
+      sawPositional = true
+    }
+    return true
+  }
   return Object.assign(matches, { execForm })
 }
 

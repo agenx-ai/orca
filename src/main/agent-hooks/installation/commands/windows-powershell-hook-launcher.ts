@@ -1,5 +1,9 @@
 import { getSystem32ExePath } from '../../../windows/windows-command-paths'
 import { WINDOWS_POWERSHELL_HOOK_ENVIRONMENT_GUARD } from '../scripts/hook-stdin-contract'
+import {
+  isNativeInvocationArgs,
+  POWERSHELL_NATIVE_BRANCH
+} from './managed-hook-command-native-ownership'
 import { WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME } from './windows-native-hook-executable'
 
 // Absolute forward-slash paths prevent PATH hijacking and survive cmd.exe and Git Bash.
@@ -69,10 +73,12 @@ const POWERSHELL_ENCODED_COMMAND =
   /^("(?:[^"\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?"|'(?:[^'\r\n]*[\\/])?(?:powershell|pwsh)(?:\.exe)?'|[A-Za-z]:[\\/](?:[^;&|<>\r\n"']*[\\/])?System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe|(?:[^\s;&|<>\r\n"']*[\\/])?(?:powershell|pwsh)(?:\.exe)?)((?:\s+-[A-Za-z]+(?:\s+[A-Za-z]+)?)*)\s+-EncodedCommand\s+([A-Za-z0-9+/=]+)$/i
 const POWERSHELL_PANE_GUARD_PREFIX =
   /^if\s*\(\s*-not\s*\(\s*\$env:ORCA_PANE_KEY\s*-or\s*\$env:ORCA_AGENT_PANE\s*\)\s*\)\s*\{\s*(?:Write-Output\s+'((?:[^']|'')*)';\s*)?exit\s+0\s*\};\s*/i
+const POWERSHELL_UTF8_PREFIX =
+  /^\[Console\]::InputEncoding\s*=\s*New-Object\s+System\.Text\.UTF8Encoding;\s*\$OutputEncoding\s*=\s*\[Console\]::InputEncoding;\s*/i
 const POWERSHELL_STRIP_PREFIXES = [
   /^\$ProgressPreference\s*=\s*'SilentlyContinue';\s*/i,
   /^(?:try\s*\{\s*Set-ExecutionPolicy\s+-Scope\s+Process\s+-ExecutionPolicy\s+Bypass\s+-Force\s+-ErrorAction\s+SilentlyContinue\s*\}\s*catch\s*\{\s*\};\s*|\$env:PSExecutionPolicyPreference\s*=\s*'Bypass';\s*)/i,
-  /^\[Console\]::InputEncoding\s*=\s*New-Object\s+System\.Text\.UTF8Encoding;\s*\$OutputEncoding\s*=\s*\[Console\]::InputEncoding;\s*/i
+  POWERSHELL_UTF8_PREFIX
 ] as const
 const POWERSHELL_ENV_ASSIGNMENT =
   /^\$env:(ORCA_COPILOT_HOOK_EVENT|ORCA_CURSOR_HOOK_RESPONSE|ORCA_ANTIGRAVITY_EVENT)\s*=\s*'((?:[^']|'')*)';\s*/i
@@ -143,7 +149,7 @@ export function isManagedPowerShellScript(
   expectedReply?: ReplyState,
   expectedArg?: string
 ): boolean {
-  const raw = script.trim()
+  const raw = script.trim().replace(POWERSHELL_UTF8_PREFIX, '')
   const pane = raw.match(POWERSHELL_PANE_GUARD_PREFIX)
   const reply = pane
     ? mergeReply(expectedReply, pane[1]?.replaceAll("''", "'") ?? null, deps.agentName)
@@ -152,6 +158,13 @@ export function isManagedPowerShellScript(
     return false
   }
   const rest = pane ? raw.slice(pane[0].length) : raw
+  const native = rest.match(POWERSHELL_NATIVE_BRANCH)
+  if (native) {
+    return (
+      isNativeInvocationArgs(native[1].trim().split(/\s+/), deps.agentName) &&
+      isOrcaPowerShellTail(native[2], deps.agentName, reply)
+    )
+  }
   const lit = rest.match(POWERSHELL_TEST_PATH_BRANCH)
   if (lit) {
     const p1 = lit[1].replaceAll("''", "'")

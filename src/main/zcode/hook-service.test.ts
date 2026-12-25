@@ -27,7 +27,10 @@ const EVENTS = [
 function managedEvents(path: string): string[] {
   const events = JSON.parse(readFileSync(path, 'utf-8')).hooks?.events ?? {}
   return Object.keys(events)
-    .filter((event) => JSON.stringify(events[event]).includes('zcode-hook.'))
+    .filter((event) => {
+      const serialized = JSON.stringify(events[event])
+      return serialized.includes('zcode-hook.') || serialized.includes('orca-agent-hook')
+    })
     .sort()
 }
 

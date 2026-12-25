@@ -1,168 +1,117 @@
-import { existsSync, readFileSync, unlinkSync } from 'node:fs'
+import { existsSync, unlinkSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import type { ParseError } from 'jsonc-parser'
 import type { SFTPWrapper } from 'ssh2'
 
 // Muse allowlists hook environment variables; persist Orca coordinates to preserve attribution.
-import type {
-  AgentHookInstallState,
-  AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
-import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
+import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import {
+  anyHookPathExists,
+  hookPathExists
+} from '../agent-hooks/installation/scripts/hook-path-presence'
+import {
+  installBundledNativeHookExecutable,
+  isNativeHookExecutableAvailable,
+  publishBundledNativeHookExecutable
+} from '../agent-hooks/installation/scripts/native-hook-publish'
+import { getInstalledNativeHookExecutablePath } from '../agent-hooks/installation/commands/native-hook-executable'
 import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-  buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
-} from '../agent-hooks/installation/scripts/hook-stdin-contract'
-import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
-import {
   buildMuseManagedHooksFile,
   getMuseConfigPath,
+  getMuseLegacyScriptPaths,
   getMuseManagedCommand,
   getMuseManagedCommandMatcher,
   getMuseManagedHooksPath,
   getMuseManagedScriptPath,
+  getMuseNativeCommand,
+  getMuseNativeManagedCommandMatcher,
   getMuseRemoteConfigPath,
   getMuseRemoteManagedCommand,
   getMuseRemoteManagedHooksPath,
-  MUSE_HOOK_EVENTS,
   readManagedMuseHookEvents,
   refreshMuseManagedHooksFile
 } from './hook-settings'
 import {
   hasOrcaEnvVars,
-  MUSE_MANAGED_HOOK_ENV_VARS,
   parseMuseSettingsText,
   readMuseSettingsSource,
   serializeMuseSettings
 } from './hook-config-json'
+import { getMuseManagedScript } from './hook-script'
+import { buildMuseHookStatus, readManagedHooksFile, settingsError } from './hook-status'
 
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal DisableDelayedExpansion',
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookCurlPostCommand('muse'),
-      'exit /b 0',
-      ''
-    ].join('\r\n')
-  }
-
-  return [
-    '#!/bin/sh',
-    ...buildPosixHookPayloadCapture(),
-    ...buildPosixHookSpoolLines('muse'),
-    // Reload live coordinates for PTYs surviving restarts; silence source-file races to keep hooks fail-open.
-    'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
-    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
-    'fi',
-    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
-    '  spool_hook_event',
-    '  exit 0',
-    'fi',
-    // Redirect the entire transport branch and spool failed posts without blocking agents.
-    ...buildPosixAgentHookPostCommand('muse').map((line, index, lines) =>
-      index === lines.length - 1 ? `${line} >/dev/null 2>&1 || spool_hook_event` : line
-    ),
-    'exit 0',
-    ''
-  ].join('\n')
+function getNativeExecutablePath(): string {
+  return getInstalledNativeHookExecutablePath()
 }
 
-function readManagedHooksFile(managedHooksPath: string): string | null {
-  if (!existsSync(managedHooksPath)) {
-    return ''
-  }
-  try {
-    return readFileSync(managedHooksPath, 'utf-8')
-  } catch {
-    return null
-  }
-}
-
-function settingsError(configPath: string, errors: ParseError[]): AgentHookInstallStatus {
-  return hooksJsonErrorStatus(
-    'muse',
-    configPath,
-    'Could not read Muse settings.json',
-    errors.length > 0
+async function managedHooksFileIsNative(): Promise<boolean> {
+  const text = await readFile(getMuseManagedHooksPath(), 'utf-8').catch(() => null)
+  const parsed = text === null ? null : parseMuseSettingsText(text, 'Orca managed Muse hooks')
+  return (
+    parsed !== null &&
+    readManagedMuseHookEvents(parsed, getMuseNativeManagedCommandMatcher()).size > 0
   )
 }
 
-function buildStatus(
-  config: Record<string, unknown>,
-  pointer: string | undefined,
-  managedHooksPath: string,
-  managedText: string | null,
-  configPath: string
-): AgentHookInstallStatus {
-  const base = { agent: 'muse' as const, configPath }
-  if (managedText === null) {
-    return {
-      ...base,
-      state: 'error',
-      managedHooksPresent: false,
-      detail: 'Could not read Orca managed hooks file'
-    }
-  }
-  if (pointer !== managedHooksPath) {
-    return {
-      ...base,
-      state: 'not_installed',
-      managedHooksPresent: false,
-      detail:
-        pointer === undefined
-          ? null
-          : `managed_hooks_path points at ${pointer}, not the Orca managed hooks file`
-    }
-  }
-  const parsed = parseMuseSettingsText(managedText, 'Orca managed Muse hooks')
-  const present = readManagedMuseHookEvents(parsed, getMuseManagedCommandMatcher())
-  const missing = MUSE_HOOK_EVENTS.filter((event) => !present.has(event))
-  const configuredEnv = Array.isArray(config.managed_hooks_env_vars)
-    ? config.managed_hooks_env_vars.filter((value): value is string => typeof value === 'string')
-    : []
-  const missingEnv = MUSE_MANAGED_HOOK_ENV_VARS.filter((name) => !configuredEnv.includes(name))
-  let state: AgentHookInstallState
-  let detail: string | null
-  if (missing.length === 0 && missingEnv.length === 0) {
-    state = 'installed'
-    detail = null
-  } else if (present.size === 0) {
-    state = 'not_installed'
-    detail = null
-  } else {
-    state = 'partial'
-    detail = [
-      missing.length > 0 ? `events: ${missing.join(', ')}` : null,
-      missingEnv.length > 0 ? `environment variables: ${missingEnv.join(', ')}` : null
-    ]
-      .filter(Boolean)
-      .join('; ')
-  }
-  return { ...base, state, managedHooksPresent: present.size > 0, detail }
-}
-
 export class MuseHookService {
-  async refreshManagedScripts(): Promise<void> {
+  private async refreshLegacyManagedScripts(): Promise<void> {
     const present = await refreshManagedScriptIfPresent(
       getMuseManagedScriptPath(),
-      getManagedScript()
+      getMuseManagedScript()
     )
-    if (present && process.platform === 'win32') {
+    if (present && process.platform === 'win32' && !(await managedHooksFileIsNative())) {
       await refreshMuseManagedHooksFile()
     }
+  }
+
+  async refreshManagedScripts(): Promise<void> {
+    const configPath = getMuseConfigPath()
+    const managedHooksPath = getMuseManagedHooksPath()
+    const source = readMuseSettingsSource(configPath)
+    if (!source) {
+      await this.refreshLegacyManagedScripts()
+      return
+    }
+    const pointer =
+      typeof source.config.managed_hooks_path === 'string'
+        ? source.config.managed_hooks_path
+        : undefined
+    const managedExists = await hookPathExists(managedHooksPath)
+    const managedText = await readFile(managedHooksPath, 'utf-8').catch(() => null)
+    const parsed =
+      managedText === null ? null : parseMuseSettingsText(managedText, 'Orca managed Muse hooks')
+    const anyManaged =
+      parsed !== null && readManagedMuseHookEvents(parsed, getMuseManagedCommandMatcher()).size > 0
+    const legacyScriptsPresent = await anyHookPathExists(getMuseLegacyScriptPaths())
+    const nativeExecutablePath = getNativeExecutablePath()
+    const bundledAvailable = await isNativeHookExecutableAvailable(nativeExecutablePath)
+    if (!bundledAvailable) {
+      await this.refreshLegacyManagedScripts()
+      return
+    }
+    const available = await publishBundledNativeHookExecutable(nativeExecutablePath, {
+      createMissing:
+        legacyScriptsPresent || (pointer === managedHooksPath && managedExists && anyManaged)
+    })
+    if (!available) {
+      await this.refreshLegacyManagedScripts()
+      return
+    }
+    if (pointer !== managedHooksPath || !managedExists || !anyManaged) {
+      if (legacyScriptsPresent) {
+        await this.refreshLegacyManagedScripts()
+      }
+      return
+    }
+    await refreshMuseManagedHooksFile(getMuseNativeCommand(nativeExecutablePath))
   }
 
   getStatus(): AgentHookInstallStatus {
@@ -177,7 +126,7 @@ export class MuseHookService {
       typeof source.config.managed_hooks_path === 'string'
         ? source.config.managed_hooks_path
         : undefined
-    return buildStatus(
+    return buildMuseHookStatus(
       source.config,
       pointer,
       managedHooksPath,
@@ -208,9 +157,14 @@ export class MuseHookService {
       }
     }
     const scriptPath = getMuseManagedScriptPath()
-    const command = getMuseManagedCommand(scriptPath)
+    const nativeExePath = installBundledNativeHookExecutable(getNativeExecutablePath())
+    const command = nativeExePath
+      ? getMuseNativeCommand(nativeExePath)
+      : getMuseManagedCommand(scriptPath)
     // Publish script/hooks before settings can point at them.
-    writeManagedScript(scriptPath, getManagedScript())
+    if (!nativeExePath) {
+      writeManagedScript(scriptPath, getMuseManagedScript())
+    }
     writeHooksJson(
       managedHooksPath,
       { hooks: {} },
@@ -253,7 +207,7 @@ export class MuseHookService {
       }
       const command = getMuseRemoteManagedCommand(remoteScriptPath)
       // Publish script/hooks before settings can point at them.
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, remoteScriptPath, getMuseManagedScript('posix'))
       await writeTextFileRemoteAtomic(
         sftp,
         remoteManagedHooksPath,

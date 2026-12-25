@@ -2,92 +2,54 @@ import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 
-import type {
-  AgentHookInstallState,
-  AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { buildWindowsAgentHookCurlPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
+import { upgradeManagedHookEvents } from '../agent-hooks/installation/commands/managed-hook-command-upgrade'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { anyHookPathExists } from '../agent-hooks/installation/scripts/hook-path-presence'
+import {
+  installBundledNativeHookExecutable,
+  isNativeHookExecutableAvailable,
+  publishBundledNativeHookExecutable
+} from '../agent-hooks/installation/scripts/native-hook-publish'
+import { getInstalledNativeHookExecutablePath } from '../agent-hooks/installation/commands/native-hook-executable'
 import {
   readTextFileRemote,
   writeTextFileRemoteAtomic
 } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import {
-  WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-  buildPosixHookPayloadCapture,
-  buildPosixHookSpoolLines,
-  buildWindowsHookEnvironmentGuardLines
-} from '../agent-hooks/installation/scripts/hook-stdin-contract'
-import { buildPosixAgentHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
-import {
-  buildPosixScrubSafeEnvRestoreLines,
-  buildWindowsScrubSafeEnvRestoreLines
-} from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
-import {
   applyManagedDshPatch,
-  isDshPatchFileUnappendable,
   readManagedDshHooksConfigPath,
   removeManagedDshPatch
 } from './dsh-home-patch'
-import {
-  describeDshProfilesMissingHookPackages,
-  describeRemoteDshProfilesMissingHookPackages
-} from './dsh-hook-packages'
+import { describeRemoteDshProfilesMissingHookPackages } from './dsh-hook-packages'
+import { getDshManagedScript } from './hook-script'
 import {
   buildDshManagedHooksFile,
-  DSH_HOOK_EVENTS,
   getDshConfigPath,
-  getDshHome,
+  getDshLegacyManagedCommandMatcher,
+  getDshLegacyScriptPaths,
   getDshManagedCommand,
   getDshManagedCommandMatcher,
   getDshManagedHooksPath,
   getDshManagedScriptPath,
+  getDshNativeCommand,
   getDshRemoteConfigPath,
   getDshRemoteManagedCommand,
   getDshRemoteManagedHooksPath,
   readManagedDshHookEvents
 } from './hook-settings'
-
-function getManagedScript(target: 'local' | 'posix' = 'local'): string {
-  if (target === 'local' && process.platform === 'win32') {
-    return [
-      '@echo off',
-      'setlocal DisableDelayedExpansion',
-      // Restore DSH-scrubbed KEY/TOKEN variables before any guard or spool code reads them.
-      ...buildWindowsScrubSafeEnvRestoreLines(),
-      WINDOWS_HOOK_ENDPOINT_LOAD_COMMAND,
-      ...buildWindowsHookEnvironmentGuardLines(),
-      buildWindowsAgentHookCurlPostCommand('dsh'),
-      'exit /b 0',
-      ''
-    ].join('\r\n')
-  }
-
-  return [
-    '#!/bin/sh',
-    // DSH scrubs KEY/TOKEN variables; recover canonical names from the aliases set at spawn.
-    ...buildPosixScrubSafeEnvRestoreLines(),
-    ...buildPosixHookPayloadCapture(),
-    ...buildPosixHookSpoolLines('dsh'),
-    // Refresh endpoint credentials for PTYs that outlive an Orca restart.
-    'if [ -n "$ORCA_AGENT_HOOK_ENDPOINT" ] && [ -r "$ORCA_AGENT_HOOK_ENDPOINT" ]; then',
-    '  . "$ORCA_AGENT_HOOK_ENDPOINT" 2>/dev/null || :',
-    'fi',
-    'if [ -z "$ORCA_AGENT_HOOK_PORT" ] || [ -z "$ORCA_AGENT_HOOK_TOKEN" ] || [ -z "$ORCA_PANE_KEY" ]; then',
-    '  spool_hook_event',
-    '  exit 0',
-    'fi',
-    ...buildPosixAgentHookPostCommand('dsh').map((line, index, lines) =>
-      index === lines.length - 1 ? `${line} >/dev/null 2>&1 || spool_hook_event` : line
-    ),
-    'exit 0',
-    ''
-  ].join('\n')
-}
+import {
+  buildDshHookStatus,
+  dshHookStatus,
+  FLOW_STYLE_DETAIL,
+  parseJsonOrNull,
+  unreadableDshPatch
+} from './hook-status'
 
 /** Distinguish absent files ('') from unreadable files (null). */
 function readTextOrAbsent(path: string): string | null {
@@ -98,12 +60,8 @@ function readTextOrAbsent(path: string): string | null {
   }
 }
 
-function parseJsonOrNull(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
+function dshConfigHasLegacyHooks(parsed: unknown): boolean {
+  return readManagedDshHookEvents(parsed, getDshLegacyManagedCommandMatcher()).size > 0
 }
 
 function writePatchText(configPath: string, text: string): void {
@@ -112,82 +70,74 @@ function writePatchText(configPath: string, text: string): void {
   writeHooksJson(configPath, {}, { serialized: text, preserveMode: true })
 }
 
-const FLOW_STYLE_DETAIL =
-  'The DSH home patch is a flow-style sequence ([…]); rewrite it as a block sequence (one `- ` entry per line) so Orca can add its hooks without breaking it'
-
-function status(
-  configPath: string,
-  state: AgentHookInstallState,
-  detail: string | null,
-  managedHooksPresent = false
-): AgentHookInstallStatus {
-  return { agent: 'dsh', state, configPath, managedHooksPresent, detail }
-}
-
-function unreadablePatch(configPath: string): AgentHookInstallStatus {
-  return {
-    ...status(configPath, 'error', 'Could not read the DSH home patch file'),
-    failureKind: 'read'
-  }
-}
-
-async function buildStatus(
-  patchText: string,
-  managedHooksPath: string,
-  managedText: string | null,
-  configPath: string
-): Promise<AgentHookInstallStatus> {
-  if (managedText === null) {
-    return status(configPath, 'error', 'Could not read Orca managed hooks file')
-  }
-  // Check refusal first: an absent managed pointer would otherwise hide the actionable error.
-  if (isDshPatchFileUnappendable(patchText)) {
-    return status(configPath, 'error', FLOW_STYLE_DETAIL)
-  }
-  const pointer = readManagedDshHooksConfigPath(patchText)
-  if (pointer !== managedHooksPath) {
-    return status(
-      configPath,
-      'not_installed',
-      pointer === undefined
-        ? null
-        : `The Orca patch block points at ${pointer}, not the Orca managed hooks file`
-    )
-  }
-  const present = readManagedDshHookEvents(
-    parseJsonOrNull(managedText),
-    getDshManagedCommandMatcher()
-  )
-  const missing = DSH_HOOK_EVENTS.filter((event) => !present.has(event))
-  if (missing.length === 0) {
-    // Orca's files alone do not activate the row: DSH must also load the package it names.
-    const packagesDetail = await describeDshProfilesMissingHookPackages(getDshHome())
-    return status(
-      configPath,
-      packagesDetail === null ? 'installed' : 'partial',
-      packagesDetail,
-      true
-    )
-  }
-  return present.size === 0
-    ? status(configPath, 'not_installed', null)
-    : status(configPath, 'partial', `Managed hook missing for events: ${missing.join(', ')}`, true)
+function getNativeExecutablePath(): string {
+  return getInstalledNativeHookExecutablePath()
 }
 
 /** DSH patch-layer and env-scrub constraints: docs/reference/dsh-harness-integration.md. */
 export class DshHookService {
   async refreshManagedScripts(): Promise<void> {
-    await refreshManagedScriptIfPresent(getDshManagedScriptPath(), getManagedScript())
+    const configPath = getDshConfigPath()
+    const scriptPath = getDshManagedScriptPath()
+    const managedHooksPath = getDshManagedHooksPath()
+    const readManaged = () => {
+      const patchText = readTextOrAbsent(configPath)
+      const managedText = readTextOrAbsent(managedHooksPath)
+      const parsed = managedText === null ? null : parseJsonOrNull(managedText)
+      const owned =
+        parsed !== null &&
+        patchText !== null &&
+        readManagedDshHooksConfigPath(patchText) === managedHooksPath
+      const legacyManaged = owned && dshConfigHasLegacyHooks(parsed)
+      return {
+        parsed,
+        anyManaged:
+          owned && readManagedDshHookEvents(parsed, getDshManagedCommandMatcher()).size > 0,
+        legacyManaged
+      }
+    }
+    const legacyScriptsPresent = await anyHookPathExists(getDshLegacyScriptPaths())
+    const nativeExecutablePath = getNativeExecutablePath()
+    const bundledAvailable = await isNativeHookExecutableAvailable(nativeExecutablePath)
+    if (!bundledAvailable) {
+      await refreshManagedScriptIfPresent(scriptPath, getDshManagedScript())
+      return
+    }
+    const available = await publishBundledNativeHookExecutable(nativeExecutablePath, {
+      createMissing: legacyScriptsPresent || readManaged().anyManaged
+    })
+    if (!available) {
+      await refreshManagedScriptIfPresent(scriptPath, getDshManagedScript())
+      return
+    }
+    // Publishing awaits, so only a read made after it may be written back.
+    const { parsed, anyManaged, legacyManaged } = readManaged()
+    if (!anyManaged) {
+      if (legacyScriptsPresent) {
+        await refreshManagedScriptIfPresent(scriptPath, getDshManagedScript())
+      }
+      return
+    }
+    if (legacyManaged && isPlainObject(parsed)) {
+      writeHooksJson(managedHooksPath, {
+        ...parsed,
+        hooks: upgradeManagedHookEvents(
+          isPlainObject(parsed.hooks) ? parsed.hooks : {},
+          () => getDshNativeCommand(nativeExecutablePath),
+          getDshManagedCommandMatcher()
+        )
+      })
+    }
   }
 
   async getStatus(): Promise<AgentHookInstallStatus> {
     const configPath = getDshConfigPath()
     const patchText = readTextOrAbsent(configPath)
     if (patchText === null) {
-      return unreadablePatch(configPath)
+      return unreadableDshPatch(configPath)
     }
     const managedHooksPath = getDshManagedHooksPath()
-    return await buildStatus(
+    return await buildDshHookStatus(
       patchText,
       managedHooksPath,
       readTextOrAbsent(managedHooksPath),
@@ -199,20 +149,26 @@ export class DshHookService {
     const configPath = getDshConfigPath()
     const patchText = readTextOrAbsent(configPath)
     if (patchText === null) {
-      return unreadablePatch(configPath)
+      return unreadableDshPatch(configPath)
     }
     const scriptPath = getDshManagedScriptPath()
     const managedHooksPath = getDshManagedHooksPath()
+    const nativeExePath = installBundledNativeHookExecutable(getNativeExecutablePath())
+    const command = nativeExePath
+      ? getDshNativeCommand(nativeExePath)
+      : getDshManagedCommand(scriptPath)
     // Publish dependencies before the patch layer so it cannot reference missing files.
-    writeManagedScript(scriptPath, getManagedScript())
+    if (!nativeExePath) {
+      writeManagedScript(scriptPath, getDshManagedScript())
+    }
     writeHooksJson(
       managedHooksPath,
       { hooks: {} },
-      { serialized: buildDshManagedHooksFile(getDshManagedCommand(scriptPath)) }
+      { serialized: buildDshManagedHooksFile(command) }
     )
     const nextText = applyManagedDshPatch(patchText, managedHooksPath)
     if (nextText === null) {
-      return status(configPath, 'error', FLOW_STYLE_DETAIL)
+      return dshHookStatus(configPath, 'error', FLOW_STYLE_DETAIL)
     }
     if (nextText !== patchText) {
       writePatchText(configPath, nextText)
@@ -226,7 +182,7 @@ export class DshHookService {
     const remoteManagedHooksPath = getDshRemoteManagedHooksPath(remoteHome)
     try {
       const body = (await readTextFileRemote(sftp, remoteConfigPath)) ?? ''
-      await writeManagedScriptRemote(sftp, remoteScriptPath, getManagedScript('posix'))
+      await writeManagedScriptRemote(sftp, remoteScriptPath, getDshManagedScript('posix'))
       await writeTextFileRemoteAtomic(
         sftp,
         remoteManagedHooksPath,
@@ -234,19 +190,23 @@ export class DshHookService {
       )
       const nextText = applyManagedDshPatch(body, remoteManagedHooksPath)
       if (nextText === null) {
-        return status(remoteConfigPath, 'error', FLOW_STYLE_DETAIL)
+        return dshHookStatus(remoteConfigPath, 'error', FLOW_STYLE_DETAIL)
       }
       await writeTextFileRemoteAtomic(sftp, remoteConfigPath, nextText)
       const remoteDshHome = `${remoteHome.replace(/\/$/, '')}/.dsh`
       const packagesDetail = await describeRemoteDshProfilesMissingHookPackages(sftp, remoteDshHome)
-      return status(
+      return dshHookStatus(
         remoteConfigPath,
         packagesDetail === null ? 'installed' : 'partial',
         packagesDetail,
         true
       )
     } catch (err) {
-      return status(remoteConfigPath, 'error', err instanceof Error ? err.message : String(err))
+      return dshHookStatus(
+        remoteConfigPath,
+        'error',
+        err instanceof Error ? err.message : String(err)
+      )
     }
   }
 
@@ -254,7 +214,7 @@ export class DshHookService {
     const configPath = getDshConfigPath()
     const patchText = readTextOrAbsent(configPath)
     if (patchText === null) {
-      return unreadablePatch(configPath)
+      return unreadableDshPatch(configPath)
     }
     const { text: nextText, changed } = removeManagedDshPatch(patchText)
     if (changed) {

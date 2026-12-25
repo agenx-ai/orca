@@ -3,11 +3,13 @@
 # Startup-only or one-shot uses are fine to keep; per-RPC, per-spawn, per-focus or per-poll uses are the target.
 # This is a RATCHET: counts may only go DOWN.
 # Prune after removing calls: pnpm check:main-sync-fs-ratchet --prune
+1 src/main/agent-hooks/installation/commands/native-hook-executable.ts # one-shot lookup of the bundled executable for sync install()
 1 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read: lstat of the rolling .bak only when a crash NUL-filled the hook config (#53927)
 2 src/main/agent-hooks/installation/configuration/hook-config-write-path.ts
 5 src/main/agent-hooks/installation/configuration/hooks-json-write.ts
 2 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts
 7 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts # one-shot stat guards the reinstall fast path against an unconditional chmod (+1, #61848)
+3 src/main/agent-hooks/installation/scripts/native-hook-publish.ts # sync install() compares and reads the bundled executable once; the startup refresh uses node:fs/promises
 1 src/main/agent-hooks/wsl-relay/wsl-hook-relay-deps.ts
 3 src/main/agent-hooks/wsl-relay/wsl-hook-relay-launch.ts
 1 src/main/agent-launch/trust/agent-trust-ownership-ledger.ts
@@ -21,6 +23,7 @@
 3 src/main/ai-vault/scanners/omp/omp-session-root.ts # small fixed profile-dir probes mirroring OMP dirs.ts; one readdir + per-profile candidate checks, not a per-file sweep
 4 src/main/amp/hook-service.ts
 2 src/main/amp/managed-plugin-install-status.ts
+1 src/main/antigravity/hook-service.ts # one-shot getStatus() check that the installed native executable exists
 3 src/main/antigravity/native-file-credentials.ts
 3 src/main/artifacts/artifact-create-intent-store.ts
 2 src/main/artifacts/artifact-share-record-store.ts
@@ -73,8 +76,9 @@
 3 src/main/claude-accounts/sign-in/claude-account-folder.ts
 3 src/main/claude/agent-view/agent-view-install.ts
 1 src/main/claude/hook-service.ts
+4 src/main/claude/hooks/claude-hook-status.ts # one-shot getStatus() checks that the native executable or the Windows wrapper and payload exist
 2 src/main/claude/hooks/claude-profile-hook-target.ts
-3 src/main/claude/hooks/statusline-install.ts
+4 src/main/claude/hooks/statusline-install.ts # one-shot install writes the same marker in the native status line branch (+1)
 6 src/main/claude/hooks/windows-hook-files.ts
 1 src/main/claude/transcripts/claude-rewind-transcript.ts
 1 src/main/cli/appimage/appimage-copy-pre-extraction.ts
@@ -119,10 +123,11 @@
 7 src/main/codex/configuration/toml/config-toml-atomic-write.ts # compare-before-publish re-read of config.toml so a save made after Orca read it is never overwritten (moved here from the worker-only trust transaction)
 4 src/main/codex/history/backfill/codex-session-backfill-marker.ts
 3 src/main/codex/history/bridges/codex-session-bridge.ts
+3 src/main/codex/hooks/definitions/codex-hook-native-executable.ts # sync install and status paths check and copy the executable; the startup refresh uses node:fs/promises
 1 src/main/codex/hooks/installation/codex-hook-local-maintenance.ts
 1 src/main/codex/hooks/installation/codex-hook-managed-strip.ts # moved from codex-hook-local-maintenance with the managed-hook strip
 1 src/main/codex/hooks/reconciliation/codex-hook-legacy-cleanup.ts
-2 src/main/codex/hooks/reconciliation/codex-hook-status.ts
+3 src/main/codex/hooks/reconciliation/codex-hook-status.ts # one-shot getStatus() check that the installed native executable exists (+1)
 1 src/main/codex/hooks/reconciliation/codex-real-home-hooks-json.ts
 2 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
 2 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
@@ -130,11 +135,13 @@
 2 src/main/codex/trust/hooks/hook-trust-promotion.ts # rmSync runs only on the Codex trust worker, once per install or refresh pass
 1 src/main/codex/trust/identity/codex-trust-identity.ts
 1 src/main/codex/trust/toml/config-toml-project-trust.ts
+1 src/main/command-code/hook-service.ts # one-shot getStatus() check that the installed native executable exists
 4 src/main/composio/composio-cleanup.ts
 5 src/main/composio/composio-events-ingress.ts
 3 src/main/computer/macos-native/macos-native-provider-paths.ts
 1 src/main/connector-cloud/connector-turn-outbox-file.ts
-1 src/main/copilot/hook-service.ts
+2 src/main/copilot/hook-service.ts # one-shot getStatus() check that the installed native executable exists (+1)
+1 src/main/cursor/cursor-hook-status.ts # one-shot getStatus() check that the installed native executable exists
 1 src/main/daemon/admission/automatic-work-run-marker-store.ts
 5 src/main/daemon/admission/host-terminal-ledger.ts
 1 src/main/daemon/admission/legacy-restore-records.ts
@@ -178,6 +185,8 @@
 1 src/main/daemon/transport/client/daemon-client-token.ts
 2 src/main/daemon/transport/stream/daemon-stream-backlog-probe.ts
 2 src/main/devin/hook-config-json.ts
+1 src/main/devin/hook-status.ts # one-shot getStatus() check that the installed native executable exists
+1 src/main/droid/droid-hook-status.ts # one-shot getStatus() check that the installed native executable exists
 3 src/main/dsh/hook-service.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
 6 src/main/emulator/android/scrcpy-server-download.ts
@@ -192,14 +201,16 @@
 2 src/main/filesystem/local-file-io/filesystem-path-containment.ts
 2 src/main/filesystem/rolling-file-backup.ts # +1 Windows-only chmod inside the existing sync backup copy: clears the read-only attribute so a later rename over the backup cannot fail (STA-16113)
 2 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
-4 src/main/git/repositories/discovery/repo-detection.ts
-13 src/main/git/repositories/discovery/repo-git-marker-scan.ts
+2 src/main/gemini/hook-service.ts # one-shot getStatus() checks that the native executable or legacy script exists
+3 src/main/git/repositories/discovery/repo-detection.ts
+3 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 1 src/main/google/google-pdf-text-client.ts
 1 src/main/google/google-setup-runs.ts
 2 src/main/google/google-trigger-state.ts
 3 src/main/grok/grok-hook-owners.ts
+3 src/main/grok/grok-hook-status.ts # 2 moved from grok/hook-service.ts; +1 one-shot getStatus() check that the installed native executable exists
 4 src/main/grok/grok-hook-symlink-cleanup-marker.ts
-4 src/main/grok/hook-service.ts
+2 src/main/grok/hook-service.ts
 8 src/main/hang-watchdog/hang-detection-marker.ts
 1 src/main/hang-watchdog/hang-watchdog-worker-path.ts
 1 src/main/hang-watchdog/previous-hang-detection.ts
@@ -218,11 +229,14 @@
 1 src/main/ipc/filesystem/watcher-process/supervision/parcel-watcher-supervisor-subscribe.ts
 1 src/main/ipc/ssh/ssh-connect-flow.ts
 2 src/main/ipc/worktrees/worktree-remote.ts
-5 src/main/jcode/hook-service.ts
+2 src/main/jcode/hook-service.ts
+5 src/main/jcode/hook-status.ts # 3 moved from jcode/hook-service.ts; +2 one-shot getStatus() checks that the native executable or legacy script exists
 7 src/main/keybindings/keybinding-file-parser.ts
 1 src/main/keybindings/keybinding-file.ts
-13 src/main/kimi/hook-service.ts
-3 src/main/kiro/hook-service.ts
+2 src/main/kimi/hook-service.ts # one-shot install() and getStatus() check that the native executable exists
+13 src/main/kimi/kimi-hook-config-file.ts # moved from kimi/hook-service.ts
+2 src/main/kiro/hook-service.ts # one-shot getStatus() checks that the native executable or legacy script exists; directory reads moved to kiro-hook-status.ts
+2 src/main/kiro/kiro-hook-status.ts # moved from kiro/hook-service.ts
 1 src/main/kiro/standalone-hooks.ts
 3 src/main/lib/hidden-probe-cwd.ts
 3 src/main/linear/accounts/linear-legacy-viewer-store.ts
@@ -235,7 +249,8 @@
 2 src/main/managed-server/install/remote-versioned-install.ts
 13 src/main/mimo/hook-service.ts
 1 src/main/muse/hook-config-json.ts
-4 src/main/muse/hook-service.ts
+2 src/main/muse/hook-service.ts
+3 src/main/muse/hook-status.ts # 2 moved from muse/hook-service.ts; +1 one-shot getStatus() check that the installed native executable exists
 2 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 1 src/main/native-chat/agent-session-journal/database/journal-host-database.ts
 2 src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-spawn.ts
@@ -485,6 +500,7 @@
 1 src/main/wsl/host-lifecycle/wsl-host-early-wake.ts
 1 src/main/wsl/host-lifecycle/wsl-orphan-holder-release.ts
 1 src/main/zcode/hook-config-json.ts
+1 src/main/zcode/hook-status.ts # one-shot getStatus() check that the installed native executable exists
 2 src/shared/agent-hook-listener/configuration/orca-root-trace-read.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 9 src/shared/agent-hook-listener/providers/codex/codex-rollout-jsonl-cursor.ts
 1 src/shared/agent-hook-listener/providers/codex/codex-subagent-roster.ts

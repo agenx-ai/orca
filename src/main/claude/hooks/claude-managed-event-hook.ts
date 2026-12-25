@@ -1,11 +1,13 @@
 import { buildManagedCommandHook } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import type { HookCommandConfig } from '../../agent-hooks/installation/configuration/hook-config-schema'
+import { buildPosixNativeHookCommand } from '../../agent-hooks/installation/commands/native-hook-command'
 import {
   usesPosixExecHookDrain,
   wrapRuntimeHomeHookCommand
 } from '../../agent-hooks/installation/commands/runtime-home-hook-command'
 import {
   CLAUDE_HOOK_SETTINGS,
+  getHookAgentName,
   getManagedLifecycleHook,
   getRemoteManagedEventCommand,
   type NativeHookFormOptions
@@ -17,6 +19,23 @@ const CLAUDE_PERMISSION_HOOK_TIMEOUT_SECONDS = 130
 // Why 30 s: past the script's wait for Orca, a loaded host needs the rest to start and spool.
 const CLAUDE_PRE_TOOL_USE_HOOK_TIMEOUT_SECONDS = CLAUDE_PRE_TOOL_USE_ANSWER_WAIT_SECONDS + 22
 
+/** Native POSIX entry; local PreToolUse and PermissionRequest keep their longer host timeouts. */
+export function getNativeManagedEventHook(
+  eventName: string,
+  settings = CLAUDE_HOOK_SETTINGS
+): HookCommandConfig {
+  const hook = buildManagedCommandHook(
+    buildPosixNativeHookCommand(getHookAgentName(settings), { fallbackStdout: '{}' })
+  )
+  if (eventName === 'PreToolUse') {
+    return { ...hook, timeout: CLAUDE_PRE_TOOL_USE_HOOK_TIMEOUT_SECONDS }
+  }
+  if (eventName === 'PermissionRequest') {
+    return { ...hook, timeout: CLAUDE_PERMISSION_HOOK_TIMEOUT_SECONDS }
+  }
+  return hook
+}
+
 /** The managed entry for one Claude hook event; local POSIX PermissionRequest outlasts Orca's hold. */
 export function getManagedEventHook(
   eventName: string,
@@ -27,6 +46,9 @@ export function getManagedEventHook(
 ): HookCommandConfig {
   if (process.platform === 'win32') {
     return getManagedLifecycleHook(scriptPath, settings, nativeHookPath, options)
+  }
+  if (nativeHookPath) {
+    return getNativeManagedEventHook(eventName, settings)
   }
   const hook = getPosixManagedEventHook(eventName, scriptPath)
   return eventName === 'PermissionRequest'
@@ -49,8 +71,8 @@ function getPreviousPosixManagedCommand(scriptBaseName: string): string {
   return command
 }
 
-/** Forms an installed entry may take: the .cmd launcher, then the exe forms Orca has written. */
-export function getInstalledManagedEventHookForms(
+/** Legacy forms earlier builds wrote: the script launcher and the unguarded exec form. */
+export function getLegacyManagedEventHookForms(
   eventName: string,
   scriptPath: string,
   settings: typeof CLAUDE_HOOK_SETTINGS,
@@ -72,14 +94,39 @@ export function getInstalledManagedEventHookForms(
     ]
   }
   // An installed exec form proves its CLI accepted it, whatever the probe now reports.
-  return exePath
-    ? [
-        form(null),
-        form(exePath, { execForm: true }),
-        form(exePath, { execForm: true, unguarded: true }),
-        form(exePath)
-      ]
-    : [form(null)]
+  return exePath ? [form(null), form(exePath, { execForm: true, unguarded: true })] : [form(null)]
+}
+
+/** Native binary forms Orca writes for this event. */
+export function getNativeManagedEventHookForms(
+  eventName: string,
+  scriptPath: string,
+  settings: typeof CLAUDE_HOOK_SETTINGS,
+  nativeExePath: string | null
+): HookCommandConfig[] {
+  if (process.platform !== 'win32') {
+    return [getNativeManagedEventHook(eventName, settings)]
+  }
+  if (!nativeExePath) {
+    return []
+  }
+  return [
+    getManagedEventHook(eventName, scriptPath, settings, nativeExePath, { execForm: true }),
+    getManagedEventHook(eventName, scriptPath, settings, nativeExePath)
+  ]
+}
+
+/** Forms an installed entry may take, legacy first then native. */
+export function getInstalledManagedEventHookForms(
+  eventName: string,
+  scriptPath: string,
+  settings: typeof CLAUDE_HOOK_SETTINGS,
+  exePath: string | null
+): HookCommandConfig[] {
+  return [
+    ...getLegacyManagedEventHookForms(eventName, scriptPath, settings, exePath),
+    ...getNativeManagedEventHookForms(eventName, scriptPath, settings, exePath)
+  ]
 }
 
 /** The POSIX managed entry, local or remote; PreToolUse outlasts the script's wait for Orca. */

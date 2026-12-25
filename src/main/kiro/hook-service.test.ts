@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import type * as NodeOs from 'node:os'
 import { tmpdir } from 'node:os'
+import type * as NativeHookExecutable from '../agent-hooks/installation/commands/native-hook-executable'
 import { join } from 'node:path'
 import { BYTE_ORDER_MARK } from '../../shared/text/byte-order-mark'
 
@@ -11,6 +12,12 @@ vi.mock('node:os', async () => {
   const actual = await vi.importActual<typeof NodeOs>('node:os')
   return { ...actual, homedir: homedirMock }
 })
+
+// A locally built binary must not decide which hook form these tests see.
+vi.mock('../agent-hooks/installation/commands/native-hook-executable', async (importOriginal) => ({
+  ...(await importOriginal<typeof NativeHookExecutable>()),
+  resolveBundledNativeHookExecutable: () => null
+}))
 
 import { kiroHookService } from './hook-service'
 

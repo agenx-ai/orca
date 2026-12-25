@@ -1,19 +1,13 @@
-import { win32 as pathWin32 } from 'node:path'
 import type { SFTPWrapper } from 'ssh2'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { dedupeInFlightRun } from '../../../runtime/concurrency/in-flight-run-dedupe'
-import { errorStatus } from '../../../agent-hooks/installation/managed-agent-hook-status-report'
-import { refreshManagedScriptIfPresent } from '../../../agent-hooks/installation/scripts/managed-hook-script-refresh'
-import { writeManagedScript } from '../../../agent-hooks/installation/scripts/managed-hook-script-write'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
-import { getManagedScriptPath } from '../definitions/codex-hook-definition'
 import {
   refreshCodexRuntimeUserHooksExclusively,
   removeCodexHooksExclusively,
   removeCodexAccountHooks
 } from './codex-hook-local-maintenance'
 import { installCodexHooksRemote } from './codex-hook-remote-install'
-import { getManagedScript } from '../definitions/codex-hook-script'
 import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
 import {
@@ -21,31 +15,28 @@ import {
   resolveCodexHookAccountHomes
 } from '../reconciliation/codex-hook-reconcile'
 import { cleanupLegacyManagedHookRepresentations } from '../reconciliation/codex-hook-legacy-cleanup'
-import { removeStaleWslRuntimeManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
 import { runExclusivelyForRuntimeAndSystemTrustConfig } from '../../trust/hooks/codex-hook-trust-queue'
-import {
-  getWslHookReconciliationAction,
-  installManagedHooksIntoWslRuntime,
-  isWslHookDistroBlocked,
-  skippedWslHookInstallStatus,
-  refreshWslRuntimeUserHooks
-} from './codex-hook-wsl-runtime'
+import { refreshWslRuntimeUserHooks, skippedWslHookInstallStatus } from './codex-hook-wsl-runtime'
 import { normalizeCodexTrustProjectPath as getWslReconciliationKey } from '../../trust/identity/codex-trust-identity'
 import {
   createCodexWslRuntimeHookInstallPlan,
   isCodexWslRuntimeHome,
-  type CodexWslRuntimeHookTarget,
-  type WslCanonicalPathSettlement
+  type CodexWslRuntimeHookTarget
 } from './codex-wsl-hook-install-plan'
 import {
   CodexHookLaunchPreparation,
   type CodexLaunchConfigPreparation
 } from './codex-hook-launch-preparation'
+import {
+  ensureCodexHookExecutableForReconcile,
+  refreshCodexManagedScripts
+} from './codex-native-hook-refresh'
+import { installCodexHooksForRuntimeHome } from './codex-wsl-runtime-hook-install'
 
 export class CodexHookService {
   async refreshManagedScripts(): Promise<void> {
     this.localLaunchPreparation.clear()
-    await refreshManagedScriptIfPresent(getManagedScriptPath(), getManagedScript())
+    await refreshCodexManagedScripts()
   }
 
   private readonly wslReconciliationGeneration = new Map<string, number>()
@@ -67,89 +58,11 @@ export class CodexHookService {
     target?: CodexWslRuntimeHookTarget
   ): Promise<AgentHookInstallStatus | null> {
     const generation = this.supersedeWslReconciliation(runtimeHomePath)
-    let installedTrustConfigPath: string | null = null
-    let installSucceeded = false
-    // Canonical-path callbacks must wait for the async install to finish updating its flags.
-    let markPrimaryInstallSettled!: () => void
-    let reconciliationChain = new Promise<void>((resolve) => {
-      markPrimaryInstallSettled = resolve
-    })
-    const reconcileSettledWslCanonicalPath = async (
-      settlement: WslCanonicalPathSettlement
-    ): Promise<void> => {
-      if (!runtimeHomePath) {
-        return
-      }
-      const key = getWslReconciliationKey(runtimeHomePath)
-      const resolvedPlan =
-        settlement.status === 'resolved'
-          ? createCodexWslRuntimeHookInstallPlan(
-              runtimeHomePath,
-              target,
-              () => settlement.canonicalPath
-            )
-          : null
-      const action = getWslHookReconciliationAction({
-        settlement,
-        isCurrentGeneration: this.wslReconciliationGeneration.get(key) === generation,
-        installedTrustConfigPath,
-        resolvedTrustConfigPath: resolvedPlan?.trustConfigPath ?? null,
-        installSucceeded
-      })
-      if (action === 'none') {
-        return
-      }
-      // The probe settled after the install; the distro may have stopped since (E9).
-      const distro = resolvedPlan?.wslDistro ?? wslPlan?.wslDistro
-      if (!distro || (await isWslHookDistroBlocked(distro))) {
-        return
-      }
-      if (action === 'remove') {
-        try {
-          removeStaleWslRuntimeManagedHookTrustEntries(
-            pathWin32.join(runtimeHomePath, 'config.toml'),
-            []
-          )
-        } catch (error) {
-          console.warn('[codex-hook-service] failed to revoke stale WSL hook trust', error)
-        }
-        return
-      }
-      if (!resolvedPlan) {
-        return
-      }
-      const status = await installManagedHooksIntoWslRuntime(resolvedPlan)
-      if (!status) {
-        return
-      }
-      if (status.state === 'error') {
-        console.warn('[codex-hook-service] failed to reconcile WSL hook path', status.detail)
-        return
-      }
-      installedTrustConfigPath = resolvedPlan.trustConfigPath
-      installSucceeded = status.state === 'installed'
-    }
-    const onCanonicalPathSettled = (settlement: WslCanonicalPathSettlement): void => {
-      const run = (): Promise<void> => reconcileSettledWslCanonicalPath(settlement)
-      reconciliationChain = reconciliationChain.then(run, run)
-      void reconciliationChain.catch((error: unknown) => {
-        console.warn('[codex-hook-service] failed to reconcile WSL hook path', error)
-      })
-    }
-    const wslPlan = createCodexWslRuntimeHookInstallPlan(
+    return installCodexHooksForRuntimeHome(
       runtimeHomePath,
       target,
-      undefined,
-      onCanonicalPathSettled
+      (key) => this.wslReconciliationGeneration.get(key) === generation
     )
-    installedTrustConfigPath = wslPlan?.trustConfigPath ?? null
-    try {
-      const status = wslPlan ? await installManagedHooksIntoWslRuntime(wslPlan) : null
-      installSucceeded = status?.state === 'installed'
-      return status
-    } finally {
-      markPrimaryInstallSettled()
-    }
   }
 
   installForRuntimeHomeSerialized(
@@ -220,18 +133,9 @@ export class CodexHookService {
   /** App start and explicit enablement may convert older builds' real-home entries. */
   async reconcileHooks(): Promise<AgentHookInstallStatus> {
     this.localLaunchPreparation.clear()
-    const writeScript = (): AgentHookInstallStatus | undefined => {
-      try {
-        writeManagedScript(getManagedScriptPath(), getManagedScript())
-        return undefined
-      } catch (error) {
-        console.warn('[codex-hook-service] could not write the Codex hook script:', error)
-        return errorStatus('codex', error)
-      }
-    }
-    const firstFailure = writeScript()
+    const firstFailure = await ensureCodexHookExecutableForReconcile()
     const failed = await reconcileCodexHooks({ convertOlderForms: true })
-    const scriptFailure = firstFailure && writeScript()
+    const scriptFailure = firstFailure && (await ensureCodexHookExecutableForReconcile())
     await cleanupLegacyManagedHookRepresentations()
     const status = this.getStatus(undefined, failed?.home)
     // Without entries nothing runs the script, so the ordinary status says it all.

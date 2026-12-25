@@ -1,6 +1,13 @@
+import { win32 } from 'node:path'
+import {
+  isCodexNativeHookExecutableAvailable,
+  isCodexNativeHookExecutableAvailableAsync
+} from './codex-hook-native-executable'
+
 // Shared HOME builds must freeze command bytes per form to avoid rewrite/trust loops.
 // Bump the form to change bytes; preserve entries from higher forms.
-export const CODEX_HOOK_COMMAND_FORM = 2
+export const CODEX_HOOK_COMMAND_FORM = 4
+const LEGACY_CODEX_HOOK_COMMAND_FORM = 2
 
 const FORM_MARKER = /orca-agent-hook-form=(\d+)/
 const STATUS_MESSAGE_FORM = 2
@@ -18,13 +25,19 @@ const POSIX_STDIN_DRAIN = '{ command -p cat 2>/dev/null || cat; } >/dev/null 2>&
 // Neither Windows spelling carries a form marker: later forms must change the script, not these bytes.
 const WINDOWS_BARE_PATH = /^[A-Za-z0-9_.:/~-]+$/
 
-function buildPosixCommand(): string {
+const NATIVE_POSIX_COMMAND =
+  `: orca-agent-hook-form=${CODEX_HOOK_COMMAND_FORM}; ` +
+  'b="${ORCA_AGENT_HOOK_ROOT:+${ORCA_AGENT_HOOK_ROOT}/agent-hooks/orca-agent-hook}"; ' +
+  '[ -x "${b:=${HOME-}/.orca/agent-hooks/orca-agent-hook}" ] && "$b" codex ' +
+  `|| [ $? -ge 128 ] || { ${POSIX_STDIN_DRAIN}; }`
+
+function buildLegacyPosixCommand(): string {
   const rootScript = '"${ORCA_AGENT_HOOK_ROOT-}/agent-hooks/codex-hook.sh"'
   const sharedScript = '"${HOME-}/.orca/agent-hooks/codex-hook.sh"'
   // The root branch stays dormant until Orca sets its root; shared hooks require a pane and port.
   // Outside Orca or with hooks off, only drain stdin, preserving the frozen command bytes.
   return [
-    `: orca-agent-hook-form=${CODEX_HOOK_COMMAND_FORM};`,
+    `: orca-agent-hook-form=${LEGACY_CODEX_HOOK_COMMAND_FORM};`,
     `if [ -n "\${ORCA_PANE_KEY-}" ] && [ -n "\${ORCA_AGENT_HOOK_ROOT-}" ] && [ -f ${rootScript} ]; then /bin/sh ${rootScript} || :;`,
     `elif [ -z "\${ORCA_AGENT_HOOK_ROOT-}" ] && [ -n "\${ORCA_PANE_KEY-}" ] && [ -n "\${ORCA_AGENT_HOOK_PORT-}" ] && [ -f ${sharedScript} ]; then /bin/sh ${sharedScript} || :;`,
     `else ${POSIX_STDIN_DRAIN}; fi`
@@ -64,6 +77,34 @@ function buildWindowsCommand(scriptPath: string, env: WindowsDirectoryEnv): stri
   return `${cmdExe} --% /d /v:off /c @"${forwardSlashPath}"`
 }
 
+function buildNativeWindowsCommand(scriptPath: string, env: WindowsDirectoryEnv): string {
+  const exePath = win32.join(win32.dirname(scriptPath), 'orca-agent-hook.exe')
+  const forwardSlashPath = exePath.replaceAll('\\', '/')
+  if (WINDOWS_BARE_PATH.test(forwardSlashPath)) {
+    return `${forwardSlashPath} codex`
+  }
+  const cmdExe = `${resolveWindowsDirectory(env)}/System32/cmd.exe`.replaceAll('/', '\\')
+  return `${cmdExe} --% /d /v:off /c @"${forwardSlashPath}" codex`
+}
+
+/** Legacy form 2 builder, kept for hosts without a bundled native executable. */
+export function buildLegacyCodexHookCommand(
+  scriptPath: string,
+  platform: NodeJS.Platform = process.platform,
+  env: WindowsDirectoryEnv = process.env
+): string {
+  return platform === 'win32' ? buildWindowsCommand(scriptPath, env) : buildLegacyPosixCommand()
+}
+
+/** Native form 4 command bytes, independent of whether the executable is present. */
+export function buildNativeCodexHookCommand(
+  scriptPath: string,
+  platform: NodeJS.Platform = process.platform,
+  env: WindowsDirectoryEnv = process.env
+): string {
+  return platform === 'win32' ? buildNativeWindowsCommand(scriptPath, env) : NATIVE_POSIX_COMMAND
+}
+
 /**
  * Only Windows embeds scriptPath (~/.orca/agent-hooks); bytes depend on it and the machine's Windows directory.
  */
@@ -72,7 +113,16 @@ export function buildCodexHookCommand(
   platform: NodeJS.Platform = process.platform,
   env: WindowsDirectoryEnv = process.env
 ): string {
-  return platform === 'win32' ? buildWindowsCommand(scriptPath, env) : buildPosixCommand()
+  return isCodexNativeHookExecutableAvailable()
+    ? buildNativeCodexHookCommand(scriptPath, platform, env)
+    : buildLegacyCodexHookCommand(scriptPath, platform, env)
+}
+
+/** Same command for the startup refresh, which must not block the event loop. */
+export async function buildCodexHookCommandAsync(scriptPath: string): Promise<string> {
+  return (await isCodexNativeHookExecutableAvailableAsync())
+    ? buildNativeCodexHookCommand(scriptPath)
+    : buildLegacyCodexHookCommand(scriptPath)
 }
 
 /** Unmarked commands from before the frozen form return 0. */

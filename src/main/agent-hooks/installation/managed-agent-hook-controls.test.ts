@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -10,6 +11,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import type * as NodeOs from 'node:os'
+import type * as NativeHookExecutable from './commands/native-hook-executable'
 import { dirname, join, resolve, sep } from 'node:path'
 import { setImmediate } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -73,6 +75,7 @@ function suspension() {
 let mirrorGate: ReturnType<typeof suspension> | undefined
 let installGate: ReturnType<typeof suspension> | undefined
 const mockedHome = vi.hoisted(() => ({ current: '' }))
+const bundledHookBinary = vi.hoisted((): { path: string | null } => ({ path: null }))
 
 vi.mock('node:os', async (importOriginal) => {
   const actual = await importOriginal<typeof NodeOs>()
@@ -81,6 +84,12 @@ vi.mock('node:os', async (importOriginal) => {
     homedir: () => mockedHome.current || actual.homedir()
   }
 })
+// A locally built binary must not decide which hook form these tests see.
+vi.mock('./commands/native-hook-executable', async (importOriginal) => ({
+  ...(await importOriginal<typeof NativeHookExecutable>()),
+  resolveBundledNativeHookExecutable: () => bundledHookBinary.path,
+  resolveBundledNativeHookExecutableAsync: async () => bundledHookBinary.path
+}))
 vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
   runCodexHookPassOnTrustWorker: async (request: Parameters<typeof runCodexHookPassRequest>[0]) => {
     if (request.mode === 'mirror' && mirrorGate) {
@@ -93,6 +102,9 @@ vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () 
   }
 }))
 
+const nativeBinaryName = process.platform === 'win32' ? 'orca-agent-hook.exe' : 'orca-agent-hook'
+// Script commands carry an `orca-agent-hook-form=` marker of their own.
+const nativeCommand = /orca-agent-hook(?!-form)/
 const TEST_AGENTS: readonly AgentHookTarget[] = ['cursor', 'kimi', 'openclaude']
 
 function createFakeBin(dir: string, name: string): string {
@@ -136,6 +148,7 @@ describe('managed hook selection', () => {
     reconciliation.resetForTesting()
     mirrorGate = undefined
     installGate = undefined
+    bundledHookBinary.path = null
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
     const resolvedTmp = resolve(tmpdir())
@@ -213,6 +226,138 @@ describe('managed hook selection', () => {
     expect(readFileSync(scriptPath, 'utf8')).toBe(stale)
     await refreshManagedAgentHookScripts({ agents: ['kimi'] }, { agentStatusHooksEnabled: false })
     expect(readFileSync(scriptPath, 'utf8')).not.toBe(stale)
+  })
+
+  function bundleHookBinary(): void {
+    bundledHookBinary.path = join(testHome, 'bundle', 'orca-agent-hook')
+    mkdirSync(dirname(bundledHookBinary.path), { recursive: true })
+    writeFileSync(bundledHookBinary.path, 'native-binary')
+  }
+
+  function writeLegacyCursorHooks(): { configPath: string; original: string } {
+    mkdirSync(join(testHome, '.cursor'), { recursive: true })
+    const configPath = join(testHome, '.cursor', 'hooks.json')
+    const original = JSON.stringify({
+      version: 1,
+      hooks: { stop: [{ command: '/stale/.orca/agent-hooks/cursor-hook.sh' }] }
+    })
+    writeFileSync(configPath, original)
+    return { configPath, original }
+  }
+
+  function homeFiles(dir = testHome): Record<string, string> {
+    return Object.fromEntries(
+      readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name))
+        .map((path) => [path, readFileSync(path, 'utf8')])
+    )
+  }
+
+  it('converts legacy entries to the bundled binary only for enabled agents', async () => {
+    bundleHookBinary()
+    const { configPath, original } = writeLegacyCursorHooks()
+    const off: AgentHookConsentGlobalSettings = Object.freeze({ ...admitted })
+    const before = homeFiles()
+
+    await refreshManagedAgentHookScripts({ agents: ['cursor'] }, off)
+    await reconcileStartupManagedAgentHooks({
+      getSettings: () => ({
+        agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: [] }
+      }),
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+    expect(homeFiles()).toEqual(before)
+    expect(off).toEqual(admitted)
+
+    await refreshManagedAgentHookScripts(
+      { agents: ['cursor'] },
+      { agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['cursor'] } }
+    )
+    expect(readFileSync(configPath, 'utf8')).not.toBe(original)
+    expect(readFileSync(configPath, 'utf8')).toMatch(nativeCommand)
+    expect(Object.keys(JSON.parse(readFileSync(configPath, 'utf8')).hooks)).toEqual(['stop'])
+  })
+
+  it('installs nothing at startup when hooks are off, even with the bundled binary', async () => {
+    bundleHookBinary()
+    const userConfig = JSON.stringify({ hooks: {}, model: 'keep' })
+    for (const dir of ['.claude', '.gemini', '.qwen', '.factory', '.commandcode', '.codex']) {
+      mkdirSync(join(testHome, dir), { recursive: true })
+      const name = dir === '.codex' ? 'hooks.json' : 'settings.json'
+      writeFileSync(join(testHome, dir, name), userConfig)
+    }
+    const settings = Object.freeze({ agentStatusHooksEnabled: false })
+    const before = homeFiles()
+    await reconcileStartupManagedAgentHooks({
+      getSettings: () => settings,
+      isQuitting: () => false,
+      shouldHydrateShellPath: false
+    })
+    expect(homeFiles()).toEqual(before)
+    expect(settings).toEqual({ agentStatusHooksEnabled: false })
+  })
+
+  it('does not reinstall an agent whose hooks were removed when it was disabled', async () => {
+    bundleHookBinary()
+    writeLegacyCursorHooks()
+    const enabled = {
+      agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['cursor'] },
+      agentCmdOverrides: overrides
+    } satisfies AgentHookConsentGlobalSettings & { agentCmdOverrides: Record<string, string> }
+    const [installed] = await installManagedAgentHooks(enabled, { agents: ['cursor'] })
+    expect(installed).toMatchObject({ agent: 'cursor', state: 'installed' })
+    await applyAgentStatusHooksEnabled(false, enabled, { agents: ['cursor'] })
+    const configPath = join(testHome, '.cursor', 'hooks.json')
+    const removed = readFileSync(configPath, 'utf8')
+    expect(removed).not.toMatch(nativeCommand)
+    expect(existsSync(join(testHome, '.orca', 'agent-hooks', nativeBinaryName))).toBe(true)
+
+    const disabled = {
+      ...enabled,
+      agentHookAdmission: { ...enabled.agentHookAdmission, selectedHookIds: [] }
+    }
+    await installManagedAgentHooks(disabled, { agents: ['cursor'] })
+    // Profiles without per-agent choices still refresh every agent.
+    await refreshManagedAgentHookScripts({ agents: ['cursor'] }, { agentStatusHooksEnabled: false })
+    expect(readFileSync(configPath, 'utf8')).toBe(removed)
+  })
+
+  it('runs Codex hooks through the script while the binary cannot be written', async () => {
+    mkdirSync(join(testHome, '.codex'))
+    createFakeBin(join(testHome, 'bin'), 'codex')
+    await startAccount(null, () => allSelected)
+    bundleHookBinary()
+    const hooksJson = join(testHome, '.codex', 'hooks.json')
+    const binary = join(testHome, '.orca', 'agent-hooks', nativeBinaryName)
+    rmSync(getManagedScriptPath(), { force: true })
+    // A non-empty directory in the binary's place fails for root too.
+    mkdirSync(join(binary, 'blocked'), { recursive: true })
+    expect((await codexHookService.reconcileHooks()).state).toBe('installed')
+    expect(readFileSync(hooksJson, 'utf8')).not.toMatch(nativeCommand)
+    expect(existsSync(getManagedScriptPath())).toBe(true)
+
+    rmSync(binary, { recursive: true })
+    expect((await codexHookService.reconcileHooks()).state).toBe('installed')
+    expect(readFileSync(hooksJson, 'utf8')).toMatch(nativeCommand)
+    expect(readFileSync(binary, 'utf8')).toBe('native-binary')
+  })
+
+  it('reports a Codex script that could not be written while its entries are installed', async () => {
+    mkdirSync(join(testHome, '.codex'))
+    createFakeBin(join(testHome, 'bin'), 'codex')
+    await startAccount(null, () => allSelected)
+    expect((await codexHookService.reconcileHooks()).state).toBe('installed')
+    const scriptDir = dirname(getManagedScriptPath())
+    rmSync(scriptDir, { recursive: true })
+    writeFileSync(scriptDir, '')
+    expect(await codexHookService.reconcileHooks()).toMatchObject({
+      state: 'error',
+      managedHooksPresent: true
+    })
+    rmSync(scriptDir)
+    expect((await codexHookService.reconcileHooks()).state).toBe('installed')
   })
 
   it('drains started work before removal and releases the queue on failure', async () => {

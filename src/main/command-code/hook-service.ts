@@ -1,131 +1,121 @@
-import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { existsSync } from 'node:fs'
 import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
-import {
-  buildManagedCommandHook,
-  type HooksConfig,
-  type HookDefinition
-} from '../agent-hooks/installation/configuration/hook-config-schema'
-import {
-  createManagedCommandMatcher,
-  removeManagedCommands
-} from '../agent-hooks/installation/commands/managed-hook-command-matching'
-import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
+import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
+import { upgradeManagedHookEvents } from '../agent-hooks/installation/commands/managed-hook-command-upgrade'
 import {
   hooksJsonErrorStatus,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
-import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import {
   withoutManagedHooks,
   writeHooksJson
 } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { writeManagedScript } from '../agent-hooks/installation/scripts/managed-hook-script-write'
-import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { refreshManagedScriptIfPresent } from '../agent-hooks/installation/scripts/managed-hook-script-refresh'
+import { anyHookPathExists } from '../agent-hooks/installation/scripts/hook-path-presence'
+import {
+  installBundledNativeHookExecutable,
+  isNativeHookExecutableAvailable,
+  publishBundledNativeHookExecutable
+} from '../agent-hooks/installation/scripts/native-hook-publish'
+import { isNativeHookCommand } from '../agent-hooks/installation/commands/native-hook-command'
 import {
   readHooksJsonRemote,
   writeHooksJsonRemote
 } from '../agent-hooks/installation/configuration/hooks-json-remote'
 import { writeManagedScriptRemote } from '../agent-hooks/installation/scripts/managed-script-write-remote'
 import { buildCommandCodeManagedScript } from './command-code-managed-script'
-
-const COMMAND_CODE_EVENTS = [
-  {
-    eventName: 'PreToolUse',
-    definition: { matcher: '.*', hooks: [{ type: 'command', command: '' }] }
-  },
-  {
-    eventName: 'PostToolUse',
-    definition: { matcher: '.*', hooks: [{ type: 'command', command: '' }] }
-  },
-  { eventName: 'Stop', definition: { hooks: [{ type: 'command', command: '' }] } }
-] as const
-
-function getConfigPath(): string {
-  return join(homedir(), '.commandcode', 'settings.json')
-}
-
-function getManagedScriptFileName(): string {
-  return process.platform === 'win32' ? 'command-code-hook.cmd' : 'command-code-hook.sh'
-}
-
-function getManagedScriptPath(): string {
-  return getSharedManagedScriptPath(getManagedScriptFileName())
-}
-
-function getManagedCommand(scriptPath: string): string {
-  return process.platform === 'win32'
-    ? wrapWindowsBatchHookCommand(scriptPath)
-    : getPosixManagedCommand(scriptPath)
-}
-
-function getPosixManagedCommand(scriptPath: string): string {
-  return wrapPosixHookCommand(scriptPath)
-}
-
-function buildInstalledConfig(config: HooksConfig, command: string, scriptFileName: string): void {
-  const nextHooks = { ...config.hooks }
-  const isManagedCommand = createManagedCommandMatcher(scriptFileName)
-  const managedEvents = new Set<string>(COMMAND_CODE_EVENTS.map((event) => event.eventName))
-
-  // Remove retired Orca-managed entries while preserving user-authored hooks.
-  for (const [eventName, definitions] of Object.entries(nextHooks)) {
-    if (managedEvents.has(eventName) || !Array.isArray(definitions)) {
-      continue
-    }
-    const cleaned = removeManagedCommands(definitions, isManagedCommand)
-    if (cleaned.length === 0) {
-      delete nextHooks[eventName]
-    } else {
-      nextHooks[eventName] = cleaned
-    }
-  }
-
-  for (const event of COMMAND_CODE_EVENTS) {
-    const current = Array.isArray(nextHooks[event.eventName]) ? nextHooks[event.eventName] : []
-    const cleaned = removeManagedCommands(current, isManagedCommand)
-    const definition: HookDefinition = {
-      ...event.definition,
-      hooks: [buildManagedCommandHook(command)]
-    }
-    nextHooks[event.eventName] = [...cleaned, definition]
-  }
-
-  config.hooks = nextHooks
-}
+import {
+  buildInstalledConfig,
+  COMMAND_CODE_EVENTS,
+  commandCodeDefinitionCommands,
+  getConfigPath,
+  getLegacyScriptPaths,
+  getManagedCommand,
+  getManagedScriptFileName,
+  getManagedScriptPath,
+  getNativeCommand,
+  getNativeExecutablePath,
+  getPosixManagedCommand,
+  scanManagedCommandCodeHooks
+} from './hook-settings'
 
 const PARSE_ERROR_DETAIL = 'Could not parse Command Code settings.json'
 
 export class CommandCodeHookService {
   async refreshManagedScripts(): Promise<void> {
-    await refreshManagedScriptIfPresent(getManagedScriptPath(), buildCommandCodeManagedScript())
+    const configPath = getConfigPath()
+    const scriptPath = getManagedScriptPath()
+    const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
+    const readManaged = () => {
+      const { config } = readHooksJsonWithRaw(configPath)
+      const scan = config
+        ? scanManagedCommandCodeHooks(config, isManagedCommand)
+        : { any: false, legacy: false }
+      return { config, scan }
+    }
+    const legacyScriptsPresent = await anyHookPathExists(getLegacyScriptPaths())
+    const nativeExecutablePath = getNativeExecutablePath()
+    const bundledAvailable = await isNativeHookExecutableAvailable(nativeExecutablePath)
+    if (!bundledAvailable) {
+      await refreshManagedScriptIfPresent(scriptPath, buildCommandCodeManagedScript())
+      return
+    }
+    const available = await publishBundledNativeHookExecutable(nativeExecutablePath, {
+      createMissing: legacyScriptsPresent || readManaged().scan.any
+    })
+    // Publishing awaits, so only a read made after it may be written back.
+    const { config, scan } = readManaged()
+    if (!available || !config) {
+      if (legacyScriptsPresent) {
+        await refreshManagedScriptIfPresent(scriptPath, buildCommandCodeManagedScript())
+      }
+      return
+    }
+    if (!scan.any) {
+      if (legacyScriptsPresent) {
+        await refreshManagedScriptIfPresent(scriptPath, buildCommandCodeManagedScript())
+      }
+      return
+    }
+    if (scan.legacy) {
+      writeHooksJson(configPath, {
+        ...config,
+        hooks: upgradeManagedHookEvents(
+          config.hooks ?? {},
+          () => getNativeCommand(nativeExecutablePath),
+          isManagedCommand
+        )
+      })
+    }
   }
 
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
-    const scriptPath = getManagedScriptPath()
+    const nativeExecutablePath = getNativeExecutablePath()
     const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
       return hooksJsonErrorStatus('command-code', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
-    const command = getManagedCommand(scriptPath)
+    const isManagedCommand = createManagedCommandMatcher(getManagedScriptFileName())
     const missing: string[] = []
     let presentCount = 0
+    let nativePresent = false
     for (const event of COMMAND_CODE_EVENTS) {
       const definitions = Array.isArray(config.hooks?.[event.eventName])
         ? config.hooks![event.eventName]!
         : []
-      const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
-      )
-      if (hasCommand) {
+      const matched = definitions.flatMap(commandCodeDefinitionCommands).filter(isManagedCommand)
+      if (matched.length > 0) {
         presentCount += 1
+        if (matched.some(isNativeHookCommand)) {
+          nativePresent = true
+        }
       } else {
         missing.push(event.eventName)
       }
@@ -144,6 +134,10 @@ export class CommandCodeHookService {
       state = 'partial'
       detail = `Managed hook missing for events: ${missing.join(', ')}`
     }
+    if (state === 'installed' && nativePresent && !existsSync(nativeExecutablePath)) {
+      state = 'partial'
+      detail = 'Managed native hook executable is missing'
+    }
     return { agent: 'command-code', state, configPath, managedHooksPresent, detail }
   }
 
@@ -155,8 +149,12 @@ export class CommandCodeHookService {
       return hooksJsonErrorStatus('command-code', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
-    buildInstalledConfig(config, getManagedCommand(scriptPath), getManagedScriptFileName())
-    writeManagedScript(scriptPath, buildCommandCodeManagedScript())
+    const nativeExePath = installBundledNativeHookExecutable(getNativeExecutablePath())
+    const command = nativeExePath ? getNativeCommand(nativeExePath) : getManagedCommand(scriptPath)
+    buildInstalledConfig(config, command, getManagedScriptFileName())
+    if (!nativeExePath) {
+      writeManagedScript(scriptPath, buildCommandCodeManagedScript())
+    }
     writeHooksJson(configPath, config)
     return this.getStatus()
   }

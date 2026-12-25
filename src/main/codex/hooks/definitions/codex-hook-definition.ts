@@ -15,8 +15,10 @@ import {
 } from '../../configuration/homes/codex-home-paths'
 import {
   buildCodexHookCommand as getManagedCommand,
+  buildLegacyCodexHookCommand,
   codexHookCommandCarriesStatusMessage
 } from './codex-hook-command-form'
+import { isCodexNativeHookCommand } from './codex-hook-native-executable'
 import { CODEX_HOOK_EVENT_LABEL, getCodexManagedScriptFileName } from './codex-hook-identity'
 import { getManagedScript } from './codex-hook-script'
 import type { CodexEventLabel } from '../../trust/toml/config-toml-trust'
@@ -121,6 +123,21 @@ export function computeOrcaCodexHookHashes(
   )
 }
 
+/** Codex answers for the current command; a fallback entry in another form needs that form's hashes. */
+export function adaptCodexHookHashes(hashes: CodexHookHashes, command: string): CodexHookHashes {
+  if (command === getManagedCommand(getManagedScriptPath())) {
+    return hashes
+  }
+  const local = computeOrcaCodexHookHashes(command)
+  return Object.fromEntries(
+    CODEX_EVENTS.map((eventName) => CODEX_EVENT_LABEL[eventName]).flatMap((label) =>
+      hashes[label] === undefined
+        ? []
+        : [[label, hashes[label] === null ? null : local[label]] as const]
+    )
+  )
+}
+
 export const CODEX_PLUGIN_ONLY_HOOK_PLACEHOLDERS = [
   '${CLAUDE_PLUGIN_ROOT}',
   '${CLAUDE_PLUGIN_DATA}',
@@ -138,17 +155,30 @@ export type CodexManagedHookInstallMaterial = {
   scriptPath: string
   command: string
   script: string
+  usesNativeHook: boolean
 }
 
 // Real and managed homes must use identical hook material to keep trust signatures equal.
 export function getCodexManagedHookInstallMaterial(): CodexManagedHookInstallMaterial {
   const scriptPath = getManagedScriptPath()
+  const command = getManagedCommand(scriptPath)
   return {
     events: CODEX_EVENTS,
     eventLabel: CODEX_EVENT_LABEL,
     scriptPath,
-    command: getManagedCommand(scriptPath),
-    script: getManagedScript()
+    command,
+    script: getManagedScript(),
+    usesNativeHook: isCodexNativeHookCommand(command)
+  }
+}
+
+/** What an install writes when the bundled executable cannot be put in place. */
+export function getCodexLegacyHookInstallMaterial(): CodexManagedHookInstallMaterial {
+  const scriptPath = getManagedScriptPath()
+  return {
+    ...getCodexManagedHookInstallMaterial(),
+    command: buildLegacyCodexHookCommand(scriptPath),
+    usesNativeHook: false
   }
 }
 

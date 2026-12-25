@@ -9,6 +9,10 @@ import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { readManagedHookEventsFromJson } from '../agent-hooks/installation/configuration/managed-hooks-json-events'
+import {
+  buildNativeHookCommand,
+  isNativeHookCommand
+} from '../agent-hooks/installation/commands/native-hook-command'
 
 const DSH_SCRIPT_BASE = 'dsh-hook'
 
@@ -66,12 +70,32 @@ export function getDshManagedCommand(scriptPath: string): string {
     : wrapPosixHookCommand(scriptPath)
 }
 
+export function getDshNativeCommand(exePath: string): string {
+  return buildNativeHookCommand(exePath, 'dsh')
+}
+
+export function getDshLegacyScriptPaths(): string[] {
+  return ['dsh-hook.sh', 'dsh-hook.cmd', 'dsh-hook.ps1'].map(getSharedManagedScriptPath)
+}
+
 export function getDshRemoteManagedCommand(scriptPath: string): string {
   return wrapPosixHookCommand(scriptPath)
 }
 
 export function getDshManagedCommandMatcher(): (command: string | undefined) => boolean {
   return createManagedCommandMatcher(getDshManagedScriptFileName())
+}
+
+export function getDshNativeManagedCommandMatcher(): (command: string | undefined) => boolean {
+  const isManaged = getDshManagedCommandMatcher()
+  return (command) =>
+    typeof command === 'string' && isManaged(command) && isNativeHookCommand(command)
+}
+
+export function getDshLegacyManagedCommandMatcher(): (command: string | undefined) => boolean {
+  const isManaged = getDshManagedCommandMatcher()
+  return (command) =>
+    typeof command === 'string' && isManaged(command) && !isNativeHookCommand(command)
 }
 
 /** This is Orca-owned config: DSH reads the explicit path rather than a user hooks.json convention. */

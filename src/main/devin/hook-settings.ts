@@ -12,6 +12,8 @@ import {
 import { getSharedManagedScriptPath } from '../agent-hooks/installation/scripts/managed-hook-script-path'
 import { wrapPosixHookCommand } from '../agent-hooks/installation/commands/posix-hook-command'
 import { wrapWindowsBatchHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+import { buildNativeHookCommand } from '../agent-hooks/installation/commands/native-hook-command'
+import { isPlainObject } from '../agent-hooks/installation/configuration/hooks-json-read'
 
 const DEVIN_SCRIPT_BASE = 'devin-hook'
 
@@ -58,8 +60,38 @@ export function getDevinManagedCommand(scriptPath: string): string {
   return wrapPosixHookCommand(scriptPath)
 }
 
+export function getDevinNativeCommand(exePath: string): string {
+  return buildNativeHookCommand(exePath, 'devin')
+}
+
+export function getDevinLegacyScriptPaths(): string[] {
+  return ['devin-hook.sh', 'devin-hook.cmd', 'devin-hook.ps1'].map(getSharedManagedScriptPath)
+}
+
 export function getDevinRemoteManagedCommand(scriptPath: string): string {
   return wrapPosixHookCommand(scriptPath)
+}
+
+function previousDevinManagedAsync(
+  definitions: readonly HookDefinition[],
+  isManagedCommand: (command: string | undefined) => boolean
+): boolean | undefined {
+  for (const definition of definitions) {
+    if (!isPlainObject(definition)) {
+      continue
+    }
+    for (const hook of Array.isArray(definition.hooks) ? definition.hooks : []) {
+      if (
+        isPlainObject(hook) &&
+        typeof hook.command === 'string' &&
+        isManagedCommand(hook.command) &&
+        typeof hook.async === 'boolean'
+      ) {
+        return hook.async
+      }
+    }
+  }
+  return undefined
 }
 
 export function applyDevinManagedHooks(
@@ -72,10 +104,15 @@ export function applyDevinManagedHooks(
 
   for (const event of DEVIN_EVENTS) {
     const current = Array.isArray(nextHooks[event.eventName]) ? nextHooks[event.eventName] : []
+    const asyncFlag = previousDevinManagedAsync(current, isManagedCommand)
     const cleaned = removeManagedCommands(current, isManagedCommand)
+    const hook = buildManagedCommandHook(command)
+    if (asyncFlag !== undefined) {
+      hook.async = asyncFlag
+    }
     const definition: HookDefinition = {
       ...event.definition,
-      hooks: [buildManagedCommandHook(command)]
+      hooks: [hook]
     }
     nextHooks[event.eventName] = [...cleaned, definition]
   }

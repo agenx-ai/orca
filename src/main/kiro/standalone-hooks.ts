@@ -13,12 +13,15 @@ import {
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { readTextFileRemote } from '../agent-hooks/installation/remote/hook-text-files-remote'
 import { writeHooksJsonRemote } from '../agent-hooks/installation/configuration/hooks-json-remote'
+import { upgradeKiroListHooks } from './hook-settings'
 import {
   buildKiroStandaloneHooksFile,
   getKiroStandaloneHooksFileConflict,
   getKiroStandaloneHooksFilePath,
   KIRO_STANDALONE_HOOK_TRIGGERS,
+  readLegacyKiroStandaloneTriggers,
   readManagedKiroStandaloneTriggers,
+  readNativeKiroStandaloneTriggers,
   removeManagedKiroStandaloneHooks
 } from './standalone-hook-settings'
 
@@ -60,6 +63,22 @@ function getExistingFileStatus(
     : standaloneStatus(configPath, 'partial', `events: ${missing.join(', ')}`, true)
 }
 
+export function inspectKiroStandaloneHooksFile(): {
+  anyManaged: boolean
+  nativeManaged: boolean
+  legacyManaged: boolean
+} {
+  const { config } = readHooksJsonWithRaw(getKiroStandaloneHooksFilePath())
+  if (!config) {
+    return { anyManaged: false, nativeManaged: false, legacyManaged: false }
+  }
+  return {
+    anyManaged: readManagedKiroStandaloneTriggers(config).size > 0,
+    nativeManaged: readNativeKiroStandaloneTriggers(config).size > 0,
+    legacyManaged: readLegacyKiroStandaloneTriggers(config).size > 0
+  }
+}
+
 function buildStandaloneHooksStatus(
   configPath: string,
   { raw, config, unparsable }: HooksJsonSnapshot
@@ -88,6 +107,19 @@ export function installKiroStandaloneHooks(command: string): AgentHookInstallSta
     return getExistingFileStatus(configPath, next)
   }
   return buildStandaloneHooksStatus(configPath, snapshot)
+}
+
+/** Refresh-only upgrade of the commands already in Orca's file. */
+export function upgradeKiroStandaloneHooks(nativeCommand: string): void {
+  const configPath = getKiroStandaloneHooksFilePath()
+  const { config } = readHooksJsonWithRaw(configPath)
+  const file: Record<string, unknown> | null = config
+  if (file && getKiroStandaloneHooksFileConflict(file) === null && Array.isArray(file.hooks)) {
+    writeHooksJson(configPath, {
+      ...file,
+      hooks: upgradeKiroListHooks(file.hooks, nativeCommand)
+    })
+  }
 }
 
 export async function installKiroStandaloneHooksRemote(

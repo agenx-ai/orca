@@ -13,6 +13,7 @@
 1 src/main/acp/text-task/acp-text-task.ts
 1 src/main/agent-hooks/first-work/first-work-generation-target.ts
 1 src/main/agent-hooks/installation/bare-shell-plugin-agent-presence.ts
+1 src/main/agent-hooks/installation/commands/windows-native-hook-executable.ts # delegates to resolveBundledNativeHookExecutable for sync install()
 2 src/main/agent-hooks/installation/configuration/crash-nul-filled-hook-config-backup.ts # one-shot hook install/status read; the .bak is read only when a crash NUL-filled the hook config (#53927)
 3 src/main/agent-hooks/installation/configuration/hooks-json-read.ts # readCrashNulFilledHookConfigBackup: the .bak is read only when a crash NUL-filled the hook config (#53927)
 8 src/main/agent-hooks/installation/configuration/hooks-json-write.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
@@ -21,6 +22,7 @@
 2 src/main/agent-hooks/installation/orca-root-trace.ts # one-shot at process entry, consent builds only: must read Orca's folders before this process writes into them
 4 src/main/agent-hooks/installation/scripts/locked-executable-rename.ts # renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 2)
 6 src/main/agent-hooks/installation/scripts/managed-hook-script-write.ts
+3 src/main/agent-hooks/installation/scripts/native-hook-publish.ts # installBundledNativeHookExecutable for sync install(); the startup refresh uses node:fs/promises
 2 src/main/agent-hooks/observations/windows-hook-root-evidence.ts # one-shot: shared table loader reads the relay addon once (cached); identity snapshots themselves are asynchronous
 1 src/main/agent-hooks/server/server-runtime-env.ts
 1 src/main/agent-hooks/server/server-status-hook-lifecycle.ts
@@ -61,7 +63,8 @@
 1 src/main/ai-vault/scanners/opencode/sqlite/session-scanner-opencode-sqlite-open.ts
 1 src/main/ai-vault/session-titles/session-title-resolver.ts
 4 src/main/amp/hook-service.ts
-6 src/main/antigravity/hook-service.ts
+3 src/main/antigravity/antigravity-native-hook-refresh.ts # moved from antigravity/hook-service.ts: one-shot install writes the managed scripts
+5 src/main/antigravity/hook-service.ts
 1 src/main/antigravity/native-account-host.ts
 3 src/main/antigravity/native-credential-backend.ts
 1 src/main/antigravity/native-file-credentials.ts
@@ -77,7 +80,7 @@
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
 1 src/main/backend-desktop/backend-bootstrap.ts # one-shot pre-Store startup resolution of desktop-core-owner.json
 1 src/main/backend-desktop/backend-supervisor.ts # re-exports one-shot startup captureBackendBootstrap
-5 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
+4 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
 5 src/main/backend/backend-entry.ts
 1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)
 2 src/main/backend/backend-runtime-host.ts # one-shot backend utility startup via activateBackendRuntime and acquireProfileStateRuntimeAdmission
@@ -191,10 +194,12 @@
 1 src/main/claude/child-process/claude-agent-sdk-process-spawn.ts
 1 src/main/claude/configuration/claude-folder-trust-file.ts
 1 src/main/claude/conversation-naming/claude-naming-invocation.ts
-15 src/main/claude/hook-service.ts
+14 src/main/claude/hook-service.ts
+3 src/main/claude/hooks/claude-hook-status.ts # moved from claude/hook-service.ts: one-shot getStatus() reads
+3 src/main/claude/hooks/claude-native-hook-refresh.ts # refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them
 2 src/main/claude/hooks/claude-profile-hook-target.ts
 1 src/main/claude/hooks/statusline-install.ts
-3 src/main/claude/hooks/windows-hook-files.ts
+4 src/main/claude/hooks/windows-hook-files.ts # resolveBundledWindowsNativeHookExecutable now checks that the file exists (+1)
 2 src/main/claude/structured/claude-structured-session-adapter.ts
 1 src/main/claude/structured/launch/claude-structured-child-env.ts
 1 src/main/claude/theme-sync/claude-code-theme-sync-schedule.ts
@@ -293,21 +298,25 @@
 1 src/main/codex/history/resume/codex-pinned-launch-home-preparation.ts # main-thread config mirror only after both trust-worker attempts fail, as account launch preparation does
 3 src/main/codex/history/resume/codex-session-resume-launch-preparation.ts
 2 src/main/codex/history/shared-store/wsl-codex-account-history.ts
-3 src/main/codex/hooks/definitions/codex-hook-definition.ts
-9 src/main/codex/hooks/installation/codex-hook-launch-preparation.ts # unchanged from main: Off now routes its strip through the worker (strip runs on main only when the worker is down)
+1 src/main/codex/hooks/definitions/codex-hook-command-form.ts # buildCodexHookCommand now checks once that the native executable is available
+6 src/main/codex/hooks/definitions/codex-hook-definition.ts # buildCodexHookCommand now checks once that the native executable is available (+3)
+4 src/main/codex/hooks/definitions/codex-hook-native-executable.ts # one-shot sync install of the Codex native executable
+11 src/main/codex/hooks/installation/codex-hook-launch-preparation.ts # unchanged from main: Off now routes its strip through the worker (strip runs on main only when the worker is down); buildCodexHookCommand now checks once that the native executable is available (+2)
 2 src/main/codex/hooks/installation/codex-hook-local-install.ts # was 14 on main; the pass now runs on the trust worker, main keeps legacy cleanup and status
 8 src/main/codex/hooks/installation/codex-hook-local-maintenance.ts
 4 src/main/codex/hooks/installation/codex-hook-managed-strip.ts # moved from codex-hook-local-maintenance (the managed-hook strip, shared by the trust worker and Off removal)
 5 src/main/codex/hooks/installation/codex-hook-pass-off-main.ts # moved from codex-hook-local-install/-maintenance (legacy cleanup and status); +1 names the worker-death recovery, whose main strip runs only when a fresh worker also fails
 12 src/main/codex/hooks/installation/codex-hook-service-implementation.ts
 9 src/main/codex/hooks/installation/codex-hook-wsl-runtime.ts
+11 src/main/codex/hooks/installation/codex-native-hook-refresh.ts # one-shot startup refresh and reconcile: home paths, hooks.json reads and the sync install shared with install()
 1 src/main/codex/hooks/installation/codex-wsl-hook-install-plan.ts
+2 src/main/codex/hooks/installation/codex-wsl-runtime-hook-install.ts # moved from codex-hook-service-implementation.ts
 2 src/main/codex/hooks/installation/hook-service.ts
 4 src/main/codex/hooks/reconciliation/codex-account-home-hook.ts
 14 src/main/codex/hooks/reconciliation/codex-hook-legacy-cleanup.ts # legacy profile delete re-reads the file right before unlinking so a newer save is never deleted
 3 src/main/codex/hooks/reconciliation/codex-hook-reconcile.ts
-8 src/main/codex/hooks/reconciliation/codex-hook-status.ts
-12 src/main/codex/hooks/reconciliation/codex-real-home-hook-install.ts
+12 src/main/codex/hooks/reconciliation/codex-hook-status.ts # one-shot getStatus() reads; readers in this file count now that it checks the native executable (+4)
+13 src/main/codex/hooks/reconciliation/codex-real-home-hook-install.ts # one-shot install places the native executable (+1)
 4 src/main/codex/hooks/reconciliation/codex-real-home-hook-sweep.ts
 7 src/main/codex/hooks/reconciliation/codex-real-home-hooks-json.ts
 2 src/main/codex/structured/catalog/codex-at-rest-skills-probe.ts
@@ -323,9 +332,9 @@
 3 src/main/codex/trust/grants/codex-trust-grant-host.ts
 6 src/main/codex/trust/grants/codex-trust-grant-ledger.ts
 6 src/main/codex/trust/hooks/codex-hook-approval-first-write.ts
-13 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts
+16 src/main/codex/trust/hooks/codex-hook-hash-lookup.ts # buildCodexHookCommand now checks once that the native executable is available (+3)
 11 src/main/codex/trust/hooks/codex-hook-orca-approvals.ts
-11 src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts
+13 src/main/codex/trust/hooks/codex-hook-trust-cleanup.ts # buildCodexHookCommand now checks once that the native executable is available (+2)
 3 src/main/codex/trust/hooks/codex-hook-trust-derivation.ts
 4 src/main/codex/trust/hooks/codex-hook-trust-memo.ts
 1 src/main/codex/trust/hooks/codex-hook-trust-queue.ts
@@ -334,7 +343,7 @@
 1 src/main/codex/trust/identity/codex-trust-identity.ts
 1 src/main/codex/trust/toml/config-toml-project-trust.ts
 18 src/main/codex/trust/toml/config-toml-trust.ts
-6 src/main/command-code/hook-service.ts
+9 src/main/command-code/hook-service.ts # sync install() places the native executable (+1); refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+2)
 5 src/main/composio/composio-bot-tool.ts
 5 src/main/composio/composio-bots.ts
 1 src/main/computer/macos-native/macos-native-provider-paths.ts
@@ -347,13 +356,14 @@
 3 src/main/connector-cloud/connector-host-install.ts
 7 src/main/connector-cloud/connector-token-mint.ts
 1 src/main/connector-cloud/connector-turn-outbox-file.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
-6 src/main/copilot/hook-service.ts
+9 src/main/copilot/hook-service.ts # sync install() places the native executable (+1); refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+2)
 2 src/main/core-desktop/desktop-core-composition.ts # moved unchanged from main-process-ready-runtime.ts (one-shot startup composition)
 1 src/main/core-desktop/desktop-core-shutdown.ts # moved unchanged from main-process-quit.ts (one-shot quit metadata clear)
 2 src/main/crash-reporting/process-exits/process-gone-diagnostics.ts
 1 src/main/crash-reporting/process-exits/process-gone-recorder.ts
 2 src/main/crash-reporting/reports/crash-feedback-diagnostic-bundle.ts
-6 src/main/cursor/hook-service.ts
+1 src/main/cursor/cursor-hook-status.ts # moved from cursor/hook-service.ts: one-shot getStatus() read
+9 src/main/cursor/hook-service.ts # sync install() places the native executable (+1); refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+2)
 2 src/main/daemon/admission/automatic-work-run-marker-store.ts
 2 src/main/daemon/admission/daemon-process-growth-monitor.ts
 6 src/main/daemon/admission/host-terminal-ledger.ts
@@ -434,12 +444,14 @@
 2 src/main/daemon/transport/stream/daemon-stream-droppable-membership.ts
 1 src/main/daemon/transport/stream/daemon-stream-keep-tail-drop.ts
 2 src/main/devin/hook-config-json.ts # readDevinHooksConfig delegates to readDevinHooksSource (main-sync-fs 4 -> 2); the .bak is read only when a crash NUL-filled the hook config (#53927)
-6 src/main/devin/hook-service.ts
+9 src/main/devin/hook-service.ts # sync install() places the native executable (+1); refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+2)
+1 src/main/devin/hook-status.ts # moved from devin/hook-service.ts: one-shot getStatus() read
 2 src/main/diagnostics/main-thread-churn-probe.ts
 2 src/main/droid/droid-hook-config-files.ts # hooks.json, or legacy hooks/hooks.json while it is absent, is read on the same one-shot startup install, toggle, status and uninstall paths as settings.json
+4 src/main/droid/droid-hook-status.ts # moved from droid/hook-service.ts: one-shot config read, write and status
 1 src/main/droid/droid-session-compaction.ts # one-shot per /compact: spawnManagedProviderProcess (sync existsSync runs only on ENOENT spawn failure)
-6 src/main/droid/hook-service.ts
-9 src/main/dsh/hook-service.ts
+10 src/main/droid/hook-service.ts # status builders now check the native executable; sync install() places the native executable (+1); refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+2)
+13 src/main/dsh/hook-service.ts # sync install() places the native executable (+1); refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+3)
 2 src/main/emulator/android/android-avd-boot.ts
 2 src/main/emulator/android/android-command-runner.ts
 1 src/main/emulator/android/android-sdk-host-discovery.ts
@@ -474,7 +486,7 @@
 7 src/main/filesystem/owner-only-durable-file-write.ts # Windows only: the addon load (realpathSync, once per process) and a sync DACL read per staged file, plus a second after a failed check; I/O is async
 4 src/main/filesystem/rolling-file-backup.ts # stageRollingFileBackup + commit (same sync copy and rename); the staged-copy rmSync moved into removeFileWithWindowsRetry so Windows AV locks are retried
 1 src/main/foreign-sqlite-readers/foreign-sqlite-reader-entry-path.ts
-6 src/main/gemini/hook-service.ts
+9 src/main/gemini/hook-service.ts # sync install() places the native executable (+1); refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+2)
 4 src/main/git/command-runner/host-routing/git-command-resolution.ts
 1 src/main/git/command-runner/host-routing/wsl-aware-spawn.ts
 2 src/main/git/command-runner/host-routing/wsl-command-resolution.ts
@@ -488,8 +500,8 @@
 2 src/main/git/command-runner/process-capture/windows-abandoned-root-retirement.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds) and the async snapshot runs only after ESRCH or a proven pid reuse
 3 src/main/git/command-runner/process-capture/windows-pid-signal-admission.ts # one-shot: both Windows helpers reach the addon file read once on first load (cached); the per-PID check then opens one process (microseconds)
 1 src/main/git/command-runner/process-capture/wsl-process-group-termination.ts
-18 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1; +1 Windows 8.3 root expansion, only for win32 "~" paths after Git fails
-16 src/main/git/repositories/discovery/repo-git-marker-scan.ts
+16 src/main/git/repositories/discovery/repo-detection.ts # main-checkout root lookup moved here from local-repo-registration.ts, which dropped to 1; +1 Windows 8.3 root expansion, only for win32 "~" paths after Git fails
+2 src/main/git/repositories/discovery/repo-git-marker-scan.ts
 2 src/main/git/worktrees/content-paths/worktree-shared-directories.ts
 17 src/main/github/pr-watch/pr-head-evaluation.ts
 3 src/main/github/pr-watch/pr-pending-actions.ts
@@ -500,8 +512,10 @@
 1 src/main/google/google-pdf-text-worker-entry.ts
 1 src/main/google/google-trigger-state.ts
 1 src/main/grok-accounts/status.ts
+1 src/main/grok/grok-hook-status.ts # moved from grok/hook-service.ts: one-shot getStatus() read
+5 src/main/grok/grok-native-hook-refresh.ts # refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them
 1 src/main/grok/grok-text-task.ts
-16 src/main/grok/hook-service.ts
+18 src/main/grok/hook-service.ts # one-shot install, status and refresh call the split-out grok helpers and place the native executable (+2)
 1 src/main/hang-watchdog/hang-detection-marker.ts
 1 src/main/hang-watchdog/main-thread-hang-watchdog.ts
 5 src/main/hang-watchdog/previous-hang-detection.ts
@@ -548,7 +562,7 @@
 1 src/main/ipc/filesystem/source-control/filesystem-git-commit-generation-handlers.ts
 4 src/main/ipc/filesystem/source-control/filesystem-git-diff-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-history-handlers.ts
-7 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts
+8 src/main/ipc/filesystem/source-control/filesystem-git-index-handlers.ts # +1: git:stageContent validates its file path like git:stage (validateGitRelativeFilePath)
 1 src/main/ipc/filesystem/source-control/filesystem-git-model-discovery-handlers.ts
 1 src/main/ipc/filesystem/source-control/filesystem-git-pull-request-generation-handlers.ts
 3 src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts
@@ -593,8 +607,6 @@
 2 src/main/ipc/register-core-handlers/lazy-setup-ipc-handlers.ts # cli and shell handler charges moved from register-core-handlers; modules import on first invoke, never at boot
 4 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
 1 src/main/ipc/repos/local-repo-registration.ts
-1 src/main/ipc/repos/nested-repo-import-handler.ts
-1 src/main/ipc/repos/nested-repo-scan-ipc.ts
 2 src/main/ipc/repos/project-host-setup-handlers.ts
 2 src/main/ipc/repos/repo-clone-lifecycle.ts
 2 src/main/ipc/repos/repo-creation-handlers.ts
@@ -632,13 +644,15 @@
 1 src/main/ipc/wsl/wsl-move-new-host-folders.ts # per user Move to a replaced distro's host: one wsl.exe transport as the host's account; its only sync step is the cached wsl.exe existsSync
 2 src/main/ipc/wsl/wsl-move-orchestrator-wiring.ts
 1 src/main/ipc/wsl/wsl-move-worktree-repair-handler.ts # runWslProcess for git worktree repair, once per user click on Repair (wsl.exe path lookup is cached)
-8 src/main/jcode/hook-service.ts
+12 src/main/jcode/hook-service.ts # sync install() places the native executable (+1); refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+2); readConfigContent is split in two (+1)
+1 src/main/jcode/hook-status.ts # moved from jcode/hook-service.ts: one-shot getStatus() read
 1 src/main/jsonl-rpc/agent-connection.ts
 10 src/main/keybindings/keybinding-file.ts
 4 src/main/keybindings/keybinding-service.ts
-6 src/main/kimi/hook-service.ts
-8 src/main/kiro/hook-service.ts
-5 src/main/kiro/standalone-hooks.ts
+10 src/main/kimi/hook-service.ts # sync install() places the native executable (+2); refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+2)
+10 src/main/kiro/hook-service.ts # one-shot install places the native executable and calls the split-out refresh (+2)
+5 src/main/kiro/kiro-native-hook-refresh.ts # refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them
+8 src/main/kiro/standalone-hooks.ts # refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+3)
 17 src/main/linear/accounts/linear-account-client.ts
 1 src/main/linear/accounts/linear-legacy-viewer-store.ts
 1 src/main/linear/accounts/linear-login-store.ts
@@ -700,7 +714,7 @@
 1 src/main/muse-usage/muse-usage-provider.ts
 1 src/main/muse-usage/store.ts
 1 src/main/muse/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
-8 src/main/muse/hook-service.ts
+11 src/main/muse/hook-service.ts # sync install() places the native executable (+1); refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+2)
 4 src/main/native-chat/agent-launch/structured-agent-command-resolution.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-probe-runner.ts
 1 src/main/native-chat/agent-model-catalog/agent-model-catalog-refresh.ts
@@ -964,7 +978,6 @@
 3 src/main/preflight/agent-command-detection.ts
 1 src/main/preflight/agent-detection.ts
 1 src/main/preflight/installed-agent-detection.ts
-1 src/main/project-groups/nested-repo-discovery.ts
 2 src/main/provider-process/managed-provider-process.ts
 2 src/main/provider-process/provider-executable-missing.ts
 1 src/main/provider-process/provider-ownership-journal.ts
@@ -1122,7 +1135,6 @@
 1 src/main/runtime/orchestration/workers/turn-stops/worker-turn-failure-settlement.ts # one savepoint per worker turn that ended on an unrecoverable provider failure, around orchestration DB writes that were already synchronous, so the settlement and its mail commit together
 1 src/main/runtime/orchestration/workers/turn-stops/worker-turn-stop-report.ts # one savepoint per real worker presence change, around orchestration DB writes that were already synchronous, so the report and its record commit together
 2 src/main/runtime/push/push-unregister-outbox.ts
-2 src/main/runtime/repositories/runtime-nested-repo-import.ts
 1 src/main/runtime/repositories/runtime-project-host-setup-controller.ts
 1 src/main/runtime/repositories/runtime-repository-issue-command.ts
 2 src/main/runtime/repositories/runtime-repository-registration-controller.ts
@@ -1340,7 +1352,7 @@
 2 src/main/workspace-hooks/hook-orca-cli-env.ts
 4 src/main/workspace-hooks/hooks.ts
 4 src/main/workspace-hooks/issue-command-file.ts
-6 src/main/workspaces/catalog/folder-repo-git-conversion.ts
+5 src/main/workspaces/catalog/folder-repo-git-conversion.ts
 1 src/main/workspaces/catalog/folder-upgrade-worktree-path.ts
 2 src/main/workspaces/catalog/provisioned-root-ssh-adoption.ts
 2 src/main/workspaces/catalog/repo-worktree-catalog-owner.ts
@@ -1402,7 +1414,8 @@
 1 src/main/wsl/orcad/wsl-orcad-liveness-transport.ts # moved from wsl-orcad-liveness-wiring.ts (its row is gone): the liveness transport's only sync step is the cached wsl.exe existsSync
 1 src/main/wsl/orcad/wsl-orcad-pairing-repair.ts
 1 src/main/zcode/hook-config-json.ts # the .bak is read only when a crash NUL-filled the hook config (#53927)
-7 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json
+11 src/main/zcode/hook-service.ts # zcode-app-cli setting.json is read on the same one-shot startup, toggle and uninstall paths as config.json; sync install() places the native executable (+1); refresh re-reads and writes the config in one tick after publishing, so a concurrent save cannot land between them (+2); getStatus() now checks the native executable (+1)
+2 src/main/zcode/hook-status.ts # moved from zcode/hook-service.ts: one-shot getStatus() reads
 3 src/main/zcode/zcode-plan-credential-commands.ts
 3 src/main/zcode/zcode-v2-plan-credentials.ts
 2 src/shared/agent-hook-listener/command-code-transcript.ts

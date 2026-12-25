@@ -14,6 +14,7 @@ import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-pat
 import { getCodexSettingsBaselinePath } from '../../configuration/settings/config-settings-baseline'
 import { getProvenancePath } from '../../trust/hooks/hook-trust-promotion'
 import { normalizeCodexTrustSourcePath } from '../../trust/identity/codex-trust-identity'
+import { getInstalledNativeHookExecutablePath } from '../../../agent-hooks/installation/commands/native-hook-executable'
 import { getManagedScriptPath } from '../definitions/codex-hook-definition'
 import { getLegacyCodexProfileTomlPath } from '../reconciliation/codex-hook-legacy-cleanup'
 
@@ -90,21 +91,24 @@ export async function readCodexLaunchPreparationInputs(
       facts.push([...paths], files)
       return { digest: digestFileContent(JSON.stringify(facts)), files, paths }
     }
-    let scriptMode: number | null = null
+    // The native executable, when installed, is what the hook command runs; the script may not exist.
+    const nativeHookPath = getInstalledNativeHookExecutablePath()
+    let hookMode: number | null = null
     let legacyWritePath: string | null = null
     for (const filePath of [
       getCodexSettingsBaselinePath(runtimeHomePath),
       getProvenancePath(runtimeHomePath),
       getLegacyCodexProfileTomlPath(),
-      getManagedScriptPath()
+      getManagedScriptPath(),
+      nativeHookPath
     ]) {
       if (!isStillValid()) {
         return null
       }
       const snapshot = await snapshotFile(filePath, facts)
       files.push(snapshot.observation)
-      if (filePath === getManagedScriptPath()) {
-        scriptMode = snapshot.mode
+      if (filePath === getManagedScriptPath() || filePath === nativeHookPath) {
+        hookMode = snapshot.mode ?? hookMode
       }
       if (filePath === getLegacyCodexProfileTomlPath()) {
         legacyWritePath = snapshot.writePath
@@ -114,13 +118,13 @@ export async function readCodexLaunchPreparationInputs(
       return null
     }
     // A mode repair is not a fixed point, even if another writer undoes chmod before the final read.
-    if (scriptMode === null || legacyWritePath === null) {
+    if (hookMode === null || legacyWritePath === null) {
       return null
     }
-    if (process.platform !== 'win32' && scriptMode !== 0o755) {
+    if (process.platform !== 'win32' && hookMode !== 0o755) {
       return null
     }
-    facts.push(['script-mode', process.platform === 'win32' ? null : scriptMode])
+    facts.push(['hook-mode', process.platform === 'win32' ? null : hookMode])
     const legacyPath = getLegacyCodexProfileTomlPath()
     recordPath('toml-write', legacyPath, legacyWritePath)
     facts.push([`${legacyWritePath}.bak`, await entryType(`${legacyWritePath}.bak`)])
