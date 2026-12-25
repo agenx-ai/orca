@@ -1,6 +1,9 @@
 import type { AppState } from '../../types'
 import type { RuntimeStatuses } from '../runtime-status/views/runtime-status-owner'
-import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type {
+  SshConnectionState,
+  SshConnectionStatus
+} from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 
@@ -18,6 +21,18 @@ export type RuntimeAwareSshStatusState = Pick<
   AppState,
   'sshConnectionStates' | 'sshStateByEnvironment'
 >
+
+export function selectSshConnectionSnapshot(
+  state: RuntimeAwareSshStatusState,
+  environmentId: string | null,
+  targetId: string
+): SshConnectionState | undefined {
+  if (environmentId === null) {
+    return state.sshConnectionStates.get(targetId)
+  }
+  const bucket = state.sshStateByEnvironment.get(environmentId)
+  return bucket?.targetsHydrated ? bucket.connectionStates.get(targetId) : undefined
+}
 
 // A null probe can leave transport connected; use shared reachability verdict or mirrored targets vanish (ssh-execution-boundary.md).
 function isEnvironmentReachable(statuses: RuntimeStatuses, environmentId: string): boolean {

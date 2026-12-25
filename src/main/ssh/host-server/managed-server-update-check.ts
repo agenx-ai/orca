@@ -66,7 +66,11 @@ export async function checkManagedServerUpdate(
       return { note: undefined, reason: 'updated', recorded: false }
     case 'deferred':
       return {
-        note: { state: 'deferred', detail: result.reason },
+        note: {
+          state: 'deferred',
+          detail: result.reason,
+          ...(result.code ? { code: result.code } : {})
+        },
         reason: 'update_deferred',
         recorded: false,
         ...(result.code === ORCAD_ACTIVATION_FENCE_BUSY_CODE ? { fenceBusy: true as const } : {})

@@ -321,10 +321,10 @@ export class RuntimeHostStatusOwner {
   private update(patch: Partial<RuntimeHostStatusSnapshot>): void {
     const { blockedReason, ...next } = { ...this.snapshot, ...patch }
     // Why: a retired owner is a disconnect, not a refusal, so it never carries a reason.
-    const keepReason = blockedReason && next.verification === 'blocked' && !next.retired
     this.snapshot = {
       ...next,
-      ...(keepReason ? { blockedReason } : {}),
+      ...(next.transport === 'ready' ? { hasBeenReady: true } : {}),
+      ...(blockedReason && next.verification === 'blocked' && !next.retired && { blockedReason }),
       sequence: ++publicationSequence
     }
     this.options.publish(this.snapshot)

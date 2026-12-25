@@ -553,3 +553,57 @@ it('updates an SSH-managed server over SSH, holds it for terminals, and sends Up
     runtimeId: 'runtime-after'
   })
 })
+
+it.each([
+  ['terminals would be stranded', 'orcad_update_strands_live_terminals', true],
+  ['a migration is running', 'orcad_migration_in_progress', true],
+  ['the host refuses force', 'orcad_update_terminals_running', false]
+])('offers no Update anyway when %s', async (_name, code, forceable) => {
+  const { state, list, getStatus } = setup()
+  list.mockResolvedValue([
+    publicRuntimeEnvironment({
+      id: HOST,
+      orcadDeployment: { sshTargetId: 'ssh-1', sshTargetGeneration: 1, localPort: 1, remotePort: 2 }
+    })
+  ])
+  const response = createCompatibleRuntimeStatusResponse()
+  getStatus.mockResolvedValue({
+    ...response,
+    result: {
+      ...response.result,
+      appVersion: '1.4.214',
+      capabilities: [],
+      remoteUpdateSupport: {
+        automatic: false,
+        installMode: 'interactive',
+        reason: 'updater-unavailable'
+      }
+    }
+  })
+  const update = vi.fn().mockResolvedValue({
+    outcome: 'deferred',
+    candidateVersion: 'build-b',
+    code,
+    reason: 'held',
+    forceable
+  })
+  Reflect.set(window.api.runtimeEnvironments, 'managedOrcad', {
+    getStatus: async () => ({
+      activeVersion: 'build-a',
+      recovery: null,
+      migration: null,
+      deferredUpdate: null,
+      availableUpdate: 'build-b'
+    }),
+    update
+  })
+
+  const check = (await state().refreshRemoteServerUpdates())!
+  await state().startRemoteServerUpdates([HOST], check)
+  expect(state().remoteServerUpdates.get(HOST)?.phase).toBe('failed')
+  expect(state().remoteServerUpdates.get(HOST)?.updateAnyway).toBeUndefined()
+
+  await state().startRemoteServerUpdates([HOST], check, { updateAnyway: true })
+  expect(update).toHaveBeenCalledTimes(2)
+  expect(update).toHaveBeenLastCalledWith({ selector: HOST })
+})

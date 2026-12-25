@@ -3,6 +3,7 @@ import {
   ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY,
   ORCAD_TERMINAL_CENSUS_RUNTIME_CAPABILITY
 } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import type { PairedRuntimeConnection } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import {
@@ -67,6 +68,7 @@ export async function requestOrcadTerminalCensus(
   options: OrcadTerminalCensusRequestOptions = {}
 ): Promise<OrcadTerminalCensus> {
   try {
+    let nativeChatsSupported: boolean | undefined
     const response = await sendRemoteRuntimeRequestOnSocket<unknown>(
       connection,
       ORCAD_TERMINAL_CENSUS_METHOD,
@@ -90,9 +92,12 @@ export async function requestOrcadTerminalCensus(
         ) {
           throw new Error('This host’s Orca server does not report a terminal census.')
         }
+        nativeChatsSupported = status.result.capabilities.includes(
+          STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY
+        )
         if (
           options.admissionFenceId &&
-          !status.result.capabilities?.includes(ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY)
+          !status.result.capabilities.includes(ORCAD_MANAGED_STOP_FENCE_RUNTIME_CAPABILITY)
         ) {
           throw new Error(
             'This host’s Orca server does not support a managed stop admission fence.'
@@ -105,7 +110,11 @@ export async function requestOrcadTerminalCensus(
       undefined
     )
     return response.ok
-      ? { ...OrcadTerminalCensusSchema.parse(response.result), answered: true }
+      ? {
+          ...OrcadTerminalCensusSchema.parse(response.result),
+          answered: true,
+          nativeChatsSupported
+        }
       : UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
   } catch {
     return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS

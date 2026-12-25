@@ -99,7 +99,11 @@ export function getDefaultPersistedState(homedir: string): PersistedState {
     worktreeMeta: {},
     worktreeLineageById: {},
     workspaceLineageByChildKey: {},
-    settings: getDefaultSettings(homedir),
+    settings: {
+      ...getDefaultSettings(homedir),
+      editorInlineBlameDefaultedOn: true,
+      diffDefaultViewDefaultedToSideBySide: true
+    },
     ui: getDefaultUIState(),
     githubCache: { pr: {}, issue: {} },
     workspaceSession: getDefaultWorkspaceSession(),
@@ -129,6 +133,7 @@ export function getDefaultUIState(): PersistedUIState {
     rightSidebarOpen: true,
     rightSidebarTab: 'explorer',
     rightSidebarExplorerView: 'files',
+    rightSidebarTabByWorktree: {},
     rightSidebarWidth: 350,
     activityBarPosition: 'top',
     markdownTocPanelWidth: 240,

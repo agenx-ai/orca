@@ -25,6 +25,7 @@ afterEach(() => {
   cleanup()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
 
@@ -329,4 +330,48 @@ it('shows the one-time manual update tip only for old Linux orcad servers', () =
   expect(getRemoteServerManualUpdateHelp(manualEntry({ isLinuxOrcad: true, support: null }))).toBe(
     'Update Orca on the server host.'
   )
+})
+
+// Layout is stubbed: an unlocked dialog is as tall as its content, a locked one as its set height.
+it('keeps its opening height while rows grow and measures again only once the check settles', async () => {
+  let contentHeight = 300
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (
+    this: HTMLElement
+  ) {
+    return this.style.height ? Number.parseInt(this.style.height, 10) : contentHeight
+  })
+  const pending: ((check: RemoteServerUpdateCheck) => void)[] = []
+  useAppStore.setState({
+    remoteServerUpdates: new Map([[server.environmentId, server]]),
+    remoteServerUpdatesCheckRevision: 0,
+    remoteServerUpdateDialogOpen: true,
+    refreshRemoteServerUpdates: () =>
+      new Promise<RemoteServerUpdateCheck | undefined>((resolve) => pending.push(resolve))
+  })
+  render(
+    <TooltipProvider>
+      <RemoteServerUpdateDialog />
+    </TooltipProvider>
+  )
+  const dialog = screen.getByRole('dialog')
+  const showFailure = (error: string): void =>
+    act(() =>
+      useAppStore.setState({
+        remoteServerUpdates: new Map([
+          [server.environmentId, { ...server, phase: 'failed', error }]
+        ])
+      })
+    )
+  expect(dialog.style.height).toBe('300px')
+
+  contentHeight = 420
+  showFailure('first')
+  expect(dialog.style.height).toBe('300px')
+
+  await act(async () => pending[0]({ revision: 0 }))
+  expect(dialog.style.height).toBe('420px')
+
+  contentHeight = 900
+  showFailure('second')
+  expect(dialog.style.height).toBe('420px')
 })

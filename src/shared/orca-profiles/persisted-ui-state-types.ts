@@ -56,6 +56,8 @@ export type PersistedUIState = {
   rightSidebarOpen: boolean
   rightSidebarTab: RightSidebarTab
   rightSidebarExplorerView: RightSidebarExplorerView
+  /** Per-worktree right sidebar tab memory; bot-only tabs are never stored. */
+  rightSidebarTabByWorktree?: Record<string, RightSidebarTab>
   rightSidebarWidth: number
   /** Right sidebar activity-bar edge. Missing on older profiles, which stay at the top. */
   activityBarPosition?: ActivityBarPosition
@@ -196,6 +198,10 @@ export type PersistedUIState = {
   _mistralVibeStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Git blame status item. */
   _gitBlameStatusBarDefaultAdded?: boolean
+  /** One-shot migration flag for adding the default-on source control branch/sync item. */
+  _sourceControlStatusBarDefaultAdded?: boolean
+  /** One-shot migration flag for adding the default-on editor cursor/indentation/language item. */
+  _editorStatusStatusBarDefaultAdded?: boolean
   statusBarItems: StatusBarItem[]
   statusBarVisible: boolean
   /** Why: this is client-side presentation, not a provider/account or execution-host setting. */

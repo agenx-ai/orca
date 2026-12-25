@@ -6,11 +6,13 @@ import {
 import {
   describeOrcadLiveWork,
   isAnsweredOrcadTerminalCensus,
+  orcadChatSessionsForUpdate,
   type OrcadTerminalCensus
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   assessOrcadLiveDaemonCrossing,
-  describeDaemonProtocols
+  describeDaemonProtocols,
+  orcadBuildCanAttachDaemon
 } from './orcad-daemon-protocol-crossing'
 
 import type { OrcadDaemonProtocolFacts } from './orcad-daemon-protocol-crossing'
@@ -71,6 +73,8 @@ export function planOrcadUpdate(input: {
   /** Daemon generations the candidate found alive on the host; consulted when the census cannot name them, or under force when it is uncounted. */
   hostDaemonProtocols?: readonly number[]
   force?: OrcadUpdateForce
+  /** Managed SSH checks chats independently of terminal force; unset keeps the legacy planner rules. */
+  allowChatInterruption?: boolean
 }): OrcadUpdateDecision {
   if (input.record.active === input.candidateVersion) {
     return {
@@ -78,7 +82,7 @@ export function planOrcadUpdate(input: {
       reason: `${input.candidateVersion} is already the active version; nothing to restart.`
     }
   }
-  // An uncounted or pre-field in-process count stays unknown here; only force may pass it, below.
+  // An uncounted or pre-field in-process count stays unknown here; only a forced update past a host with no daemon alive passes it, below.
   const inProcess = input.census.inProcessSessions ?? 0
   // In-process terminals cannot survive restart; force cannot override a counted one, with or without a daemon.
   if (inProcess > 0) {
@@ -114,6 +118,17 @@ export function planOrcadUpdate(input: {
   if (liveSessions === null && input.census.incumbentStopped) {
     return planPastStoppedIncumbent(input)
   }
+  const checkChats =
+    input.allowChatInterruption === undefined
+      ? liveSessions !== null && liveSessions > 0 && input.force !== true
+      : input.record.active !== null && !input.allowChatInterruption
+  const chatDeferral = checkChats
+    ? deferForChatSessions(
+        input.allowChatInterruption === undefined
+          ? input.census.chatSessions
+          : orcadChatSessionsForUpdate(input.census)
+      )
+    : null
   // The census answered and the candidate proved every daemon generation dead: no daemon terminal can be stranded.
   if (
     liveSessions === null &&
@@ -122,16 +137,18 @@ export function planOrcadUpdate(input: {
     input.hostDaemonProtocols?.length === 0 &&
     isAnsweredOrcadTerminalCensus(input.census)
   ) {
-    return {
-      action: 'proceed',
-      preservesLiveDaemon: false,
-      notes: [
-        input.census.inProcessSessions === 0
-          ? 'Forced while no terminal daemon is running and orcad runs no terminals itself.'
-          : 'Forced while no terminal daemon is running. This orcad cannot count the terminals ' +
-            'it runs itself, and they end with the restart.'
-      ]
-    }
+    return (
+      chatDeferral ?? {
+        action: 'proceed',
+        preservesLiveDaemon: false,
+        notes: [
+          input.census.inProcessSessions === 0
+            ? 'Forced while no terminal daemon is running and orcad runs no terminals itself.'
+            : 'Forced while no terminal daemon is running. This orcad cannot count the terminals ' +
+              'it runs itself, and they end with the restart.'
+        ]
+      }
+    )
   }
   // Only an uncounted census the server answered can pass on a later force; a counted one never can.
   const forceable =
@@ -148,7 +165,25 @@ export function planOrcadUpdate(input: {
         'on the host, and it waits. Retry once that clears.'
     }
   }
-  if (input.force && crossing.state === 'unverifiable') {
+  // The candidate named every live generation: the restart keeps the daemon and reaches it, whatever it holds.
+  const hostProtocols = input.hostDaemonProtocols
+  if (liveSessions === null && input.force === true && forceable && hostProtocols?.length) {
+    const unattachable = hostProtocols.filter(
+      (protocol) => !orcadBuildCanAttachDaemon(input.candidateDaemonProtocol, protocol)
+    )
+    if (unattachable.length > 0) {
+      return {
+        action: 'defer',
+        code: 'orcad_update_strands_live_terminals',
+        reason:
+          `A terminal daemon on this host speaks ${describeDaemonProtocols(unattachable)}, ` +
+          `which orcad ${input.candidateVersion} cannot attach to, and it cannot count its ` +
+          'terminals. Restarting now could leave them unreachable. Update once it has exited.'
+      }
+    }
+  }
+  const hostDaemonsReachable = liveSessions === null && forceable && Boolean(hostProtocols?.length)
+  if (input.force && crossing.state === 'unverifiable' && !hostDaemonsReachable) {
     return {
       action: 'defer',
       code: 'orcad_update_daemon_protocol_unverifiable',
@@ -171,43 +206,50 @@ export function planOrcadUpdate(input: {
         ...(forceable ? { forceable: true } : {}),
         reason:
           'The terminal daemon did not answer a session count, so this update cannot tell ' +
-          'whether work is running on the host. Retry, or force the update: it goes ahead only ' +
-          'if no terminal daemon is running, and terminals orcad runs itself end.'
+          'whether work is running on the host. Retry, or force the update. A forced update ' +
+          'goes ahead when no terminal daemon is running, and ends any terminals orcad runs ' +
+          'itself. It also goes ahead when the new build can reach every running daemon and the ' +
+          'server reports that it runs no terminals itself.'
       }
     }
-    return {
-      action: 'proceed',
-      // Unknown census must preserve possible live sessions; never assume the daemon replaceable.
-      preservesLiveDaemon: true,
-      notes: [
-        'Forced with an unverifiable session count. Planning as if terminals are live: the ' +
-          'daemon will be preserved across the restart, and the outgoing version directory ' +
-          'stays pinned against GC.'
-      ]
+    // Reaching the daemon keeps only its terminals; only the server's own zero shows none run in orcad itself.
+    if (input.census.inProcessSessions !== 0) {
+      return {
+        action: 'defer',
+        code: 'orcad_update_terminal_census_unavailable',
+        reason:
+          'The terminal daemon did not answer a session count, and this server did not report ' +
+          'how many terminals it runs itself, so a forced update cannot show the restart keeps ' +
+          'them. Retry once the server reports them, or update when no terminal daemon is running.'
+      }
     }
+    return (
+      chatDeferral ?? {
+        action: 'proceed',
+        // Unknown census must preserve possible live sessions; never assume the daemon replaceable.
+        preservesLiveDaemon: true,
+        notes: [
+          'Forced with an unverifiable session count. Planning as if terminals are live: the ' +
+            'daemon will be preserved across the restart, and the outgoing version directory ' +
+            'stays pinned against GC.'
+        ]
+      }
+    )
   }
-  // A chat's provider runs inside orcad, so the restart ends its turn though terminals survive;
-  // passing live terminals never covers that. Only full force (which accepts losses) goes on.
-  const chats = input.census.chatSessions
-  if (liveSessions > 0 && typeof chats === 'number' && chats > 0 && input.force !== true) {
+  if (
+    input.allowChatInterruption === true &&
+    input.force === 'live-terminals' &&
+    liveSessions > 0 &&
+    input.census.inProcessSessions !== 0
+  ) {
     return {
       action: 'defer',
-      code: ORCAD_UPDATE_CHATS_RUNNING_CODE,
-      reason:
-        `${chats} chat${chats === 1 ? ' runs' : 's run'} on this host, and restarting its server ` +
-        'would end their current turns. Update when they finish.'
+      code: 'orcad_update_terminal_census_unavailable',
+      reason: 'The server did not confirm that its running terminals can survive the restart.'
     }
   }
-  // Servers from before chat counts, or a count that failed, may still run chats. Said up front so
-  // plain Update doesn't offer passing terminals that would only stop here.
-  if (liveSessions > 0 && typeof chats !== 'number' && input.force !== true) {
-    return {
-      action: 'defer',
-      code: ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
-      reason:
-        'This host’s server did not report whether chats run on it, and restarting it would ' +
-        'end their current turns. Update when the host is idle.'
-    }
+  if (chatDeferral) {
+    return chatDeferral
   }
   if (liveSessions > 0 && !input.force) {
     return {
@@ -237,8 +279,30 @@ export function planOrcadUpdate(input: {
     action: 'proceed',
     // At zero sessions daemon-init can safely replace the old daemon.
     preservesLiveDaemon: false,
-    notes: [
-      'No terminals are running, so the daemon is replaced by one forked from the new bundle.'
-    ]
+    notes: []
   }
+}
+
+function deferForChatSessions(
+  chats: OrcadTerminalCensus['chatSessions']
+): OrcadUpdateDecision | null {
+  if (chats == null) {
+    return {
+      action: 'defer',
+      code: ORCAD_UPDATE_CHATS_UNCOUNTED_CODE,
+      reason:
+        'This host’s server did not report whether chats run on it. Restarting it could end ' +
+        'their current turns.'
+    }
+  }
+  if (chats > 0) {
+    return {
+      action: 'defer',
+      code: ORCAD_UPDATE_CHATS_RUNNING_CODE,
+      reason:
+        `${chats} chat${chats === 1 ? ' runs' : 's run'} on this host, and restarting its server ` +
+        'would end their current turns. Update when they finish.'
+    }
+  }
+  return null
 }

@@ -47,6 +47,7 @@ import {
 } from '../managed-servers/managed-server-row-content'
 import type { ManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
 import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
+import { ManagedServerBlockedUpdateDialog } from '../managed-servers/managed-server-blocked-update-dialog'
 
 const NO_SSH_TARGETS: SshTarget[] = []
 const NO_DUPLICATES: readonly string[] = []
@@ -134,7 +135,8 @@ export function RuntimeServerRow({
   const needsRecheck =
     row.connectionState === 'runtime-unavailable' ||
     row.connectionState === 'workspace-window-closed'
-  // Recovery wins ahead of Connect/Retry; healthy outdated SSH-managed rows show Update inline.
+  // Recovery and a terminal-blocked update take the row's action slot ahead of Connect/Retry;
+  // healthy outdated SSH-managed rows show Update inline.
   const primary: 'managed' | 'repair' | 'connect' | 'retry' | 'recheck' | 'managed-update' | null =
     managed && managedServerHasPrimaryAction(managed)
       ? 'managed'
@@ -161,7 +163,7 @@ export function RuntimeServerRow({
       disconnecting,
       remoteUpdate,
       managedNotRunning: Boolean(managed?.status && !managed.status.activeVersion),
-      managedUpdating: managed?.busy === 'update' || managed?.busy === 'forceUpdate'
+      managedUpdating: managed?.busy === 'update' || managed?.busy === 'endTerminalsAndUpdate'
     },
     t
   )
@@ -366,6 +368,7 @@ export function RuntimeServerRow({
         }
         footer={footer}
       />
+      {managed ? <ManagedServerBlockedUpdateDialog lifecycle={managed} /> : null}
       <RuntimeRepairDialog
         open={repairOpen}
         onOpenChange={setRepairOpen}
