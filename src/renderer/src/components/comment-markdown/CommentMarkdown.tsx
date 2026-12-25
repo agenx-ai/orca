@@ -137,6 +137,7 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   /** Selected fading words, whose groups keep their word elements while the window moves past. */
   fadeHold?: MarkdownFadeHold
   extension?: CommentMarkdownExtension
+  allowRawHtml?: boolean
   /** Show raw HTML that sanitize would strip as literal text instead of dropping its tags. */
   unknownHtmlAsText?: boolean
   /** GitHub strikes ~single~ tildes; agent text turns this off so ranges like 1~2 stay literal. */
@@ -169,6 +170,7 @@ const CommentMarkdown = React.memo(
       fadeFrom,
       fadeHold,
       extension,
+      allowRawHtml = true,
       onCopy,
       unknownHtmlAsText = false,
       singleTildeStrikethrough = true,
@@ -208,13 +210,13 @@ const CommentMarkdown = React.memo(
       }
     }, [components])
     const trackCodeFences = renderCodeBlock !== undefined && variant === 'document'
-    const activeRehypePlugins = React.useMemo<MarkdownPlugins>(
-      () =>
+    const activeRehypePlugins = React.useMemo<MarkdownPlugins>(() => {
+      const plugins =
         extension || trackCodeFences
           ? extensionRehypePlugins(extension, trackCodeFences)
-          : rehypePlugins,
-      [extension, trackCodeFences]
-    )
+          : rehypePlugins
+      return allowRawHtml ? plugins : plugins.filter((plugin) => plugin !== rehypeRaw)
+    }, [allowRawHtml, extension, trackCodeFences])
     const activeRemarkPlugins = React.useMemo<RemarkPlugins>(() => {
       const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
       const basePlugins = singleTildeStrikethrough

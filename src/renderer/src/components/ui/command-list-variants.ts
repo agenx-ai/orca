@@ -25,13 +25,15 @@ export const commandItemVariants = cva('', {
       palette: 'jump-palette-item',
       menu: 'data-[selected=true]:bg-black/8 data-[selected=true]:text-popover-foreground dark:data-[selected=true]:bg-white/14'
     },
+    // `compact` is a small picker's row, beside CommandInput's `compact` field.
     density: {
       default: '',
       workspace: 'px-3 py-2 text-xs',
       flush: 'p-0',
       menu: 'rounded-md px-2.5 py-[5px] text-[13px] leading-4',
       // Title + subtitle rows in a field-anchored picker: 40px with the check column 6px in from a p-1 list.
-      picker: 'min-h-10 gap-2 rounded-md py-1 pr-1 pl-1.5'
+      picker: 'min-h-10 gap-2 rounded-md py-1 pr-1 pl-1.5',
+      compact: 'items-center gap-2 px-3 py-1.5 text-xs'
     },
     // Cmd+J's workspace row box: titles share one column across row kinds.
     shape: {
@@ -61,7 +63,8 @@ export const commandInputVariants = cva('flex items-center bg-muted/30 px-3 py-1
       // 36px search over `picker` rows; px-2.5 puts the icon on the rows' check column.
       picker: 'h-9 border-b border-border px-2.5 py-0',
       palette:
-        'rounded-lg border border-border/55 bg-muted/28 px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]'
+        'rounded-lg border border-border/55 bg-muted/28 px-3 py-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]',
+      switcher: 'h-[38px] shrink-0 gap-2 border-b border-border bg-transparent px-[11px] py-0'
     }
   },
   defaultVariants: { variant: 'default' }

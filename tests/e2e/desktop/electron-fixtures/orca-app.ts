@@ -69,13 +69,13 @@ const ORCA_E2E_SLOWMO_MS = ((): number => {
 
 async function removeUserDataDirAfterShutdown(userDataDir: string): Promise<void> {
   const started = performance.now()
-  for (let attempt = 0; attempt < 5; attempt += 1) {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
     try {
       rmSync(userDataDir, { recursive: true, force: true })
       recordElectronShutdownTiming('profile-removal', started)
       return
     } catch (error) {
-      if (attempt === 4) {
+      if (attempt === 9) {
         throw error
       }
       // Windows profile handles may outlive process exit; retry removal without masking the flow result.

@@ -12,6 +12,7 @@ import { makeFacetCandidate } from '../../components/workspace-cleanup/query/wor
 import { AppNotificationCards } from './AppNotificationCards'
 // Keep cold module transformation outside the DOM assertion timeout.
 import '../../components/agent-cli-update/AgentCliUpdateCard'
+import '../../components/maintenance/update-card/UpdateCard'
 
 vi.mock('../../components/star-nag/StarNagCard', () => ({
   StarNagCard: () => <div data-testid="star-nag-mounted" />

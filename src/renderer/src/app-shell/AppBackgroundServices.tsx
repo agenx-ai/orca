@@ -7,6 +7,7 @@ import { SavedHostScopeWidenGate } from '../components/sidebar/worktree-list/lis
 import { RemoteHostBrowserControlNoticeHost } from '../components/browser-pane/remote-host-control/RemoteHostBrowserControlNoticeHost'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ActiveWorkspaceSyncGate } from './ActiveWorkspaceSyncGate'
+import { useGitAuthorAvatarNetworkNotice } from '../components/right-sidebar/source-control/scm/views/git-author-avatar'
 import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devices'
 import { useBotsEnabled, useHasListedBot, useHasSyncedConnectorBot } from '../lib/bot-catalog'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
@@ -60,6 +61,7 @@ const AgentListVerdictPublisher = lazy(
 
 /** Isolate high-churn subscriptions from App rendering; services outlive their consuming surfaces. */
 export function AppBackgroundServices(): React.JSX.Element {
+  useGitAuthorAvatarNetworkNotice()
   const workspaceSessionReady = useAppStoreKey('workspaceSessionReady')
   const dashboardPopoutEnabled = useAppStoreKey(
     'settings',

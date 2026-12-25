@@ -17,11 +17,12 @@ export function MenuItemBlockedReason({
   if (!reason) {
     return render({ disabled: false })
   }
+  const separator = /[\p{Sentence_Terminal}…]$/u.test(label) ? ' ' : '. '
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         {/* Disabled items ignore pointer events; wrap for tooltip hover as WorktreeContextMenu does. */}
-        <div>{render({ disabled: true, 'aria-label': `${label}. ${reason}` })}</div>
+        <div>{render({ disabled: true, 'aria-label': `${label}${separator}${reason}` })}</div>
       </TooltipTrigger>
       <TooltipContent side={side} sideOffset={8} className="max-w-72">
         {reason}

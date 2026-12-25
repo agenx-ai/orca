@@ -28,6 +28,7 @@ import {
   commandVariants
 } from './command-list-variants'
 import { nonLatinCmdkVimLetter } from './command-vim-keys'
+import { commandInputFieldVariants } from './command-input-field-variants'
 
 export function Command({
   className,
@@ -159,6 +160,7 @@ function withoutTrailingEllipsis(value: string | undefined): string | undefined 
 export function CommandInput({
   className,
   variant,
+  density,
   wrapperClassName,
   iconClassName,
   leading,
@@ -166,14 +168,18 @@ export function CommandInput({
   truncatePlaceholder = false,
   ref,
   ...props
-}: React.ComponentProps<typeof CommandPrimitive.Input> & {
-  variant?: VariantProps<typeof commandInputVariants>['variant'] | 'switcher'
-  wrapperClassName?: string
-  iconClassName?: string
-  leading?: React.ReactNode
-  trailing?: React.ReactNode
-  truncatePlaceholder?: boolean
-}) {
+}: React.ComponentProps<typeof CommandPrimitive.Input> &
+  VariantProps<typeof commandInputVariants> &
+  VariantProps<typeof commandInputFieldVariants> & {
+    wrapperClassName?: string
+    iconClassName?: string
+    /** Rendered between the search icon and the field (e.g. a scope chip). */
+    leading?: React.ReactNode
+    /** Rendered after the field, inside the input frame (e.g. a filter control). */
+    trailing?: React.ReactNode
+    /** Ellipsize a controlled input's placeholder, including while focused. */
+    truncatePlaceholder?: boolean
+  }) {
   const imeProps = useImeTextFieldProps<HTMLInputElement>(props)
   const placeholderHint = truncatePlaceholder ? props.placeholder : props['aria-placeholder']
   // Why: cmdk always points aria-labelledby at its own label, which is empty unless Command gets `label`.
@@ -185,7 +191,7 @@ export function CommandInput({
       ref={ref}
       data-slot="command-input"
       className={cn(
-        'flex h-10 w-full rounded-md bg-transparent py-3 text-sm text-ellipsis outline-none placeholder:text-muted-foreground placeholder:text-ellipsis disabled:cursor-not-allowed disabled:opacity-50',
+        commandInputFieldVariants({ density }),
         variant === 'menu' && 'h-8 py-0 text-[13px]',
         variant === 'pill' && 'h-full py-0 text-[13px]',
         variant === 'picker' && 'h-full py-0 text-[13px]',
@@ -209,12 +215,7 @@ export function CommandInput({
   )
   return (
     <div
-      className={cn(
-        variant === 'switcher'
-          ? 'flex h-[38px] shrink-0 items-center gap-2 border-b border-border bg-transparent px-[11px] py-0'
-          : commandInputVariants({ variant }),
-        wrapperClassName
-      )}
+      className={cn(commandInputVariants({ variant }), wrapperClassName)}
       data-cmdk-input-wrapper=""
     >
       <SearchIcon
