@@ -1,25 +1,31 @@
 // @vitest-environment happy-dom
-import { cleanup, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import zhHantLocale from '@/i18n/locales/zh-Hant.json'
 import { i18n } from '@/i18n/i18n'
 import { I18nProvider } from '@/i18n/I18nProvider'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { useAppStore } from '@/store/index'
 import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
 import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '../host-scope/settings-host-scope'
 import { RepositoryHookCommandSourceSetting } from '../repository/hooks/RepositoryHookPolicySettings'
+import { AutoUpgradeFolderToGitSetting } from './AutoUpgradeFolderToGitSetting'
 import { CommitMessageAiPane } from './CommitMessageAiPane'
 import { compareAgainstUpstreamMatchesSearch } from './CompareAgainstUpstreamSetting'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { GitPane } from './GitPane'
 import {
+  getAutoUpgradeFolderToGitSearchEntry,
   getJiraIssueKeyCasingSearchEntry,
   getKeepLocalMainUpToDateSearchEntry,
   getSourceControlGroupOrderSearchEntry
 } from './git-search'
 import { GitProviderApiBudgetPane } from './GitProviderApiBudgetPane'
+
+vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: vi.fn() }))
 
 vi.mock('../../github/github-rate-limit-display', () => ({
   GitHubRateLimitPanel: () => <div data-testid="github-rate-limit-panel" />
@@ -37,6 +43,7 @@ vi.mock('../repository/hooks/RepositoryHooksYamlStatus', () => ({
   RepositoryHooksYamlStatus: () => <div data-testid="yaml-status" />
 }))
 
+const rpc = vi.mocked(callRuntimeRpc)
 const noopUpdateSettings = vi.fn()
 const noopWriteSourceControlAi = vi.fn(async () => {})
 
@@ -89,7 +96,8 @@ describe('settings search section gates', () => {
 
   afterEach(async () => {
     cleanup()
-    useAppStore.setState({ settingsSearchQuery: '' })
+    rpc.mockReset()
+    useAppStore.setState({ settingsSearchQuery: '', runtimeEnvironments: [] })
     await setLanguage('en')
   })
 
@@ -213,6 +221,125 @@ describe('settings search section gates', () => {
       expect(compareAgainstUpstreamMatchesSearch('差異基礎')).toBe(true)
       expect(compareAgainstUpstreamMatchesSearch('compare base')).toBe(true)
       expect(compareAgainstUpstreamMatchesSearch('zzzz-no-match-999')).toBe(false)
+    })
+
+    it('matches Auto-upgrade folder projects to Git by English and Chinese keywords and toggles setting', async () => {
+      await setLanguage('en')
+      const settings = createSettings()
+      const updateSettings = vi.fn()
+
+      for (const query of ['folder', 'upgrade', 'multi-repo', '文件夹', '自动升级', '转换']) {
+        expect(matchesSettingsSearch(query, getAutoUpgradeFolderToGitSearchEntry()), query).toBe(
+          true
+        )
+        const { container, unmount } = renderWithI18n(
+          <GitPane
+            settings={settings}
+            updateSettings={updateSettings}
+            writeSourceControlAiSettings={noopWriteSourceControlAi}
+            displayedGitUsername="dev"
+            hostScope={LOCAL_SETTINGS_HOST_SCOPE}
+            settingsSearchQuery={query}
+          />
+        )
+        const row = container.querySelector('#git-auto-upgrade-folder-to-git')
+        expect(row, `query="${query}"`).not.toBeNull()
+        const toggle = row?.querySelector('[role="switch"]')
+        expect(toggle?.getAttribute('aria-checked')).toBe('false')
+        if (query === 'folder' && toggle) {
+          fireEvent.click(toggle)
+          expect(updateSettings).toHaveBeenCalledWith({ autoUpgradeFolderToGit: true })
+        }
+        unmount()
+      }
+    })
+
+    it('disables Auto-upgrade folder projects to Git and shows upgrade note when an older remote host omits it', async () => {
+      await setLanguage('en')
+      useAppStore.setState({
+        runtimeEnvironments: [publicRuntimeEnvironment({ id: 'ssh-berlin', name: 'Berlin SSH' })]
+      })
+      rpc.mockResolvedValue({ settings: {} })
+
+      renderWithI18n(
+        <AutoUpgradeFolderToGitSetting
+          settings={createSettings()}
+          updateSettings={noopUpdateSettings}
+          hostScope={{
+            target: { kind: 'environment', environmentId: 'ssh-berlin' },
+            available: true
+          }}
+        />
+      )
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('Update Orca on Berlin SSH to change this setting there.')
+        ).toBeDefined()
+      })
+      const toggle = screen.getByRole('switch', { name: 'Auto-upgrade folder projects to Git' })
+      expect(toggle.hasAttribute('disabled')).toBe(true)
+      expect(toggle.getAttribute('aria-checked')).toBe('false')
+      expect(rpc).toHaveBeenCalledWith(
+        { kind: 'environment', environmentId: 'ssh-berlin' },
+        'settings.get',
+        undefined,
+        expect.any(Object)
+      )
+    })
+
+    it('keeps Auto-upgrade folder projects to Git read-only when a remote host reports it without write support', async () => {
+      await setLanguage('en')
+      useAppStore.setState({
+        runtimeEnvironments: [publicRuntimeEnvironment({ id: 'ssh-berlin', name: 'Berlin SSH' })]
+      })
+      rpc.mockResolvedValue({
+        settings: { autoUpgradeFolderToGit: true, hostSettingWrites: [] }
+      })
+
+      renderWithI18n(
+        <AutoUpgradeFolderToGitSetting
+          settings={createSettings()}
+          updateSettings={noopUpdateSettings}
+          hostScope={{
+            target: { kind: 'environment', environmentId: 'ssh-berlin' },
+            available: true
+          }}
+        />
+      )
+
+      await waitFor(() => {
+        expect(
+          screen.getByText('Update Orca on Berlin SSH to change this setting there.')
+        ).toBeDefined()
+      })
+      const toggle = screen.getByRole('switch', { name: 'Auto-upgrade folder projects to Git' })
+      expect(toggle.hasAttribute('disabled')).toBe(true)
+      expect(toggle.getAttribute('aria-checked')).toBe('true')
+    })
+
+    it('disables Auto-upgrade folder projects to Git, renders load-failed message, and skips settings.get when hostScope.available is false', async () => {
+      await setLanguage('en')
+      useAppStore.setState({
+        runtimeEnvironments: [publicRuntimeEnvironment({ id: 'ssh-berlin', name: 'Berlin SSH' })]
+      })
+
+      renderWithI18n(
+        <AutoUpgradeFolderToGitSetting
+          settings={createSettings()}
+          updateSettings={noopUpdateSettings}
+          hostScope={{
+            target: { kind: 'environment', environmentId: 'ssh-berlin' },
+            available: false
+          }}
+        />
+      )
+
+      expect(screen.getByText('Could not load settings for this host.')).toBeDefined()
+      const toggle = screen.getByRole('switch', { name: 'Auto-upgrade folder projects to Git' })
+      expect(toggle.hasAttribute('disabled')).toBe(true)
+      expect(toggle.getAttribute('aria-checked')).toBe('false')
+      expect(rpc).not.toHaveBeenCalled()
     })
   })
 

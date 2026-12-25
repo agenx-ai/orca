@@ -63,6 +63,7 @@ describe('folder repo git upgrade watch', () => {
     const store = {
       getRepos,
       getRepo: () => repo,
+      getSettings: () => ({ autoUpgradeFolderToGit: true }),
       updateRepo,
       getAllWorktreeMeta: () => ({})
     }
@@ -125,6 +126,7 @@ describe('folder repo git upgrade watch', () => {
     const store = {
       getRepos: () => [repo],
       getRepo: () => repo,
+      getSettings: () => ({ autoUpgradeFolderToGit: true }),
       updateRepo,
       getAllWorktreeMeta: () => ({})
     }
@@ -164,6 +166,7 @@ describe('folder repo git upgrade watch', () => {
     const store = {
       getRepos: () => [repo],
       getRepo: () => repo,
+      getSettings: () => ({ autoUpgradeFolderToGit: true }),
       updateRepo,
       getAllWorktreeMeta: () => ({})
     }
@@ -217,6 +220,7 @@ describe('folder repo git upgrade watch', () => {
     const store = {
       getRepos: vi.fn(() => [repo]),
       getRepo: () => repo,
+      getSettings: () => ({ autoUpgradeFolderToGit: true }),
       updateRepo,
       getAllWorktreeMeta: () => ({})
     }
@@ -277,6 +281,7 @@ describe('folder repo git upgrade watch', () => {
     const store = {
       getRepos: vi.fn(() => [repo]),
       getRepo: () => repo,
+      getSettings: () => ({ autoUpgradeFolderToGit: true }),
       updateRepo,
       getAllWorktreeMeta: () => ({})
     }
@@ -317,5 +322,96 @@ describe('folder repo git upgrade watch', () => {
     await vi.waitFor(() =>
       expect(updateRepo).toHaveBeenCalledWith(repo, expect.objectContaining({ kind: 'git' }))
     )
+  })
+
+  it('does not poll or upgrade when autoUpgradeFolderToGit is disabled, and aborts an in-flight upgrade when toggled off', async () => {
+    const repoPath = join(root, 'toggle-off-mid-tick')
+    await mkdir(join(repoPath, '.git'), { recursive: true })
+    const repo: Repo = {
+      id: 'toggle-off-mid-tick',
+      path: repoPath,
+      displayName: 'toggle-off-mid-tick',
+      badgeColor: '#000000',
+      addedAt: 0,
+      kind: 'folder'
+    }
+    let autoUpgradeFolderToGit = false
+    const updateRepo = vi.fn((_target: Repo, updates: Partial<Repo>) =>
+      Object.assign(repo, updates)
+    )
+    const getRepos = vi.fn(() => [repo])
+    const store = {
+      getRepos,
+      getRepo: () => repo,
+      getSettings: () => ({ autoUpgradeFolderToGit }),
+      updateRepo,
+      getAllWorktreeMeta: () => ({})
+    }
+    const options = { pollIntervalMs: POLL_MS, idlePollIntervalMs: POLL_MS }
+
+    // Disabled by default: start does not poll.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only reads repos/settings/meta and calls updateRepo.
+    startFolderRepoGitUpgradeWatch(store as unknown as Store, null, options)
+    await vi.advanceTimersByTimeAsync(100)
+    expect(getRepos).not.toHaveBeenCalled()
+    expect(updateRepo).not.toHaveBeenCalled()
+
+    // Enabled, then toggled off while inspectFolderToGitConversion is in flight.
+    autoUpgradeFolderToGit = true
+    let resolveInspect!: (value: {
+      conversion: { updates: { folderUpgradeGitRootPath: string }; rootSpellingMatches: boolean }
+    }) => void
+    inspectFolderToGitConversion.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveInspect = resolve
+        })
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only reads repos/settings/meta and calls updateRepo.
+    startFolderRepoGitUpgradeWatch(store as unknown as Store, null, options)
+    await vi.waitFor(() => expect(inspectFolderToGitConversion).toHaveBeenCalledTimes(1))
+
+    autoUpgradeFolderToGit = false
+    resolveInspect({
+      conversion: { updates: { folderUpgradeGitRootPath: repoPath }, rootSpellingMatches: true }
+    })
+    await vi.advanceTimersByTimeAsync(50)
+    expect(updateRepo).not.toHaveBeenCalled()
+  })
+
+  it('does not auto-upgrade a folder repo explicitly downgraded from Git (hadGitWorktreeCatalog)', async () => {
+    const repoPath = join(root, 'downgraded-from-git')
+    await mkdir(join(repoPath, '.git'), { recursive: true })
+    const repo: Repo = {
+      id: 'downgraded-from-git',
+      path: repoPath,
+      displayName: 'downgraded-from-git',
+      badgeColor: '#000000',
+      addedAt: 0,
+      kind: 'folder',
+      hadGitWorktreeCatalog: true
+    }
+    const updateRepo = vi.fn((_target: Repo, updates: Partial<Repo>) =>
+      Object.assign(repo, updates)
+    )
+    const getRepos = vi.fn(() => [repo])
+    const store = {
+      getRepos,
+      getRepo: () => repo,
+      getSettings: () => ({ autoUpgradeFolderToGit: true }),
+      updateRepo,
+      getAllWorktreeMeta: () => ({})
+    }
+
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the poller only reads repos/settings/meta and calls updateRepo.
+    startFolderRepoGitUpgradeWatch(store as unknown as Store, null, {
+      pollIntervalMs: POLL_MS,
+      idlePollIntervalMs: POLL_MS
+    })
+    await vi.advanceTimersByTimeAsync(50)
+
+    expect(getRepos.mock.calls.length).toBeGreaterThanOrEqual(3)
+    expect(inspectFolderToGitConversion).not.toHaveBeenCalled()
+    expect(updateRepo).not.toHaveBeenCalled()
   })
 })

@@ -1,8 +1,22 @@
 import { translate } from '@/i18n/i18n'
+import type { Translate } from '@/i18n/use-translate'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { getAutoRenameBranchSearchEntries } from './auto-rename-branch-search'
+
+export function gitAvatarSearchEntry(t: Translate = translate): {
+  title: string
+  description: string
+} {
+  return {
+    title: t('sourceControl.avatars.setting', 'Show avatars'),
+    description: t(
+      'sourceControl.avatars.description',
+      'Show Git author avatars. Sends email hashes to Gravatar or looks up GitHub noreply accounts on GitHub.'
+    )
+  }
+}
 
 export const getBranchPrefixSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate('auto.components.settings.git.search.25eac7e904', 'Branch prefix'),
@@ -58,6 +72,33 @@ export const getKeepLocalMainUpToDateSearchEntry = createLocalizedCatalog(
       ...translateSearchKeyword('auto.components.settings.git.search.bae91effdd', 'fresh base'),
       ...translateSearchKeyword('auto.components.settings.git.search.0c75583ca9', 'safely'),
       ...translateSearchKeyword('auto.components.settings.git.search.035134fcd9', 'worktree')
+    ]
+  })
+)
+
+export const getAutoUpgradeFolderToGitSearchEntry = createLocalizedCatalog(
+  (): SettingsSearchEntry => ({
+    title: translate(
+      'auto.components.settings.GitPane.autoUpgradeFolderToGitTitle',
+      'Auto-upgrade folder projects to Git'
+    ),
+    description: translate(
+      'auto.components.settings.GitPane.autoUpgradeFolderToGitDescription',
+      'Automatically convert a folder project to a Git repository when a .git directory is detected at its root. Turn off to keep folder multi-repo mode.'
+    ),
+    keywords: [
+      ...translateSearchKeyword('auto.components.settings.git.search.folder', 'folder', {
+        aliases: ['文件夹']
+      }),
+      ...translateSearchKeyword('auto.components.settings.git.search.git', 'git'),
+      ...translateSearchKeyword('auto.components.settings.git.search.auto', 'auto'),
+      ...translateSearchKeyword('auto.components.settings.git.search.upgrade', 'upgrade', {
+        aliases: ['自动升级']
+      }),
+      ...translateSearchKeyword('auto.components.settings.git.search.convert', 'convert', {
+        aliases: ['转换']
+      }),
+      ...translateSearchKeyword('auto.components.settings.git.search.multiRepo', 'multi-repo')
     ]
   })
 )
@@ -136,7 +177,9 @@ export const getGitPaneSearchEntries = createLocalizedCatalog((): SettingsSearch
   getBranchPrefixSearchEntry(),
   getJiraIssueKeyCasingSearchEntry(),
   getKeepLocalMainUpToDateSearchEntry(),
+  getAutoUpgradeFolderToGitSearchEntry(),
   getSourceControlGroupOrderSearchEntry(),
   getDefaultCompareBaseSearchEntry(),
+  gitAvatarSearchEntry(),
   ...getAutoRenameBranchSearchEntries()
 ])
