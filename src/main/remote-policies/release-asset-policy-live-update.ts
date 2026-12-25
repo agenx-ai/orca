@@ -25,6 +25,8 @@ export type ReleaseAssetPolicySpec<P extends { revision: number }> = {
       /** A fixed tag shares the policy and cache between stable and prerelease builds. */
       releaseTag: string | ((channel: ReleaseAssetPolicyChannel) => string)
       assetName: string
+      /** Publishing repo; defaults to the fork's update repo. Upstream-maintained rules name theirs. */
+      repo?: string
       assetUrl?: undefined
     }
   | {
@@ -32,6 +34,7 @@ export type ReleaseAssetPolicySpec<P extends { revision: number }> = {
       assetUrl: string | ((channel: ReleaseAssetPolicyChannel) => string)
       releaseTag?: undefined
       assetName?: undefined
+      repo?: undefined
     }
 )
 
@@ -54,7 +57,7 @@ export function releaseAssetPolicyDownloadUrl<P extends { revision: number }>(
     return typeof spec.assetUrl === 'string' ? spec.assetUrl : spec.assetUrl(channel)
   }
   const tag = typeof spec.releaseTag === 'string' ? spec.releaseTag : spec.releaseTag(channel)
-  return `https://github.com/${MAIN_RELEASE_REPO}/releases/download/${tag}/${spec.assetName}`
+  return `https://github.com/${spec.repo ?? MAIN_RELEASE_REPO}/releases/download/${tag}/${spec.assetName}`
 }
 
 // Shared userData must not apply a prerelease-only switch to stable builds.

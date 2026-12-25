@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.tc.web.json",
+  // These renderer tests drive real main-process code, whose imports reach past the composite web project.
+  "include": [
+    "../src/renderer/src/env.d.ts",
+    "../src/renderer/src/components/editor/autosave/editor-autosave-nested-format.test.ts",
+    "../src/renderer/src/components/editor/blame/git-file-blame-external-stage.test.tsx",
+    "../src/renderer/src/components/editor/combined-diff/load-sections/combined-diff-index-pin.test.tsx",
+    "../src/renderer/src/components/editor/diff/hunk-staging/selected-ranges-unstage-real-git.test.ts",
+    "../src/renderer/src/components/editor/loading/useEditorPanelGitIndexChangeReload.test.tsx",
+    "../src/renderer/src/components/editor/quick-diff/quick-diff-real-git-index.test.tsx",
+    // Probe written by benchmark-preflight-compilers.mjs.
+    "../src/renderer/src/components/editor/autosave/*/*"
+  ],
+  "exclude": [],
+  "compilerOptions": {
+    "composite": false
+  }
+}

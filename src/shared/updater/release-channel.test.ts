@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MAIN_RELEASE_REPO,
+  UPSTREAM_CONTENT_REPO,
   WINDOWS_ARM64_UPDATE_CHANNEL,
   WINDOWS_X64_UPDATE_CHANNEL,
   getReleaseRepoForChannel,
@@ -78,5 +79,20 @@ describe('Windows bridge update manifests', () => {
     ).toBe(true)
     expect(hasInstallableArtifactForPlatform('win32', ['latest.yml'], 'x64', 'hourly')).toBe(true)
     expect(hasInstallableArtifactForPlatform('win32', ['latest.yml'], 'x64', 'adhoc')).toBe(true)
+  })
+})
+
+describe('release repositories', () => {
+  it('serves app updates from the fork while auxiliary content rules stay upstream', () => {
+    expect(MAIN_RELEASE_REPO).toBe('agenx-ai/orca')
+    expect(UPSTREAM_CONTENT_REPO).toBe('stablyai/orca')
+    expect(getReleaseRepoForChannel('stable')).toBe(MAIN_RELEASE_REPO)
+    expect(getReleaseRepoForChannel('rc')).toBe(MAIN_RELEASE_REPO)
+  })
+
+  it('classifies fork folder releases as stable', () => {
+    expect(getVersionChannel('1.4.313-folder.1')).toBe('stable')
+    expect(getVersionChannel('v1.4.313-folder.2')).toBe('stable')
+    expect(getVersionChannel('1.4.313-rc.1')).toBe('rc')
   })
 })

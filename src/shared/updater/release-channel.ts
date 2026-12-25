@@ -1,4 +1,8 @@
-import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity/app-version'
+import {
+  compareAppVersions,
+  isForkFolderReleaseVersion,
+  isValidAppVersion
+} from '../app-lifecycle/identity/app-version'
 
 export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'adhoc'
 
@@ -11,12 +15,15 @@ export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> = 
   adhoc: 'Adhoc'
 }
 
-/** Keep dev tags out of the 10-entry main releases feed, where hourlies would evict stable/RC updates. */
-export const HOURLY_RELEASE_REPO = 'stablyai/orca-hourly'
-export const ADHOC_RELEASE_REPO = 'stablyai/orca-adhoc'
-export const MAIN_RELEASE_REPO = 'stablyai/orca'
+/** This fork publishes every release channel to one repository. */
+export const MAIN_RELEASE_REPO = 'agenx-ai/orca'
+export const HOURLY_RELEASE_REPO = MAIN_RELEASE_REPO
+export const ADHOC_RELEASE_REPO = MAIN_RELEASE_REPO
 
-/** The dev channels, each published to its own repo rather than the main one. */
+/** Upstream still maintains the auxiliary content rules (agent state, WSL hosts); the fork's release workflow does not publish them. */
+export const UPSTREAM_CONTENT_REPO = 'stablyai/orca'
+
+/** The dev channels; this fork publishes them to the main repository, but they remain distinct channels. */
 const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
 
 export type DedicatedRepoChannel = (typeof DEDICATED_REPO_CHANNELS)[number]
@@ -155,6 +162,9 @@ export function getVersionChannel(version: string): ReleaseChannel | null {
   }
   if (isAdhocVersion(normalized)) {
     return 'adhoc'
+  }
+  if (isForkFolderReleaseVersion(normalized)) {
+    return 'stable'
   }
   // Why the dev channels are tested first: they are prereleases too, so this
   // catch-all would otherwise file every one of them under rc.

@@ -17,7 +17,9 @@ function loadBuilderConfigWithEnv(overrides) {
     'ORCA_WIN_ADHOC',
     'ORCA_HOURLY_BUILD_VERSION',
     'ORCA_ADHOC_BUILD_VERSION',
-    'ORCA_WINDOWS_ARM64_BUILD'
+    'ORCA_WINDOWS_ARM64_BUILD',
+    'ORCA_WIN_UNINSTALLER_SIGNED_PATH',
+    'ORCA_WIN_UNINSTALLER_EXPORT_PATH'
   ]) {
     saved.set(key, process.env[key])
     delete process.env[key]
@@ -69,8 +71,38 @@ describe('Windows package architecture', () => {
     expect(customEnv.ELECTRON_BUILDER_7Z_FILTER).toBe('BCJ')
   })
 
-  it('configures dual bridge publisherName for release builds and omits it on unsigned dev channels', () => {
+  it('publishes unsigned fork releases to agenx-ai/orca without publisherName or updater signature checks', () => {
     const releaseConfig = loadBuilderConfigWithEnv({})
+    expect(releaseConfig.publish).toMatchObject({
+      provider: 'github',
+      owner: 'agenx-ai',
+      repo: 'orca',
+      releaseType: 'release'
+    })
+    expect(releaseConfig.win.signtoolOptions.publisherName).toBeUndefined()
+    expect(releaseConfig.win.verifyUpdateCodeSignature).toBe(false)
+  })
+
+  it('ships string-width and the vendored emoji shortcode dataset in desktop packages', () => {
+    const packageJson = require('../../package.json')
+    expect(packageJson.dependencies['string-width']).toBeTruthy()
+    expect(packageJson.devDependencies['emojibase-data']).toBeTruthy()
+    const releaseConfig = loadBuilderConfigWithEnv({})
+    const emojiDataset = {
+      from: 'src/shared/text/emojibase-en-shortcodes.json',
+      to: 'node_modules/emojibase-data/en/shortcodes/emojibase.json'
+    }
+    for (const platform of ['win', 'mac', 'linux']) {
+      expect(releaseConfig[platform].extraResources).toEqual(
+        expect.arrayContaining([expect.objectContaining(emojiDataset)])
+      )
+    }
+  })
+
+  it('configures dual bridge publisherName for release builds and omits it on unsigned dev channels', () => {
+    const releaseConfig = loadBuilderConfigWithEnv({
+      ORCA_WIN_UNINSTALLER_SIGNED_PATH: 'C:\\signed\\orca-windows-setup.exe'
+    })
     expect(releaseConfig.win.signtoolOptions.publisherName).toEqual([
       'SignPath Foundation',
       'Lovecast Inc. d/b/a Stably AI'
