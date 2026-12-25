@@ -82,7 +82,8 @@ function runWindowShortcutAction(
         preferBrowserAddressBar ? { preferBrowserAddressBar } : undefined
       )
     case 'toggleQuickOpen':
-      return toggleQuickOpenFromShortcut(useAppStore.getState())
+      toggleQuickOpenFromShortcut(useAppStore.getState())
+      return
     case 'toggleQuickCommandsMenu':
       return toggleQuickCommandsMenuFromShortcut()
     case 'openNewWorkspace':

@@ -11,3 +11,5 @@ export const TAB_RENAME_WIDTH_CLASSES =
   'has-[[data-tab-rename-input]]:w-[220px] has-[[data-tab-rename-input]]:max-w-[220px] has-[[data-tab-rename-input]]:flex-none'
 
 export const TAB_LABEL_WIDTH_CLASSES = 'tab-label min-w-0 flex-1 truncate'
+// A label followed by a folder suffix sizes to its text instead of filling the row.
+export const DESCRIBED_TAB_LABEL_WIDTH_CLASSES = 'tab-label min-w-0 truncate'

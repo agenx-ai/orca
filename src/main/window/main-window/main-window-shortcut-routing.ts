@@ -60,7 +60,7 @@ export function installMainWindowShortcutRouting(args: {
       return false
     }
     event.preventDefault()
-    if (dispatch === 'consume') {
+    if (dispatch === 'consume' || (isAutoRepeat && action.type === 'openCommandPalette')) {
       return true
     }
     // Why here: a plugin's key replaces only what Orca would run.

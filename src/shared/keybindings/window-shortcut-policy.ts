@@ -33,6 +33,7 @@ export type WindowShortcutAction =
   | { type: 'toggleLeftSidebar' }
   | { type: 'toggleRightSidebar' }
   | { type: 'toggleQuickOpen' }
+  | { type: 'openCommandPalette' }
   | { type: 'toggleQuickCommandsMenu' }
   | { type: 'openNewWorkspace' }
   | { type: 'openWorkspaceBoard' }
@@ -161,17 +162,11 @@ export function resolveWindowShortcutAction(
 ): WindowShortcutAction | null {
   const { floatingWorkspaceShortcutsActive, ...options } = resolveOptions
   if (keybindingMatchesAction('worktree.history.back', input, platform, keybindings, options)) {
-    return {
-      type: 'worktreeHistoryNavigate',
-      direction: 'back'
-    }
+    return { type: 'worktreeHistoryNavigate', direction: 'back' }
   }
 
   if (keybindingMatchesAction('worktree.history.forward', input, platform, keybindings, options)) {
-    return {
-      type: 'worktreeHistoryNavigate',
-      direction: 'forward'
-    }
+    return { type: 'worktreeHistoryNavigate', direction: 'forward' }
   }
 
   if (
@@ -215,6 +210,10 @@ export function resolveWindowShortcutAction(
 
   if (keybindingMatchesAction('worktree.quickOpen', input, platform, keybindings, options)) {
     return { type: 'toggleQuickOpen' }
+  }
+
+  if (keybindingMatchesAction('app.commandPalette', input, platform, keybindings, options)) {
+    return { type: 'openCommandPalette' }
   }
 
   // Route workspace-create through main so contentEditable/browser guests cannot bypass it. Keep Shift for the former Create-from chord.
@@ -307,6 +306,8 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
       return 'sidebar.right.toggle'
     case 'toggleQuickOpen':
       return 'worktree.quickOpen'
+    case 'openCommandPalette':
+      return 'app.commandPalette'
     case 'toggleQuickCommandsMenu':
       return 'tab.openQuickCommandsMenu'
     case 'openNewWorkspace':

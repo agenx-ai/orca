@@ -11,6 +11,7 @@ export type EditorFileTabProps = {
   hasTabsToLeft: boolean
   tabCount: number
   gitStatus: GitFileStatus | null
+  labelDescription?: string
   onActivate: () => void
   onClose: () => void
   onCloseOthers: () => void
